@@ -1,0 +1,68 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:GeoAPP.ViewModels"
+        x:Class="GeoAPP.Views.Interfejs"
+        x:DataType="vm:InterfejsViewModel"
+        Icon="/Assets/avalonia-logo.ico"
+        Title="GeoAPP"
+        MinWidth="800" MinHeight="600"
+        Width="1024" Height="768"
+        WindowStartupLocation="CenterScreen"
+        WindowDecorations="None"
+        CanResize="True"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent">
+
+    <Grid>
+        <!-- GŁÓWNE ZAOKRĄGLONE OKNO -->
+        <Border Background="#121212" CornerRadius="12" ClipToBounds="True">
+            
+            <!-- 2 WIERSZE: Pasek tytułowy (30px) i Reszta programu na moduły (*) -->
+            <Grid RowDefinitions="30, *">
+                
+                <!-- PASEK 0: Nasz własny pasek tytułowy -->
+                <Grid Grid.Row="0" Background="#121212" PointerPressed="TopBar_PointerPressed">
+                    
+                    <!-- Lewa strona (Logo, Menu, Moduły) -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="15,0,0,0" Spacing="15">
+                        <TextBlock Text="GEOAPP" Foreground="Gray" FontWeight="Bold" VerticalAlignment="Center"/>
+                        <Button Command="{Binding WrocDoMenu}" IsVisible="{Binding IsModuleMenuVisible}" Background="Transparent" Foreground="LightGray" BorderThickness="0" Padding="4" CornerRadius="4" Cursor="Hand">
+                            <TextBlock Text="📂" FontSize="16" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                        </Button>
+                        <ComboBox Width="180" MinHeight="22" Height="24" IsVisible="{Binding IsModuleMenuVisible}" SelectedIndex="{Binding SelectedModuleIndex}" Background="#1E1E1E" Foreground="White" BorderBrush="#333333" CornerRadius="4">
+                            <ComboBoxItem>Obliczenia</ComboBoxItem>
+                            <ComboBoxItem>Rysowanie</ComboBoxItem>
+                            <ComboBoxItem>Operaty</ComboBoxItem>
+                            <ComboBoxItem>Analizy Przestrzenne</ComboBoxItem>
+                            <ComboBoxItem>Skanery</ComboBoxItem>
+                            <ComboBoxItem>Drony</ComboBoxItem>
+                            <ComboBoxItem>Modelowanie 3D</ComboBoxItem>
+                        </ComboBox>
+                    </StackPanel>
+
+                    <!-- Środek (Nazwa Projektu) -->
+                    <TextBlock Text="{Binding NazwaProjektu}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#27C93F" FontWeight="Bold" MaxWidth="400" TextTrimming="CharacterEllipsis"/>
+                    
+                    <!-- Prawa strona (Przyciski okna) -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,15,0" Spacing="8">
+                        <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7" Click="Minimize_Click"/>
+                        <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7" Click="Maximize_Click"/>
+                        <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7" Click="Close_Click"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- MAGICZNE PUDEŁKO NA MODUŁY -->
+                <!-- Wyświetla aktualny plik (np. ObliczeniaView.axaml) załadowany do zmiennej CurrentView -->
+                <ContentControl Grid.Row="1" Content="{Binding CurrentView}" />
+                
+            </Grid>
+        </Border>
+
+        <!-- NIEWIDOCZNE KRAWĘDZIE DO ZMIANY ROZMIARU OKNA (Ze wszystkich stron) -->
+        <Border Width="8" Cursor="RightSide" HorizontalAlignment="Right" VerticalAlignment="Stretch" Background="Transparent" PointerPressed="ResizeRight_Pressed"/>
+        <Border Height="8" Cursor="BottomSide" VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Background="Transparent" PointerPressed="ResizeBottom_Pressed"/>
+        <Border Width="12" Height="12" Cursor="BottomRightCorner" HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="Transparent" PointerPressed="ResizeBottomRight_Pressed"/>
+        <Border Width="8" Cursor="LeftSide" HorizontalAlignment="Left" VerticalAlignment="Stretch" Background="Transparent" PointerPressed="ResizeLeft_Pressed"/>
+        <Border Width="12" Height="12" Cursor="BottomLeftCorner" HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="Transparent" PointerPressed="ResizeBottomLeft_Pressed"/>
+    </Grid>
+</Window>

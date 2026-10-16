@@ -1,0 +1,85 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:GeoAPP.ViewModels"
+             x:Class="GeoAPP.Views.MenuGlowneView"
+             x:DataType="vm:MenuGlowneViewModel">
+    
+    <Grid ColumnDefinitions="250, *">
+        <!-- LEWA KOLUMNA -->
+        <Border Background="#18181A" BorderBrush="#2D2D30" BorderThickness="0,0,1,0" Grid.Column="0">
+            <StackPanel Margin="0,20,0,0">
+                <TextBlock FontSize="12" FontWeight="Bold" Foreground="Gray" Margin="20,0,0,20" Text="GEOAPP MENU"/>
+                <Button Background="#27C93F" Click="NowyProjekt_Click" Content="Nowy Projekt" CornerRadius="4" FontWeight="Bold" Foreground="Black" HorizontalAlignment="Stretch" Margin="20,0,20,20" Padding="10"/>
+                <Button Background="Transparent" Command="{Binding PokazStart}" Content="Ostatnie Projekty" FontSize="15" Foreground="White" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="20,12"/>
+                <Border Background="#2D2D30" Height="1" Margin="20,10"/>
+                <Button Background="Transparent" Command="{Binding PokazOpcje}" Content="Opcje" FontSize="15" Foreground="White" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="20,12"/>
+            </StackPanel>
+        </Border>
+
+        <!-- PRAWA KOLUMNA -->
+        <Border Background="#121212" Grid.Column="1">
+            <Panel Margin="40,30">
+                
+                <!-- ZAKŁADKA 0: PROJEKTY -->
+                <Grid IsVisible="{Binding PokazujeProjekty}" RowDefinitions="Auto, *">
+                    <TextBlock FontSize="28" FontWeight="Light" Foreground="White" Grid.Row="0" Margin="0,0,0,20" Text="Ostatnie projekty"/>
+                    
+                    <WrapPanel Grid.Row="1" Orientation="Horizontal" MaxWidth="900" HorizontalAlignment="Left" VerticalAlignment="Top">
+                        
+                        <!-- Lista ostatnich projektów -->
+                        <ItemsControl ItemsSource="{Binding OstatnieProjekty}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Background="#1A1A1A" BorderBrush="#333333" BorderThickness="1" CornerRadius="8" Height="100" Width="160" Margin="5"
+                                            Command="{ReflectionBinding $parent[UserControl].DataContext.OtworzZListy}" 
+                                            CommandParameter="{Binding}">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock FontSize="24" HorizontalAlignment="Center" Text="📄"/>
+                                            <TextBlock Foreground="White" HorizontalAlignment="Center" Margin="0,5,0,0" Text="{Binding}" MaxWidth="140" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Przyciski stałe na końcu siatki -->
+                        <Button Background="#1A1A1A" BorderBrush="#333333" BorderThickness="1" Click="OtworzProjekt_Click" CornerRadius="8" Height="100" Width="160" Margin="5">
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock FontSize="24" HorizontalAlignment="Center" Text="📁"/>
+                                <TextBlock Foreground="LightGray" HorizontalAlignment="Center" Margin="0,5,0,0" Text="Przeglądaj..."/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="#1A1A1A" BorderBrush="#333333" BorderThickness="1" Click="NowyProjekt_Click" CornerRadius="8" Height="100" Width="160" Margin="5">
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock FontSize="24" HorizontalAlignment="Center" Text="➕"/>
+                                <TextBlock Foreground="LightGray" HorizontalAlignment="Center" Margin="0,5,0,0" Text="Nowy projekt"/>
+                            </StackPanel>
+                        </Button>
+                        
+                    </WrapPanel>
+                </Grid>
+
+                <!-- ZAKŁADKA 1: OPCJE (Ustawienia + O Programie) -->
+                <Grid IsVisible="{Binding PokazujeOpcje}" RowDefinitions="Auto, Auto, Auto, *">
+                    <TextBlock FontSize="28" FontWeight="Light" Foreground="White" Grid.Row="0" Margin="0,0,0,20" Text="Opcje i Ustawienia"/>
+                    <Border Background="#1E1E1E" BorderBrush="#333333" BorderThickness="1" CornerRadius="8" Grid.Row="1" Margin="0,0,0,20" Padding="20">
+                        <TextBlock Foreground="DimGray" Text="[ Konfiguracja sprzętowa .json i limity ]"/>
+                    </Border>
+                    
+                    <TextBlock FontSize="18" FontWeight="Bold" Foreground="#27C93F" Grid.Row="2" Margin="0,0,0,10" Text="{Binding AppVersion}"/>
+                    <Border Background="#1A1A1A" BorderBrush="#333333" BorderThickness="1" CornerRadius="8" Grid.Row="3" Padding="20">
+                        <ScrollViewer>
+                            <TextBlock FontSize="14" Foreground="LightGray" LineHeight="24" Text="{Binding Changelog}"/>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+
+            </Panel>
+        </Border>
+    </Grid>
+</UserControl>

@@ -1,0 +1,93 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:GeoAPP.ViewModels"
+             x:Class="GeoAPP.Views.ObliczeniaView"
+             x:DataType="vm:ObliczeniaViewModel">
+    
+    <!-- Zmieniamy proporcje: Pasek narzędzi dostosowuje się do zawartości (Auto), potem obszar roboczy (*) -->
+    <Grid RowDefinitions="Auto, *">
+        
+        <!-- PASEK WSTĄŻKI (RIBBON) -->
+        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
+            <!-- ScrollViewer pozwala przesuwać pasek w poziomie, jeśli narzędzi będzie za dużo na ekranie -->
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+
+                    <!-- GRUPA 1: SIATKI (Odpowiednik "Modify Meshes" ze zdjęcia) -->
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*, Auto">
+                            
+                            <!-- Przyciski wewnątrz grupy -->
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+
+                                <!-- Przycisk 1: Modify Facets -->
+                                <Button Background="Transparent" BorderThickness="0" Width="68" Height="68" CornerRadius="4">
+                                    <StackPanel VerticalAlignment="Center" Spacing="4">
+                                        <!-- Tutaj w przyszłości podepniesz plik graficzny <Image Source="..."/> -->
+                                        <TextBlock Text="📐" FontSize="22" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Modify&#x0a;Facets" FontSize="10" TextAlignment="Center" Foreground="LightGray" LineHeight="12"/>
+                                    </StackPanel>
+                                </Button>
+
+                                <!-- Przycisk 2: Split Mesh -->
+                                <Button Background="Transparent" BorderThickness="0" Width="68" Height="68" CornerRadius="4">
+                                    <StackPanel VerticalAlignment="Center" Spacing="4">
+                                        <TextBlock Text="✂️" FontSize="22" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Split&#x0a;Mesh" FontSize="10" TextAlignment="Center" Foreground="LightGray" LineHeight="12"/>
+                                    </StackPanel>
+                                </Button>
+
+                                <!-- Przycisk 3: Rozwijany (Odpowiednik tego z czerwonej ramki) -->
+                                <DropDownButton Background="Transparent" BorderThickness="0" Height="68" CornerRadius="4">
+                                    <DropDownButton.Content>
+                                        <StackPanel VerticalAlignment="Center" Spacing="4">
+                                            <TextBlock Text="💠" FontSize="22" HorizontalAlignment="Center"/>
+                                            <TextBlock Text="Więcej&#x0a;Opcji" FontSize="10" TextAlignment="Center" Foreground="LightGray" LineHeight="12"/>
+                                        </StackPanel>
+                                    </DropDownButton.Content>
+                                    <!-- Zawartość rozwijanego menu po kliknięciu -->
+                                    <DropDownButton.Flyout>
+                                        <MenuFlyout>
+                                            <MenuItem Header="Opcja Sferyczna" />
+                                            <MenuItem Header="Opcja Stożkowa" />
+                                            <MenuItem Header="Opcja Płaska" />
+                                        </MenuFlyout>
+                                    </DropDownButton.Flyout>
+                                </DropDownButton>
+
+                            </StackPanel>
+
+                            <!-- Etykieta grupy na samym dole -->
+                            <TextBlock Grid.Row="1" Text="Modify Meshes" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- GRUPA 2: USUWANIE -->
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*, Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                
+                                <Button Background="Transparent" BorderThickness="0" Width="68" Height="68" CornerRadius="4">
+                                    <StackPanel VerticalAlignment="Center" Spacing="4">
+                                        <TextBlock Text="❌" FontSize="22" HorizontalAlignment="Center" Foreground="#FF5F56"/>
+                                        <TextBlock Text="Delete&#x0a;Facet" FontSize="10" TextAlignment="Center" Foreground="LightGray" LineHeight="12"/>
+                                    </StackPanel>
+                                </Button>
+
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Usuwanie" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- OBSZAR ROBOCZY MODUŁU OBLICZEŃ -->
+        <Border Grid.Row="1" Background="#121212">
+            <TextBlock Text="[ Tutaj pojawi się główny obszar roboczy obliczeń ]" 
+                       Foreground="DimGray" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="20"/>
+        </Border>
+        
+    </Grid>
+</UserControl>

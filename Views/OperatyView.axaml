@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:GeoAPP.ViewModels"
+             x:Class="GeoAPP.Views.OperatyView"
+             x:DataType="vm:OperatyViewModel">
+    
+    <Grid RowDefinitions="Auto, *">
+        <!-- PASEK WSTĄŻKI: OPERATY -->
+        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+
+                    <!-- GRUPA: NARZĘDZIA GŁÓWNE -->
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*, Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Background="Transparent" BorderThickness="0" Width="68" Height="68" CornerRadius="4">
+                                    <StackPanel VerticalAlignment="Center" Spacing="4">
+                                        <TextBlock Text="📄" FontSize="22" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Nowy&#x0a;Operat" FontSize="10" TextAlignment="Center" Foreground="LightGray" LineHeight="12"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Background="Transparent" BorderThickness="0" Width="68" Height="68" CornerRadius="4">
+                                    <StackPanel VerticalAlignment="Center" Spacing="4">
+                                        <TextBlock Text="🖨️" FontSize="22" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Drukuj&#x0a;Raport" FontSize="10" TextAlignment="Center" Foreground="LightGray" LineHeight="12"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Dokumentacja" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- OBSZAR ROBOCZY -->
+        <Border Grid.Row="1" Background="#1E222D"> <!-- Ciemno-granatowe tło -->
+            <TextBlock Text="[ Obszar roboczy OPERATÓW ]" 
+                       Foreground="DimGray" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="20"/>
+        </Border>
+    </Grid>
+</UserControl>
