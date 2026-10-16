@@ -29,15 +29,39 @@
                         <Button Command="{Binding WrocDoMenu}" IsVisible="{Binding IsModuleMenuVisible}" Background="Transparent" Foreground="LightGray" BorderThickness="0" Padding="4" CornerRadius="4" Cursor="Hand">
                             <TextBlock Text="📂" FontSize="16" VerticalAlignment="Center" HorizontalAlignment="Center"/>
                         </Button>
-                        <ComboBox Width="180" MinHeight="22" Height="24" IsVisible="{Binding IsModuleMenuVisible}" SelectedIndex="{Binding SelectedModuleIndex}" Background="#1E1E1E" Foreground="White" BorderBrush="#333333" CornerRadius="4">
-                            <ComboBoxItem>Obliczenia</ComboBoxItem>
-                            <ComboBoxItem>Rysowanie</ComboBoxItem>
-                            <ComboBoxItem>Operaty</ComboBoxItem>
-                            <ComboBoxItem>Analizy Przestrzenne</ComboBoxItem>
-                            <ComboBoxItem>Skanery</ComboBoxItem>
-                            <ComboBoxItem>Drony</ComboBoxItem>
-                            <ComboBoxItem>Modelowanie 3D</ComboBoxItem>
-                        </ComboBox>
+                        <!-- Przycisk zębatki (szybkie Ustawienia) -->
+                        <Button Command="{Binding OtworzUstawienia}" 
+                                IsVisible="{Binding IsModuleMenuVisible}"
+                                Background="Transparent" 
+                                Foreground="Gray" 
+                                FontSize="18" 
+                                Padding="5,0" 
+                                Margin="5,0,15,0" 
+                                Cursor="Hand" 
+                                ToolTip.Tip="Przejdź do ustawień">
+                            <Button.Styles>
+                                <Style Selector="Button:pointerover /template/ ContentPresenter">
+                                    <Setter Property="Background" Value="Transparent" />
+                                </Style>
+                                <Style Selector="Button:pointerover">
+                                    <Setter Property="Foreground" Value="White" />
+                                </Style>
+                            </Button.Styles>
+                            <TextBlock Text="⚙" VerticalAlignment="Center"/>
+                        </Button>
+                        <ComboBox Width="180" MinHeight="22" Height="24" 
+          IsVisible="{Binding IsModuleMenuVisible}" 
+          SelectedIndex="{Binding SelectedModuleIndex}" 
+          SelectionChanged="ComboBox_SelectionChanged"
+          Background="#1E1E1E" Foreground="White" BorderBrush="#333333" CornerRadius="4">
+    <ComboBoxItem>Obliczenia</ComboBoxItem>
+    <ComboBoxItem>Rysowanie</ComboBoxItem>
+    <ComboBoxItem>Operaty</ComboBoxItem>
+    <ComboBoxItem>Analizy Przestrzenne</ComboBoxItem>
+    <ComboBoxItem>Skanery</ComboBoxItem>
+    <ComboBoxItem>Drony</ComboBoxItem>
+    <ComboBoxItem>Modelowanie 3D</ComboBoxItem>
+</ComboBox>
                     </StackPanel>
 
                     <!-- Środek (Nazwa Projektu) -->

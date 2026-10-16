@@ -1,0 +1,31 @@
+Nowości w wersji 0.0.8:
+• Dodano przycisk zapisu projektu
+• Zapamiętanie aktywnych ustawień
+• Zabezpieczenie przed zamknięciem programu/projektu bez zapisania prac
+Nowości w wersji 0.0.7:
+• Dodano zakładkę ustawienia
+• Szybkie przejście do ustawień z projektu
+• Zapis i odczyt projektu oraz zapamiętanie aktywnego modułu
+Nowości w wersji 0.0.6:
+• Dodano zakładkę O programie
+• Dodano tryb pełnoekranowy
+• Dodano możliwość zmiany ustawień rozmiaru okna wyświetlanego programu oraz wyświelanej rozdzielczości
+• Dodano ograniczanie zasobów sprzętowych wykorzystywanych przez program
+Nowości w wersji 0.0.5:
+• Dodano moduł Operaty.
+• Wdrożono dynamiczną siatkę ostatnich projektów.
+• Zoptymalizowano nawigację w Menu Głównym.
+Nowości w wersji 0.0.4:
+• Dodano tworzenie nowego projektu,
+• Dodano możliwośc przełączania między modułami
+Nowości w wersji 0.0.3:
+• Utworzono zakładki i podmenu w aplikacji
+• Dodano moduł Rysunki
+• Dodano moduł Obliczenia
+• Dodano moduł Skanery
+• Dodano moduł Drony
+• Dodano moduł Analizy Gis
+Nowości w wersji 0.0.2:
+• Utworzono menu główne aplikacji
+Nowości w wersji 0.0.1:
+• Utworzono interfejs główny aplikacji

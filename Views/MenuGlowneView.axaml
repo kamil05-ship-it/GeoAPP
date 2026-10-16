@@ -8,11 +8,39 @@
         <!-- LEWA KOLUMNA -->
         <Border Background="#18181A" BorderBrush="#2D2D30" BorderThickness="0,0,1,0" Grid.Column="0">
             <StackPanel Margin="0,20,0,0">
-                <TextBlock FontSize="12" FontWeight="Bold" Foreground="Gray" Margin="20,0,0,20" Text="GEOAPP MENU"/>
+                <Grid Margin="20,0,20,20">
+                    <TextBlock FontSize="12" FontWeight="Bold" Foreground="Gray" VerticalAlignment="Center" Text="GEOAPP MENU"/>
+                    
+                    <!-- Okrągły przycisk powrotu w stylu macOS (czerwona kropka) -->
+                    <Button Command="{Binding ZamknijMenu}" 
+                            Width="14" 
+                            Height="14" 
+                            Background="#FF5F56" 
+                            HorizontalAlignment="Right" 
+                            VerticalAlignment="Center"
+                            Padding="0" 
+                            BorderThickness="0"
+                            CornerRadius="7"
+                            Cursor="Hand" 
+                            ToolTip.Tip="Wróć do projektu">
+                        <Button.Styles>
+                            <!-- Efekt najechania myszką (Hover) - wyszarzenie na ciemno, jak w systemowych kontrolkach -->
+                            <Style Selector="Button:pointerover /template/ ContentPresenter">
+                                <Setter Property="Background" Value="#333333" />
+                            </Style>
+                            <!-- Efekt kliknięcia (Pressed) - jeszcze ciemniejszy, głęboki szary -->
+                            <Style Selector="Button:pressed /template/ ContentPresenter">
+                                <Setter Property="Background" Value="#222222" />
+                            </Style>
+                        </Button.Styles>
+                    </Button>
+                </Grid>
+                
                 <Button Background="#27C93F" Click="NowyProjekt_Click" Content="Nowy Projekt" CornerRadius="4" FontWeight="Bold" Foreground="Black" HorizontalAlignment="Stretch" Margin="20,0,20,20" Padding="10"/>
                 <Button Background="Transparent" Command="{Binding PokazStart}" Content="Ostatnie Projekty" FontSize="15" Foreground="White" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="20,12"/>
                 <Border Background="#2D2D30" Height="1" Margin="20,10"/>
-                <Button Background="Transparent" Command="{Binding PokazOpcje}" Content="Opcje" FontSize="15" Foreground="White" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="20,12"/>
+                <Button Background="Transparent" Command="{Binding PokazUstawienia}" Content="Ustawienia" FontSize="15" Foreground="White" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="20,12"/>
+                <Button Background="Transparent" Command="{Binding PokazOProgramie}" Content="O programie" FontSize="15" Foreground="White" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="20,12"/>
             </StackPanel>
         </Border>
 
@@ -64,21 +92,27 @@
                     </WrapPanel>
                 </Grid>
 
-                <!-- ZAKŁADKA 1: OPCJE (Ustawienia + O Programie) -->
-                <Grid IsVisible="{Binding PokazujeOpcje}" RowDefinitions="Auto, Auto, Auto, *">
-                    <TextBlock FontSize="28" FontWeight="Light" Foreground="White" Grid.Row="0" Margin="0,0,0,20" Text="Opcje i Ustawienia"/>
-                    <Border Background="#1E1E1E" BorderBrush="#333333" BorderThickness="1" CornerRadius="8" Grid.Row="1" Margin="0,0,0,20" Padding="20">
-                        <TextBlock Foreground="DimGray" Text="[ Konfiguracja sprzętowa .json i limity ]"/>
-                    </Border>
-                    
-                    <TextBlock FontSize="18" FontWeight="Bold" Foreground="#27C93F" Grid.Row="2" Margin="0,0,0,10" Text="{Binding AppVersion}"/>
-                    <Border Background="#1A1A1A" BorderBrush="#333333" BorderThickness="1" CornerRadius="8" Grid.Row="3" Padding="20">
-                        <ScrollViewer>
-                            <TextBlock FontSize="14" Foreground="LightGray" LineHeight="24" Text="{Binding Changelog}"/>
-                        </ScrollViewer>
+                <!-- ZAKŁADKA 1: USTAWIENIA -->
+                <Grid IsVisible="{Binding PokazujeUstawienia}" RowDefinitions="Auto, *">
+                    <TextBlock FontSize="28" FontWeight="Light" Foreground="White" Grid.Row="0" Margin="0,0,0,20" Text="Ustawienia"/>
+                    <Border Background="#1E1E1E" BorderBrush="#333333" BorderThickness="1" CornerRadius="8" Grid.Row="1" Padding="20" VerticalAlignment="Top">
+                        <TextBlock Foreground="DimGray" Text="[ Tutaj podepniemy ustawienia .json w następnym kroku ]"/>
                     </Border>
                 </Grid>
 
+                <!-- ZAKŁADKA 2: O PROGRAMIE -->
+                <Grid IsVisible="{Binding PokazujeOProgramie}" RowDefinitions="Auto, Auto, Auto, *">
+                    <TextBlock FontSize="28" FontWeight="Light" Foreground="White" Grid.Row="0" Margin="0,0,0,20" Text="O programie"/>
+                    
+                    <TextBlock FontSize="14" FontWeight="Bold" Foreground="LightGray" TextAlignment="Center" Grid.Row="1" Margin="0,0,0,15" Text="{Binding OpisProgramu}" TextWrapping="Wrap"/>
+                    <TextBlock FontSize="18" FontWeight="Bold" Foreground="#27C93F" Grid.Row="2" Margin="0,0,0,10" Text="{Binding AppVersion}"/>
+                    
+                    <Border Background="#1A1A1A" BorderBrush="#333333" BorderThickness="1" CornerRadius="8" Grid.Row="3" Padding="20">
+                        <ScrollViewer>
+                            <TextBlock FontSize="14" Foreground="LightGray" LineHeight="24" Text="{Binding Changelog}" TextWrapping="Wrap"/>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
             </Panel>
         </Border>
     </Grid>
