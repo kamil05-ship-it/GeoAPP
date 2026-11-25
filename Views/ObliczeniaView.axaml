@@ -1,93 +1,909 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:GeoAPP.ViewModels"
+             xmlns:conv="using:GeoAPP.Services"
              x:Class="GeoAPP.Views.ObliczeniaView"
              x:DataType="vm:ObliczeniaViewModel">
-    
-    <!-- Zmieniamy proporcje: Pasek narzędzi dostosowuje się do zawartości (Auto), potem obszar roboczy (*) -->
-    <Grid RowDefinitions="Auto, *">
-        
-        <!-- PASEK WSTĄŻKI (RIBBON) -->
-        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
-            <!-- ScrollViewer pozwala przesuwać pasek w poziomie, jeśli narzędzi będzie za dużo na ekranie -->
+    <UserControl.Resources>
+        <conv:CoordinateDisplayConverter x:Key="CoordinateDisplayConverter"/>
+    </UserControl.Resources>
+
+    <Grid RowDefinitions="Auto,Auto,*">
+        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="8,4">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <ToggleButton Content="Punkty" IsChecked="{Binding IsPunktyTab, Mode=TwoWay}" Padding="16,8"/>
+                <ToggleButton Content="Wcięcia" IsChecked="{Binding IsWcieciaTab, Mode=TwoWay}" Padding="16,8"/>
+                <ToggleButton Content="Pomiary" IsChecked="{Binding IsPomiaryTab, Mode=TwoWay}" Padding="16,8"/>
+                <ToggleButton Content="Osnowa" IsChecked="{Binding IsOsnowaTab, Mode=TwoWay}" Padding="16,8"/>
+                <ToggleButton Content="Rejestrator" IsChecked="{Binding IsRejestratorTab, Mode=TwoWay}" Padding="16,8"/>
+                <ToggleButton Content="Edycja" IsChecked="{Binding IsEdycjaTab, Mode=TwoWay}" Padding="16,8"/>
+                <ToggleButton Content="Szkic" IsChecked="{Binding IsSzkicTab, Mode=TwoWay}" Padding="16,8"/>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                <StackPanel Orientation="Horizontal" Spacing="10">
-
-                    <!-- GRUPA 1: SIATKI (Odpowiednik "Modify Meshes" ze zdjęcia) -->
-                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
-                        <Grid RowDefinitions="*, Auto">
-                            
-                            <!-- Przyciski wewnątrz grupy -->
-                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
-
-                                <!-- Przycisk 1: Modify Facets -->
-                                <Button Background="Transparent" BorderThickness="0" Width="68" Height="68" CornerRadius="4">
-                                    <StackPanel VerticalAlignment="Center" Spacing="4">
-                                        <!-- Tutaj w przyszłości podepniesz plik graficzny <Image Source="..."/> -->
-                                        <TextBlock Text="📐" FontSize="22" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="Modify&#x0a;Facets" FontSize="10" TextAlignment="Center" Foreground="LightGray" LineHeight="12"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <!-- Przycisk 2: Split Mesh -->
-                                <Button Background="Transparent" BorderThickness="0" Width="68" Height="68" CornerRadius="4">
-                                    <StackPanel VerticalAlignment="Center" Spacing="4">
-                                        <TextBlock Text="✂️" FontSize="22" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="Split&#x0a;Mesh" FontSize="10" TextAlignment="Center" Foreground="LightGray" LineHeight="12"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <!-- Przycisk 3: Rozwijany (Odpowiednik tego z czerwonej ramki) -->
-                                <DropDownButton Background="Transparent" BorderThickness="0" Height="68" CornerRadius="4">
-                                    <DropDownButton.Content>
-                                        <StackPanel VerticalAlignment="Center" Spacing="4">
-                                            <TextBlock Text="💠" FontSize="22" HorizontalAlignment="Center"/>
-                                            <TextBlock Text="Więcej&#x0a;Opcji" FontSize="10" TextAlignment="Center" Foreground="LightGray" LineHeight="12"/>
-                                        </StackPanel>
-                                    </DropDownButton.Content>
-                                    <!-- Zawartość rozwijanego menu po kliknięciu -->
-                                    <DropDownButton.Flyout>
-                                        <MenuFlyout>
-                                            <MenuItem Header="Opcja Sferyczna" />
-                                            <MenuItem Header="Opcja Stożkowa" />
-                                            <MenuItem Header="Opcja Płaska" />
-                                        </MenuFlyout>
-                                    </DropDownButton.Flyout>
-                                </DropDownButton>
-
+                <Grid>
+                    <StackPanel IsVisible="{Binding IsPunktyTab}" Orientation="Horizontal" Spacing="4">
+                        <Button Click="ListaPunktow_Click" Background="Transparent" BorderThickness="0" Width="86" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="☷" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Lista punktów" FontSize="10" Foreground="LightGray"/>
                             </StackPanel>
-
-                            <!-- Etykieta grupy na samym dole -->
-                            <TextBlock Grid.Row="1" Text="Modify Meshes" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
-                        </Grid>
-                    </Border>
-
-                    <!-- GRUPA 2: USUWANIE -->
-                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
-                        <Grid RowDefinitions="*, Auto">
-                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
-                                
-                                <Button Background="Transparent" BorderThickness="0" Width="68" Height="68" CornerRadius="4">
-                                    <StackPanel VerticalAlignment="Center" Spacing="4">
-                                        <TextBlock Text="❌" FontSize="22" HorizontalAlignment="Center" Foreground="#FF5F56"/>
-                                        <TextBlock Text="Delete&#x0a;Facet" FontSize="10" TextAlignment="Center" Foreground="LightGray" LineHeight="12"/>
-                                    </StackPanel>
-                                </Button>
-
+                        </Button>
+                        <Button Click="DodajPunkt_Click" Background="Transparent" BorderThickness="0" Width="86" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="＋" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Dodaj punkt" FontSize="10" Foreground="LightGray"/>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Usuwanie" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
-                        </Grid>
-                    </Border>
+                        </Button>
+                        <Button Click="ImportPunktow_Click" Background="Transparent" BorderThickness="0" Width="76" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="⇩" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Import" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Click="EksportPunktow_Click" Background="Transparent" BorderThickness="0" Width="76" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="⇧" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Eksport" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Click="RenumberPointsFromMenu_Click" Background="Transparent" BorderThickness="0" Width="108" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="123" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Przenumerowanie" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Click="RecodingPointsFromMenu_Click" Background="Transparent" BorderThickness="0" Width="98" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="⇄" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Przekodowanie" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Click="AveragePointsFromMenu_Click" Background="Transparent" BorderThickness="0" Width="132" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="∑" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Średnia z kilku punktów" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Click="ComparePointsFromMenu_Click" Background="Transparent" BorderThickness="0" Width="146" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="⇆" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Porównanie współrzędnych" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="100" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="▤" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Punkty z bazy" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
 
-                </StackPanel>
+                    <StackPanel IsVisible="{Binding IsWcieciaTab}" Orientation="Horizontal" Spacing="4">
+                        <Button Background="Transparent" BorderThickness="0" Width="100" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="△" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Wcięcie liniowe" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="100" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="∠" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Wcięcie kątowe" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="120" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="⌖" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Wcięcie liniowo-kątowe" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel IsVisible="{Binding IsPomiaryTab}" Orientation="Horizontal" Spacing="4">
+                        <Button Background="Transparent" BorderThickness="0" Width="86" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="↔" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Odległość" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="76" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="∠" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Kąt" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="76" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="↗" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Azimut" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="100" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="↕" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Różnica wysokości" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel IsVisible="{Binding IsOsnowaTab}" Orientation="Horizontal" Spacing="4">
+                        <Button Background="Transparent" BorderThickness="0" Width="92" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="⌖" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Nowa osnowa" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="110" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="＋" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Dodaj punkt osnowy" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="86" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="✓" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Kontrola" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel IsVisible="{Binding IsRejestratorTab}" Orientation="Horizontal" Spacing="4">
+                        <Button Background="Transparent" BorderThickness="0" Width="106" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="⇩" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Importuj pomiary" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="106" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="⇧" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Eksportuj pomiary" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="96" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="⚙" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Konfiguracja" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel IsVisible="{Binding IsEdycjaTab}" Orientation="Horizontal" Spacing="4">
+                        <Button Background="Transparent" BorderThickness="0" Width="88" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="✎" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Edytuj punkt" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="88" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="↔" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Przesuń" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="88" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="⟳" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Obróć" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="88" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="×" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Usuń" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel IsVisible="{Binding IsSzkicTab}" Orientation="Horizontal" Spacing="4">
+                        <Button Background="Transparent" BorderThickness="0" Width="88" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="╱" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Linia" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="88" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="□" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Prostokąt" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="88" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="○" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Okrąg" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="88" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="T" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Tekst" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
             </ScrollViewer>
         </Border>
 
-        <!-- OBSZAR ROBOCZY MODUŁU OBLICZEŃ -->
-        <Border Grid.Row="1" Background="#121212">
-            <TextBlock Text="[ Tutaj pojawi się główny obszar roboczy obliczeń ]" 
+        <Grid x:Name="Workspace" Grid.Row="2" Background="#121212" ClipToBounds="True" SizeChanged="Workspace_SizeChanged">
+            <TextBlock Text="[ Obszar roboczy obliczeń ]"
                        Foreground="DimGray" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="20"/>
-        </Border>
-        
+
+            <Canvas x:Name="WorkspaceCanvas" ClipToBounds="True">
+                <Border x:Name="PointListWindow"
+                        Canvas.Left="48" Canvas.Top="36" Width="760" Height="460"
+                        MinWidth="380" MinHeight="240"
+                        IsVisible="{Binding IsPointListWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid RowDefinitions="38,*">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="PointListTitleBar_PointerPressed">
+                            <TextBlock Text="Lista punktów" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" Spacing="8">
+                                <Button Content="🗑" Click="TogglePointDeleteMode_Click"
+                                        ToolTip.Tip="Zaznacz punkty do usunięcia" Padding="6,2" MinWidth="30" Height="24"/>
+                                <Button Content="123" Click="RenumberPoints_Click"
+                                        ToolTip.Tip="Zaznacz punkty do przenumerowania" Padding="6,2" MinWidth="34" Height="24"/>
+                                <Button Content="⇄" Click="RecodingPoints_Click" ToolTip.Tip="Zaznacz punkty do przekodowania"
+                                        Padding="6,2" MinWidth="30" Height="24"/>
+                                <Button Content="∑" Click="AveragePoints_Click" ToolTip.Tip="Zaznacz punkty do uśrednienia"
+                                        Padding="6,2" MinWidth="30" Height="24"/>
+                                <Button Content="⇆" Click="ComparePoints_Click" ToolTip.Tip="Zaznacz dwa punkty do porównania"
+                                        Padding="6,2" MinWidth="30" Height="24"/>
+                                <ToggleButton Content="H" IsChecked="{Binding ShowPointHeight, Mode=TwoWay}"
+                                              ToolTip.Tip="Pokaż lub ukryj wysokość H" Padding="6,2" MinWidth="30" Height="24"/>
+                                <ToggleButton Content="Kod" IsChecked="{Binding ShowPointCode, Mode=TwoWay}"
+                                              ToolTip.Tip="Pokaż lub ukryj kod punktu" Padding="6,2" MinWidth="38" Height="24"/>
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizePointList_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizePointList_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="ClosePointList_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto" Margin="16,12">
+                            <Grid x:Name="PointListHeaderGrid" Background="#202023" Height="34">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="{Binding PointNumberColumnWidth}"/>
+                                    <ColumnDefinition Width="5"/>
+                                    <ColumnDefinition Width="{Binding PointXColumnWidth}"/>
+                                    <ColumnDefinition Width="5"/>
+                                    <ColumnDefinition Width="{Binding PointYColumnWidth}"/>
+                                    <ColumnDefinition Width="{Binding PointYToOptionalSeparatorWidth}"/>
+                                    <ColumnDefinition Width="{Binding VisiblePointHeightColumnWidth}"/>
+                                    <ColumnDefinition Width="{Binding PointHeightToCodeSeparatorWidth}"/>
+                                    <ColumnDefinition Width="{Binding VisiblePointCodeColumnWidth}"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="NR" TextTrimming="CharacterEllipsis"
+                                           Foreground="White" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0"/>
+                                <TextBlock Grid.Column="2" Text="X" Foreground="White" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0"/>
+                                <TextBlock Grid.Column="4" Text="Y" Foreground="White" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0"/>
+                                <TextBlock Grid.Column="6" Text="H" IsVisible="{Binding ShowPointHeight}"
+                                           Foreground="White" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0"/>
+                                <TextBlock Grid.Column="8" Text="Kod" IsVisible="{Binding ShowPointCode}"
+                                           Foreground="White" FontWeight="Bold" VerticalAlignment="Center" Margin="8,0"/>
+                                <Border Grid.Column="1" Background="#050505" Cursor="SizeWestEast" Tag="0"
+                                        PointerPressed="PointColumnResize_PointerPressed"/>
+                                <Border Grid.Column="3" Background="#050505" Cursor="SizeWestEast" Tag="1"
+                                        PointerPressed="PointColumnResize_PointerPressed"/>
+                                <Border Grid.Column="5" Background="#050505" Cursor="SizeWestEast"
+                                        IsVisible="{Binding ShowOptionalPointColumns}" Tag="2"
+                                        PointerPressed="PointColumnResize_PointerPressed"/>
+                                <Border Grid.Column="7" Background="#050505" Cursor="SizeWestEast"
+                                        IsVisible="{Binding ShowBothOptionalPointColumns}" Tag="3"
+                                        PointerPressed="PointColumnResize_PointerPressed"/>
+                            </Grid>
+                            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Visible">
+                                <ItemsControl ItemsSource="{Binding Points}" HorizontalAlignment="Stretch">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid MinHeight="32" Background="#121212" HorizontalAlignment="Stretch">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="{Binding $parent[UserControl].DataContext.PointNumberColumnWidth}"/>
+                                                    <ColumnDefinition Width="5"/>
+                                                    <ColumnDefinition Width="{Binding $parent[UserControl].DataContext.PointXColumnWidth}"/>
+                                                    <ColumnDefinition Width="5"/>
+                                                    <ColumnDefinition Width="{Binding $parent[UserControl].DataContext.PointYColumnWidth}"/>
+                                                    <ColumnDefinition Width="{Binding $parent[UserControl].DataContext.PointYToOptionalSeparatorWidth}"/>
+                                                    <ColumnDefinition Width="{Binding $parent[UserControl].DataContext.VisiblePointHeightColumnWidth}"/>
+                                                    <ColumnDefinition Width="{Binding $parent[UserControl].DataContext.PointHeightToCodeSeparatorWidth}"/>
+                                                    <ColumnDefinition Width="{Binding $parent[UserControl].DataContext.VisiblePointCodeColumnWidth}"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Grid Grid.Column="0" ColumnDefinitions="Auto,*">
+                                                    <CheckBox IsVisible="{Binding $parent[UserControl].DataContext.IsPointSelectionMode}"
+                                                              Click="PointSelection_Changed"
+                                                              VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Number}" TextTrimming="CharacterEllipsis"
+                                                               Foreground="LightGray" VerticalAlignment="Center" Margin="8,0"/>
+                                                </Grid>
+                                                <TextBlock Grid.Column="2" Text="{Binding X, Converter={StaticResource CoordinateDisplayConverter}}" TextTrimming="CharacterEllipsis"
+                                                           Foreground="LightGray" VerticalAlignment="Center" Margin="8,0"/>
+                                                <TextBlock Grid.Column="4" Text="{Binding Y, Converter={StaticResource CoordinateDisplayConverter}}" TextTrimming="CharacterEllipsis"
+                                                           Foreground="LightGray" VerticalAlignment="Center" Margin="8,0"/>
+                                                <TextBlock Grid.Column="6" Text="{Binding H, Converter={StaticResource CoordinateDisplayConverter}}"
+                                                           MaxWidth="300" TextTrimming="CharacterEllipsis"
+                                                           Foreground="LightGray" VerticalAlignment="Center" Margin="8,0"/>
+                                                <TextBlock Grid.Column="8" Text="{Binding Code}"
+                                                           MaxWidth="400" TextTrimming="CharacterEllipsis"
+                                                           Foreground="LightGray" VerticalAlignment="Center" Margin="8,0"/>
+                                                <Border Grid.Column="1" Background="#050505" Cursor="SizeWestEast" Tag="0"
+                                                        PointerPressed="PointColumnResize_PointerPressed"/>
+                                                <Border Grid.Column="3" Background="#050505" Cursor="SizeWestEast" Tag="1"
+                                                        PointerPressed="PointColumnResize_PointerPressed"/>
+                                                <Border Grid.Column="5" Background="#050505" Cursor="SizeWestEast"
+                                                        IsVisible="{Binding $parent[UserControl].DataContext.ShowOptionalPointColumns}" Tag="2"
+                                                        PointerPressed="PointColumnResize_PointerPressed"/>
+                                                <Border Grid.Column="7" Background="#050505" Cursor="SizeWestEast"
+                                                        IsVisible="{Binding $parent[UserControl].DataContext.ShowBothOptionalPointColumns}" Tag="3"
+                                                        PointerPressed="PointColumnResize_PointerPressed"/>
+                                                <Border Grid.ColumnSpan="9" BorderBrush="#29292C" BorderThickness="0,0,0,1"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                            <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                                <TextBlock Text="{Binding PointStatus}" Foreground="Gray" FontSize="12"
+                                           TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                <Button Grid.Column="1" Content="Kasuj" IsVisible="{Binding IsDeletePointsButtonVisible}"
+                                        Click="DeleteSelectedPoints_Click" Background="#FF5F56" Foreground="White"
+                                        Padding="14,5"/>
+                                <Button Grid.Column="1" Content="Przenumeruj" IsVisible="{Binding IsRenumberPointsButtonVisible}"
+                                        Click="OpenPointRenumberDialog_Click" Background="#27C93F" Foreground="Black"
+                                        Padding="14,5"/>
+                                <Button Grid.Column="1" Content="Przekoduj" IsVisible="{Binding IsRecodePointsButtonVisible}"
+                                        Click="OpenPointRecodeDialog_Click" Background="#27C93F" Foreground="Black"
+                                        Padding="14,5"/>
+                                <Button Grid.Column="1" Content="Oblicz średnią" IsVisible="{Binding IsAveragePointsButtonVisible}"
+                                        Click="CalculateSelectedPointAverage_Click" Background="#27C93F" Foreground="Black"
+                                        Padding="14,5"/>
+                                <Button Grid.Column="1" Content="Porównaj" IsVisible="{Binding IsComparePointsButtonVisible}"
+                                        Click="ShowSelectedPointComparison_Click" Background="#27C93F" Foreground="Black"
+                                        Padding="14,5"/>
+                            </Grid>
+                        </Grid>
+                        <Border Grid.Row="1" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                Margin="0,0,2,2" Background="#4A4A4A" Cursor="BottomRightCorner"
+                                IsVisible="{Binding IsPointListResizeGripVisible}"
+                                PointerPressed="PointListResize_PointerPressed">
+                            <Path Data="M 0,10 L 10,0 M 5,10 L 10,5" Stroke="#AAAAAA" StrokeThickness="1"/>
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <Border x:Name="AddPointWindow"
+                        Canvas.Left="130" Canvas.Top="90" Width="420" Height="370"
+                        MinWidth="320" MinHeight="300"
+                        IsVisible="{Binding IsAddPointWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="AddPointTitleBar_PointerPressed">
+                            <TextBlock Text="Dodaj punkt" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeAddPoint_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeAddPoint_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseAddPoint_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel Grid.Row="1" Margin="20,16" Spacing="8">
+                            <TextBlock Text="Nr punktu" Foreground="LightGray"/>
+                            <TextBox Text="{Binding PointNumber, Mode=TwoWay}"/>
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                <StackPanel>
+                                    <TextBlock Text="X" Foreground="LightGray"/>
+                                    <TextBox Text="{Binding PointX, Mode=TwoWay}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="Y" Foreground="LightGray"/>
+                                    <TextBox Text="{Binding PointY, Mode=TwoWay}"/>
+                                </StackPanel>
+                            </Grid>
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                <StackPanel>
+                                    <TextBlock Text="H" Foreground="LightGray"/>
+                                    <TextBox Text="{Binding PointH, Mode=TwoWay}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="Kod" Foreground="LightGray"/>
+                                    <TextBox Text="{Binding PointCode, Mode=TwoWay}"/>
+                                </StackPanel>
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,6,0,0">
+                                <Button Content="Anuluj" Click="CloseAddPoint_Click"/>
+                                <Button Content="Dodaj" Background="#27C93F" Foreground="Black" Click="SavePoint_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsAddPointResizeGripVisible}"
+                            PointerPressed="AddPointResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsAddPointResizeGripVisible}"
+                            PointerPressed="AddPointResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsAddPointResizeGripVisible}"
+                            PointerPressed="AddPointResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
+                <StackPanel Orientation="Horizontal" Canvas.Left="12" Canvas.Bottom="12" Spacing="8">
+                    <Button IsVisible="{Binding IsPointListTaskbarVisible}" Content="Lista punktów" Click="RestorePointList_Click"/>
+                    <Button IsVisible="{Binding IsAddPointTaskbarVisible}" Content="Dodaj punkt" Click="RestoreAddPoint_Click"/>
+                </StackPanel>
+            </Canvas>
+
+            <Border Grid.Row="0" Grid.RowSpan="3" Background="#99000000"
+                    IsVisible="{Binding IsImportFormatsOpen}">
+                <Border Width="460" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1" CornerRadius="12"
+                        ClipToBounds="True">
+                    <Grid RowDefinitions="42,Auto,*">
+                        <Grid Grid.Row="0" Background="#18181A">
+                            <TextBlock Text="Import punktów" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <Button Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Margin="0,0,14,0" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                    Click="CloseImportFormats_Click" ToolTip.Tip="Zamknij"/>
+                        </Grid>
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="14,10">
+                            <CheckBox Content="Przenumeruj importowane punkty"
+                                      IsChecked="{Binding RenumberImportedPoints, Mode=TwoWay}"
+                                      Foreground="LightGray" VerticalAlignment="Center"/>
+                            <TextBlock Text="Od numeru" Foreground="LightGray" VerticalAlignment="Center"/>
+                            <TextBox Width="90" Text="{Binding ImportedPointStartingNumber, Mode=TwoWay}"
+                                     IsEnabled="{Binding RenumberImportedPoints}"/>
+                        </StackPanel>
+                        <ScrollViewer Grid.Row="2" MaxHeight="510">
+                            <ItemsControl ItemsSource="{Binding ImportFormats}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="#333333" BorderThickness="0,0,0,1">
+                                            <Button Content="{Binding}" Click="ImportFormat_Click"
+                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                    Padding="16,11" Background="Transparent" BorderThickness="0"
+                                                    Foreground="LightGray" FontSize="14" Cursor="Hand"/>
+                                            <Border.Styles>
+                                                <Style Selector="Button:pointerover">
+                                                    <Setter Property="Background" Value="#333333"/>
+                                                    <Setter Property="Foreground" Value="White"/>
+                                                </Style>
+                                            </Border.Styles>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+            </Border>
+
+            <Border Grid.Row="0" Grid.RowSpan="3" Background="#99000000"
+                    IsVisible="{Binding IsExportFormatsOpen}">
+                <Border Width="460" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1" CornerRadius="12"
+                        ClipToBounds="True">
+                    <Grid RowDefinitions="42,*">
+                        <Grid Grid.Row="0" Background="#18181A">
+                            <TextBlock Text="Eksport punktów" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <Button Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Margin="0,0,14,0" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                    Click="CloseExportFormats_Click" ToolTip.Tip="Zamknij"/>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" MaxHeight="510">
+                            <ItemsControl ItemsSource="{Binding ExportFormats}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="#333333" BorderThickness="0,0,0,1">
+                                            <Button Content="{Binding}" Click="ExportFormat_Click"
+                                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                    Padding="16,11" Background="Transparent" BorderThickness="0"
+                                                    Foreground="LightGray" FontSize="14" Cursor="Hand"/>
+                                            <Border.Styles>
+                                                <Style Selector="Button:pointerover">
+                                                    <Setter Property="Background" Value="#333333"/>
+                                                    <Setter Property="Foreground" Value="White"/>
+                                                </Style>
+                                            </Border.Styles>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+            </Border>
+
+            <Border Grid.Row="0" Grid.RowSpan="3" Background="#99000000"
+                    IsVisible="{Binding IsPointExportSelectionOpen}">
+                <Border Width="680" MaxWidth="760" MaxHeight="700"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1" CornerRadius="12"
+                        ClipToBounds="True">
+                    <Grid RowDefinitions="42,Auto,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A">
+                            <TextBlock Text="{Binding SelectedPointExportFormat}" Foreground="White"
+                                       FontWeight="Bold" VerticalAlignment="Center" Margin="16,0"/>
+                            <Button Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Margin="0,0,14,0" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                    Click="ClosePointExportSelection_Click" ToolTip.Tip="Zamknij"/>
+                        </Grid>
+                        <TextBlock Grid.Row="1" Text="Zaznacz punkty do zapisania w pliku:"
+                                   Foreground="LightGray" Margin="16,12"/>
+                        <ScrollViewer Grid.Row="2" Margin="16,0" VerticalScrollBarVisibility="Visible">
+                            <ItemsControl ItemsSource="{Binding PointExportOptions}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid ColumnDefinitions="Auto,*" MinHeight="34">
+                                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                      VerticalAlignment="Center" Margin="4,0,10,0"/>
+                                            <TextBlock Grid.Column="1"
+                                                       Text="{Binding DisplayText}"
+                                                       Foreground="LightGray" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,12" Spacing="8">
+                            <Button Content="Anuluj" Click="ClosePointExportSelection_Click"/>
+                            <Button Content="Zapisz zaznaczone" Background="#27C93F" Foreground="Black"
+                                    Click="ExportSelectedPoints_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Border>
+
+            <Border Background="#99000000" IsVisible="{Binding IsTextImportConfigurationOpen}">
+                <Border Width="700" MaxWidth="700" MaxHeight="650"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1" CornerRadius="12"
+                        ClipToBounds="True">
+                    <Grid RowDefinitions="42,Auto,Auto,Auto,*,Auto,Auto">
+                        <Grid Grid.Row="0" Background="#18181A">
+                            <TextBlock Text="{Binding TextImportTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <Button Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Margin="0,0,14,0" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                    Click="CloseTextImportConfiguration_Click" ToolTip.Tip="Zamknij"/>
+                        </Grid>
+
+                        <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="18" Margin="18,14,18,8">
+                            <StackPanel Spacing="8">
+                                <CheckBox Content="Przenumeruj importowane punkty"
+                                          IsChecked="{Binding RenumberImportedPoints, Mode=TwoWay}"
+                                          Foreground="LightGray"/>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="Numer początkowy" Foreground="LightGray"
+                                               VerticalAlignment="Center"/>
+                                    <TextBox Width="90" Text="{Binding ImportedPointStartingNumber, Mode=TwoWay}"
+                                             IsEnabled="{Binding RenumberImportedPoints}"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <CheckBox Content="Pomiń pierwsze linie" IsChecked="{Binding SkipTextImportLines, Mode=TwoWay}"
+                                              Foreground="LightGray" VerticalAlignment="Center"/>
+                                    <TextBox Width="76" PlaceholderText="Liczba" IsEnabled="{Binding SkipTextImportLines}"
+                                             Text="{Binding TextImportLinesToSkip, Mode=TwoWay}"/>
+                                </StackPanel>
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Separator między kolumnami" Foreground="LightGray"/>
+                                    <ComboBox ItemsSource="{Binding TextImportSeparators}"
+                                              SelectedItem="{Binding SelectedTextImportSeparator, Mode=TwoWay}"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="8">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Separator dziesiętny" Foreground="LightGray"/>
+                                    <ComboBox ItemsSource="{Binding TextImportDecimalSeparators}"
+                                              SelectedItem="{Binding SelectedTextImportDecimalSeparator, Mode=TwoWay}"/>
+                                </StackPanel>
+                                <TextBlock Text="Kolumny do importu" Foreground="LightGray"/>
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <CheckBox Content="NR" IsChecked="{Binding ImportTextNumber, Mode=TwoWay}" Foreground="LightGray"/>
+                                    <CheckBox Content="X" IsChecked="{Binding ImportTextX, Mode=TwoWay}" Foreground="LightGray"/>
+                                    <CheckBox Content="Y" IsChecked="{Binding ImportTextY, Mode=TwoWay}" Foreground="LightGray"/>
+                                    <CheckBox Content="H" IsChecked="{Binding ImportTextH, Mode=TwoWay}" Foreground="LightGray"/>
+                                    <CheckBox Content="Kod" IsChecked="{Binding ImportTextCode, Mode=TwoWay}" Foreground="LightGray"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Grid.Row="2" IsVisible="{Binding IsEwmapaColumnMappingVisible}"
+                              ColumnDefinitions="*,*,*,*,*" ColumnSpacing="8" Margin="18,4,18,8">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Kolumna NR" Foreground="LightGray" FontSize="11"/>
+                                <ComboBox ItemsSource="{Binding TextImportColumnChoices}"
+                                          SelectedIndex="{Binding TextImportNumberColumn, Mode=TwoWay}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Spacing="4">
+                                <TextBlock Text="Kolumna X" Foreground="LightGray" FontSize="11"/>
+                                <ComboBox ItemsSource="{Binding TextImportColumnChoices}"
+                                          SelectedIndex="{Binding TextImportXColumn, Mode=TwoWay}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Spacing="4">
+                                <TextBlock Text="Kolumna Y" Foreground="LightGray" FontSize="11"/>
+                                <ComboBox ItemsSource="{Binding TextImportColumnChoices}"
+                                          SelectedIndex="{Binding TextImportYColumn, Mode=TwoWay}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="3" Spacing="4">
+                                <TextBlock Text="Kolumna H" Foreground="LightGray" FontSize="11"/>
+                                <ComboBox ItemsSource="{Binding TextImportColumnChoices}"
+                                          SelectedIndex="{Binding TextImportHColumn, Mode=TwoWay}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="4" Spacing="4">
+                                <TextBlock Text="Kolumna Kod" Foreground="LightGray" FontSize="11"/>
+                                <ComboBox ItemsSource="{Binding TextImportColumnChoices}"
+                                          SelectedIndex="{Binding TextImportCodeColumn, Mode=TwoWay}"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock Grid.Row="3" Text="Podgląd pierwszych 5 wierszy" Foreground="White"
+                                   FontWeight="Bold" Margin="18,8,18,6"/>
+                        <ScrollViewer Grid.Row="4" MaxHeight="180" Margin="18,0" VerticalScrollBarVisibility="Visible">
+                            <ItemsControl ItemsSource="{Binding TextImportPreviewRows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="8,6">
+                                            <TextBlock Text="{Binding}" Foreground="LightGray"
+                                                       FontSize="12" TextWrapping="Wrap"/>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <TextBlock Grid.Row="5" Text="{Binding TextImportValidationMessage}" Foreground="#FF7777"
+                                   Margin="18,8" TextWrapping="Wrap"/>
+                        <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="18,8,18,14" Spacing="8">
+                            <Button Content="Anuluj" Click="CloseTextImportConfiguration_Click"/>
+                            <Button Content="Importuj" IsEnabled="{Binding CanConfirmTextImport}"
+                                    Background="#27C93F" Foreground="Black" Click="ConfirmTextImport_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Border>
+
+            <Border Background="#99000000" IsVisible="{Binding IsCsvImportConfigurationOpen}">
+                <Border Width="600" MaxWidth="600" MaxHeight="560"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1" CornerRadius="12"
+                        ClipToBounds="True">
+                    <Grid RowDefinitions="42,Auto,Auto,*,Auto,Auto">
+                        <Grid Grid.Row="0" Background="#18181A">
+                            <TextBlock Text="{Binding CsvImportTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <Button Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Margin="0,0,14,0" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                    Click="CloseCsvImportConfiguration_Click" ToolTip.Tip="Zamknij"/>
+                        </Grid>
+                        <StackPanel Grid.Row="1" Margin="18,16,18,8" Spacing="8">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
+                                <TextBlock Text="Pomiń" Foreground="LightGray" VerticalAlignment="Center"/>
+                                <TextBox Width="76" PlaceholderText="0"
+                                         Text="{Binding TextImportLinesToSkip, Mode=TwoWay}"/>
+                                <TextBlock Text="wierszy" Foreground="LightGray" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <CheckBox Content="Przenumeruj importowane punkty"
+                                          IsChecked="{Binding RenumberImportedPoints, Mode=TwoWay}"
+                                          Foreground="LightGray"/>
+                                <TextBox Width="90" Text="{Binding ImportedPointStartingNumber, Mode=TwoWay}"
+                                         IsEnabled="{Binding RenumberImportedPoints}"/>
+                            </StackPanel>
+                        </StackPanel>
+                        <TextBlock Grid.Row="2" Text="Podgląd pierwszych 5 wierszy" Foreground="White"
+                                   FontWeight="Bold" Margin="18,8,18,6"/>
+                        <ScrollViewer Grid.Row="3" MaxHeight="260" Margin="18,0" VerticalScrollBarVisibility="Visible">
+                            <ItemsControl ItemsSource="{Binding TextImportPreviewRows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="8,6">
+                                            <TextBlock Text="{Binding}" Foreground="LightGray"
+                                                       FontSize="12" TextWrapping="Wrap"/>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <TextBlock Grid.Row="4" Text="{Binding TextImportValidationMessage}" Foreground="#FF7777"
+                                   Margin="18,8" TextWrapping="Wrap"/>
+                        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="18,8,18,14" Spacing="8">
+                            <Button Content="Anuluj" Click="CloseCsvImportConfiguration_Click"/>
+                            <Button Content="Importuj" IsEnabled="{Binding CanConfirmTextImport}"
+                                    Background="#27C93F" Foreground="Black" Click="ConfirmCsvImport_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Border>
+
+            <Border Background="#99000000" IsVisible="{Binding IsDxfImportConfigurationOpen}">
+                <Border Width="620" MaxWidth="700" MaxHeight="620"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1" CornerRadius="12"
+                        Padding="20" ClipToBounds="True">
+                    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+                        <StackPanel Spacing="5" Margin="0,0,0,14">
+                            <TextBlock Text="Import punktów z pliku CAD" Foreground="White"
+                                       FontSize="18" FontWeight="Bold"/>
+                            <TextBlock Text="Wybierz warstwy zawierające punkty. Kod każdego punktu będzie nazwą jego warstwy."
+                                       Foreground="LightGray" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                            <TextBlock Text="Warstwa" Foreground="Gray"/>
+                            <TextBlock Grid.Column="1" Text="Liczba punktów" Foreground="Gray"/>
+                        </Grid>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
+                            <CheckBox Content="Przenumeruj importowane punkty"
+                                      IsChecked="{Binding RenumberImportedPoints, Mode=TwoWay}"
+                                      Foreground="LightGray" VerticalAlignment="Center"/>
+                            <TextBlock Text="Numer początkowy" Foreground="LightGray"
+                                       VerticalAlignment="Center"/>
+                            <TextBox Width="90" Text="{Binding ImportedPointStartingNumber, Mode=TwoWay}"
+                                     IsEnabled="{Binding RenumberImportedPoints}"/>
+                        </StackPanel>
+                        <Border Grid.Row="3" Background="#18181A" BorderBrush="#333333" BorderThickness="1"
+                                CornerRadius="6" ClipToBounds="True">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding DxfImportLayers}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="*,Auto" MinHeight="36" Margin="8,2">
+                                                <CheckBox Content="{Binding LayerName}" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                          Foreground="LightGray" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding PointCount}" Foreground="LightGray"
+                                                           VerticalAlignment="Center" Margin="12,0,4,0"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Border>
+                        <TextBlock Grid.Row="4" Text="{Binding DxfImportStatus}" Foreground="#FF7777"
+                                   Margin="2,10" TextWrapping="Wrap"/>
+                        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Spacing="8" Margin="0,14,0,0">
+                            <Button Content="Anuluj" Click="CloseDxfImportConfiguration_Click"/>
+                            <Button Content="Importuj zaznaczone warstwy" Background="#27C93F" Foreground="Black"
+                                    Click="ImportSelectedDxfPointLayers_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Border>
+
+            <Border Background="#99000000" IsVisible="{Binding IsImportNotificationOpen}">
+                <Border Width="420" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1" CornerRadius="12"
+                        Padding="24">
+                    <StackPanel Spacing="20">
+                        <TextBlock Text="{Binding ImportNotificationText}" Foreground="White"
+                                   FontSize="16" FontWeight="Bold" TextWrapping="Wrap"/>
+                        <Button Content="Zamknij" HorizontalAlignment="Right"
+                                Click="CloseImportNotification_Click"/>
+                    </StackPanel>
+                </Border>
+            </Border>
+
+            <Border Background="#99000000" IsVisible="{Binding IsPointRenumberDialogOpen}">
+                <Border Width="420" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1" CornerRadius="12"
+                        Padding="24">
+                    <StackPanel Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="Zanumeruj od" Foreground="White" VerticalAlignment="Center"/>
+                            <TextBox Width="120" Text="{Binding RenumberStartingNumber, Mode=TwoWay}"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding PointRenumberValidationMessage}" Foreground="#FF7777"
+                                   TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                            <Button Content="Anuluj" Click="ClosePointRenumberDialog_Click"/>
+                            <Button Content="Przenumeruj" IsEnabled="{Binding CanApplyPointRenumbering}"
+                                    Background="#27C93F" Foreground="Black"
+                                    Click="ApplyPointRenumbering_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Border>
+
+            <Border Background="#99000000" IsVisible="{Binding IsPointRecodeDialogOpen}">
+                <Border Width="420" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1" CornerRadius="12"
+                        Padding="24">
+                    <StackPanel Spacing="14">
+                        <TextBlock Text="Zmień kod na" Foreground="White" FontSize="18" FontWeight="Bold"/>
+                        <TextBox Text="{Binding NewPointCode, Mode=TwoWay}"/>
+                        <TextBlock Text="Kod może zawierać wyłącznie litery i cyfry."
+                                   Foreground="Gray" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                            <Button Content="Anuluj" Click="ClosePointRecodeDialog_Click"/>
+                            <Button Content="Zmień kod" IsEnabled="{Binding CanApplyPointRecoding}"
+                                    Background="#27C93F" Foreground="Black" Click="ApplyPointRecoding_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Border>
+
+            <Border Background="#99000000" IsVisible="{Binding IsPointAverageDialogOpen}">
+                <Border Width="460" MaxWidth="460" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1" CornerRadius="12"
+                        Padding="24">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Zapisz uśredniony punkt" Foreground="White" FontSize="18" FontWeight="Bold"/>
+                        <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="7">
+                            <TextBlock Text="NR" Foreground="LightGray" VerticalAlignment="Center"/>
+                            <TextBox Grid.Column="1" Text="{Binding AveragePointNumber, Mode=TwoWay}"/>
+                            <TextBlock Grid.Row="1" Text="X" Foreground="LightGray" VerticalAlignment="Center"/>
+                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding AveragePointX}" IsReadOnly="True"/>
+                            <TextBlock Grid.Row="2" Text="Y" Foreground="LightGray" VerticalAlignment="Center"/>
+                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding AveragePointY}" IsReadOnly="True"/>
+                            <TextBlock Grid.Row="3" Text="H" Foreground="LightGray" VerticalAlignment="Center"/>
+                            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding AveragePointH}" IsReadOnly="True"/>
+                            <TextBlock Grid.Row="4" Text="Kod" Foreground="LightGray" VerticalAlignment="Center"/>
+                            <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding AveragePointCode, Mode=TwoWay}"/>
+                        </Grid>
+                        <TextBlock Text="{Binding AveragePointInfo}" Foreground="Gray" TextWrapping="Wrap"/>
+                        <TextBlock Text="Sprawdź i zatwierdź kod punktu przed zapisem."
+                                   Foreground="Gray" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                            <Button Content="Anuluj" Click="ClosePointAverageDialog_Click"/>
+                            <Button Content="Zapisz" IsEnabled="{Binding CanSaveAveragePoint}"
+                                    Background="#27C93F" Foreground="Black" Click="SaveAveragePoint_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Border>
+
+            <Border Background="#99000000" IsVisible="{Binding IsPointComparisonDialogOpen}">
+                <Border Width="660" MaxWidth="660" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1" CornerRadius="12"
+                        Padding="20" ClipToBounds="True">
+                    <Grid RowDefinitions="Auto,Auto,*,Auto">
+                        <TextBlock Text="Porównanie współrzędnych" Foreground="White" FontSize="18"
+                                   FontWeight="Bold" Margin="0,0,0,12"/>
+                        <Grid Grid.Row="1" ColumnDefinitions="110,*,*,100" Margin="0,0,0,6">
+                            <TextBlock Text="Pole" Foreground="Gray"/>
+                            <TextBlock Grid.Column="1" Text="Punkt 1" Foreground="Gray"/>
+                            <TextBlock Grid.Column="2" Text="Punkt 2" Foreground="Gray"/>
+                            <TextBlock Grid.Column="3" Text="Różnica" Foreground="Gray"/>
+                        </Grid>
+                        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding PointComparisonRows}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid ColumnDefinitions="110,*,*,100" MinHeight="32">
+                                            <TextBlock Text="{Binding Field}" Foreground="LightGray" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding FirstValue}" Foreground="LightGray"
+                                                       VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding SecondValue}" Foreground="LightGray"
+                                                       VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <TextBlock Grid.Column="3" Text="{Binding Difference}" Foreground="{Binding DifferenceBrush}"
+                                                       VerticalAlignment="Center" FontWeight="Bold"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                            <Button Content="Zamknij" Click="ClosePointComparisonDialog_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Border>
+        </Grid>
     </Grid>
 </UserControl>

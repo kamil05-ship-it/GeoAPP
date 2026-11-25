@@ -1,11 +1,806 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
+using GeoAPP.Models;
+using GeoAPP.Services;
+using GeoAPP.ViewModels;
 
 namespace GeoAPP.Views;
 
 public partial class ObliczeniaView : UserControl
 {
+    private enum ResizeMode
+    {
+        Bottom,
+        BottomLeft,
+        BottomRight
+    }
+
+    private Point? _dragStart;
+    private Border? _draggedWindow;
+    private IPointer? _dragPointer;
+    private Border? _resizedWindow;
+    private IPointer? _resizePointer;
+    private Point _resizeStart;
+    private Size _resizeStartSize;
+    private Point _resizeStartPosition;
+    private ResizeMode _resizeMode;
+    private int? _resizedColumnPairLeft;
+    private int _resizedColumnPairRight;
+    private bool _resizingRightmostColumn;
+    private double _columnResizeStartX;
+    private double _columnResizeStartLeftWidth;
+    private double _columnResizeStartRightWidth;
+    private double _columnResizeStartLeftWeight;
+    private double _columnResizeStartRightWeight;
+    private Rect _pointListRestoreBounds;
+    private Rect _addPointRestoreBounds;
+
     public ObliczeniaView()
     {
         InitializeComponent();
+        Loaded += (_, _) => ViewModel?.RefreshPointCoordinateDisplays();
+        LocalizationService.LanguageChanged += OnLanguageChanged;
+    }
+
+    private ObliczeniaViewModel? ViewModel => DataContext as ObliczeniaViewModel;
+
+    private void OnLanguageChanged() => ViewModel?.RefreshPointCoordinateDisplays();
+
+    private void ListaPunktow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenPointList();
+
+    private void DodajPunkt_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenAddPoint();
+
+    private void ImportPunktow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenImportFormats();
+
+    private void EksportPunktow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenExportFormats();
+
+    private void CloseExportFormats_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseExportFormats();
+
+    private void ExportFormat_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is Button { Content: string label })
+            ViewModel?.BeginPointExport(label);
+    }
+
+    private void ClosePointExportSelection_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.ClosePointExportSelection();
+
+    private async void ExportSelectedPoints_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (ViewModel is not { } viewModel) return;
+        if (viewModel.GetSelectedExportPoints().Count == 0)
+        {
+            viewModel.ReportPointError("Zaznacz co najmniej jeden punkt do eksportu.");
+            return;
+        }
+        if (TopLevel.GetTopLevel(this) is not { } topLevel)
+        {
+            viewModel.ReportPointError("Nie można otworzyć okna zapisu pliku.");
+            return;
+        }
+
+        string format = viewModel.GetExportFormatKey(viewModel.SelectedPointExportFormat);
+        string extension = format switch
+        {
+            "Plik tekstowy (.txt)" or "EWMapa ASCII (.txt)" => ".txt",
+            "Plik CSV (.csv)" => ".csv",
+            "Plik DXF/DWG" => ".dxf",
+            "GI2000 (.gi2000)" => ".gi2000",
+            "MIF (MapInfo 3.0)" => ".mif",
+            "DGN (MicroStation)" => ".dgn",
+            "WMF" => ".wmf",
+            "Leica GSI" => ".gsi",
+            "SHP (QGIS, ArcGIS)" => ".shp",
+            _ => throw new InvalidOperationException($"Nieobsługiwany format eksportu: {format}")
+        };
+        string[] patterns = format == "Plik DXF/DWG"
+            ? ["*.dxf", "*.dwg"]
+            : [$"*{extension}"];
+
+        try
+        {
+            IStorageFile? file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = format,
+                SuggestedFileName = $"punkty{extension}",
+                DefaultExtension = extension[1..],
+                FileTypeChoices = [new FilePickerFileType(format) { Patterns = patterns }]
+            });
+            if (file is null) return;
+            viewModel.ExportSelectedPoints(file.Path.LocalPath);
+        }
+        catch (IOException ex)
+        {
+            viewModel.ReportPointError($"Nie udało się zapisać eksportu: {ex.Message}");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            viewModel.ReportPointError($"Brak uprawnień do zapisu eksportu: {ex.Message}");
+        }
+        catch (InvalidDataException ex)
+        {
+            viewModel.ReportPointError($"Nie można wyeksportować punktów: {ex.Message}");
+        }
+        catch (NotSupportedException ex)
+        {
+            viewModel.ReportPointError($"Nieobsługiwany format eksportu: {ex.Message}");
+        }
+        catch (FormatException ex)
+        {
+            viewModel.ReportPointError($"Eksport zawiera nieprawidłową współrzędną: {ex.Message}");
+        }
+    }
+
+    private void CloseImportFormats_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseImportFormats();
+
+    private async void ImportFormat_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is not Button { Content: string label } || ViewModel is not { } viewModel) return;
+        string format = viewModel.GetImportFormatKey(label);
+
+        viewModel.CloseImportFormats();
+        if (format is not ("Import z postaci tekstowej" or "Import z pliku csv" or
+            "Import z pliku dxf/dwg" or "Import z starego pliku dxf" or
+            "Import z pliku DGN" or "Import z pliku GI2000" or "Import z pliku Geo-Info" or
+            "Import z pliku EWMAPA" or
+            "Import z innego projektu"))
+        {
+            viewModel.ReportPointError($"Import dla formatu „{format}” nie jest jeszcze dostępny.");
+            return;
+        }
+
+        if (TopLevel.GetTopLevel(this) is not { } topLevel)
+        {
+            ViewModel?.ReportPointError("Nie można otworzyć okna wyboru pliku.");
+            return;
+        }
+
+        try
+        {
+            bool isTextImport = format == "Import z postaci tekstowej";
+            bool isCsvImport = format == "Import z pliku csv";
+            bool isDxfImport = format is "Import z pliku dxf/dwg" or "Import z starego pliku dxf";
+            bool isDgnImport = format == "Import z pliku DGN";
+            bool isGi2000Import = format == "Import z pliku GI2000";
+            bool isGeoInfoG86Import = format == "Import z pliku Geo-Info";
+            bool isEwmapaImport = format == "Import z pliku EWMAPA";
+            bool isOtherProjectImport = format == "Import z innego projektu";
+            bool isLegacyDxfImport = format == "Import z starego pliku dxf";
+            var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = format,
+                AllowMultiple = false,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType(isTextImport
+                        ? "Pliki tekstowe"
+                        : isCsvImport
+                            ? "Pliki CSV i arkusze OpenDocument"
+                            : isDxfImport
+                                ? "Pliki CAD DXF/DWG"
+                                : isDgnImport
+                                    ? "Pliki MicroStation DGN"
+                                : isGi2000Import
+                                    ? "Pliki GI2000"
+                                    : isGeoInfoG86Import
+                                        ? "Pliki Geo-Info G-86"
+                                            : isEwmapaImport
+                                                ? "Pliki tekstowe EWMAPA ASCII"
+                                                : "Projekty GeoAPP")
+                    {
+                        Patterns = isTextImport
+                            ? ["*.txt"]
+                            : isCsvImport
+                                ? ["*.csv", "*.ods"]
+                                : isDxfImport
+                                    ? isLegacyDxfImport ? ["*.dxf"] : ["*.dxf", "*.dwg"]
+                                    : isDgnImport
+                                        ? ["*.dgn"]
+                                    : isGi2000Import
+                                        ? ["*.gi2000", "*.gi2", "*.txt"]
+                                        : isGeoInfoG86Import
+                                            ? ["*.g86"]
+                                            : isEwmapaImport ? ["*.txt", "*.asc"] : ["*.prj"]
+                    }
+                ]
+            });
+
+            if (files.Count == 0) return;
+            string extension = Path.GetExtension(files[0].Name);
+            bool isOdsImport = extension.Equals(".ods", StringComparison.OrdinalIgnoreCase);
+            bool isDwgImport = isDxfImport && !isLegacyDxfImport &&
+                               extension.Equals(".dwg", StringComparison.OrdinalIgnoreCase);
+            bool isDxfFile = extension.Equals(".dxf", StringComparison.OrdinalIgnoreCase);
+            if (isDgnImport && !extension.Equals(".dgn", StringComparison.OrdinalIgnoreCase))
+            {
+                viewModel.ReportPointError("Wybierz plik MicroStation z rozszerzeniem .dgn.");
+                return;
+            }
+            if (isCsvImport && !extension.Equals(".csv", StringComparison.OrdinalIgnoreCase) && !isOdsImport)
+            {
+                viewModel.ReportPointError("Wybierz plik z rozszerzeniem .csv lub .ods.");
+                return;
+            }
+            if (isDxfImport && !isDwgImport && !isDxfFile)
+            {
+                viewModel.ReportPointError(isLegacyDxfImport
+                    ? "Wybierz plik z rozszerzeniem .dxf."
+                    : "Wybierz plik z rozszerzeniem .dxf lub .dwg.");
+                return;
+            }
+            if (isOtherProjectImport && !extension.Equals(".prj", StringComparison.OrdinalIgnoreCase))
+            {
+                viewModel.ReportPointError("Wybierz projekt GeoAPP z rozszerzeniem .prj.");
+                return;
+            }
+            if (isEwmapaImport && !extension.Equals(".txt", StringComparison.OrdinalIgnoreCase) &&
+                !extension.Equals(".asc", StringComparison.OrdinalIgnoreCase))
+            {
+                viewModel.ReportPointError("Wybierz tekstowy plik ASCII EWMAPA z rozszerzeniem .txt lub .asc.");
+                return;
+            }
+
+            await using var stream = await files[0].OpenReadAsync();
+            if (isTextImport)
+            {
+                using var reader = new StreamReader(stream);
+                viewModel.ConfigureTextImport(await reader.ReadToEndAsync(), files[0].Name);
+            }
+            else if (isCsvImport)
+            {
+                string contents;
+                if (isOdsImport)
+                {
+                    contents = OpenDocumentSpreadsheetReader.ReadFirstSheet(stream);
+                }
+                else
+                {
+                    using var reader = new StreamReader(stream);
+                    contents = await reader.ReadToEndAsync();
+                }
+
+                viewModel.ConfigureCsvImport(contents, isOdsImport, files[0].Name);
+            }
+            else if (isDxfImport)
+            {
+                viewModel.ConfigureDxfPointImport(stream, files[0].Name, isDwgImport);
+            }
+            else if (isDgnImport)
+            {
+                viewModel.ImportSurveyPoints(
+                    DgnPointReader.ReadPoints(files[0].Path.LocalPath),
+                    files[0].Name,
+                    "DGN",
+                    format);
+            }
+            else if (isOtherProjectImport)
+            {
+                ProjectData project = ProjectArchiveStore.ReadArchive(files[0].Path.LocalPath);
+                viewModel.ImportSurveyPoints(project.Points, files[0].Name, "GeoAPP .prj", format);
+            }
+            else if (isGi2000Import)
+            {
+                using var buffer = new MemoryStream();
+                await stream.CopyToAsync(buffer);
+                viewModel.ImportGi2000Points(DecodeGi2000Text(buffer.ToArray()), files[0].Name);
+            }
+            else if (isGeoInfoG86Import)
+            {
+                using var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true);
+                viewModel.ConfigureTextImport(await reader.ReadToEndAsync(), files[0].Name, format);
+            }
+            else if (isEwmapaImport)
+            {
+                using var reader = new StreamReader(stream, detectEncodingFromByteOrderMarks: true);
+                viewModel.ConfigureTextImport(await reader.ReadToEndAsync(), files[0].Name, format);
+            }
+
+            else
+            {
+                using var reader = new StreamReader(stream);
+                string contents = await reader.ReadToEndAsync();
+                viewModel.ImportPoints(contents.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
+            }
+        }
+        catch (IOException ex)
+        {
+            ViewModel?.ReportPointError($"Nie udało się odczytać pliku importu: {ex.Message}");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            ViewModel?.ReportPointError($"Brak uprawnień do odczytu pliku importu: {ex.Message}");
+        }
+        catch (System.Xml.XmlException ex)
+        {
+            ViewModel?.ReportPointError($"Plik ODS zawiera nieprawidłowe dane XML: {ex.Message}");
+        }
+        catch (InvalidDataException ex)
+        {
+            ViewModel?.ReportPointError($"{format}: {ex.Message}");
+        }
+    }
+
+    private static string DecodeGi2000Text(byte[] content)
+    {
+        try
+        {
+            return new UTF8Encoding(false, true).GetString(content);
+        }
+        catch (DecoderFallbackException)
+        {
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            return Encoding.GetEncoding(1250).GetString(content);
+        }
+    }
+
+    private void CloseTextImportConfiguration_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseTextImportConfiguration();
+
+    private void ConfirmTextImport_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.ImportConfiguredText();
+
+    private void CloseCsvImportConfiguration_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseCsvImportConfiguration();
+
+    private void ConfirmCsvImport_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.ImportConfiguredText();
+
+    private void CloseImportNotification_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseImportNotification();
+
+    private void CloseDxfImportConfiguration_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseDxfImportConfiguration();
+
+    private void ImportSelectedDxfPointLayers_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.ImportSelectedDxfPointLayers();
+
+    private void TogglePointDeleteMode_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        TogglePointDeleteMode();
+
+    private void TogglePointDeleteMode()
+    {
+        ViewModel?.TogglePointDeleteMode();
+        ResetVisiblePointSelections();
+    }
+
+    private void RenumberPoints_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ViewModel?.TogglePointRenumberMode();
+        ResetVisiblePointSelections();
+    }
+
+    private void RenumberPointsFromMenu_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (ViewModel is not { } viewModel) return;
+        PreparePointSelection(viewModel.TogglePointRenumberMode);
+    }
+
+    private void RecodingPoints_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (ViewModel is { } viewModel) PreparePointSelection(viewModel.StartPointRecodingMode);
+    }
+
+    private void AveragePoints_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (ViewModel is { } viewModel) PreparePointSelection(viewModel.StartPointAveragingMode);
+    }
+
+    private void ComparePoints_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (ViewModel is { } viewModel) PreparePointSelection(viewModel.StartPointComparingMode);
+    }
+
+    private void RecodingPointsFromMenu_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (ViewModel is { } viewModel) PreparePointSelection(viewModel.StartPointRecodingMode);
+    }
+
+    private void AveragePointsFromMenu_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (ViewModel is { } viewModel) PreparePointSelection(viewModel.StartPointAveragingMode);
+    }
+
+    private void ComparePointsFromMenu_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (ViewModel is { } viewModel) PreparePointSelection(viewModel.StartPointComparingMode);
+    }
+
+    private void PreparePointSelection(Action startSelection)
+    {
+        if (ViewModel is not { } viewModel) return;
+        if (viewModel.IsPointListOpen) viewModel.RestorePointList();
+        else viewModel.OpenPointList();
+        startSelection();
+        ResetVisiblePointSelections();
+    }
+
+    private void OpenPointRenumberDialog_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenPointRenumberDialog();
+
+    private void ClosePointRenumberDialog_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ViewModel?.ClosePointRenumberDialog();
+        ResetVisiblePointSelections();
+    }
+
+    private void ApplyPointRenumbering_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ViewModel?.ApplyPointRenumbering();
+        ResetVisiblePointSelections();
+    }
+
+    private void OpenPointRecodeDialog_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenPointRecodingDialog();
+
+    private void ClosePointRecodeDialog_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ViewModel?.ClosePointRecodingDialog();
+        ResetVisiblePointSelections();
+    }
+
+    private void ApplyPointRecoding_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ViewModel?.ApplyPointRecoding();
+        ResetVisiblePointSelections();
+    }
+
+    private void CalculateSelectedPointAverage_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ViewModel?.CalculateSelectedPointAverage();
+        ResetVisiblePointSelections();
+    }
+
+    private void ClosePointAverageDialog_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.ClosePointAverageDialog();
+
+    private void SaveAveragePoint_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.SaveAveragePoint();
+
+    private void ShowSelectedPointComparison_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ViewModel?.ShowSelectedPointComparison();
+        ResetVisiblePointSelections();
+    }
+
+    private void ClosePointComparisonDialog_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.ClosePointComparisonDialog();
+
+    private void ResetVisiblePointSelections()
+    {
+        foreach (CheckBox checkBox in PointListWindow.GetVisualDescendants().OfType<CheckBox>())
+            checkBox.IsChecked = false;
+    }
+
+    private void PointSelection_Changed(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is not CheckBox { DataContext: SurveyPoint point, IsChecked: bool isChecked } ||
+            ViewModel is not { } viewModel) return;
+        if (viewModel.IsPointComparingMode && isChecked && viewModel.SelectedPointComparisonCount >= 2)
+        {
+            viewModel.ReportPointError("Można zaznaczyć maksymalnie dwa punkty do porównania.");
+            ((CheckBox)sender).IsChecked = false;
+            return;
+        }
+        viewModel.SetPointDeleteSelection(point, isChecked);
+    }
+
+    private void DeleteSelectedPoints_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.DeleteSelectedPoints();
+
+    private void MinimizePointList_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizePointList();
+
+    private void MaximizePointList_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(PointListWindow, ref _pointListRestoreBounds, ViewModel?.IsPointListMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsPointListMaximized = value; });
+    }
+
+    private void ClosePointList_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.ClosePointList();
+
+    private void RestorePointList_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestorePointList();
+
+    private void MinimizeAddPoint_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeAddPoint();
+
+    private void MaximizeAddPoint_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(AddPointWindow, ref _addPointRestoreBounds, ViewModel?.IsAddPointMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsAddPointMaximized = value; });
+    }
+
+    private void CloseAddPoint_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseAddPoint();
+
+    private void RestoreAddPoint_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreAddPoint();
+
+    private void SavePoint_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.AddPoint();
+
+    private void PointListResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginResize(PointListWindow, e, ViewModel?.IsPointListMaximized == true, ResizeMode.BottomRight);
+
+    private void AddPointResize_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Border { Tag: string resizeMode }) return;
+        ResizeMode mode = resizeMode switch
+        {
+            "Bottom" => ResizeMode.Bottom,
+            "BottomLeft" => ResizeMode.BottomLeft,
+            "BottomRight" => ResizeMode.BottomRight,
+            _ => throw new ArgumentOutOfRangeException(nameof(resizeMode), resizeMode, "Nieznany uchwyt zmiany rozmiaru.")
+        };
+        BeginResize(AddPointWindow, e, ViewModel?.IsAddPointMaximized == true, mode);
+    }
+
+    private void BeginResize(Border window, PointerPressedEventArgs e, bool isMaximized, ResizeMode mode)
+    {
+        if (isMaximized || !e.GetCurrentPoint(window).Properties.IsLeftButtonPressed) return;
+
+        _resizedWindow = window;
+        _resizeMode = mode;
+        _resizePointer = e.Pointer;
+        _resizeStart = e.GetPosition(WorkspaceCanvas);
+        _resizeStartSize = window.Bounds.Size;
+        _resizeStartPosition = new Point(Canvas.GetLeft(window), Canvas.GetTop(window));
+        _resizePointer.Capture(window);
+        e.Handled = true;
+    }
+
+    private void PointColumnResize_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Border { Tag: string resizeTag } ||
+            ViewModel is not { } viewModel ||
+            !e.GetCurrentPoint(PointListHeaderGrid).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        if (!int.TryParse(resizeTag, out int dividerIndex)) return;
+
+        var visibleColumns = new List<int> { 0, 1, 2 };
+        if (viewModel.ShowPointHeight) visibleColumns.Add(3);
+        if (viewModel.ShowPointCode) visibleColumns.Add(4);
+        if (dividerIndex < 0 || dividerIndex >= visibleColumns.Count - 1) return;
+
+        _resizedColumnPairLeft = visibleColumns[dividerIndex];
+        _resizedColumnPairRight = visibleColumns[dividerIndex + 1];
+        _resizingRightmostColumn = _resizedColumnPairRight == visibleColumns[^1];
+        _columnResizeStartX = e.GetPosition(PointListHeaderGrid).X;
+        _columnResizeStartLeftWidth =
+            PointListHeaderGrid.ColumnDefinitions[GetVisualColumnIndex(_resizedColumnPairLeft.Value)].ActualWidth;
+        _columnResizeStartRightWidth =
+            PointListHeaderGrid.ColumnDefinitions[GetVisualColumnIndex(_resizedColumnPairRight)].ActualWidth;
+        _columnResizeStartLeftWeight =
+            GetColumnWidth(viewModel, _resizedColumnPairLeft.Value).Value;
+        _columnResizeStartRightWeight =
+            GetColumnWidth(viewModel, _resizedColumnPairRight).Value;
+        _resizePointer = e.Pointer;
+        _resizePointer.Capture(this);
+        e.Handled = true;
+    }
+
+    private static double GetMinimumColumnWidth(int columnIndex) => columnIndex switch
+    {
+        0 => 68,
+        1 or 2 => 90,
+        3 => 64,
+        4 => 72,
+        _ => throw new ArgumentOutOfRangeException(nameof(columnIndex))
+    };
+
+    private static GridLength GetColumnWidth(ObliczeniaViewModel viewModel, int columnIndex) =>
+        columnIndex switch
+        {
+            0 => viewModel.PointNumberColumnWidth,
+            1 => viewModel.PointXColumnWidth,
+            2 => viewModel.PointYColumnWidth,
+            3 => viewModel.PointHeightColumnWidth,
+            4 => viewModel.PointCodeColumnWidth,
+            _ => throw new ArgumentOutOfRangeException(nameof(columnIndex))
+        };
+
+    private static void SetColumnWidth(ObliczeniaViewModel viewModel, int columnIndex, double width)
+    {
+        var columnWidth = new GridLength(width, GridUnitType.Star);
+        switch (columnIndex)
+        {
+            case 0:
+                viewModel.PointNumberColumnWidth = columnWidth;
+                break;
+            case 1:
+                viewModel.PointXColumnWidth = columnWidth;
+                break;
+            case 2:
+                viewModel.PointYColumnWidth = columnWidth;
+                break;
+            case 3:
+                viewModel.PointHeightColumnWidth = columnWidth;
+                break;
+            case 4:
+                viewModel.PointCodeColumnWidth = columnWidth;
+                break;
+        }
+    }
+
+    private static int GetVisualColumnIndex(int columnIndex) => columnIndex * 2;
+
+    private void ToggleMaximize(Border window, ref Rect restoreBounds, bool isMaximized, Action<bool> setMaximized)
+    {
+        if (isMaximized)
+        {
+            window.Width = restoreBounds.Width;
+            window.Height = restoreBounds.Height;
+            Canvas.SetLeft(window, restoreBounds.X);
+            Canvas.SetTop(window, restoreBounds.Y);
+            setMaximized(false);
+            return;
+        }
+
+        restoreBounds = new Rect(Canvas.GetLeft(window), Canvas.GetTop(window),
+            window.Bounds.Width, window.Bounds.Height);
+        Maximize(window);
+        setMaximized(true);
+    }
+
+    private void Workspace_SizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        if (ViewModel?.IsPointListMaximized == true) Maximize(PointListWindow);
+        if (ViewModel?.IsAddPointMaximized == true) Maximize(AddPointWindow);
+    }
+
+    private void Maximize(Border window)
+    {
+        window.Width = WorkspaceCanvas.Bounds.Width;
+        window.Height = WorkspaceCanvas.Bounds.Height;
+        Canvas.SetLeft(window, 0);
+        Canvas.SetTop(window, 0);
+    }
+
+    private void PointListTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(PointListWindow, e);
+
+    private void AddPointTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(AddPointWindow, e);
+
+    private void BeginDrag(Border window, PointerPressedEventArgs e)
+    {
+        for (Control? source = e.Source as Control;
+             source is not null && !ReferenceEquals(source, window);
+             source = source.Parent as Control)
+        {
+            if (source is Button) return;
+        }
+
+        if (e.GetCurrentPoint(window).Properties.IsLeftButtonPressed &&
+            (ViewModel?.IsPointListMaximized != true && ReferenceEquals(window, PointListWindow) ||
+             ViewModel?.IsAddPointMaximized != true && ReferenceEquals(window, AddPointWindow)))
+        {
+            _draggedWindow = window;
+            _dragPointer = e.Pointer;
+            _dragStart = e.GetPosition(WorkspaceCanvas);
+            _dragPointer.Capture(window);
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (_resizedColumnPairLeft is int leftColumnIndex && ViewModel is { } pairViewModel)
+        {
+            double currentX = e.GetPosition(PointListHeaderGrid).X;
+            double delta = currentX - _columnResizeStartX;
+            if (_resizingRightmostColumn)
+            {
+                double rightmostMinimumDelta = GetMinimumColumnWidth(2) - _columnResizeStartLeftWidth;
+                double rightmostMaximumDelta = _columnResizeStartRightWidth -
+                    GetMinimumColumnWidth(_resizedColumnPairRight);
+                delta = Math.Clamp(delta, rightmostMinimumDelta, rightmostMaximumDelta);
+                double resizedLeftWidth = _columnResizeStartLeftWidth + delta;
+                double rightWidth = _columnResizeStartRightWidth - delta;
+                double pairPixelWidth = _columnResizeStartLeftWidth + _columnResizeStartRightWidth;
+                double rightmostPairWeight = _columnResizeStartLeftWeight + _columnResizeStartRightWeight;
+                double rightWeight = rightmostPairWeight * rightWidth / pairPixelWidth;
+                SetColumnWidth(pairViewModel, _resizedColumnPairRight, rightWeight);
+                SetColumnWidth(pairViewModel, leftColumnIndex, rightmostPairWeight * resizedLeftWidth / pairPixelWidth);
+                return;
+            }
+
+            double minimumDelta = GetMinimumColumnWidth(leftColumnIndex) - _columnResizeStartLeftWidth;
+            double maximumDelta = _columnResizeStartRightWidth - GetMinimumColumnWidth(_resizedColumnPairRight);
+            delta = Math.Clamp(delta, minimumDelta, maximumDelta);
+            double leftWidth = _columnResizeStartLeftWidth + delta;
+            double pairWidth = _columnResizeStartLeftWidth + _columnResizeStartRightWidth;
+            double pairWeight = _columnResizeStartLeftWeight + _columnResizeStartRightWeight;
+            double leftWeight = pairWeight * leftWidth / pairWidth;
+            SetColumnWidth(pairViewModel, leftColumnIndex, leftWeight);
+            SetColumnWidth(pairViewModel, _resizedColumnPairRight, pairWeight - leftWeight);
+            return;
+        }
+
+        if (_resizedWindow is not null)
+        {
+            Point resizeCurrent = e.GetPosition(WorkspaceCanvas);
+            double deltaX = resizeCurrent.X - _resizeStart.X;
+            double deltaY = resizeCurrent.Y - _resizeStart.Y;
+            double maxHeight = Math.Max(0, WorkspaceCanvas.Bounds.Height - _resizeStartPosition.Y);
+            double minHeight = Math.Min(_resizedWindow.MinHeight, maxHeight);
+            _resizedWindow.Height = Math.Clamp(_resizeStartSize.Height + deltaY, minHeight, maxHeight);
+
+            if (_resizeMode != ResizeMode.Bottom)
+            {
+                double fixedEdge = _resizeMode == ResizeMode.BottomLeft
+                    ? _resizeStartPosition.X + _resizeStartSize.Width
+                    : _resizeStartPosition.X;
+                double maxWidth = _resizeMode == ResizeMode.BottomLeft
+                    ? fixedEdge
+                    : Math.Max(0, WorkspaceCanvas.Bounds.Width - fixedEdge);
+                double minWidth = Math.Min(_resizedWindow.MinWidth, maxWidth);
+                double requestedWidth = _resizeMode == ResizeMode.BottomLeft
+                    ? _resizeStartSize.Width - deltaX
+                    : _resizeStartSize.Width + deltaX;
+                _resizedWindow.Width = Math.Clamp(requestedWidth, minWidth, maxWidth);
+                if (_resizeMode == ResizeMode.BottomLeft)
+                    Canvas.SetLeft(_resizedWindow, fixedEdge - _resizedWindow.Width);
+            }
+            return;
+        }
+
+        if (_draggedWindow is null || _dragStart is null) return;
+
+        Point current = e.GetPosition(WorkspaceCanvas);
+        double left = Math.Clamp(Canvas.GetLeft(_draggedWindow) + current.X - _dragStart.Value.X,
+            0, Math.Max(0, WorkspaceCanvas.Bounds.Width - _draggedWindow.Bounds.Width));
+        double top = Math.Clamp(Canvas.GetTop(_draggedWindow) + current.Y - _dragStart.Value.Y,
+            0, Math.Max(0, WorkspaceCanvas.Bounds.Height - _draggedWindow.Bounds.Height));
+        Canvas.SetLeft(_draggedWindow, left);
+        Canvas.SetTop(_draggedWindow, top);
+        _dragStart = current;
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (_resizedColumnPairLeft is not null)
+        {
+            _resizePointer?.Capture(null);
+            _resizedColumnPairLeft = null;
+            _resizingRightmostColumn = false;
+            _resizePointer = null;
+            return;
+        }
+
+        if (_resizedWindow is not null)
+        {
+            _resizePointer?.Capture(null);
+            _resizedWindow = null;
+            _resizePointer = null;
+            return;
+        }
+
+        if (_draggedWindow is null) return;
+        _dragPointer?.Capture(null);
+        _draggedWindow = null;
+        _dragPointer = null;
+        _dragStart = null;
     }
 }

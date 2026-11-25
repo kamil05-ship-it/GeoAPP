@@ -1,6 +1,11 @@
 using System;
+using System.Collections.ObjectModel;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
+using Avalonia.Threading;
+using GeoAPP.Models;
+using GeoAPP.Services;
 
 namespace GeoAPP.ViewModels;
 
@@ -30,11 +35,102 @@ public partial class InterfejsViewModel : ViewModelBase
         set => SetProperty(ref _isModuleMenuVisible, value);
     }
 
+    public ObservableCollection<OperationHistoryEntry> OperationHistoryEntries { get; } = new();
+
+    private bool _isOperationHistoryOpen;
+    public bool IsOperationHistoryOpen
+    {
+        get => _isOperationHistoryOpen;
+        private set => SetProperty(ref _isOperationHistoryOpen, value);
+    }
+
+    private OperationHistoryEntry? _selectedOperationHistoryEntry;
+    public OperationHistoryEntry? SelectedOperationHistoryEntry
+    {
+        get => _selectedOperationHistoryEntry;
+        set => SetProperty(ref _selectedOperationHistoryEntry, value);
+    }
+
+    private string _operationHistoryStatus = "";
+    public string OperationHistoryStatus
+    {
+        get => _operationHistoryStatus;
+        private set => SetProperty(ref _operationHistoryStatus, value);
+    }
+
+    public void OpenOperationHistory()
+    {
+        if (string.IsNullOrWhiteSpace(_aktualnaSciezkaPliku) || !File.Exists(_aktualnaSciezkaPliku))
+        {
+            OperationHistoryStatus = "Nie można otworzyć historii — projekt nie jest zapisany.";
+            IsOperationHistoryOpen = true;
+            return;
+        }
+
+        try
+        {
+            SelectedOperationHistoryEntry = null;
+            OperationHistoryEntries.Clear();
+            foreach (OperationHistoryEntry entry in ProjectArchiveStore.ReadOperationHistory(_aktualnaSciezkaPliku)
+                         .OrderByDescending(entry => entry.TimestampUtc))
+            {
+                OperationHistoryEntries.Add(entry);
+            }
+            SelectedOperationHistoryEntry = OperationHistoryEntries.FirstOrDefault();
+            OperationHistoryStatus = OperationHistoryEntries.Count == 0
+                ? "Brak zapisanych operacji w tym projekcie."
+                : "";
+        }
+        catch (Exception ex)
+        {
+            OperationHistoryStatus = $"Nie udało się wczytać historii operacji: {ex.Message}";
+            ProjectStatus = OperationHistoryStatus;
+        }
+
+        IsOperationHistoryOpen = true;
+    }
+
+    public void CloseOperationHistory() => IsOperationHistoryOpen = false;
+
     private string _nazwaProjektu = "";
     public string NazwaProjektu
     {
         get => _nazwaProjektu;
-        set => SetProperty(ref _nazwaProjektu, value);
+        set
+        {
+            if (SetProperty(ref _nazwaProjektu, value))
+            {
+                OnPropertyChanged(nameof(ProjectHeaderText));
+            }
+        }
+    }
+
+    private bool _isSaveConfirmationVisible;
+    public bool IsSaveConfirmationVisible
+    {
+        get => _isSaveConfirmationVisible;
+        private set
+        {
+            if (SetProperty(ref _isSaveConfirmationVisible, value))
+            {
+                OnPropertyChanged(nameof(ProjectHeaderText));
+            }
+        }
+    }
+
+    public string ProjectHeaderText => IsSaveConfirmationVisible
+        ? LocalizationService.Translate("Projekt zapisany")
+        : string.IsNullOrEmpty(ProjectStatus) ? NazwaProjektu : ProjectStatus;
+
+    private string _projectStatus = "";
+    public string ProjectStatus
+    {
+        get => _projectStatus;
+        private set
+        {
+            if (!SetProperty(ref _projectStatus, value)) return;
+            OnPropertyChanged(nameof(ProjectHeaderText));
+        }
     }
 
     // NOWA AKCJA: Wysyła sygnał do widoku, że trzeba otworzyć okno zapisu
@@ -42,24 +138,57 @@ public partial class InterfejsViewModel : ViewModelBase
 
     // ROZWIĄZANIE: Tworzymy instancję Menu Głównego tylko RAZ i trzymamy ją w pamięci
     private readonly MenuGlowneViewModel _menuGlowne;
+    public bool IsFullScreen
+    {
+        get => _menuGlowne.IsFullScreen;
+        set => _menuGlowne.IsFullScreen = value;
+    }
+    public double WindowWidth => _menuGlowne.WindowWidth;
+    public double WindowHeight => _menuGlowne.WindowHeight;
+    public string SelectedMonitorId
+    {
+        get => _menuGlowne.SelectedMonitorId;
+        set => _menuGlowne.SelectedMonitorId = value;
+    }
+    public Action<bool>? OnFullScreenChanged { get; set; }
+    public Action<double, double>? OnWindowResolutionChanged { get; set; }
+    public Action<string>? OnMonitorChanged { get; set; }
+    public void UpdateMonitors(IEnumerable<MonitorOption> monitors) => _menuGlowne.UpdateMonitors(monitors);
+    public void SelectMonitorFromWindow(string monitorId) => _menuGlowne.SelectMonitorFromWindow(monitorId);
+    public void SaveSettings() => _menuGlowne.FlushSettings();
+    private readonly DispatcherTimer _saveConfirmationTimer = new()
+    {
+        Interval = TimeSpan.FromSeconds(3)
+    };
 
     public InterfejsViewModel()
     {
+        _saveConfirmationTimer.Tick += (_, _) =>
+        {
+            _saveConfirmationTimer.Stop();
+            IsSaveConfirmationVisible = false;
+            ProjectStatus = "";
+        };
+
         // Konfigurujemy menu na starcie aplikacji
         _menuGlowne = new MenuGlowneViewModel();
+        _menuGlowne.OnFullScreenChanged = isFullScreen => OnFullScreenChanged?.Invoke(isFullScreen);
+        _menuGlowne.OnWindowResolutionChanged = (width, height) => OnWindowResolutionChanged?.Invoke(width, height);
+        _menuGlowne.OnMonitorChanged = monitorId => OnMonitorChanged?.Invoke(monitorId);
         
-       // Nowa subskrypcja przyjmująca nazwę i zapamiętany moduł
-     _menuGlowne.OnProjectStartedWithModule = (nazwa, indeksModulu) => 
-     {
-         NazwaProjektu = nazwa;
-         IsModuleMenuVisible = true;
+  // Odbieramy nazwę, ścieżkę i moduł!
+        _menuGlowne.OnProjectStartedWithModule = (nazwa, sciezka, indeksModulu) => 
+        {
+            NazwaProjektu = nazwa;
+            _aktualnaSciezkaPliku = sciezka; // <--- TUTAJ ZAPISUJEMY ŚCIEŻKĘ!
+            ProjectStatus = "";
+            IsModuleMenuVisible = true;
+            
+            SelectedModuleIndex = indeksModulu;
+            ChangeModule(indeksModulu); 
 
-         // Ustawiamy odczytany z pliku moduł
-         SelectedModuleIndex = indeksModulu;
-         ChangeModule(indeksModulu); 
-
-         _poprzedniWidok = null; 
-     };
+            _poprzedniWidok = null; 
+        };
 
         // Co się dzieje po kliknięciu czerwonej kropki
         _menuGlowne.OnMenuClosed = () =>
@@ -88,9 +217,62 @@ public partial class InterfejsViewModel : ViewModelBase
                 }
             }
         };
+        _menuGlowne.OnZapiszProjektRequested = () =>
+        {
+            if (ZapiszBiezacyProjekt())
+            {
+                _menuGlowne.ZamknijMenu();
+            }
+        };
         WrocDoMenu();
     }
 
+    // Komenda do bindowania w XAML
+    public void ZapiszProjekt()
+    {
+        ZapiszBiezacyProjekt();
+    }
+
+    public bool UtworzNowyProjekt(string sciezka)
+    {
+        bool created = _menuGlowne.UtworzNowyProjektZPliku(sciezka);
+        if (!created)
+        {
+            ProjectStatus = _menuGlowne.ProjectStatus;
+        }
+
+        return created;
+    }
+
+    public void ZapiszProjektZMenu() => _menuGlowne.ZapiszProjekt();
+
+    private bool ZapiszBiezacyProjekt()
+    {
+        if (!string.IsNullOrEmpty(_aktualnaSciezkaPliku) && File.Exists(_aktualnaSciezkaPliku))
+        {
+            try
+            {
+                ProjectArchiveStore.SaveModuleIndex(_aktualnaSciezkaPliku, SelectedModuleIndex);
+                ProjectStatus = "";
+                Console.WriteLine($"Projekt zapisany pomyślnie w: {_aktualnaSciezkaPliku}");
+                IsSaveConfirmationVisible = true;
+                _saveConfirmationTimer.Stop();
+                _saveConfirmationTimer.Start();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                ProjectStatus = $"Nie udało się zapisać projektu: {ex.Message}";
+                IsSaveConfirmationVisible = false;
+                return false;
+            }
+        }
+        else
+        {
+            WymusZapisAkcja?.Invoke();
+            return false;
+        }
+    }
     public void WrocDoMenu()
     {
         // Jeśli nie jesteśmy w menu, zapamiętujemy nasz moduł (otwarty projekt)
@@ -119,26 +301,24 @@ public partial class InterfejsViewModel : ViewModelBase
  {
      if (index == -1) return;
 
-     // Jeśli mamy zapisaną ścieżkę do pliku projektu, aktualizujemy 1 linijkę!
      if (!string.IsNullOrEmpty(_aktualnaSciezkaPliku) && File.Exists(_aktualnaSciezkaPliku))
      {
          try
          {
-             var linijki = File.ReadAllLines(_aktualnaSciezkaPliku).ToList();
-             if (linijki.Count > 0)
-             {
-                 linijki[0] = index.ToString(); // Podmieniamy pierwszą linijkę na aktualny indeks modułu
-             }
-             else
-             {
-                 linijki.Add(index.ToString());
-             }
-             File.WriteAllLines(_aktualnaSciezkaPliku, linijki);
+             ProjectArchiveStore.SaveModuleIndex(_aktualnaSciezkaPliku, index);
+             ProjectStatus = "";
          }
-         catch { /* Obsługa błędów zapisu */ }
+         catch (Exception ex)
+         {
+             ProjectStatus = $"Nie udało się zapisać wybranego modułu: {ex.Message}";
+         }
+     }
+     else if (!string.IsNullOrEmpty(_aktualnaSciezkaPliku))
+     {
+         ProjectStatus = "Nie znaleziono pliku projektu. Użyj zapisu, aby wskazać nowy plik.";
      }
 
-     if (index == 0) CurrentView = new ObliczeniaViewModel();
+     if (index == 0) CurrentView = new ObliczeniaViewModel(_aktualnaSciezkaPliku);
      else if (index == 1) CurrentView = new RysowanieViewModel();
      else if (index == 2) CurrentView = new OperatyViewModel();
      else if (index == 3) CurrentView = new AnalizyPrzestrzenneViewModel();

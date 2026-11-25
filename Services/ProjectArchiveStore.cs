@@ -1,0 +1,389 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using GeoAPP.Models;
+using SharpCompress.Archives;
+using SharpCompress.Common;
+using SharpCompress.Writers;
+
+namespace GeoAPP.Services;
+
+public static class ProjectArchiveStore
+{
+    private const string StateEntryName = "state.json";
+    private const string PointsEntryName = "points.csv";
+    private const string OperationHistoryEntryName = "operation-history.json";
+    private const string LegacyPointsMarker = "# GEOAPP_POINTS_V1";
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+
+    public static void Create(string projectPath, string projectName)
+    {
+        if (!Path.GetExtension(projectPath).Equals(".prj", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException("Plik projektu musi mieć rozszerzenie .prj.", nameof(projectPath));
+        }
+
+        if (File.Exists(projectPath))
+        {
+            throw new IOException($"Plik już istnieje: {projectPath}");
+        }
+
+        WriteArchive(projectPath, new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        {
+            [StateEntryName] = SerializeState(new ProjectState(0, projectName, DateTime.Now)),
+            [PointsEntryName] = Encoding.UTF8.GetBytes(SerializePointsCsv([])),
+            [OperationHistoryEntryName] = SerializeOperationHistory([])
+        });
+    }
+
+    public static ProjectData Open(string projectPath)
+    {
+        if (Path.GetExtension(projectPath).Equals(".txt", StringComparison.OrdinalIgnoreCase))
+        {
+            ProjectData legacyProject = ReadLegacyTextProject(projectPath);
+            string archivePath = Path.ChangeExtension(projectPath, ".prj");
+            if (File.Exists(archivePath))
+            {
+                throw new IOException($"Istnieje już archiwum projektu: {archivePath}. Otwórz plik .prj zamiast starego pliku TXT.");
+            }
+
+            WriteArchive(archivePath, CreateEntries(legacyProject.State, legacyProject.Points));
+            return legacyProject;
+        }
+
+        return ReadArchive(projectPath);
+    }
+
+    public static ProjectData ReadArchive(string projectPath)
+    {
+        if (!File.Exists(projectPath))
+        {
+            throw new FileNotFoundException("Nie znaleziono pliku projektu.", projectPath);
+        }
+
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        if (!entries.TryGetValue(PointsEntryName, out byte[]? pointsContent))
+        {
+            throw new InvalidDataException("W archiwum projektu brakuje pliku points.csv.");
+        }
+
+        ProjectState state = ReadState(entries);
+        return new ProjectData(state, ParsePointsCsv(Encoding.UTF8.GetString(pointsContent)));
+    }
+
+    public static void SaveModuleIndex(string projectPath, int moduleIndex)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        entries[StateEntryName] = SerializeState(ReadState(entries) with { CurrentModuleIndex = moduleIndex });
+        WriteArchive(projectPath, entries);
+    }
+
+    public static void SavePoints(string projectPath, SurveyPoint[] points)
+    {
+        SavePoints(projectPath, points, null);
+    }
+
+    public static void SavePoints(
+        string projectPath,
+        SurveyPoint[] points,
+        OperationHistoryEntry? operation)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        entries[PointsEntryName] = Encoding.UTF8.GetBytes(SerializePointsCsv(points));
+        if (operation is not null)
+        {
+            List<OperationHistoryEntry> history = ReadOperationHistory(entries);
+            history.Add(operation);
+            entries[OperationHistoryEntryName] = SerializeOperationHistory(history);
+        }
+        WriteArchive(projectPath, entries);
+    }
+
+    public static IReadOnlyList<OperationHistoryEntry> ReadOperationHistory(string projectPath)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        return ReadOperationHistory(entries);
+    }
+
+    public static void AppendOperationHistory(string projectPath, OperationHistoryEntry operation)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        List<OperationHistoryEntry> history = ReadOperationHistory(entries);
+        history.Add(operation);
+        entries[OperationHistoryEntryName] = SerializeOperationHistory(history);
+        WriteArchive(projectPath, entries);
+    }
+
+    private static List<OperationHistoryEntry> ReadOperationHistory(IReadOnlyDictionary<string, byte[]> entries)
+    {
+        if (!entries.TryGetValue(OperationHistoryEntryName, out byte[]? content))
+        {
+            return [];
+        }
+
+        try
+        {
+            List<OperationHistoryEntry> history = JsonSerializer.Deserialize<List<OperationHistoryEntry>>(content)
+                ?? throw new InvalidDataException("Historia operacji w projekcie jest pusta lub nieprawidłowa.");
+            if (history.Any(operation => operation is null ||
+                                         string.IsNullOrWhiteSpace(operation.Id) ||
+                                         string.IsNullOrWhiteSpace(operation.OperationType) ||
+                                         string.IsNullOrWhiteSpace(operation.Summary) ||
+                                         operation.Details is null))
+            {
+                throw new InvalidDataException("Historia operacji w projekcie zawiera nieprawidłowy wpis.");
+            }
+
+            return history;
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("Historia operacji w projekcie jest uszkodzona.", ex);
+        }
+    }
+
+    private static byte[] SerializeOperationHistory(IEnumerable<OperationHistoryEntry> history) =>
+        JsonSerializer.SerializeToUtf8Bytes(history, JsonOptions);
+
+    private static ProjectData ReadLegacyTextProject(string projectPath)
+    {
+        string[] lines = File.ReadAllLines(projectPath);
+        int moduleIndex = 0;
+        if (lines.Length > 0 && int.TryParse(lines[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedIndex))
+        {
+            moduleIndex = parsedIndex;
+        }
+
+        string name = Path.GetFileNameWithoutExtension(projectPath);
+        int nameLine = Array.FindIndex(lines, line => line.StartsWith("Nazwa projektu:", StringComparison.OrdinalIgnoreCase));
+        if (nameLine >= 0)
+        {
+            name = lines[nameLine]["Nazwa projektu:".Length..].Trim();
+        }
+
+        DateTime createdAt = File.GetCreationTime(projectPath);
+        int dateLine = Array.FindIndex(lines, line => line.StartsWith("Data utworzenia:", StringComparison.OrdinalIgnoreCase));
+        if (dateLine >= 0 &&
+            DateTime.TryParse(lines[dateLine]["Data utworzenia:".Length..].Trim(),
+                CultureInfo.CurrentCulture, DateTimeStyles.None, out DateTime parsedDate))
+        {
+            createdAt = parsedDate;
+        }
+
+        int markerIndex = Array.IndexOf(lines, LegacyPointsMarker);
+        SurveyPoint[] points = [];
+        if (markerIndex >= 0 && markerIndex + 1 < lines.Length)
+        {
+            points = JsonSerializer.Deserialize<SurveyPoint[]>(lines[markerIndex + 1])
+                ?? throw new InvalidDataException("Lista punktów w starym pliku TXT jest nieprawidłowa.");
+        }
+
+        var state = new ProjectState(moduleIndex, name, createdAt);
+        ValidateState(state);
+        return new ProjectData(state, points);
+    }
+
+    private static Dictionary<string, byte[]> CreateEntries(ProjectState state, SurveyPoint[] points) =>
+        new(StringComparer.Ordinal)
+        {
+            [StateEntryName] = SerializeState(state),
+            [PointsEntryName] = Encoding.UTF8.GetBytes(SerializePointsCsv(points)),
+            [OperationHistoryEntryName] = SerializeOperationHistory([])
+        };
+
+    private static byte[] SerializeState(ProjectState state) =>
+        JsonSerializer.SerializeToUtf8Bytes(state, JsonOptions);
+
+    private static ProjectState ReadState(IReadOnlyDictionary<string, byte[]> entries)
+    {
+        if (!entries.TryGetValue(StateEntryName, out byte[]? content))
+        {
+            throw new InvalidDataException("W archiwum projektu brakuje pliku state.json.");
+        }
+
+        ProjectState state = JsonSerializer.Deserialize<ProjectState>(content)
+            ?? throw new InvalidDataException("Plik state.json w archiwum jest pusty lub nieprawidłowy.");
+        ValidateState(state);
+        return state;
+    }
+
+    private static Dictionary<string, byte[]> ReadEntries(string projectPath)
+    {
+        using var archive = ArchiveFactory.OpenArchive(projectPath);
+        var entries = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (var entry in archive.Entries.Where(item => !item.IsDirectory))
+        {
+            if (string.IsNullOrEmpty(entry.Key))
+            {
+                throw new InvalidDataException("Archiwum projektu zawiera wpis bez nazwy.");
+            }
+
+            using Stream input = entry.OpenEntryStream();
+            using var output = new MemoryStream();
+            input.CopyTo(output);
+            entries[entry.Key] = output.ToArray();
+        }
+
+        return entries;
+    }
+
+    private static void WriteArchive(string projectPath, Dictionary<string, byte[]> entries)
+    {
+        string? directory = Path.GetDirectoryName(projectPath);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        string temporaryPath = projectPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var fileStream = File.Create(temporaryPath))
+            using (var writer = WriterFactory.OpenWriter(fileStream, ArchiveType.SevenZip,
+                       new WriterOptions(CompressionType.LZMA) { LeaveStreamOpen = true }))
+            {
+                foreach ((string entryName, byte[] content) in entries)
+                {
+                    using var entryStream = new MemoryStream(content);
+                    writer.Write(entryName, entryStream, DateTime.UtcNow);
+                }
+            }
+
+            File.Move(temporaryPath, projectPath, true);
+        }
+        finally
+        {
+            if (File.Exists(temporaryPath))
+            {
+                File.Delete(temporaryPath);
+            }
+        }
+    }
+
+    private static string SerializePointsCsv(IEnumerable<SurveyPoint> points)
+    {
+        var result = new StringBuilder("Number,X,Y,H,Code\r\n");
+        foreach (SurveyPoint point in points)
+        {
+            result.Append(EncodeCsvField(point.Number)).Append(',')
+                .Append(EncodeCsvField(point.X)).Append(',')
+                .Append(EncodeCsvField(point.Y)).Append(',')
+                .Append(EncodeCsvField(point.H)).Append(',')
+                .Append(EncodeCsvField(point.Code)).Append("\r\n");
+        }
+
+        return result.ToString();
+    }
+
+    private static SurveyPoint[] ParsePointsCsv(string csv)
+    {
+        List<string[]> rows = ParseCsv(csv);
+        if (rows.Count == 0 ||
+            !rows[0].SequenceEqual(["Number", "X", "Y", "H", "Code"], StringComparer.Ordinal))
+        {
+            throw new InvalidDataException("Nagłówek pliku points.csv w projekcie jest nieprawidłowy.");
+        }
+
+        var points = new List<SurveyPoint>(Math.Max(0, rows.Count - 1));
+        for (int i = 1; i < rows.Count; i++)
+        {
+            string[] row = rows[i];
+            if (row.Length != 5)
+            {
+                throw new InvalidDataException($"Wiersz {i + 1} w points.csv nie zawiera pięciu kolumn.");
+            }
+
+            points.Add(new SurveyPoint(row[0], row[1], row[2], row[3], row[4]));
+        }
+
+        return points.ToArray();
+    }
+
+    private static string EncodeCsvField(string value)
+    {
+        if (!value.Contains(',') && !value.Contains('"') && !value.Contains('\r') && !value.Contains('\n'))
+        {
+            return value;
+        }
+
+        return $"\"{value.Replace("\"", "\"\"")}\"";
+    }
+
+    private static List<string[]> ParseCsv(string csv)
+    {
+        var rows = new List<string[]>();
+        var row = new List<string>();
+        var field = new StringBuilder();
+        bool inQuotes = false;
+
+        for (int i = 0; i < csv.Length; i++)
+        {
+            char current = csv[i];
+            if (inQuotes)
+            {
+                if (current == '"' && i + 1 < csv.Length && csv[i + 1] == '"')
+                {
+                    field.Append('"');
+                    i++;
+                }
+                else if (current == '"')
+                {
+                    inQuotes = false;
+                }
+                else
+                {
+                    field.Append(current);
+                }
+            }
+            else if (current == '"' && field.Length == 0)
+            {
+                inQuotes = true;
+            }
+            else if (current == ',')
+            {
+                row.Add(field.ToString());
+                field.Clear();
+            }
+            else if (current is '\r' or '\n')
+            {
+                if (current == '\r' && i + 1 < csv.Length && csv[i + 1] == '\n') i++;
+                row.Add(field.ToString());
+                field.Clear();
+                if (row.Count > 1 || row[0].Length > 0) rows.Add(row.ToArray());
+                row.Clear();
+            }
+            else
+            {
+                field.Append(current);
+            }
+        }
+
+        if (inQuotes)
+        {
+            throw new InvalidDataException("Plik points.csv zawiera niedomknięte pole CSV.");
+        }
+
+        if (field.Length > 0 || row.Count > 0)
+        {
+            row.Add(field.ToString());
+            rows.Add(row.ToArray());
+        }
+
+        return rows;
+    }
+
+    private static void ValidateState(ProjectState state)
+    {
+        if (state.CurrentModuleIndex is < 0 or > 6)
+        {
+            throw new InvalidDataException("Indeks modułu w projekcie jest poza dozwolonym zakresem.");
+        }
+    }
+}

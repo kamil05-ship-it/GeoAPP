@@ -38,6 +38,8 @@
                 
                 <Button Background="#27C93F" Click="NowyProjekt_Click" Content="Nowy Projekt" CornerRadius="4" FontWeight="Bold" Foreground="Black" HorizontalAlignment="Stretch" Margin="20,0,20,20" Padding="10"/>
                 <Button Background="Transparent" Command="{Binding PokazStart}" Content="Ostatnie Projekty" FontSize="15" Foreground="White" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="20,12"/>
+                <!-- NOWY: Przycisk Zapisz Projekt w Menu -->
+                <Button Background="Transparent" Command="{Binding ZapiszProjekt}" Content="Zapisz Projekt" FontSize="15" Foreground="White" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="20,12"/>
                 <Border Background="#2D2D30" Height="1" Margin="20,10"/>
                 <Button Background="Transparent" Command="{Binding PokazUstawienia}" Content="Ustawienia" FontSize="15" Foreground="White" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="20,12"/>
                 <Button Background="Transparent" Command="{Binding PokazOProgramie}" Content="O programie" FontSize="15" Foreground="White" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="20,12"/>
@@ -49,10 +51,12 @@
             <Panel Margin="40,30">
                 
                 <!-- ZAKŁADKA 0: PROJEKTY -->
-                <Grid IsVisible="{Binding PokazujeProjekty}" RowDefinitions="Auto, *">
-                    <TextBlock FontSize="28" FontWeight="Light" Foreground="White" Grid.Row="0" Margin="0,0,0,20" Text="Ostatnie projekty"/>
+                <Grid IsVisible="{Binding PokazujeProjekty}" RowDefinitions="Auto,Auto,*">
+                    <TextBlock FontSize="28" FontWeight="Light" Foreground="White" Grid.Row="0" Margin="0,0,0,8" Text="Ostatnie projekty"/>
+                    <TextBlock Grid.Row="1" Text="{Binding ProjectStatus}" Foreground="#FF7B72"
+                               IsVisible="{Binding HasProjectStatus}" Margin="0,0,0,12" TextWrapping="Wrap"/>
                     
-                    <WrapPanel Grid.Row="1" Orientation="Horizontal" MaxWidth="900" HorizontalAlignment="Left" VerticalAlignment="Top">
+                    <WrapPanel Grid.Row="2" Orientation="Horizontal" MaxWidth="900" HorizontalAlignment="Left" VerticalAlignment="Top">
                         
                         <!-- Lista ostatnich projektów -->
                         <ItemsControl ItemsSource="{Binding OstatnieProjekty}">
@@ -65,10 +69,10 @@
                                 <DataTemplate>
                                     <Button Background="#1A1A1A" BorderBrush="#333333" BorderThickness="1" CornerRadius="8" Height="100" Width="160" Margin="5"
                                             Command="{ReflectionBinding $parent[UserControl].DataContext.OtworzZListy}" 
-                                            CommandParameter="{Binding}">
+                                            CommandParameter="{Binding FilePath}">
                                         <StackPanel VerticalAlignment="Center">
                                             <TextBlock FontSize="24" HorizontalAlignment="Center" Text="📄"/>
-                                            <TextBlock Foreground="White" HorizontalAlignment="Center" Margin="0,5,0,0" Text="{Binding}" MaxWidth="140" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Foreground="White" HorizontalAlignment="Center" Margin="0,5,0,0" Text="{Binding Name}" MaxWidth="140" TextTrimming="CharacterEllipsis"/>
                                         </StackPanel>
                                     </Button>
                                 </DataTemplate>
@@ -95,9 +99,82 @@
                 <!-- ZAKŁADKA 1: USTAWIENIA -->
                 <Grid IsVisible="{Binding PokazujeUstawienia}" RowDefinitions="Auto, *">
                     <TextBlock FontSize="28" FontWeight="Light" Foreground="White" Grid.Row="0" Margin="0,0,0,20" Text="Ustawienia"/>
-                    <Border Background="#1E1E1E" BorderBrush="#333333" BorderThickness="1" CornerRadius="8" Grid.Row="1" Padding="20" VerticalAlignment="Top">
-                        <TextBlock Foreground="DimGray" Text="[ Tutaj podepniemy ustawienia .json w następnym kroku ]"/>
-                    </Border>
+                    <ScrollViewer Grid.Row="1">
+                        <StackPanel Spacing="16">
+                            <Border Background="#1E1E1E" BorderBrush="#333333" BorderThickness="1" CornerRadius="8" Padding="20">
+                                <StackPanel Spacing="14">
+                                    <TextBlock FontSize="18" FontWeight="Bold" Foreground="White" Text="Wydajność"/>
+
+                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                                        <TextBlock Foreground="LightGray" Text="Limit CPU" Grid.Row="0"/>
+                                        <TextBlock Foreground="#27C93F" Grid.Column="1" Text="{Binding CpuLimitDescription}"/>
+                                        <Slider Grid.Row="1" Grid.ColumnSpan="2" Minimum="1" Maximum="100" Value="{Binding CpuLimitPercent, Mode=TwoWay}"/>
+                                    </Grid>
+
+                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                                        <TextBlock Foreground="LightGray" Text="Limit RAM" Grid.Row="0"/>
+                                        <TextBlock Foreground="#27C93F" Grid.Column="1" Text="{Binding RamLimitDescription}"/>
+                                        <Slider Grid.Row="1" Grid.ColumnSpan="2" Minimum="0" Maximum="{Binding RamLimitMaxGb}" Value="{Binding RamLimitGb, Mode=TwoWay}"/>
+                                    </Grid>
+
+                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                                        <TextBlock Foreground="LightGray" Text="Maksymalna liczba klatek GPU" Grid.Row="0"/>
+                                        <TextBlock Foreground="#27C93F" Grid.Column="1" Text="{Binding GpuFpsLimitDescription}"/>
+                                        <Slider Grid.Row="1" Grid.ColumnSpan="2" Minimum="1" Maximum="500"
+                                                IsEnabled="{Binding IsGpuFpsLimitEnabled}"
+                                                Value="{Binding GpuMaxFps, Mode=TwoWay}"/>
+                                    </Grid>
+                                    <CheckBox Content="Wyłącz limit FPS" IsChecked="{Binding IsGpuFpsLimitDisabled, Mode=TwoWay}"
+                                              Foreground="LightGray"/>
+
+                                    <TextBlock FontSize="12" Foreground="DimGray" TextWrapping="Wrap"
+                                               Text="Limity CPU i RAM są zapisywane, ale obecnie nie egzekwują ograniczeń systemowych. Limit FPS i V-Sync zostaną wykorzystane przez widoki renderujące klatki."/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Background="#1E1E1E" BorderBrush="#333333" BorderThickness="1" CornerRadius="8" Padding="20">
+                                <StackPanel Spacing="8">
+                                    <TextBlock FontSize="18" FontWeight="Bold" Foreground="White" Text="Okno"/>
+                                    <TextBlock Foreground="LightGray" Text="Rozdzielczość okna"/>
+                                    <ComboBox x:Name="WindowResolutionSelector"
+                                              ItemsSource="{Binding WindowResolutionOptions}"
+                                              SelectedItem="{Binding WindowResolution, Mode=OneWay}"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                    <TextBlock Foreground="LightGray" Text="Monitor"/>
+                                    <ComboBox ItemsSource="{Binding MonitorOptions}"
+                                              SelectedValue="{Binding SelectedMonitorId, Mode=TwoWay}"
+                                              SelectedValueBinding="{Binding Id}"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Name}"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <CheckBox Content="Tryb pełnoekranowy" IsChecked="{Binding IsFullScreen, Mode=TwoWay}" Foreground="LightGray"/>
+                                    <CheckBox Content="Ogranicz FPS do odświeżania monitora (V-Sync)"
+                                              IsChecked="{Binding IsVSyncEnabled, Mode=TwoWay}" Foreground="LightGray"/>
+                                    <TextBlock FontSize="12" Foreground="DimGray" TextWrapping="Wrap"
+                                               Text="W trybie pełnoekranowym aplikacja używa całego ekranu monitora. Wybrana rozdzielczość dotyczy trybu okienkowego."/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Background="#1E1E1E" BorderBrush="#333333" BorderThickness="1" CornerRadius="8" Padding="20">
+                                <StackPanel Spacing="8">
+                                    <TextBlock FontSize="18" FontWeight="Bold" Foreground="White" Text="Język"/>
+                                    <ComboBox ItemsSource="{Binding LanguageOptions}"
+                                              SelectedItem="{Binding SelectedLanguage, Mode=TwoWay}"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                    <TextBlock Foreground="LightGray" Text="Separator dziesiętny:"/>
+                                    <ComboBox ItemsSource="{Binding DecimalSeparatorOptions}"
+                                              SelectedItem="{Binding SelectedDecimalSeparator, Mode=TwoWay}"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock FontSize="12" Foreground="DimGray" Text="{Binding SettingsStatus}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </ScrollViewer>
                 </Grid>
 
                 <!-- ZAKŁADKA 2: O PROGRAMIE -->

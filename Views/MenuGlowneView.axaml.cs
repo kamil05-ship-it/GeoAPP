@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using GeoAPP.Services;
 using GeoAPP.ViewModels;
 using System.Linq;
 
@@ -11,6 +12,21 @@ public partial class MenuGlowneView : UserControl
     public MenuGlowneView()
     {
         InitializeComponent();
+        LocalizationService.LanguageChanged += RefreshLocalizationOptions;
+        WindowResolutionSelector.DropDownClosed += (_, _) =>
+        {
+            if (WindowResolutionSelector.SelectedItem is string resolution &&
+                DataContext is MenuGlowneViewModel vm)
+            {
+                vm.SelectWindowResolution(resolution);
+            }
+        };
+    }
+
+    private void RefreshLocalizationOptions()
+    {
+        if (DataContext is MenuGlowneViewModel viewModel)
+            viewModel.RefreshLocalizationOptions();
     }
 
     private async void NowyProjekt_Click(object? sender, RoutedEventArgs e)
@@ -21,8 +37,15 @@ public partial class MenuGlowneView : UserControl
         var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Utwórz nowy projekt",
-            DefaultExtension = "txt",
-            SuggestedFileName = "NowyProjekt"
+            DefaultExtension = "prj",
+            SuggestedFileName = "NowyProjekt",
+            FileTypeChoices =
+            [
+                new FilePickerFileType("Projekt GeoAPP")
+                {
+                    Patterns = ["*.prj"]
+                }
+            ]
         });
 
         if (file != null && DataContext is MenuGlowneViewModel vm)
@@ -39,7 +62,18 @@ public partial class MenuGlowneView : UserControl
         var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "Otwórz projekt",
-            AllowMultiple = false
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Projekty GeoAPP")
+                {
+                    Patterns = ["*.prj", "*.txt"]
+                },
+                new FilePickerFileType("Wszystkie pliki")
+                {
+                    Patterns = ["*"]
+                }
+            ]
         });
 
         if (files.Count >= 1 && DataContext is MenuGlowneViewModel vm)

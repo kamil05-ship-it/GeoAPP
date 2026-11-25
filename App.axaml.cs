@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
-using GeoAPP.ViewModels;
 using GeoAPP.Views;
 
 namespace GeoAPP;
@@ -17,10 +16,7 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            desktop.MainWindow = new Interfejs
-            {
-                DataContext = new InterfejsViewModel()
-            };
+            desktop.MainWindow = new Interfejs();
         }
         else if (ApplicationLifetime is ISingleViewApplicationLifetime singleViewPlatform)
         {

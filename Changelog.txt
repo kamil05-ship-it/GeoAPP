@@ -1,3 +1,16 @@
+Nowości w wersji 0.0.11:
+• Rozbudowano moduł Obliczenia: lista punktów, dodawanie, edycja, usuwanie, przenumerowanie, przekodowanie i uśrednianie
+• Import punktów z TXT, CSV, ODS, DXF/DWG, DGN, GI2000, Geo-Info, TANGO, CGO, EWMAPA, rejestratorów i innego projektu
+• Eksport punktów do TXT, CSV, DXF/DWG, GI2000, MIF, DGN, WMF, EWMapa, Leica GSI i SHP
+• Porównanie współrzędnych oraz wybór warstw przy imporcie DXF/DWG
+• Lokalizacja PL/EN oraz ustawienie separatora dziesiętnego
+• Historia operacji zapisywana w archiwum projektu (operation-history.json)
+Nowości w wersji 0.0.10:
+• Projekty są zapisywane jako archiwum 7z z rozszerzeniem .prj
+• Stan projektu i lista punktów są przechowywane w archiwum jako state.json i points.csv
+Nowości w wersji 0.0.9:
+• Poprawki stabilności
+• Changelog generuje się sam :)
 Nowości w wersji 0.0.8:
 • Dodano przycisk zapisu projektu
 • Zapamiętanie aktywnych ustawień

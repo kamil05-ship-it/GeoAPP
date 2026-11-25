@@ -3,11 +3,17 @@ namespace GeoAPP.Models;
 public class AppSettings
 {
     // Ustawienia okna
-    public double WindowWidth { get; set; } = 1200;
-    public double WindowHeight { get; set; } = 800;
+    public double WindowWidth { get; set; } = 1024;
+    public double WindowHeight { get; set; } = 768;
     public bool IsFullScreen { get; set; } = false;
+    public string SelectedMonitorId { get; set; } = "";
 
     // Limity sprzętowe (przygotowanie pod Twój wczorajszy plan)
     public int CpuLimitPercent { get; set; } = 100; // 100 = Max
     public int RamLimitGb { get; set; } = 0;        // 0 = Max dostępny
+    public int GpuMaxFps { get; set; } = 60;
+    public bool IsGpuFpsLimitEnabled { get; set; } = true;
+    public bool IsVSyncEnabled { get; set; } = false;
+    public string LanguageCode { get; set; } = "pl-PL";
+    public string DecimalSeparator { get; set; } = ",";
 }
