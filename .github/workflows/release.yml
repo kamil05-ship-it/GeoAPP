@@ -1,0 +1,152 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Wersja bez prefiksu v (np. 0.0.11)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.rid }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            archive: GeoAPP-win-x64.zip
+          - os: ubuntu-latest
+            rid: linux-x64
+            archive: GeoAPP-linux-x64.tar.gz
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ inputs.version }}"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Resolved version: $VERSION"
+
+      - name: Publish
+        shell: bash
+        run: |
+          dotnet publish GeoAPP.csproj \
+            -c Release \
+            -r ${{ matrix.rid }} \
+            --self-contained true \
+            -p:PublishSingleFile=false \
+            -p:DebugType=None \
+            -p:DebugSymbols=false \
+            -p:Version=${{ steps.version.outputs.version }} \
+            -o "publish/${{ matrix.rid }}"
+
+      - name: Make Linux binary executable
+        if: matrix.rid == 'linux-x64'
+        run: chmod +x "publish/${{ matrix.rid }}/GeoAPP"
+
+      - name: Pack Windows zip
+        if: matrix.rid == 'win-x64'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "publish/${{ matrix.rid }}/*" -DestinationPath "${{ matrix.archive }}" -Force
+
+      - name: Pack Linux tar.gz
+        if: matrix.rid == 'linux-x64'
+        run: |
+          tar -czf "${{ matrix.archive }}" -C "publish/${{ matrix.rid }}" .
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.rid }}
+          path: ${{ matrix.archive }}
+          if-no-files-found: error
+
+  release:
+    name: GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ inputs.version }}"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Prepare release files
+        shell: bash
+        run: |
+          mkdir -p release
+          find artifacts -type f \( -name '*.zip' -o -name '*.tar.gz' \) -exec cp {} release/ \;
+          ls -lh release
+
+      - name: Read changelog excerpt
+        id: notes
+        shell: bash
+        run: |
+          python3 <<'PY'
+          from pathlib import Path
+          lines = Path("Changelog.txt").read_text(encoding="utf-8").splitlines()
+          excerpt = []
+          for line in lines:
+              if line.startswith("Nowości w wersji ") and excerpt:
+                  break
+              excerpt.append(line)
+          text = "\n".join(excerpt).strip()
+          Path("release-notes.md").write_text(
+              text + "\n\n### Pobieranie\n"
+              "- **Windows x64:** `GeoAPP-win-x64.zip` — rozpakuj i uruchom `GeoAPP.exe`\n"
+              "- **Linux x64:** `GeoAPP-linux-x64.tar.gz` — rozpakuj i uruchom `./GeoAPP`\n"
+              "\nBuildy są self-contained (nie wymagają instalacji .NET).\n",
+              encoding="utf-8",
+          )
+          PY
+
+      - name: Create or update release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: GeoAPP ${{ steps.version.outputs.version }}
+          body_path: release-notes.md
+          files: release/*
+          fail_on_unmatched_files: true
+          generate_release_notes: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
