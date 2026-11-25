@@ -53,7 +53,26 @@ public partial class ObliczeniaView : UserControl
 
     private ObliczeniaViewModel? ViewModel => DataContext as ObliczeniaViewModel;
 
-    private void OnLanguageChanged() => ViewModel?.RefreshPointCoordinateDisplays();
+    private void OnLanguageChanged()
+    {
+        ViewModel?.RefreshPointCoordinateDisplays();
+        ViewModel?.RefreshIntersectionLocalization();
+    }
+
+    private void OpenDistanceIntersection_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenDistanceIntersection();
+
+    private void OpenAngularIntersection_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenAngularIntersection();
+
+    private void OpenDistanceAngleIntersection_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenDistanceAngleIntersection();
+
+    private void CloseIntersectionDialog_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseIntersectionDialog();
+
+    private void SaveIntersectionResult_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.SaveIntersectionResult();
 
     private void ListaPunktow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
         ViewModel?.OpenPointList();

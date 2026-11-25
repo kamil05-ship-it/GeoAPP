@@ -82,19 +82,22 @@
                     </StackPanel>
 
                     <StackPanel IsVisible="{Binding IsWcieciaTab}" Orientation="Horizontal" Spacing="4">
-                        <Button Background="Transparent" BorderThickness="0" Width="100" Height="68">
+                        <Button Background="Transparent" BorderThickness="0" Width="100" Height="68"
+                                Click="OpenDistanceIntersection_Click">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
                                 <TextBlock Text="△" FontSize="22" HorizontalAlignment="Center"/>
                                 <TextBlock Text="Wcięcie liniowe" FontSize="10" Foreground="LightGray"/>
                             </StackPanel>
                         </Button>
-                        <Button Background="Transparent" BorderThickness="0" Width="100" Height="68">
+                        <Button Background="Transparent" BorderThickness="0" Width="100" Height="68"
+                                Click="OpenAngularIntersection_Click">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
                                 <TextBlock Text="∠" FontSize="22" HorizontalAlignment="Center"/>
                                 <TextBlock Text="Wcięcie kątowe" FontSize="10" Foreground="LightGray"/>
                             </StackPanel>
                         </Button>
-                        <Button Background="Transparent" BorderThickness="0" Width="120" Height="68">
+                        <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
+                                Click="OpenDistanceAngleIntersection_Click">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
                                 <TextBlock Text="⌖" FontSize="22" HorizontalAlignment="Center"/>
                                 <TextBlock Text="Wcięcie liniowo-kątowe" FontSize="10" Foreground="LightGray"/>
@@ -781,6 +784,350 @@
                             <Button Content="Anuluj" Click="CloseDxfImportConfiguration_Click"/>
                             <Button Content="Importuj zaznaczone warstwy" Background="#27C93F" Foreground="Black"
                                     Click="ImportSelectedDxfPointLayers_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Border>
+
+            <Border Background="#99000000"
+                    IsVisible="{Binding IsDistanceIntersectionOpen}">
+                <Border Width="640" MaxWidth="700" MaxHeight="720"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1" CornerRadius="12"
+                        ClipToBounds="True">
+                    <Grid RowDefinitions="42,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A">
+                            <TextBlock Text="{Binding IntersectionDialogTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <Button Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Margin="0,0,14,0" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                    Click="CloseIntersectionDialog_Click" ToolTip.Tip="Zamknij"/>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="18,14" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="Punkty bazowe A i B" Foreground="White" FontWeight="Bold"/>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="Punkt A" Foreground="LightGray"/>
+                                        <ComboBox ItemsSource="{Binding IntersectionPointChoices}"
+                                                  SelectedItem="{Binding IntersectionPointA, Mode=TwoWay}"
+                                                  PlaceholderText="Wybierz z listy"/>
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Text="X" Foreground="Gray" FontSize="11"/>
+                                                <TextBox Text="{Binding IntersectionAx, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="4">
+                                                <TextBlock Text="Y" Foreground="Gray" FontSize="11"/>
+                                                <TextBox Text="{Binding IntersectionAy, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="6">
+                                        <TextBlock Text="Punkt B" Foreground="LightGray"/>
+                                        <ComboBox ItemsSource="{Binding IntersectionPointChoices}"
+                                                  SelectedItem="{Binding IntersectionPointB, Mode=TwoWay}"
+                                                  PlaceholderText="Wybierz z listy"/>
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Text="X" Foreground="Gray" FontSize="11"/>
+                                                <TextBox Text="{Binding IntersectionBx, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="4">
+                                                <TextBlock Text="Y" Foreground="Gray" FontSize="11"/>
+                                                <TextBox Text="{Binding IntersectionBy, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Odległość od A" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionDistanceA, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="Odległość od B" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionDistanceB, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Strona rozwiązania" Foreground="LightGray"/>
+                                    <ComboBox ItemsSource="{Binding IntersectionSides}"
+                                              SelectedItem="{Binding SelectedIntersectionSide, Mode=TwoWay}"/>
+                                </StackPanel>
+
+                                <TextBlock Text="Wynik" Foreground="White" FontWeight="Bold" Margin="0,6,0,0"/>
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Nr punktu" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionResultNumber, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="Kod" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionResultCode, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="4">
+                                        <TextBlock Text="H" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionResultH, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="X" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionResultX}" IsReadOnly="True"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="Y" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionResultY}" IsReadOnly="True"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="{Binding IntersectionStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="18,8,18,14" Spacing="8">
+                            <Button Content="Anuluj" Click="CloseIntersectionDialog_Click"/>
+                            <Button Content="Dodaj punkt" IsEnabled="{Binding CanSaveIntersectionResult}"
+                                    Background="#27C93F" Foreground="Black" Click="SaveIntersectionResult_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Border>
+
+            <Border Background="#99000000"
+                    IsVisible="{Binding IsAngularIntersectionOpen}">
+                <Border Width="640" MaxWidth="700" MaxHeight="720"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1" CornerRadius="12"
+                        ClipToBounds="True">
+                    <Grid RowDefinitions="42,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A">
+                            <TextBlock Text="{Binding IntersectionDialogTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <Button Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Margin="0,0,14,0" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                    Click="CloseIntersectionDialog_Click" ToolTip.Tip="Zamknij"/>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="18,14" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="Punkty bazowe A i B" Foreground="White" FontWeight="Bold"/>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="Punkt A" Foreground="LightGray"/>
+                                        <ComboBox ItemsSource="{Binding IntersectionPointChoices}"
+                                                  SelectedItem="{Binding IntersectionPointA, Mode=TwoWay}"
+                                                  PlaceholderText="Wybierz z listy"/>
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Text="X" Foreground="Gray" FontSize="11"/>
+                                                <TextBox Text="{Binding IntersectionAx, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="4">
+                                                <TextBlock Text="Y" Foreground="Gray" FontSize="11"/>
+                                                <TextBox Text="{Binding IntersectionAy, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="6">
+                                        <TextBlock Text="Punkt B" Foreground="LightGray"/>
+                                        <ComboBox ItemsSource="{Binding IntersectionPointChoices}"
+                                                  SelectedItem="{Binding IntersectionPointB, Mode=TwoWay}"
+                                                  PlaceholderText="Wybierz z listy"/>
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Text="X" Foreground="Gray" FontSize="11"/>
+                                                <TextBox Text="{Binding IntersectionBx, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="4">
+                                                <TextBlock Text="Y" Foreground="Gray" FontSize="11"/>
+                                                <TextBox Text="{Binding IntersectionBy, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Kąt przy A" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionAngleA, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="Kąt przy B" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionAngleB, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="4">
+                                        <TextBlock Text="Jednostka kąta" Foreground="LightGray"/>
+                                        <ComboBox ItemsSource="{Binding IntersectionAngleUnits}"
+                                                  SelectedItem="{Binding SelectedIntersectionAngleUnit, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Strona rozwiązania" Foreground="LightGray"/>
+                                    <ComboBox ItemsSource="{Binding IntersectionSides}"
+                                              SelectedItem="{Binding SelectedIntersectionSide, Mode=TwoWay}"/>
+                                </StackPanel>
+
+                                <TextBlock Text="Wynik" Foreground="White" FontWeight="Bold" Margin="0,6,0,0"/>
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Nr punktu" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionResultNumber, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="Kod" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionResultCode, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="4">
+                                        <TextBlock Text="H" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionResultH, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="X" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionResultX}" IsReadOnly="True"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="Y" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionResultY}" IsReadOnly="True"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="{Binding IntersectionStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="18,8,18,14" Spacing="8">
+                            <Button Content="Anuluj" Click="CloseIntersectionDialog_Click"/>
+                            <Button Content="Dodaj punkt" IsEnabled="{Binding CanSaveIntersectionResult}"
+                                    Background="#27C93F" Foreground="Black" Click="SaveIntersectionResult_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Border>
+
+            <Border Background="#99000000"
+                    IsVisible="{Binding IsDistanceAngleIntersectionOpen}">
+                <Border Width="640" MaxWidth="700" MaxHeight="760"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1" CornerRadius="12"
+                        ClipToBounds="True">
+                    <Grid RowDefinitions="42,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A">
+                            <TextBlock Text="{Binding IntersectionDialogTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <Button Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Margin="0,0,14,0" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                    Click="CloseIntersectionDialog_Click" ToolTip.Tip="Zamknij"/>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="18,14" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="Punkty bazowe A i B" Foreground="White" FontWeight="Bold"/>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="Punkt A" Foreground="LightGray"/>
+                                        <ComboBox ItemsSource="{Binding IntersectionPointChoices}"
+                                                  SelectedItem="{Binding IntersectionPointA, Mode=TwoWay}"
+                                                  PlaceholderText="Wybierz z listy"/>
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Text="X" Foreground="Gray" FontSize="11"/>
+                                                <TextBox Text="{Binding IntersectionAx, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="4">
+                                                <TextBlock Text="Y" Foreground="Gray" FontSize="11"/>
+                                                <TextBox Text="{Binding IntersectionAy, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="6">
+                                        <TextBlock Text="Punkt B" Foreground="LightGray"/>
+                                        <ComboBox ItemsSource="{Binding IntersectionPointChoices}"
+                                                  SelectedItem="{Binding IntersectionPointB, Mode=TwoWay}"
+                                                  PlaceholderText="Wybierz z listy"/>
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Text="X" Foreground="Gray" FontSize="11"/>
+                                                <TextBox Text="{Binding IntersectionBx, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="4">
+                                                <TextBlock Text="Y" Foreground="Gray" FontSize="11"/>
+                                                <TextBox Text="{Binding IntersectionBy, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Źródło odległości" Foreground="LightGray"/>
+                                        <ComboBox ItemsSource="{Binding DistanceAngleDistanceFromOptions}"
+                                                  SelectedItem="{Binding SelectedDistanceAngleDistanceFrom, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="Źródło kąta" Foreground="LightGray"/>
+                                        <ComboBox ItemsSource="{Binding DistanceAngleAngleAtOptions}"
+                                                  SelectedItem="{Binding SelectedDistanceAngleAngleAt, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Odległość" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionDistance, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="Kąt" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionAngle, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="4">
+                                        <TextBlock Text="Jednostka kąta" Foreground="LightGray"/>
+                                        <ComboBox ItemsSource="{Binding IntersectionAngleUnits}"
+                                                  SelectedItem="{Binding SelectedIntersectionAngleUnit, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Strona rozwiązania" Foreground="LightGray"/>
+                                    <ComboBox ItemsSource="{Binding IntersectionSides}"
+                                              SelectedItem="{Binding SelectedIntersectionSide, Mode=TwoWay}"/>
+                                </StackPanel>
+
+                                <TextBlock Text="Wynik" Foreground="White" FontWeight="Bold" Margin="0,6,0,0"/>
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Nr punktu" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionResultNumber, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="Kod" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionResultCode, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="4">
+                                        <TextBlock Text="H" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionResultH, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="X" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionResultX}" IsReadOnly="True"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="Y" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding IntersectionResultY}" IsReadOnly="True"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="{Binding IntersectionStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="18,8,18,14" Spacing="8">
+                            <Button Content="Anuluj" Click="CloseIntersectionDialog_Click"/>
+                            <Button Content="Dodaj punkt" IsEnabled="{Binding CanSaveIntersectionResult}"
+                                    Background="#27C93F" Foreground="Black" Click="SaveIntersectionResult_Click"/>
                         </StackPanel>
                     </Grid>
                 </Border>

@@ -1,0 +1,15 @@
+---
+description: Po działającej zmianie push na GitHub i release
+alwaysApply: true
+---
+
+# GitHub push + release
+
+Po każdej zmianie, która **działa** (kompilacja OK, sensowna weryfikacja):
+
+1. Zaktualizuj `Changelog.txt` i wersję w `GeoAPP.csproj` jeśli to wydanie funkcjonalne.
+2. Commitnij zmiany.
+3. Wypchnij na `origin/main`.
+4. Utwórz i wypchnij tag `vX.Y.Z` (zgodny z wersją) — workflow `release.yml` zbuduje Windows/Linux i opublikuje GitHub Release.
+
+Nie rób push/release dla zmian niedziałających, połowicznych albo czysto lokalnych eksperymentów bez prośby użytkownika.

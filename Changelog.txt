@@ -1,3 +1,8 @@
+Nowości w wersji 0.0.12:
+• Wcięcie liniowe: wyznaczanie punktu z dwóch odległości od A i B
+• Wcięcie kątowe: wyznaczanie punktu z kątów przy A i B (gony/stopnie)
+• Wcięcie liniowo-kątowe: odległość + kąt z wyborem źródła i strony rozwiązania
+• Wynik wcięcia można od razu dodać do listy punktów projektu
 Nowości w wersji 0.0.11:
 • Rozbudowano moduł Obliczenia: lista punktów, dodawanie, edycja, usuwanie, przenumerowanie, przekodowanie i uśrednianie
 • Import punktów z TXT, CSV, ODS, DXF/DWG, DGN, GI2000, Geo-Info, TANGO, CGO, EWMAPA, rejestratorów i innego projektu
