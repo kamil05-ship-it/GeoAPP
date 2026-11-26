@@ -1,3 +1,10 @@
+Nowości w wersji 0.0.14:
+• Zakładka Osnowa: moduł Ciąg poligonowy (triangulacja / traverse)
+• Rodzaje ciągu: bez nawiązania, jednostronnie nawiązany, dwustronnie nawiązany, wiszący
+• Dla każdego wiersza: numer punktu, kąt na następny punkt, odległość do następnego punktu
+• Wyraźnie oznaczone sekcje nawiązania: początkowe (jedno-/dwustronny, wiszący) oraz końcowe (dwustronny)
+• Okno przesuwalne, nieblokujące (jak Lista punktów / wcięcia); wynik można dodać do listy punktów
+
 Nowości w wersji 0.0.13:
 • Przy opcjach wcięć (liniowe, kątowe, liniowo-kątowe) dodano schematy pokazujące punkty A, B i punkt wcinany P
 • Schematy to podmienialne pliki PNG w Assets/IntersectionSchemes (łatwa wymiana na docelowe rysunki)

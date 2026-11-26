@@ -46,6 +46,7 @@ public partial class ObliczeniaView : UserControl
     private Rect _distanceIntersectionRestoreBounds;
     private Rect _angularIntersectionRestoreBounds;
     private Rect _distanceAngleIntersectionRestoreBounds;
+    private Rect _traverseRestoreBounds;
 
     public ObliczeniaView()
     {
@@ -60,7 +61,45 @@ public partial class ObliczeniaView : UserControl
     {
         ViewModel?.RefreshPointCoordinateDisplays();
         ViewModel?.RefreshIntersectionLocalization();
+        ViewModel?.RefreshTraverseLocalization();
     }
+
+    private void OpenTraverse_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenTraverseWindow();
+
+    private void CloseTraverse_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseTraverseWindow();
+
+    private void MinimizeTraverse_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeTraverseWindow();
+
+    private void RestoreTraverse_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreTraverseWindow();
+
+    private void MaximizeTraverse_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(TraverseWindow, ref _traverseRestoreBounds,
+            ViewModel?.IsTraverseWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsTraverseWindowMaximized = value; });
+    }
+
+    private void TraverseWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(TraverseWindow, e);
+
+    private void TraverseResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(TraverseWindow, sender, e, ViewModel?.IsTraverseWindowMaximized == true);
+
+    private void AddTraverseStation_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.AddTraverseStation();
+
+    private void RemoveTraverseStation_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: TraverseStationRow row })
+            ViewModel?.RemoveTraverseStation(row);
+    }
+
+    private void SaveTraversePoints_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.SaveTraversePoints();
 
     private void OpenDistanceIntersection_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
         ViewModel?.OpenDistanceIntersection();
@@ -760,6 +799,7 @@ public partial class ObliczeniaView : UserControl
         if (ViewModel?.IsDistanceIntersectionMaximized == true) Maximize(DistanceIntersectionWindow);
         if (ViewModel?.IsAngularIntersectionMaximized == true) Maximize(AngularIntersectionWindow);
         if (ViewModel?.IsDistanceAngleIntersectionMaximized == true) Maximize(DistanceAngleIntersectionWindow);
+        if (ViewModel?.IsTraverseWindowMaximized == true) Maximize(TraverseWindow);
     }
 
     private void Maximize(Border window)
@@ -807,6 +847,8 @@ public partial class ObliczeniaView : UserControl
             return ViewModel?.IsAngularIntersectionMaximized == true;
         if (ReferenceEquals(window, DistanceAngleIntersectionWindow))
             return ViewModel?.IsDistanceAngleIntersectionMaximized == true;
+        if (ReferenceEquals(window, TraverseWindow))
+            return ViewModel?.IsTraverseWindowMaximized == true;
         return false;
     }
 

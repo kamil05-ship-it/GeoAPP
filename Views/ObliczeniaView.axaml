@@ -146,6 +146,14 @@
                                 <TextBlock Text="Dodaj punkt osnowy" FontSize="10" Foreground="LightGray"/>
                             </StackPanel>
                         </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="110" Height="68"
+                                Click="OpenTraverse_Click">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="⛓" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Ciąg poligonowy" FontSize="10" Foreground="LightGray"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button Background="Transparent" BorderThickness="0" Width="86" Height="68">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
                                 <TextBlock Text="✓" FontSize="22" HorizontalAlignment="Center"/>
@@ -835,12 +843,238 @@
                     </Grid>
                 </Border>
 
+                <Border x:Name="TraverseWindow"
+                        Canvas.Left="56" Canvas.Top="16" Width="780" Height="640"
+                        MinWidth="560" MinHeight="420"
+                        IsVisible="{Binding IsTraverseWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="TraverseWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding TraverseWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeTraverse_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeTraverse_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseTraverse_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,12" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Rodzaj ciągu" Foreground="LightGray"/>
+                                        <ComboBox ItemsSource="{Binding TraverseKindOptions}"
+                                                  SelectedItem="{Binding SelectedTraverseKind, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="Jednostka kąta" Foreground="LightGray"/>
+                                        <ComboBox ItemsSource="{Binding TraverseAngleUnits}"
+                                                  SelectedItem="{Binding SelectedTraverseAngleUnit, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Border IsVisible="{Binding IsTraverseStartConnectionVisible}"
+                                        Background="#1A2228" BorderBrush="#3D7EA6" BorderThickness="1"
+                                        CornerRadius="8" Padding="12">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="Nawiązanie początkowe" Foreground="#7EC8E3"
+                                                   FontWeight="Bold" FontSize="14"/>
+                                        <TextBlock Text="Podaj punkt orientujący i punkt początkowy ciągu (współrzędne znane)."
+                                                   Foreground="Gray" FontSize="11" TextWrapping="Wrap"/>
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="Punkt orientujący" Foreground="LightGray"/>
+                                                <ComboBox ItemsSource="{Binding TraversePointChoices}"
+                                                          SelectedItem="{Binding TraverseStartOrientationPoint, Mode=TwoWay}"
+                                                          PlaceholderText="Wybierz z listy"/>
+                                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                                    <StackPanel Spacing="4">
+                                                        <TextBlock Text="X" Foreground="Gray" FontSize="11"/>
+                                                        <TextBox Text="{Binding TraverseStartOrientationX, Mode=TwoWay}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Spacing="4">
+                                                        <TextBlock Text="Y" Foreground="Gray" FontSize="11"/>
+                                                        <TextBox Text="{Binding TraverseStartOrientationY, Mode=TwoWay}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="6">
+                                                <TextBlock Text="Punkt początkowy ciągu" Foreground="LightGray"/>
+                                                <ComboBox ItemsSource="{Binding TraversePointChoices}"
+                                                          SelectedItem="{Binding TraverseStartPoint, Mode=TwoWay}"
+                                                          PlaceholderText="Wybierz z listy"/>
+                                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                                    <StackPanel Spacing="4">
+                                                        <TextBlock Text="X" Foreground="Gray" FontSize="11"/>
+                                                        <TextBox Text="{Binding TraverseStartX, Mode=TwoWay}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Spacing="4">
+                                                        <TextBlock Text="Y" Foreground="Gray" FontSize="11"/>
+                                                        <TextBox Text="{Binding TraverseStartY, Mode=TwoWay}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border IsVisible="{Binding IsTraverseFreeStartVisible}"
+                                        Background="#1A1A22" BorderBrush="#666688" BorderThickness="1"
+                                        CornerRadius="8" Padding="12">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="Punkt startowy (bez nawiązania)" Foreground="#C0C0E0"
+                                                   FontWeight="Bold" FontSize="14"/>
+                                        <TextBlock Text="Brak punktów nawiązania — podaj start i azymut pierwszego boku."
+                                                   Foreground="Gray" FontSize="11" TextWrapping="Wrap"/>
+                                        <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="10">
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Text="Nr punktu" Foreground="LightGray"/>
+                                                <TextBox Text="{Binding TraverseFreeStartNumber, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="4">
+                                                <TextBlock Text="X" Foreground="LightGray"/>
+                                                <TextBox Text="{Binding TraverseFreeStartX, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Spacing="4">
+                                                <TextBlock Text="Y" Foreground="LightGray"/>
+                                                <TextBox Text="{Binding TraverseFreeStartY, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="3" Spacing="4">
+                                                <TextBlock Text="Azymut początkowy" Foreground="LightGray"/>
+                                                <TextBox Text="{Binding TraverseInitialAzimuth, Mode=TwoWay}"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <TextBlock Text="Stacje ciągu" Foreground="White" FontWeight="Bold"/>
+                                <TextBlock Text="W każdym wierszu: numer punktu, kąt na następny punkt, odległość do następnego punktu. Ostatni wiersz to punkt końcowy (bez kąta i odległości)."
+                                           Foreground="Gray" FontSize="11" TextWrapping="Wrap"/>
+
+                                <Grid ColumnDefinitions="90,120,130,*,*,Auto" Margin="0,0,0,2">
+                                    <TextBlock Text="Nr" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="1" Text="Kąt na następny" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="2" Text="Odległość" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="3" Text="X" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="4" Text="Y" Foreground="Gray" FontWeight="Bold"/>
+                                </Grid>
+
+                                <ItemsControl ItemsSource="{Binding TraverseStations}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Margin="0,0,0,6" Padding="8,6"
+                                                    Background="{Binding RowBackground}"
+                                                    BorderBrush="{Binding RowBorderBrush}"
+                                                    BorderThickness="1" CornerRadius="6">
+                                                <Grid ColumnDefinitions="90,120,130,*,*,Auto" ColumnSpacing="6">
+                                                    <StackPanel Spacing="2">
+                                                        <TextBox Text="{Binding Number, Mode=TwoWay}"/>
+                                                        <TextBlock Text="{Binding RoleLabel}" Foreground="#7EC8E3"
+                                                                   FontSize="10" TextWrapping="Wrap"/>
+                                                    </StackPanel>
+                                                    <TextBox Grid.Column="1" Text="{Binding Angle, Mode=TwoWay}"
+                                                             VerticalAlignment="Top"/>
+                                                    <TextBox Grid.Column="2" Text="{Binding Distance, Mode=TwoWay}"
+                                                             VerticalAlignment="Top"/>
+                                                    <TextBox Grid.Column="3" Text="{Binding ComputedX}" IsReadOnly="True"
+                                                             VerticalAlignment="Top"/>
+                                                    <TextBox Grid.Column="4" Text="{Binding ComputedY}" IsReadOnly="True"
+                                                             VerticalAlignment="Top"/>
+                                                    <Button Grid.Column="5" Content="−" Width="32" Height="28"
+                                                            VerticalAlignment="Top"
+                                                            Click="RemoveTraverseStation_Click"
+                                                            ToolTip.Tip="Usuń stację"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <Button Content="＋ Dodaj stację" HorizontalAlignment="Left"
+                                        Click="AddTraverseStation_Click"/>
+
+                                <Border IsVisible="{Binding IsTraverseEndConnectionVisible}"
+                                        Background="#1A2228" BorderBrush="#3D7EA6" BorderThickness="1"
+                                        CornerRadius="8" Padding="12">
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="Nawiązanie końcowe" Foreground="#7EC8E3"
+                                                   FontWeight="Bold" FontSize="14"/>
+                                        <TextBlock Text="Podaj punkt końcowy ciągu (wymagany) oraz opcjonalnie punkt orientujący końcowy do kontroli kątowej."
+                                                   Foreground="Gray" FontSize="11" TextWrapping="Wrap"/>
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="Punkt końcowy ciągu" Foreground="LightGray"/>
+                                                <ComboBox ItemsSource="{Binding TraversePointChoices}"
+                                                          SelectedItem="{Binding TraverseEndPoint, Mode=TwoWay}"
+                                                          PlaceholderText="Wybierz z listy"/>
+                                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                                    <StackPanel Spacing="4">
+                                                        <TextBlock Text="X" Foreground="Gray" FontSize="11"/>
+                                                        <TextBox Text="{Binding TraverseEndX, Mode=TwoWay}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Spacing="4">
+                                                        <TextBlock Text="Y" Foreground="Gray" FontSize="11"/>
+                                                        <TextBox Text="{Binding TraverseEndY, Mode=TwoWay}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Spacing="6">
+                                                <TextBlock Text="Punkt orientujący końcowy (opcjonalnie)" Foreground="LightGray"/>
+                                                <ComboBox ItemsSource="{Binding TraversePointChoices}"
+                                                          SelectedItem="{Binding TraverseEndOrientationPoint, Mode=TwoWay}"
+                                                          PlaceholderText="Wybierz z listy"/>
+                                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                                    <StackPanel Spacing="4">
+                                                        <TextBlock Text="X" Foreground="Gray" FontSize="11"/>
+                                                        <TextBox Text="{Binding TraverseEndOrientationX, Mode=TwoWay}"/>
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Spacing="4">
+                                                        <TextBlock Text="Y" Foreground="Gray" FontSize="11"/>
+                                                        <TextBox Text="{Binding TraverseEndOrientationY, Mode=TwoWay}"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <TextBlock Text="{Binding TraverseStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Anuluj" Click="CloseTraverse_Click"/>
+                            <Button Content="Dodaj punkty do projektu" IsEnabled="{Binding CanSaveTraversePoints}"
+                                    Background="#27C93F" Foreground="Black" Click="SaveTraversePoints_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsTraverseResizeGripVisible}"
+                            PointerPressed="TraverseResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsTraverseResizeGripVisible}"
+                            PointerPressed="TraverseResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsTraverseResizeGripVisible}"
+                            PointerPressed="TraverseResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
                 <StackPanel Orientation="Horizontal" Canvas.Left="12" Canvas.Bottom="12" Spacing="8">
                     <Button IsVisible="{Binding IsPointListTaskbarVisible}" Content="Lista punktów" Click="RestorePointList_Click"/>
                     <Button IsVisible="{Binding IsAddPointTaskbarVisible}" Content="Dodaj punkt" Click="RestoreAddPoint_Click"/>
                     <Button IsVisible="{Binding IsDistanceIntersectionTaskbarVisible}" Content="{Binding DistanceIntersectionTitle}" Click="RestoreDistanceIntersection_Click"/>
                     <Button IsVisible="{Binding IsAngularIntersectionTaskbarVisible}" Content="{Binding AngularIntersectionTitle}" Click="RestoreAngularIntersection_Click"/>
                     <Button IsVisible="{Binding IsDistanceAngleIntersectionTaskbarVisible}" Content="{Binding DistanceAngleIntersectionTitle}" Click="RestoreDistanceAngleIntersection_Click"/>
+                    <Button IsVisible="{Binding IsTraverseTaskbarVisible}" Content="{Binding TraverseWindowTitle}" Click="RestoreTraverse_Click"/>
                 </StackPanel>
             </Canvas>
 
