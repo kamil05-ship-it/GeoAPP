@@ -29,9 +29,7 @@ public partial class ObliczeniaViewModel
         private set
         {
             if (!SetProperty(ref _openIntersectionDialog, value)) return;
-            OnPropertyChanged(nameof(IsDistanceIntersectionOpen));
-            OnPropertyChanged(nameof(IsAngularIntersectionOpen));
-            OnPropertyChanged(nameof(IsDistanceAngleIntersectionOpen));
+            NotifyIntersectionWindowState();
             OnPropertyChanged(nameof(IntersectionDialogTitle));
         }
     }
@@ -40,13 +38,117 @@ public partial class ObliczeniaViewModel
     public bool IsAngularIntersectionOpen => OpenIntersectionDialog == IntersectionDialogKind.Angular;
     public bool IsDistanceAngleIntersectionOpen => OpenIntersectionDialog == IntersectionDialogKind.DistanceAngle;
 
+    public bool IsDistanceIntersectionWindowVisible =>
+        IsDistanceIntersectionOpen && !IsDistanceIntersectionMinimized;
+    public bool IsAngularIntersectionWindowVisible =>
+        IsAngularIntersectionOpen && !IsAngularIntersectionMinimized;
+    public bool IsDistanceAngleIntersectionWindowVisible =>
+        IsDistanceAngleIntersectionOpen && !IsDistanceAngleIntersectionMinimized;
+
+    public bool IsDistanceIntersectionTaskbarVisible =>
+        IsDistanceIntersectionOpen && IsDistanceIntersectionMinimized;
+    public bool IsAngularIntersectionTaskbarVisible =>
+        IsAngularIntersectionOpen && IsAngularIntersectionMinimized;
+    public bool IsDistanceAngleIntersectionTaskbarVisible =>
+        IsDistanceAngleIntersectionOpen && IsDistanceAngleIntersectionMinimized;
+
+    private bool _isDistanceIntersectionMinimized;
+    public bool IsDistanceIntersectionMinimized
+    {
+        get => _isDistanceIntersectionMinimized;
+        set
+        {
+            if (!SetProperty(ref _isDistanceIntersectionMinimized, value)) return;
+            OnPropertyChanged(nameof(IsDistanceIntersectionWindowVisible));
+            OnPropertyChanged(nameof(IsDistanceIntersectionTaskbarVisible));
+        }
+    }
+
+    private bool _isAngularIntersectionMinimized;
+    public bool IsAngularIntersectionMinimized
+    {
+        get => _isAngularIntersectionMinimized;
+        set
+        {
+            if (!SetProperty(ref _isAngularIntersectionMinimized, value)) return;
+            OnPropertyChanged(nameof(IsAngularIntersectionWindowVisible));
+            OnPropertyChanged(nameof(IsAngularIntersectionTaskbarVisible));
+        }
+    }
+
+    private bool _isDistanceAngleIntersectionMinimized;
+    public bool IsDistanceAngleIntersectionMinimized
+    {
+        get => _isDistanceAngleIntersectionMinimized;
+        set
+        {
+            if (!SetProperty(ref _isDistanceAngleIntersectionMinimized, value)) return;
+            OnPropertyChanged(nameof(IsDistanceAngleIntersectionWindowVisible));
+            OnPropertyChanged(nameof(IsDistanceAngleIntersectionTaskbarVisible));
+        }
+    }
+
+    private bool _isDistanceIntersectionMaximized;
+    public bool IsDistanceIntersectionMaximized
+    {
+        get => _isDistanceIntersectionMaximized;
+        set
+        {
+            if (!SetProperty(ref _isDistanceIntersectionMaximized, value)) return;
+            OnPropertyChanged(nameof(IsDistanceIntersectionResizeGripVisible));
+        }
+    }
+
+    private bool _isAngularIntersectionMaximized;
+    public bool IsAngularIntersectionMaximized
+    {
+        get => _isAngularIntersectionMaximized;
+        set
+        {
+            if (!SetProperty(ref _isAngularIntersectionMaximized, value)) return;
+            OnPropertyChanged(nameof(IsAngularIntersectionResizeGripVisible));
+        }
+    }
+
+    private bool _isDistanceAngleIntersectionMaximized;
+    public bool IsDistanceAngleIntersectionMaximized
+    {
+        get => _isDistanceAngleIntersectionMaximized;
+        set
+        {
+            if (!SetProperty(ref _isDistanceAngleIntersectionMaximized, value)) return;
+            OnPropertyChanged(nameof(IsDistanceAngleIntersectionResizeGripVisible));
+        }
+    }
+
+    public bool IsDistanceIntersectionResizeGripVisible => !IsDistanceIntersectionMaximized;
+    public bool IsAngularIntersectionResizeGripVisible => !IsAngularIntersectionMaximized;
+    public bool IsDistanceAngleIntersectionResizeGripVisible => !IsDistanceAngleIntersectionMaximized;
+
+    public string DistanceIntersectionTitle => LocalizationService.Translate("Wcięcie liniowe");
+    public string AngularIntersectionTitle => LocalizationService.Translate("Wcięcie kątowe");
+    public string DistanceAngleIntersectionTitle => LocalizationService.Translate("Wcięcie liniowo-kątowe");
+
     public string IntersectionDialogTitle => OpenIntersectionDialog switch
     {
-        IntersectionDialogKind.Distance => LocalizationService.Translate("Wcięcie liniowe"),
-        IntersectionDialogKind.Angular => LocalizationService.Translate("Wcięcie kątowe"),
-        IntersectionDialogKind.DistanceAngle => LocalizationService.Translate("Wcięcie liniowo-kątowe"),
+        IntersectionDialogKind.Distance => DistanceIntersectionTitle,
+        IntersectionDialogKind.Angular => AngularIntersectionTitle,
+        IntersectionDialogKind.DistanceAngle => DistanceAngleIntersectionTitle,
         _ => ""
     };
+
+    private void NotifyIntersectionWindowState()
+    {
+        OnPropertyChanged(nameof(IsDistanceIntersectionOpen));
+        OnPropertyChanged(nameof(IsAngularIntersectionOpen));
+        OnPropertyChanged(nameof(IsDistanceAngleIntersectionOpen));
+        OnPropertyChanged(nameof(IsDistanceIntersectionWindowVisible));
+        OnPropertyChanged(nameof(IsAngularIntersectionWindowVisible));
+        OnPropertyChanged(nameof(IsDistanceAngleIntersectionWindowVisible));
+        OnPropertyChanged(nameof(IsDistanceIntersectionTaskbarVisible));
+        OnPropertyChanged(nameof(IsAngularIntersectionTaskbarVisible));
+        OnPropertyChanged(nameof(IsDistanceAngleIntersectionTaskbarVisible));
+    }
 
     public string[] IntersectionPointChoices =>
         Points.Select(point => point.Number).ToArray();
@@ -267,13 +369,56 @@ public partial class ObliczeniaViewModel
     public void CloseIntersectionDialog()
     {
         OpenIntersectionDialog = IntersectionDialogKind.None;
+        ResetIntersectionWindowChrome();
         IntersectionStatus = "";
         CanSaveIntersectionResult = false;
+    }
+
+    public void MinimizeDistanceIntersection()
+    {
+        if (!IsDistanceIntersectionOpen) return;
+        IsDistanceIntersectionMinimized = true;
+        IsDistanceIntersectionMaximized = false;
+    }
+
+    public void MinimizeAngularIntersection()
+    {
+        if (!IsAngularIntersectionOpen) return;
+        IsAngularIntersectionMinimized = true;
+        IsAngularIntersectionMaximized = false;
+    }
+
+    public void MinimizeDistanceAngleIntersection()
+    {
+        if (!IsDistanceAngleIntersectionOpen) return;
+        IsDistanceAngleIntersectionMinimized = true;
+        IsDistanceAngleIntersectionMaximized = false;
+    }
+
+    public void RestoreDistanceIntersection()
+    {
+        if (!IsDistanceIntersectionOpen) return;
+        IsDistanceIntersectionMinimized = false;
+    }
+
+    public void RestoreAngularIntersection()
+    {
+        if (!IsAngularIntersectionOpen) return;
+        IsAngularIntersectionMinimized = false;
+    }
+
+    public void RestoreDistanceAngleIntersection()
+    {
+        if (!IsDistanceAngleIntersectionOpen) return;
+        IsDistanceAngleIntersectionMinimized = false;
     }
 
     public void RefreshIntersectionLocalization()
     {
         OnPropertyChanged(nameof(IntersectionDialogTitle));
+        OnPropertyChanged(nameof(DistanceIntersectionTitle));
+        OnPropertyChanged(nameof(AngularIntersectionTitle));
+        OnPropertyChanged(nameof(DistanceAngleIntersectionTitle));
         OnPropertyChanged(nameof(IntersectionSides));
         OnPropertyChanged(nameof(SelectedIntersectionSide));
         OnPropertyChanged(nameof(IntersectionAngleUnits));
@@ -287,6 +432,16 @@ public partial class ObliczeniaViewModel
             IntersectionResultX = LocalizationService.FormatCoordinate(IntersectionResultX);
         if (!string.IsNullOrWhiteSpace(IntersectionResultY))
             IntersectionResultY = LocalizationService.FormatCoordinate(IntersectionResultY);
+    }
+
+    private void ResetIntersectionWindowChrome()
+    {
+        IsDistanceIntersectionMinimized = false;
+        IsAngularIntersectionMinimized = false;
+        IsDistanceAngleIntersectionMinimized = false;
+        IsDistanceIntersectionMaximized = false;
+        IsAngularIntersectionMaximized = false;
+        IsDistanceAngleIntersectionMaximized = false;
     }
 
     public void SaveIntersectionResult()
@@ -379,6 +534,7 @@ public partial class ObliczeniaViewModel
             IntersectionDialogKind.DistanceAngle => "WLK",
             _ => "WCIECIE"
         };
+        ResetIntersectionWindowChrome();
         OpenIntersectionDialog = kind;
         OnPropertyChanged(nameof(IntersectionPointChoices));
         RecalculateIntersectionPreview();
