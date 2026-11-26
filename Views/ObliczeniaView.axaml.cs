@@ -47,6 +47,8 @@ public partial class ObliczeniaView : UserControl
     private Rect _angularIntersectionRestoreBounds;
     private Rect _distanceAngleIntersectionRestoreBounds;
     private Rect _traverseRestoreBounds;
+    private Rect _observationRestoreBounds;
+    private Rect _adjustmentRestoreBounds;
 
     public ObliczeniaView()
     {
@@ -62,7 +64,77 @@ public partial class ObliczeniaView : UserControl
         ViewModel?.RefreshPointCoordinateDisplays();
         ViewModel?.RefreshIntersectionLocalization();
         ViewModel?.RefreshTraverseLocalization();
+        ViewModel?.RefreshObservationLocalization();
+        ViewModel?.RefreshAdjustmentLocalization();
     }
+
+    private void OpenObservations_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenObservationWindow();
+
+    private void CloseObservation_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseObservationWindow();
+
+    private void MinimizeObservation_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeObservationWindow();
+
+    private void RestoreObservation_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreObservationWindow();
+
+    private void MaximizeObservation_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(ObservationWindow, ref _observationRestoreBounds,
+            ViewModel?.IsObservationWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsObservationWindowMaximized = value; });
+    }
+
+    private void ObservationWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(ObservationWindow, e);
+
+    private void ObservationResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(ObservationWindow, sender, e, ViewModel?.IsObservationWindowMaximized == true);
+
+    private void AddObservation_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.AddNetworkObservation();
+
+    private void RemoveObservation_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: NetworkObservationRow row })
+            ViewModel?.RemoveNetworkObservation(row);
+    }
+
+    private void ImportObservationsFromTraverse_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.ImportObservationsFromTraverse();
+
+    private void OpenAdjustment_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenAdjustmentWindow();
+
+    private void CloseAdjustment_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseAdjustmentWindow();
+
+    private void MinimizeAdjustment_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeAdjustmentWindow();
+
+    private void RestoreAdjustment_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreAdjustmentWindow();
+
+    private void MaximizeAdjustment_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(AdjustmentWindow, ref _adjustmentRestoreBounds,
+            ViewModel?.IsAdjustmentWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsAdjustmentWindowMaximized = value; });
+    }
+
+    private void AdjustmentWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(AdjustmentWindow, e);
+
+    private void AdjustmentResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(AdjustmentWindow, sender, e, ViewModel?.IsAdjustmentWindowMaximized == true);
+
+    private void RunAdjustment_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RunNetworkAdjustment();
+
+    private void SaveAdjustmentPoints_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.SaveAdjustedNetworkPoints();
 
     private void OpenTraverse_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
         ViewModel?.OpenTraverseWindow();
@@ -800,6 +872,8 @@ public partial class ObliczeniaView : UserControl
         if (ViewModel?.IsAngularIntersectionMaximized == true) Maximize(AngularIntersectionWindow);
         if (ViewModel?.IsDistanceAngleIntersectionMaximized == true) Maximize(DistanceAngleIntersectionWindow);
         if (ViewModel?.IsTraverseWindowMaximized == true) Maximize(TraverseWindow);
+        if (ViewModel?.IsObservationWindowMaximized == true) Maximize(ObservationWindow);
+        if (ViewModel?.IsAdjustmentWindowMaximized == true) Maximize(AdjustmentWindow);
     }
 
     private void Maximize(Border window)
@@ -849,6 +923,10 @@ public partial class ObliczeniaView : UserControl
             return ViewModel?.IsDistanceAngleIntersectionMaximized == true;
         if (ReferenceEquals(window, TraverseWindow))
             return ViewModel?.IsTraverseWindowMaximized == true;
+        if (ReferenceEquals(window, ObservationWindow))
+            return ViewModel?.IsObservationWindowMaximized == true;
+        if (ReferenceEquals(window, AdjustmentWindow))
+            return ViewModel?.IsAdjustmentWindowMaximized == true;
         return false;
     }
 

@@ -696,12 +696,62 @@ public partial class ObliczeniaViewModel
                         FormatTraverseCoordinate(result.LinearMisclosureX ?? 0),
                         FormatTraverseCoordinate(result.LinearMisclosureY ?? 0));
             }
+
+            SyncNetworkPointsFromTraverse();
+            ValidateObservationConsistency();
+            RefreshAdjustmentReadiness();
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
         {
             ClearTraversePreview(ex.Message);
         }
     }
+
+    /// <summary>Punkty ciągu z przybliżonymi współrzędnymi (do obserwacji / wyrównania).</summary>
+    public IReadOnlyList<NetworkPointRow> GetTraverseNetworkSnapshot()
+    {
+        var list = new List<NetworkPointRow>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        void TryAdd(string? number, string xText, string yText, bool isFixed)
+        {
+            if (string.IsNullOrWhiteSpace(number)) return;
+            string key = number.Trim();
+            if (!seen.Add(key)) return;
+            if (!TryReadCoordinate(xText, out _) || !TryReadCoordinate(yText, out _)) return;
+            list.Add(new NetworkPointRow
+            {
+                Number = key,
+                ApproxX = xText,
+                ApproxY = yText,
+                IsFixed = isFixed
+            });
+        }
+
+        // Punkty orientujące nawiązania — stałe, jeśli podane (potrzebne do kątów na starcie/końcu).
+        if (IsTraverseStartConnectionVisible)
+            TryAdd(TraverseStartOrientationPoint, TraverseStartOrientationX, TraverseStartOrientationY, isFixed: true);
+        if (IsTraverseEndConnectionVisible)
+            TryAdd(TraverseEndOrientationPoint, TraverseEndOrientationX, TraverseEndOrientationY, isFixed: true);
+
+        bool firstTraversePoint = true;
+        foreach (TraverseStationRow station in TraverseStations)
+        {
+            bool isFixed = station.IsConnectionPoint ||
+                           (IsTraverseFreeStartVisible && firstTraversePoint);
+            TryAdd(station.Number, station.ComputedX, station.ComputedY, isFixed);
+            firstTraversePoint = false;
+        }
+
+        return list;
+    }
+
+    public string[] TraverseStationNumbers =>
+        TraverseStations
+            .Select(s => s.Number?.Trim() ?? "")
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
 
     private void ClearTraversePreview(string message)
     {

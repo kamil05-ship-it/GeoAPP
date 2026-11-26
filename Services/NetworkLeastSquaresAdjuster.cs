@@ -1,0 +1,342 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace GeoAPP.Services;
+
+/// <summary>
+/// Wyrównanie parametryczne 2D metodą najmniejszych kwadratów (obserwacje: odległości, kąty poziome, kierunki).
+/// </summary>
+public static class NetworkLeastSquaresAdjuster
+{
+    public enum ObservationKind
+    {
+        Distance,
+        HorizontalAngle,
+        Direction
+    }
+
+    public readonly record struct Point(string Number, double X, double Y, bool IsFixed);
+
+    public readonly record struct Observation(
+        ObservationKind Kind,
+        string Station,
+        string Target,
+        string? Reference,
+        double Value,
+        double Sigma);
+
+    public readonly record struct AdjustedPoint(string Number, double X, double Y, double Dx, double Dy, bool IsFixed);
+
+    public readonly record struct Residual(
+        ObservationKind Kind,
+        string Station,
+        string Target,
+        string? Reference,
+        double Value,
+        double Computed,
+        double Correction,
+        double Sigma);
+
+    public readonly record struct Result(
+        IReadOnlyList<AdjustedPoint> Points,
+        IReadOnlyList<Residual> Residuals,
+        int ObservationCount,
+        int UnknownCount,
+        int Redundancy,
+        double Sigma0,
+        string Summary);
+
+    public static int CountUnknowns(IReadOnlyList<Point> points, IReadOnlyList<Observation> observations)
+    {
+        int freePoints = points.Count(p => !p.IsFixed);
+        int orientationUnknowns = observations
+            .Where(o => o.Kind == ObservationKind.Direction)
+            .Select(o => o.Station)
+            .Distinct(StringComparer.Ordinal)
+            .Count();
+        return freePoints * 2 + orientationUnknowns;
+    }
+
+    public static int CountRedundancy(IReadOnlyList<Point> points, IReadOnlyList<Observation> observations) =>
+        observations.Count - CountUnknowns(points, observations);
+
+    public static Result Adjust(
+        IReadOnlyList<Point> points,
+        IReadOnlyList<Observation> observations,
+        int maxIterations = 12,
+        double coordinateToleranceMeters = 1e-5)
+    {
+        if (points.Count < 2)
+            throw new ArgumentException("Sieć musi zawierać co najmniej dwa punkty.");
+        if (observations.Count == 0)
+            throw new ArgumentException("Brak obserwacji do wyrównania.");
+
+        ValidateObservationPoints(points, observations);
+
+        int redundancy = CountRedundancy(points, observations);
+        if (redundancy <= 0)
+            throw new InvalidOperationException(
+                $"Brak obserwacji nadliczbowych (r = {redundancy}). MNW wymaga r > 0.");
+
+        var coords = points.ToDictionary(
+            p => p.Number,
+            p => (X: p.X, Y: p.Y, p.IsFixed),
+            StringComparer.Ordinal);
+
+        var directionStations = observations
+            .Where(o => o.Kind == ObservationKind.Direction)
+            .Select(o => o.Station)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToList();
+
+        var orientations = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (string station in directionStations)
+            orientations[station] = EstimateInitialOrientation(station, coords, observations);
+
+        var freePointNumbers = points.Where(p => !p.IsFixed).Select(p => p.Number).ToList();
+        int unknownCount = freePointNumbers.Count * 2 + directionStations.Count;
+        if (unknownCount == 0)
+            throw new InvalidOperationException("Brak niewiadomych — wszystkie punkty są stałe.");
+
+        for (int iter = 0; iter < maxIterations; iter++)
+        {
+            var (a, pWeights, l, _) = BuildDesign(
+                freePointNumbers, directionStations, coords, orientations, observations);
+
+            var nMatrix = new double[unknownCount, unknownCount];
+            var nVector = new double[unknownCount];
+            for (int i = 0; i < observations.Count; i++)
+            {
+                double w = pWeights[i];
+                for (int c = 0; c < unknownCount; c++)
+                {
+                    nVector[c] += a[i, c] * w * l[i];
+                    for (int r = 0; r < unknownCount; r++)
+                        nMatrix[r, c] += a[i, r] * w * a[i, c];
+                }
+            }
+
+            double[] dx = DenseLinearAlgebra.SolveSymmetricPositiveDefinite(nMatrix, nVector);
+            double maxCorr = 0;
+            int idx = 0;
+            foreach (string number in freePointNumbers)
+            {
+                double dX = dx[idx++];
+                double dY = dx[idx++];
+                var cur = coords[number];
+                coords[number] = (cur.X + dX, cur.Y + dY, cur.IsFixed);
+                maxCorr = Math.Max(maxCorr, Math.Max(Math.Abs(dX), Math.Abs(dY)));
+            }
+
+            foreach (string station in directionStations)
+            {
+                orientations[station] = IntersectionCalculator.NormalizeAzimuth(orientations[station] + dx[idx++]);
+            }
+
+            if (maxCorr < coordinateToleranceMeters)
+            {
+                var (_, _, _, finalResiduals) = BuildDesign(
+                    freePointNumbers, directionStations, coords, orientations, observations);
+
+                double vtpv = 0;
+                foreach (var residual in finalResiduals)
+                    vtpv += residual.Correction * residual.Correction / (residual.Sigma * residual.Sigma);
+
+                double sigma0 = Math.Sqrt(vtpv / redundancy);
+                var adjusted = points.Select(p =>
+                {
+                    var c = coords[p.Number];
+                    return new AdjustedPoint(p.Number, c.X, c.Y, c.X - p.X, c.Y - p.Y, p.IsFixed);
+                }).ToList();
+
+                return new Result(
+                    adjusted,
+                    finalResiduals,
+                    observations.Count,
+                    unknownCount,
+                    redundancy,
+                    sigma0,
+                    $"MNW OK — n={observations.Count}, u={unknownCount}, r={redundancy}, m₀={sigma0:F4}");
+            }
+        }
+
+        throw new InvalidOperationException("Wyrównanie nie zbiegło się w zadanej liczbie iteracji.");
+    }
+
+    private static void ValidateObservationPoints(
+        IReadOnlyList<Point> points,
+        IReadOnlyList<Observation> observations)
+    {
+        var set = new HashSet<string>(points.Select(p => p.Number), StringComparer.Ordinal);
+        foreach (Observation obs in observations)
+        {
+            if (!set.Contains(obs.Station))
+                throw new ArgumentException($"Stanowisko {obs.Station} nie należy do ciągu/sieci.");
+            if (!set.Contains(obs.Target))
+                throw new ArgumentException($"Punkt celowany {obs.Target} nie należy do ciągu/sieci.");
+            if (obs.Kind == ObservationKind.HorizontalAngle)
+            {
+                if (string.IsNullOrWhiteSpace(obs.Reference) || !set.Contains(obs.Reference))
+                    throw new ArgumentException(
+                        $"Kąt na stanowisku {obs.Station}: brak punktu odniesienia zgodnego z ciągiem.");
+            }
+        }
+    }
+
+    private static double EstimateInitialOrientation(
+        string station,
+        IReadOnlyDictionary<string, (double X, double Y, bool IsFixed)> coords,
+        IReadOnlyList<Observation> observations)
+    {
+        foreach (Observation obs in observations)
+        {
+            if (obs.Kind != ObservationKind.Direction) continue;
+            if (!string.Equals(obs.Station, station, StringComparison.Ordinal)) continue;
+            var s = coords[obs.Station];
+            var t = coords[obs.Target];
+            double az = TraverseCalculator.AzimuthBetween(s.X, s.Y, t.X, t.Y);
+            return IntersectionCalculator.NormalizeAzimuth(az - obs.Value);
+        }
+
+        return 0;
+    }
+
+    private static (
+        double[,] A,
+        double[] Weights,
+        double[] L,
+        List<Residual> Residuals)
+        BuildDesign(
+            IReadOnlyList<string> freePointNumbers,
+            IReadOnlyList<string> directionStations,
+            IReadOnlyDictionary<string, (double X, double Y, bool IsFixed)> coords,
+            IReadOnlyDictionary<string, double> orientations,
+            IReadOnlyList<Observation> observations)
+    {
+        int nObs = observations.Count;
+        int nUnk = freePointNumbers.Count * 2 + directionStations.Count;
+        var index = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i < freePointNumbers.Count; i++)
+            index[freePointNumbers[i]] = i * 2;
+        var orientIndex = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i < directionStations.Count; i++)
+            orientIndex[directionStations[i]] = freePointNumbers.Count * 2 + i;
+
+        var a = new double[nObs, nUnk];
+        var weights = new double[nObs];
+        var l = new double[nObs];
+        var residuals = new List<Residual>(nObs);
+
+        for (int i = 0; i < nObs; i++)
+        {
+            Observation obs = observations[i];
+            if (!(obs.Sigma > 0) || !double.IsFinite(obs.Sigma))
+                throw new ArgumentException("Odchylenie standardowe σ musi być dodatnie.");
+
+            weights[i] = 1.0 / (obs.Sigma * obs.Sigma);
+            double computed;
+            double misclosure;
+
+            switch (obs.Kind)
+            {
+                case ObservationKind.Distance:
+                {
+                    var s = coords[obs.Station];
+                    var t = coords[obs.Target];
+                    double dx = t.X - s.X;
+                    double dy = t.Y - s.Y;
+                    computed = Math.Sqrt(dx * dx + dy * dy);
+                    if (computed < 1e-9)
+                        throw new InvalidOperationException(
+                            $"Punkty {obs.Station} i {obs.Target} pokrywają się — odległość nieokreślona.");
+                    misclosure = obs.Value - computed;
+                    double dXdS = -dx / computed;
+                    double dYdS = -dy / computed;
+                    double dXdT = dx / computed;
+                    double dYdT = dy / computed;
+                    AccumulatePoint(a, i, index, obs.Station, dXdS, dYdS);
+                    AccumulatePoint(a, i, index, obs.Target, dXdT, dYdT);
+                    break;
+                }
+                case ObservationKind.HorizontalAngle:
+                {
+                    string reference = obs.Reference!;
+                    var s = coords[obs.Station];
+                    var r = coords[reference];
+                    var f = coords[obs.Target];
+                    double azR = TraverseCalculator.AzimuthBetween(s.X, s.Y, r.X, r.Y);
+                    double azF = TraverseCalculator.AzimuthBetween(s.X, s.Y, f.X, f.Y);
+                    computed = IntersectionCalculator.NormalizeAzimuth(azF - azR);
+                    misclosure = NormalizeAngleResidual(obs.Value - computed);
+                    ApplyAzimuthPartials(a, i, index, obs.Station, obs.Target, s, f, +1);
+                    ApplyAzimuthPartials(a, i, index, obs.Station, reference, s, r, -1);
+                    break;
+                }
+                case ObservationKind.Direction:
+                {
+                    var s = coords[obs.Station];
+                    var t = coords[obs.Target];
+                    double az = TraverseCalculator.AzimuthBetween(s.X, s.Y, t.X, t.Y);
+                    double orient = orientations[obs.Station];
+                    computed = IntersectionCalculator.NormalizeAzimuth(az - orient);
+                    misclosure = NormalizeAngleResidual(obs.Value - computed);
+                    ApplyAzimuthPartials(a, i, index, obs.Station, obs.Target, s, t, +1);
+                    if (orientIndex.TryGetValue(obs.Station, out int oIdx))
+                        a[i, oIdx] = -1.0;
+                    break;
+                }
+                default:
+                    throw new ArgumentOutOfRangeException();
+            }
+
+            l[i] = misclosure;
+            residuals.Add(new Residual(
+                obs.Kind, obs.Station, obs.Target, obs.Reference,
+                obs.Value, computed, misclosure, obs.Sigma));
+        }
+
+        return (a, weights, l, residuals);
+    }
+
+    private static void AccumulatePoint(
+        double[,] a, int row, Dictionary<string, int> index,
+        string point, double dX, double dY)
+    {
+        if (!index.TryGetValue(point, out int baseIdx)) return;
+        a[row, baseIdx] += dX;
+        a[row, baseIdx + 1] += dY;
+    }
+
+    private static void ApplyAzimuthPartials(
+        double[,] a, int row, Dictionary<string, int> index,
+        string from, string to,
+        (double X, double Y, bool IsFixed) f,
+        (double X, double Y, bool IsFixed) t,
+        double sign)
+    {
+        double dx = t.X - f.X;
+        double dy = t.Y - f.Y;
+        double dist2 = dx * dx + dy * dy;
+        if (dist2 < 1e-18)
+            throw new InvalidOperationException($"Punkty {from} i {to} pokrywają się — kąt/kierunek nieokreślony.");
+
+        // ∂az/∂X_from = dy/d², ∂az/∂Y_from = -dx/d², ∂az/∂X_to = -dy/d², ∂az/∂Y_to = dx/d²
+        // (az = atan2(dy, dx) w układzie X-północ, Y-wschód)
+        double dAzDXf = dy / dist2;
+        double dAzDYf = -dx / dist2;
+        double dAzDXt = -dy / dist2;
+        double dAzDYt = dx / dist2;
+        AccumulatePoint(a, row, index, from, sign * dAzDXf, sign * dAzDYf);
+        AccumulatePoint(a, row, index, to, sign * dAzDXt, sign * dAzDYt);
+    }
+
+    private static double NormalizeAngleResidual(double radians)
+    {
+        double value = IntersectionCalculator.NormalizeAzimuth(radians);
+        if (value > Math.PI)
+            value -= 2.0 * Math.PI;
+        return value;
+    }
+}
