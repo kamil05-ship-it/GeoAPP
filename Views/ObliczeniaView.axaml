@@ -154,6 +154,21 @@
                                            TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
                         </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="100" Height="68"
+                                Click="OpenObservations_Click">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="☰" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Obserwacje" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="110" Height="68"
+                                Click="OpenAdjustment_Click">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="≈" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Wyrównanie osnowy" FontSize="10" Foreground="LightGray"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button Background="Transparent" BorderThickness="0" Width="86" Height="68">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
                                 <TextBlock Text="✓" FontSize="22" HorizontalAlignment="Center"/>
@@ -1068,6 +1083,211 @@
                     </Grid>
                 </Border>
 
+                <Border x:Name="ObservationWindow"
+                        Canvas.Left="40" Canvas.Top="24" Width="820" Height="560"
+                        MinWidth="560" MinHeight="360"
+                        IsVisible="{Binding IsObservationWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="ObservationWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding ObservationWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeObservation_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeObservation_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseObservation_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,12" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Etap 1: dziennik obserwacji. Stanowiska i cele muszą należeć do punktów obliczonego ciągu poligonowego."
+                                           Foreground="Gray" FontSize="11" TextWrapping="Wrap"/>
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Jednostka kąta / σ kątowych" Foreground="LightGray"/>
+                                        <ComboBox ItemsSource="{Binding ObservationAngleUnits}"
+                                                  SelectedItem="{Binding SelectedObservationAngleUnit, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Content="Importuj z ciągu" VerticalAlignment="Bottom"
+                                            Click="ImportObservationsFromTraverse_Click"/>
+                                    <Button Grid.Column="2" Content="＋ Obserwacja" VerticalAlignment="Bottom"
+                                            Click="AddObservation_Click"/>
+                                </Grid>
+
+                                <TextBlock Text="Punkty sieci (z ciągu)" Foreground="White" FontWeight="Bold"/>
+                                <ItemsControl ItemsSource="{Binding NetworkPoints}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="80,*,*,Auto" Margin="0,0,0,4" ColumnSpacing="8">
+                                                <TextBlock Text="{Binding Number}" Foreground="LightGray" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding ApproxX}" Foreground="Gray" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding ApproxY}" Foreground="Gray" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="3" Text="{Binding FixedLabel}" Foreground="#7EC8E3"
+                                                           VerticalAlignment="Center" FontSize="11"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock Text="Obserwacje" Foreground="White" FontWeight="Bold" Margin="0,8,0,0"/>
+                                <Grid ColumnDefinitions="110,120,100,100,90,70,Auto" Margin="0,0,0,4">
+                                    <TextBlock Text="Typ" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="1" Text="Stanowisko" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="2" Text="Cel" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="3" Text="Odniesienie" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="4" Text="Wartość" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="5" Text="σ" Foreground="Gray" FontWeight="Bold"/>
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding NetworkObservations}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Margin="0,0,0,6" Padding="6"
+                                                    Background="{Binding RowBackground}"
+                                                    BorderBrush="{Binding RowBorderBrush}"
+                                                    BorderThickness="1" CornerRadius="6">
+                                                <StackPanel Spacing="4">
+                                                    <Grid ColumnDefinitions="110,120,100,100,90,70,Auto" ColumnSpacing="6">
+                                                        <ComboBox ItemsSource="{Binding $parent[UserControl].DataContext.ObservationTypeOptions}"
+                                                                  SelectedItem="{Binding ObservationType, Mode=TwoWay}"/>
+                                                        <ComboBox Grid.Column="1"
+                                                                  ItemsSource="{Binding $parent[UserControl].DataContext.NetworkStationChoices}"
+                                                                  SelectedItem="{Binding StationNumber, Mode=TwoWay}"/>
+                                                        <ComboBox Grid.Column="2"
+                                                                  ItemsSource="{Binding $parent[UserControl].DataContext.NetworkStationChoices}"
+                                                                  SelectedItem="{Binding TargetNumber, Mode=TwoWay}"/>
+                                                        <ComboBox Grid.Column="3"
+                                                                  ItemsSource="{Binding $parent[UserControl].DataContext.NetworkStationChoices}"
+                                                                  SelectedItem="{Binding ReferenceNumber, Mode=TwoWay}"/>
+                                                        <TextBox Grid.Column="4" Text="{Binding Value, Mode=TwoWay}"/>
+                                                        <TextBox Grid.Column="5" Text="{Binding Sigma, Mode=TwoWay}"/>
+                                                        <Button Grid.Column="6" Content="−" Width="32"
+                                                                Click="RemoveObservation_Click"/>
+                                                    </Grid>
+                                                    <TextBlock Text="{Binding ConsistencyMessage}" Foreground="#FF7777"
+                                                               FontSize="10" IsVisible="{Binding HasConsistencyError}"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{Binding ObservationStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Zamknij" Click="CloseObservation_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsObservationResizeGripVisible}"
+                            PointerPressed="ObservationResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsObservationResizeGripVisible}"
+                            PointerPressed="ObservationResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsObservationResizeGripVisible}"
+                            PointerPressed="ObservationResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
+                <Border x:Name="AdjustmentWindow"
+                        Canvas.Left="72" Canvas.Top="36" Width="780" Height="580"
+                        MinWidth="520" MinHeight="360"
+                        IsVisible="{Binding IsAdjustmentWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="AdjustmentWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding AdjustmentWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeAdjustment_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeAdjustment_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseAdjustment_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,12" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Etap 2: wyrównanie. Działa tylko przy obserwacjach nadliczbowych (r &gt; 0)."
+                                           Foreground="Gray" FontSize="11" TextWrapping="Wrap"/>
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Metoda" Foreground="LightGray"/>
+                                    <ComboBox ItemsSource="{Binding AdjustmentMethodOptions}"
+                                              SelectedItem="{Binding SelectedAdjustmentMethod, Mode=TwoWay}"/>
+                                </StackPanel>
+                                <TextBlock Text="{Binding AdjustmentStats}" Foreground="#7EC8E3" FontWeight="Bold"/>
+                                <TextBlock Text="{Binding AdjustmentStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+
+                                <TextBlock Text="Wynik (współrzędne wyrównane)" Foreground="White" FontWeight="Bold" Margin="0,6,0,0"/>
+                                <Grid ColumnDefinitions="70,*,*,*,*,Auto" Margin="0,0,0,4">
+                                    <TextBlock Text="Nr" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="1" Text="X'" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="2" Text="Y'" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="3" Text="ΔX" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="4" Text="ΔY" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="5" Text="Stały" Foreground="Gray" FontWeight="Bold"/>
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding AdjustmentResultPoints}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="70,*,*,*,*,Auto" MinHeight="28" ColumnSpacing="6">
+                                                <TextBlock Text="{Binding Number}" Foreground="LightGray" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding AdjustedX}" Foreground="LightGray" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding AdjustedY}" Foreground="LightGray" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="3" Text="{Binding CorrectionX}" Foreground="Gray" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="4" Text="{Binding CorrectionY}" Foreground="Gray" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="5" Text="{Binding FixedLabel}" Foreground="#7EC8E3" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock Text="Poprawki obserwacji (v)" Foreground="White" FontWeight="Bold" Margin="0,8,0,0"/>
+                                <ItemsControl ItemsSource="{Binding AdjustmentResidualLines}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" Foreground="Gray" FontSize="12" Margin="0,2"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Anuluj" Click="CloseAdjustment_Click"/>
+                            <Button Content="Wyrównaj" IsEnabled="{Binding CanRunAdjustment}"
+                                    Background="#3D7EA6" Foreground="White" Click="RunAdjustment_Click"/>
+                            <Button Content="Zapisz punkty" IsEnabled="{Binding CanSaveAdjustmentPoints}"
+                                    Background="#27C93F" Foreground="Black" Click="SaveAdjustmentPoints_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsAdjustmentResizeGripVisible}"
+                            PointerPressed="AdjustmentResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsAdjustmentResizeGripVisible}"
+                            PointerPressed="AdjustmentResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsAdjustmentResizeGripVisible}"
+                            PointerPressed="AdjustmentResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
                 <StackPanel Orientation="Horizontal" Canvas.Left="12" Canvas.Bottom="12" Spacing="8">
                     <Button IsVisible="{Binding IsPointListTaskbarVisible}" Content="Lista punktów" Click="RestorePointList_Click"/>
                     <Button IsVisible="{Binding IsAddPointTaskbarVisible}" Content="Dodaj punkt" Click="RestoreAddPoint_Click"/>
@@ -1075,6 +1295,8 @@
                     <Button IsVisible="{Binding IsAngularIntersectionTaskbarVisible}" Content="{Binding AngularIntersectionTitle}" Click="RestoreAngularIntersection_Click"/>
                     <Button IsVisible="{Binding IsDistanceAngleIntersectionTaskbarVisible}" Content="{Binding DistanceAngleIntersectionTitle}" Click="RestoreDistanceAngleIntersection_Click"/>
                     <Button IsVisible="{Binding IsTraverseTaskbarVisible}" Content="{Binding TraverseWindowTitle}" Click="RestoreTraverse_Click"/>
+                    <Button IsVisible="{Binding IsObservationTaskbarVisible}" Content="{Binding ObservationWindowTitle}" Click="RestoreObservation_Click"/>
+                    <Button IsVisible="{Binding IsAdjustmentTaskbarVisible}" Content="{Binding AdjustmentWindowTitle}" Click="RestoreAdjustment_Click"/>
                 </StackPanel>
             </Canvas>
 

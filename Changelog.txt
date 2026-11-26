@@ -1,3 +1,9 @@
+Nowości w wersji 0.0.15:
+• Osnowa — etap 1: dziennik Obserwacje (odległości, kąty poziome, kierunki) na stanowiskach zgodnych z ciągiem poligonowym
+• Import pomiarów z ciągu do dziennika; walidacja zgodności stanowisko/cel/odniesienie z punktami ciągu
+• Osnowa — etap 2: Wyrównanie osnowy metodą najmniejszych kwadratów (MNW), tylko gdy r > 0 (obserwacje nadliczbowe)
+• Wynik wyrównania: współrzędne, poprawki ΔX/ΔY, residua v, m₀; zapis punktów do projektu
+
 Nowości w wersji 0.0.14:
 • Zakładka Osnowa: moduł Ciąg poligonowy (triangulacja / traverse)
 • Rodzaje ciągu: bez nawiązania, jednostronnie nawiązany, dwustronnie nawiązany, wiszący
