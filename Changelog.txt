@@ -1,3 +1,7 @@
+Nowości w wersji 0.0.13:
+• Przy opcjach wcięć (liniowe, kątowe, liniowo-kątowe) dodano schematy pokazujące punkty A, B i punkt wcinany P
+• Schematy to podmienialne pliki PNG w Assets/IntersectionSchemes (łatwa wymiana na docelowe rysunki)
+• Okna wcięć są osobne, przesuwalne i nieblokujące (bez przyciemniania aplikacji), jak Lista punktów
 Nowości w wersji 0.0.12:
 • Wcięcie liniowe: wyznaczanie punktu z dwóch odległości od A i B
 • Wcięcie kątowe: wyznaczanie punktu z kątów przy A i B (gony/stopnie)

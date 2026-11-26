@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="GeoAPP.Views.Controls.IntersectionSchemeDiagram">
+    <!--
+      Placeholder schematics for wcięcia. To swap in final drawings, replace the PNGs in
+      Assets/IntersectionSchemes/ (same filenames) — see README.md there. No AXAML change needed.
+    -->
+    <Border Background="#18181A" BorderBrush="#333333" BorderThickness="1" CornerRadius="8" Padding="10,8">
+        <StackPanel Spacing="6">
+            <TextBlock x:Name="CaptionText"
+                       Foreground="#A0A0A0" FontSize="11"
+                       TextWrapping="Wrap" HorizontalAlignment="Center"/>
+            <Border Background="#121212" CornerRadius="6" Padding="4" HorizontalAlignment="Center">
+                <Image x:Name="SchemeImage"
+                       Width="420" Height="210"
+                       Stretch="Uniform"
+                       RenderOptions.BitmapInterpolationMode="HighQuality"/>
+            </Border>
+            <TextBlock HorizontalAlignment="Center" Foreground="#6E6E72" FontSize="10"
+                       Text="A, B — punkty bazowe · P — punkt wcinany (placeholder)"/>
+        </StackPanel>
+    </Border>
+</UserControl>

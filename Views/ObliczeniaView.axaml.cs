@@ -43,6 +43,9 @@ public partial class ObliczeniaView : UserControl
     private double _columnResizeStartRightWeight;
     private Rect _pointListRestoreBounds;
     private Rect _addPointRestoreBounds;
+    private Rect _distanceIntersectionRestoreBounds;
+    private Rect _angularIntersectionRestoreBounds;
+    private Rect _distanceAngleIntersectionRestoreBounds;
 
     public ObliczeniaView()
     {
@@ -73,6 +76,76 @@ public partial class ObliczeniaView : UserControl
 
     private void SaveIntersectionResult_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
         ViewModel?.SaveIntersectionResult();
+
+    private void MinimizeDistanceIntersection_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeDistanceIntersection();
+
+    private void MinimizeAngularIntersection_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeAngularIntersection();
+
+    private void MinimizeDistanceAngleIntersection_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeDistanceAngleIntersection();
+
+    private void RestoreDistanceIntersection_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreDistanceIntersection();
+
+    private void RestoreAngularIntersection_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreAngularIntersection();
+
+    private void RestoreDistanceAngleIntersection_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreDistanceAngleIntersection();
+
+    private void MaximizeDistanceIntersection_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(DistanceIntersectionWindow, ref _distanceIntersectionRestoreBounds,
+            ViewModel?.IsDistanceIntersectionMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsDistanceIntersectionMaximized = value; });
+    }
+
+    private void MaximizeAngularIntersection_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(AngularIntersectionWindow, ref _angularIntersectionRestoreBounds,
+            ViewModel?.IsAngularIntersectionMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsAngularIntersectionMaximized = value; });
+    }
+
+    private void MaximizeDistanceAngleIntersection_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(DistanceAngleIntersectionWindow, ref _distanceAngleIntersectionRestoreBounds,
+            ViewModel?.IsDistanceAngleIntersectionMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsDistanceAngleIntersectionMaximized = value; });
+    }
+
+    private void DistanceIntersectionWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(DistanceIntersectionWindow, e);
+
+    private void AngularIntersectionWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(AngularIntersectionWindow, e);
+
+    private void DistanceAngleIntersectionWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(DistanceAngleIntersectionWindow, e);
+
+    private void DistanceIntersectionResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(DistanceIntersectionWindow, sender, e, ViewModel?.IsDistanceIntersectionMaximized == true);
+
+    private void AngularIntersectionResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(AngularIntersectionWindow, sender, e, ViewModel?.IsAngularIntersectionMaximized == true);
+
+    private void DistanceAngleIntersectionResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(DistanceAngleIntersectionWindow, sender, e, ViewModel?.IsDistanceAngleIntersectionMaximized == true);
+
+    private void BeginIntersectionResize(Border window, object? sender, PointerPressedEventArgs e, bool isMaximized)
+    {
+        if (sender is not Border { Tag: string resizeMode }) return;
+        ResizeMode mode = resizeMode switch
+        {
+            "Bottom" => ResizeMode.Bottom,
+            "BottomLeft" => ResizeMode.BottomLeft,
+            "BottomRight" => ResizeMode.BottomRight,
+            _ => throw new ArgumentOutOfRangeException(nameof(resizeMode), resizeMode, "Nieznany uchwyt zmiany rozmiaru.")
+        };
+        BeginResize(window, e, isMaximized, mode);
+    }
 
     private void ListaPunktow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
         ViewModel?.OpenPointList();
@@ -684,6 +757,9 @@ public partial class ObliczeniaView : UserControl
     {
         if (ViewModel?.IsPointListMaximized == true) Maximize(PointListWindow);
         if (ViewModel?.IsAddPointMaximized == true) Maximize(AddPointWindow);
+        if (ViewModel?.IsDistanceIntersectionMaximized == true) Maximize(DistanceIntersectionWindow);
+        if (ViewModel?.IsAngularIntersectionMaximized == true) Maximize(AngularIntersectionWindow);
+        if (ViewModel?.IsDistanceAngleIntersectionMaximized == true) Maximize(DistanceAngleIntersectionWindow);
     }
 
     private void Maximize(Border window)
@@ -709,16 +785,29 @@ public partial class ObliczeniaView : UserControl
             if (source is Button) return;
         }
 
-        if (e.GetCurrentPoint(window).Properties.IsLeftButtonPressed &&
-            (ViewModel?.IsPointListMaximized != true && ReferenceEquals(window, PointListWindow) ||
-             ViewModel?.IsAddPointMaximized != true && ReferenceEquals(window, AddPointWindow)))
-        {
-            _draggedWindow = window;
-            _dragPointer = e.Pointer;
-            _dragStart = e.GetPosition(WorkspaceCanvas);
-            _dragPointer.Capture(window);
-            e.Handled = true;
-        }
+        if (!e.GetCurrentPoint(window).Properties.IsLeftButtonPressed || IsWindowMaximized(window))
+            return;
+
+        _draggedWindow = window;
+        _dragPointer = e.Pointer;
+        _dragStart = e.GetPosition(WorkspaceCanvas);
+        _dragPointer.Capture(window);
+        e.Handled = true;
+    }
+
+    private bool IsWindowMaximized(Border window)
+    {
+        if (ReferenceEquals(window, PointListWindow))
+            return ViewModel?.IsPointListMaximized == true;
+        if (ReferenceEquals(window, AddPointWindow))
+            return ViewModel?.IsAddPointMaximized == true;
+        if (ReferenceEquals(window, DistanceIntersectionWindow))
+            return ViewModel?.IsDistanceIntersectionMaximized == true;
+        if (ReferenceEquals(window, AngularIntersectionWindow))
+            return ViewModel?.IsAngularIntersectionMaximized == true;
+        if (ReferenceEquals(window, DistanceAngleIntersectionWindow))
+            return ViewModel?.IsDistanceAngleIntersectionMaximized == true;
+        return false;
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
