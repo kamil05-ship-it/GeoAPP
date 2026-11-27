@@ -169,6 +169,14 @@
                                            TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
                         </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
+                                Click="OpenGeoportalOsnowa_Click">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="🗺" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Osnowa z Geoportalu" FontSize="10" Foreground="LightGray"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button Background="Transparent" BorderThickness="0" Width="86" Height="68">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
                                 <TextBlock Text="✓" FontSize="22" HorizontalAlignment="Center"/>
@@ -1288,6 +1296,195 @@
                     </Grid>
                 </Border>
 
+                <Border x:Name="GeoportalOsnowaWindow"
+                        Canvas.Left="28" Canvas.Top="12" Width="980" Height="680"
+                        MinWidth="720" MinHeight="520"
+                        IsVisible="{Binding IsGeoportalWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="GeoportalOsnowaWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding GeoportalWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeGeoportalOsnowa_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeGeoportalOsnowa_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseGeoportalOsnowa_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Grid.Row="1" ColumnDefinitions="*,340" Margin="12,10">
+                            <DockPanel>
+                                <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,8">
+                                    <TextBlock Text="Warstwy WMS GUGiK / Geoportal" Foreground="LightGray" FontWeight="Bold"/>
+                                    <ItemsControl ItemsSource="{Binding GeoportalLayers}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Horizontal" Spacing="12"/>
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox Content="{Binding Title}" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                          Foreground="LightGray"/>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Button Content="Odśwież mapę" Click="RefreshGeoportalMap_Click"/>
+                                        <Button Content="+" MinWidth="32" Click="GeoportalZoomIn_Click"/>
+                                        <Button Content="−" MinWidth="32" Click="GeoportalZoomOut_Click"/>
+                                        <Button Content="←" MinWidth="32" Click="GeoportalPanLeft_Click"/>
+                                        <Button Content="→" MinWidth="32" Click="GeoportalPanRight_Click"/>
+                                        <Button Content="↑" MinWidth="32" Click="GeoportalPanUp_Click"/>
+                                        <Button Content="↓" MinWidth="32" Click="GeoportalPanDown_Click"/>
+                                        <Button Content="Dopasuj do punktów" Click="GeoportalFitProject_Click"/>
+                                        <Button Content="Pobierz punkty w widoku (WFS)" Click="FetchGeoportalPoints_Click"/>
+                                        <Button Content="Importuj pobrane" Background="#27C93F" Foreground="Black"
+                                                Click="ImportFetchedGeoportalPoints_Click"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding GeoportalExtentSummary}" Foreground="Gray" FontSize="11" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding GeoportalStatus}" Foreground="#A8D8FF" FontSize="12" TextWrapping="Wrap"/>
+                                </StackPanel>
+
+                                <Border Background="#0A0A0A" BorderBrush="#333333" BorderThickness="1" CornerRadius="8"
+                                        ClipToBounds="True" Cursor="Hand"
+                                        PointerPressed="GeoportalMap_PointerPressed">
+                                    <Grid Width="720" Height="480" HorizontalAlignment="Left" VerticalAlignment="Top">
+                                        <Image Source="{Binding GeoportalOrtoBitmap}" Stretch="Fill"/>
+                                        <Image Source="{Binding GeoportalPoziomaBitmap}" Stretch="Fill"/>
+                                        <Image Source="{Binding GeoportalWysokosciowaBitmap}" Stretch="Fill"/>
+                                        <Image Source="{Binding GeoportalSzczegolowaBitmap}" Stretch="Fill"/>
+                                        <TextBlock Text="Kliknij punkt osnowy na mapie"
+                                                   Foreground="#88FFFFFF" HorizontalAlignment="Center"
+                                                   VerticalAlignment="Bottom" Margin="0,0,0,10"/>
+                                    </Grid>
+                                </Border>
+                            </DockPanel>
+
+                            <ScrollViewer Grid.Column="1" Margin="12,0,0,0" VerticalScrollBarVisibility="Auto">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="GetFeatureInfo" Foreground="White" FontWeight="Bold"/>
+                                    <TextBlock Text="{Binding GeoportalFeatureSummary}" Foreground="LightGray"
+                                               TextWrapping="Wrap"/>
+
+                                    <ItemsControl ItemsSource="{Binding GeoportalFeatureHits}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button HorizontalAlignment="Stretch" Margin="0,0,0,4"
+                                                        Click="SelectGeoportalHit_Click">
+                                                    <TextBlock Text="{Binding Number}" Foreground="White"/>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <Border IsVisible="{Binding HasSelectedGeoportalFeature}"
+                                            Background="#1A1F24" BorderBrush="#3D7EA6" BorderThickness="1"
+                                            CornerRadius="8" Padding="10">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="Współrzędne źródłowe" Foreground="#7EC8E3" FontWeight="Bold"/>
+                                            <TextBlock Text="{Binding GeoportalSourceCrsDisplay}" Foreground="Gray" FontSize="11"/>
+                                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="8" RowSpacing="4">
+                                                <TextBlock Text="X" Foreground="LightGray"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding GeoportalSourceXDisplay}" Foreground="White"/>
+                                                <TextBlock Grid.Row="1" Text="Y" Foreground="LightGray"/>
+                                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding GeoportalSourceYDisplay}" Foreground="White"/>
+                                                <TextBlock Grid.Row="2" Text="H" Foreground="LightGray"/>
+                                                <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding GeoportalSourceHDisplay}" Foreground="White"/>
+                                                    <TextBlock Text="{Binding GeoportalHeightSystemDisplay}" Foreground="Gray" FontSize="11"/>
+                                                </StackPanel>
+                                            </Grid>
+                                            <Button Content="Kopiuj źródłowe" Click="CopyGeoportalSource_Click"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border IsVisible="{Binding HasSelectedGeoportalFeature}"
+                                            Background="#1A2220" BorderBrush="#3D8A6A" BorderThickness="1"
+                                            CornerRadius="8" Padding="10">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="Przeliczenie układu" Foreground="#8FDBB5" FontWeight="Bold"/>
+                                            <ComboBox ItemsSource="{Binding GeoportalCoordinateSystems}"
+                                                      SelectedItem="{Binding SelectedGeoportalTargetCrs, Mode=TwoWay}">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding DisplayName}"/>
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                            <TextBlock Text="{Binding GeoportalConvertedLabel}" Foreground="Gray"
+                                                       FontSize="11" TextWrapping="Wrap"/>
+                                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="4">
+                                                <TextBlock Text="X'" Foreground="LightGray"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding GeoportalConvertedX}" Foreground="White"/>
+                                                <TextBlock Grid.Row="1" Text="Y'" Foreground="LightGray"/>
+                                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding GeoportalConvertedY}" Foreground="White"/>
+                                            </Grid>
+                                            <Button Content="Kopiuj przeliczone" Click="CopyGeoportalConverted_Click"/>
+                                            <CheckBox Content="Zapisz przeliczone współrzędne"
+                                                      IsChecked="{Binding GeoportalSaveUseConverted, Mode=TwoWay}"
+                                                      Foreground="LightGray"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border IsVisible="{Binding HasSelectedGeoportalFeature}"
+                                            Background="#201A1A" BorderBrush="#8A5A3D" BorderThickness="1"
+                                            CornerRadius="8" Padding="10">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="Szkic / opis topograficzny" Foreground="#E0B48A" FontWeight="Bold"/>
+                                            <Image Source="{Binding GeoportalSketchBitmap}" MaxHeight="180"
+                                                   Stretch="Uniform" HorizontalAlignment="Left"/>
+                                            <Button Content="Otwórz szkic w przeglądarce"
+                                                    Click="OpenGeoportalSketch_Click"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border IsVisible="{Binding HasSelectedGeoportalFeature}"
+                                            Background="#18181A" BorderBrush="#444444" BorderThickness="1"
+                                            CornerRadius="8" Padding="10">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="Zapisz do projektu" Foreground="White" FontWeight="Bold"/>
+                                            <TextBox PlaceholderText="Numer punktu"
+                                                     Text="{Binding GeoportalSaveNumber, Mode=TwoWay}"/>
+                                            <Button Content="Zapisz punkt" Background="#27C93F" Foreground="Black"
+                                                    IsEnabled="{Binding CanSaveGeoportalFeature}"
+                                                    Click="SaveGeoportalFeature_Click"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <TextBlock Text="Pobrane punkty (WFS)" Foreground="LightGray" FontWeight="Bold"/>
+                                    <ItemsControl ItemsSource="{Binding GeoportalFetchedPoints}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Foreground="Gray" FontSize="11"
+                                                           Text="{Binding Number}"/>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Grid>
+
+                        <Border Grid.Row="2" Height="10" Background="Transparent" Cursor="SizeNorthSouth" Tag="Bottom"
+                                IsVisible="{Binding IsGeoportalResizeGripVisible}"
+                                PointerPressed="GeoportalOsnowaResize_PointerPressed"/>
+                    </Grid>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsGeoportalResizeGripVisible}"
+                            PointerPressed="GeoportalOsnowaResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsGeoportalResizeGripVisible}"
+                            PointerPressed="GeoportalOsnowaResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
                 <StackPanel Orientation="Horizontal" Canvas.Left="12" Canvas.Bottom="12" Spacing="8">
                     <Button IsVisible="{Binding IsPointListTaskbarVisible}" Content="Lista punktów" Click="RestorePointList_Click"/>
                     <Button IsVisible="{Binding IsAddPointTaskbarVisible}" Content="Dodaj punkt" Click="RestoreAddPoint_Click"/>
@@ -1297,6 +1494,7 @@
                     <Button IsVisible="{Binding IsTraverseTaskbarVisible}" Content="{Binding TraverseWindowTitle}" Click="RestoreTraverse_Click"/>
                     <Button IsVisible="{Binding IsObservationTaskbarVisible}" Content="{Binding ObservationWindowTitle}" Click="RestoreObservation_Click"/>
                     <Button IsVisible="{Binding IsAdjustmentTaskbarVisible}" Content="{Binding AdjustmentWindowTitle}" Click="RestoreAdjustment_Click"/>
+                    <Button IsVisible="{Binding IsGeoportalTaskbarVisible}" Content="{Binding GeoportalWindowTitle}" Click="RestoreGeoportalOsnowa_Click"/>
                 </StackPanel>
             </Canvas>
 
