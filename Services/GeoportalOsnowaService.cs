@@ -267,10 +267,15 @@ public static class GeoportalOsnowaService
                 continue;
 
             string h = info.HEvrf2007 ?? info.HKron86 ?? "";
+            string heightSystem = !string.IsNullOrWhiteSpace(info.HEvrf2007)
+                ? "PL-EVRF2007-NH"
+                : !string.IsNullOrWhiteSpace(info.HKron86)
+                    ? "PL-KRON86-NH"
+                    : info.HeightSystemName;
             string code = string.IsNullOrWhiteSpace(info.ClassName)
                 ? LayerCode(layerId)
                 : $"{LayerCode(layerId)}/{info.ClassName}";
-            yield return new SurveyPoint(info.Number, info.X, info.Y, h, code);
+            yield return new SurveyPoint(info.Number, info.X, info.Y, h, code, "EPSG:2180", heightSystem);
         }
     }
 

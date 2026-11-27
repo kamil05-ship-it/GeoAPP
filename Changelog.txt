@@ -1,3 +1,9 @@
+Nowości w wersji 0.0.17:
+• Przy imporcie punktów: wybór układu źródłowego, opcjonalne przeliczenie do układu docelowego oraz wybór geoidy / układu wysokości
+• Dla zaznaczonych punktów: zmiana CRS i geoidy (z opcjonalnym przeliczeniem X/Y jak w Geoportalu)
+• Punkty przechowują CrsCode i HeightSystem w points.csv (kompatybilność wsteczna ze starymi projektami)
+• Geoportal: wybór układu wysokości (PL-EVRF2007-NH / PL-KRON86-NH) przy zapisie i imporcie WFS
+
 Nowości w wersji 0.0.16:
 • Import / przegląd punktów osnowy z oficjalnych WMS Geoportalu GUGiK (pozioma, wysokościowa, szczegółowa KISOG)
 • Okno „Osnowa z Geoportalu”: mapa ORTO + warstwy osnowy, pan/zoom, dopasowanie do punktów projektu

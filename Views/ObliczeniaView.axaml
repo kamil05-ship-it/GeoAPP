@@ -74,6 +74,12 @@
                                 <TextBlock Text="Porównanie współrzędnych" FontSize="10" Foreground="LightGray"/>
                             </StackPanel>
                         </Button>
+                        <Button Click="ChangePointCrsFromMenu_Click" Background="Transparent" BorderThickness="0" Width="132" Height="68">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="CRS" FontSize="18" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Układ / geoida" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
                         <Button Background="Transparent" BorderThickness="0" Width="100" Height="68">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
                                 <TextBlock Text="▤" FontSize="22" HorizontalAlignment="Center"/>
@@ -289,6 +295,9 @@
                                         Padding="6,2" MinWidth="30" Height="24"/>
                                 <Button Content="⇆" Click="ComparePoints_Click" ToolTip.Tip="Zaznacz dwa punkty do porównania"
                                         Padding="6,2" MinWidth="30" Height="24"/>
+                                <Button Content="CRS" Click="ChangePointCrs_Click"
+                                        ToolTip.Tip="Zaznacz punkty, aby zmienić układ współrzędnych / geoidę"
+                                        Padding="6,2" MinWidth="34" Height="24"/>
                                 <ToggleButton Content="H" IsChecked="{Binding ShowPointHeight, Mode=TwoWay}"
                                               ToolTip.Tip="Pokaż lub ukryj wysokość H" Padding="6,2" MinWidth="30" Height="24"/>
                                 <ToggleButton Content="Kod" IsChecked="{Binding ShowPointCode, Mode=TwoWay}"
@@ -399,6 +408,10 @@
                                         Padding="14,5"/>
                                 <Button Grid.Column="1" Content="Porównaj" IsVisible="{Binding IsComparePointsButtonVisible}"
                                         Click="ShowSelectedPointComparison_Click" Background="#27C93F" Foreground="Black"
+                                        Padding="14,5"/>
+                                <Button Grid.Column="1" Content="Zmień układ / geoidę"
+                                        IsVisible="{Binding IsChangePointCrsButtonVisible}"
+                                        Click="OpenPointCrsChangeDialog_Click" Background="#27C93F" Foreground="Black"
                                         Padding="14,5"/>
                             </Grid>
                         </Grid>
@@ -1425,6 +1438,15 @@
                                                 <TextBlock Grid.Row="1" Text="Y'" Foreground="LightGray"/>
                                                 <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding GeoportalConvertedY}" Foreground="White"/>
                                             </Grid>
+                                            <TextBlock Text="Geoida / układ wysokości" Foreground="LightGray" FontSize="11"/>
+                                            <ComboBox ItemsSource="{Binding GeoportalHeightSystems}"
+                                                      SelectedItem="{Binding SelectedGeoportalHeightSystem, Mode=TwoWay}">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding DisplayName}"/>
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
                                             <Button Content="Kopiuj przeliczone" Click="CopyGeoportalConverted_Click"/>
                                             <CheckBox Content="Zapisz przeliczone współrzędne"
                                                       IsChecked="{Binding GeoportalSaveUseConverted, Mode=TwoWay}"
@@ -1500,7 +1522,7 @@
 
             <Border Grid.Row="0" Grid.RowSpan="3" Background="#99000000"
                     IsVisible="{Binding IsImportFormatsOpen}">
-                <Border Width="460" MaxHeight="560" HorizontalAlignment="Center" VerticalAlignment="Center"
+                <Border Width="560" MaxHeight="620" HorizontalAlignment="Center" VerticalAlignment="Center"
                         Background="#121212" BorderBrush="#333333" BorderThickness="1" CornerRadius="12"
                         ClipToBounds="True">
                     <Grid RowDefinitions="42,Auto,*">
@@ -1511,13 +1533,49 @@
                                     Margin="0,0,14,0" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
                                     Click="CloseImportFormats_Click" ToolTip.Tip="Zamknij"/>
                         </Grid>
-                        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="14,10">
-                            <CheckBox Content="Przenumeruj importowane punkty"
-                                      IsChecked="{Binding RenumberImportedPoints, Mode=TwoWay}"
-                                      Foreground="LightGray" VerticalAlignment="Center"/>
-                            <TextBlock Text="Od numeru" Foreground="LightGray" VerticalAlignment="Center"/>
-                            <TextBox Width="90" Text="{Binding ImportedPointStartingNumber, Mode=TwoWay}"
-                                     IsEnabled="{Binding RenumberImportedPoints}"/>
+                        <StackPanel Grid.Row="1" Spacing="8" Margin="14,10">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <CheckBox Content="Przenumeruj importowane punkty"
+                                          IsChecked="{Binding RenumberImportedPoints, Mode=TwoWay}"
+                                          Foreground="LightGray" VerticalAlignment="Center"/>
+                                <TextBlock Text="Od numeru" Foreground="LightGray" VerticalAlignment="Center"/>
+                                <TextBox Width="90" Text="{Binding ImportedPointStartingNumber, Mode=TwoWay}"
+                                         IsEnabled="{Binding RenumberImportedPoints}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="Układ źródłowy" Foreground="LightGray" VerticalAlignment="Center"/>
+                                <ComboBox Width="180" ItemsSource="{Binding AvailableCoordinateSystems}"
+                                          SelectedItem="{Binding SelectedImportSourceCrs, Mode=TwoWay}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding DisplayName}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <CheckBox Content="Przelicz do"
+                                          IsChecked="{Binding ConvertImportCoordinates, Mode=TwoWay}"
+                                          Foreground="LightGray" VerticalAlignment="Center"/>
+                                <ComboBox Width="180" ItemsSource="{Binding AvailableCoordinateSystems}"
+                                          SelectedItem="{Binding SelectedImportTargetCrs, Mode=TwoWay}"
+                                          IsEnabled="{Binding ConvertImportCoordinates}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding DisplayName}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="Geoida / układ wysokości" Foreground="LightGray" VerticalAlignment="Center"/>
+                                <ComboBox Width="220" ItemsSource="{Binding AvailableHeightSystems}"
+                                          SelectedItem="{Binding SelectedImportHeightSystem, Mode=TwoWay}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding DisplayName}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
                         </StackPanel>
                         <ScrollViewer Grid.Row="2" MaxHeight="510">
                             <ItemsControl ItemsSource="{Binding ImportFormats}">
@@ -1657,6 +1715,42 @@
                                     <ComboBox ItemsSource="{Binding TextImportSeparators}"
                                               SelectedItem="{Binding SelectedTextImportSeparator, Mode=TwoWay}"/>
                                 </StackPanel>
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Układ źródłowy" Foreground="LightGray"/>
+                                    <ComboBox ItemsSource="{Binding AvailableCoordinateSystems}"
+                                              SelectedItem="{Binding SelectedImportSourceCrs, Mode=TwoWay}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding DisplayName}"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <CheckBox Content="Przelicz do"
+                                              IsChecked="{Binding ConvertImportCoordinates, Mode=TwoWay}"
+                                              Foreground="LightGray" VerticalAlignment="Center"/>
+                                    <ComboBox Width="200" ItemsSource="{Binding AvailableCoordinateSystems}"
+                                              SelectedItem="{Binding SelectedImportTargetCrs, Mode=TwoWay}"
+                                              IsEnabled="{Binding ConvertImportCoordinates}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding DisplayName}"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Geoida / układ wysokości" Foreground="LightGray"/>
+                                    <ComboBox ItemsSource="{Binding AvailableHeightSystems}"
+                                              SelectedItem="{Binding SelectedImportHeightSystem, Mode=TwoWay}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding DisplayName}"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
                             </StackPanel>
                             <StackPanel Grid.Column="1" Spacing="8">
                                 <StackPanel Spacing="4">
@@ -1757,6 +1851,40 @@
                                 <TextBox Width="90" Text="{Binding ImportedPointStartingNumber, Mode=TwoWay}"
                                          IsEnabled="{Binding RenumberImportedPoints}"/>
                             </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="Układ źródłowy" Foreground="LightGray" VerticalAlignment="Center"/>
+                                <ComboBox Width="180" ItemsSource="{Binding AvailableCoordinateSystems}"
+                                          SelectedItem="{Binding SelectedImportSourceCrs, Mode=TwoWay}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding DisplayName}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <CheckBox Content="Przelicz do"
+                                          IsChecked="{Binding ConvertImportCoordinates, Mode=TwoWay}"
+                                          Foreground="LightGray" VerticalAlignment="Center"/>
+                                <ComboBox Width="180" ItemsSource="{Binding AvailableCoordinateSystems}"
+                                          SelectedItem="{Binding SelectedImportTargetCrs, Mode=TwoWay}"
+                                          IsEnabled="{Binding ConvertImportCoordinates}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding DisplayName}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="Geoida / układ wysokości" Foreground="LightGray" VerticalAlignment="Center"/>
+                                <ComboBox Width="220" ItemsSource="{Binding AvailableHeightSystems}"
+                                          SelectedItem="{Binding SelectedImportHeightSystem, Mode=TwoWay}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding DisplayName}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
                         </StackPanel>
                         <TextBlock Grid.Row="2" Text="Podgląd pierwszych 5 wierszy" Foreground="White"
                                    FontWeight="Bold" Margin="18,8,18,6"/>
@@ -1800,14 +1928,50 @@
                             <TextBlock Text="Warstwa" Foreground="Gray"/>
                             <TextBlock Grid.Column="1" Text="Liczba punktów" Foreground="Gray"/>
                         </Grid>
-                        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,0,0,10">
-                            <CheckBox Content="Przenumeruj importowane punkty"
-                                      IsChecked="{Binding RenumberImportedPoints, Mode=TwoWay}"
-                                      Foreground="LightGray" VerticalAlignment="Center"/>
-                            <TextBlock Text="Numer początkowy" Foreground="LightGray"
-                                       VerticalAlignment="Center"/>
-                            <TextBox Width="90" Text="{Binding ImportedPointStartingNumber, Mode=TwoWay}"
-                                     IsEnabled="{Binding RenumberImportedPoints}"/>
+                        <StackPanel Grid.Row="2" Spacing="8" Margin="0,0,0,10">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <CheckBox Content="Przenumeruj importowane punkty"
+                                          IsChecked="{Binding RenumberImportedPoints, Mode=TwoWay}"
+                                          Foreground="LightGray" VerticalAlignment="Center"/>
+                                <TextBlock Text="Numer początkowy" Foreground="LightGray"
+                                           VerticalAlignment="Center"/>
+                                <TextBox Width="90" Text="{Binding ImportedPointStartingNumber, Mode=TwoWay}"
+                                         IsEnabled="{Binding RenumberImportedPoints}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="Układ źródłowy" Foreground="LightGray" VerticalAlignment="Center"/>
+                                <ComboBox Width="180" ItemsSource="{Binding AvailableCoordinateSystems}"
+                                          SelectedItem="{Binding SelectedImportSourceCrs, Mode=TwoWay}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding DisplayName}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <CheckBox Content="Przelicz do"
+                                          IsChecked="{Binding ConvertImportCoordinates, Mode=TwoWay}"
+                                          Foreground="LightGray" VerticalAlignment="Center"/>
+                                <ComboBox Width="180" ItemsSource="{Binding AvailableCoordinateSystems}"
+                                          SelectedItem="{Binding SelectedImportTargetCrs, Mode=TwoWay}"
+                                          IsEnabled="{Binding ConvertImportCoordinates}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding DisplayName}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="Geoida / układ wysokości" Foreground="LightGray" VerticalAlignment="Center"/>
+                                <ComboBox Width="220" ItemsSource="{Binding AvailableHeightSystems}"
+                                          SelectedItem="{Binding SelectedImportHeightSystem, Mode=TwoWay}">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding DisplayName}"/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
                         </StackPanel>
                         <Border Grid.Row="3" Background="#18181A" BorderBrush="#333333" BorderThickness="1"
                                 CornerRadius="6" ClipToBounds="True">
@@ -1885,6 +2049,62 @@
                             <Button Content="Anuluj" Click="ClosePointRecodeDialog_Click"/>
                             <Button Content="Zmień kod" IsEnabled="{Binding CanApplyPointRecoding}"
                                     Background="#27C93F" Foreground="Black" Click="ApplyPointRecoding_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Border>
+
+            <Border Background="#99000000" IsVisible="{Binding IsPointCrsChangeDialogOpen}">
+                <Border Width="520" MaxWidth="560" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1" CornerRadius="12"
+                        Padding="24">
+                    <StackPanel Spacing="12">
+                        <TextBlock Text="Zmiana układu / geoidy" Foreground="White" FontSize="18" FontWeight="Bold"/>
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Układ źródłowy" Foreground="LightGray"/>
+                            <ComboBox ItemsSource="{Binding AvailableCoordinateSystems}"
+                                      SelectedItem="{Binding SelectedPointSourceCrs, Mode=TwoWay}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding DisplayName}"/>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Układ docelowy" Foreground="LightGray"/>
+                            <ComboBox ItemsSource="{Binding AvailableCoordinateSystems}"
+                                      SelectedItem="{Binding SelectedPointTargetCrs, Mode=TwoWay}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding DisplayName}"/>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+                        <CheckBox Content="Przelicz współrzędne X/Y"
+                                  IsChecked="{Binding ConvertSelectedPointCoordinates, Mode=TwoWay}"
+                                  Foreground="LightGray"/>
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Geoida / układ wysokości" Foreground="LightGray"/>
+                            <ComboBox ItemsSource="{Binding AvailableHeightSystems}"
+                                      SelectedItem="{Binding SelectedPointHeightSystem, Mode=TwoWay}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding DisplayName}"/>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+                        <TextBlock Text="{Binding PointCrsChangePreviewLabel}" Foreground="Gray"
+                                   TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding PointCrsChangeValidationMessage}" Foreground="#FF7777"
+                                   TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                            <Button Content="Anuluj" Click="ClosePointCrsChangeDialog_Click"/>
+                            <Button Content="Zastosuj" IsEnabled="{Binding CanApplyPointCrsChange}"
+                                    Background="#27C93F" Foreground="Black"
+                                    Click="ApplyPointCrsChange_Click"/>
                         </StackPanel>
                     </StackPanel>
                 </Border>

@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using MaxRev.Gdal.Core;
 using OSGeo.OSR;
 
@@ -41,6 +42,17 @@ public static class CoordinateTransformService
             return (point[1], point[0], true); // lat, lon
 
         return (point[1], point[0], false); // northing, easting
+    }
+
+    public static (string X, string Y) FormatTransformed(
+        double x,
+        double y,
+        bool isGeographic)
+    {
+        string format = isGeographic ? "0.########" : "0.###";
+        return (
+            x.ToString(format, CultureInfo.InvariantCulture),
+            y.ToString(format, CultureInfo.InvariantCulture));
     }
 
     private static SpatialReference CreateReference(int epsg)

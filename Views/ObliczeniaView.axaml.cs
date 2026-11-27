@@ -738,6 +738,31 @@ public partial class ObliczeniaView : UserControl
         if (ViewModel is { } viewModel) PreparePointSelection(viewModel.StartPointComparingMode);
     }
 
+    private void ChangePointCrs_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (ViewModel is { } viewModel) PreparePointSelection(viewModel.StartPointCrsChangeMode);
+    }
+
+    private void ChangePointCrsFromMenu_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (ViewModel is { } viewModel) PreparePointSelection(viewModel.StartPointCrsChangeMode);
+    }
+
+    private void OpenPointCrsChangeDialog_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ViewModel?.OpenPointCrsChangeDialog();
+        ResetVisiblePointSelections();
+    }
+
+    private void ClosePointCrsChangeDialog_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.ClosePointCrsChangeDialog();
+
+    private void ApplyPointCrsChange_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ViewModel?.ApplyPointCrsChange();
+        ResetVisiblePointSelections();
+    }
+
     private void RecodingPointsFromMenu_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if (ViewModel is { } viewModel) PreparePointSelection(viewModel.StartPointRecodingMode);

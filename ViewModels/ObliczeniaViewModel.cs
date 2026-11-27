@@ -458,7 +458,8 @@ public partial class ObliczeniaViewModel : ViewModelBase
     public int SelectedPointCount => _selectedPointsForDeletion.Count;
     public bool IsDeletePointsButtonVisible => IsPointDeleteMode && SelectedPointCount > 0;
     public bool IsPointSelectionMode => IsPointDeleteMode || IsPointRenumberMode ||
-        IsPointRecodingMode || IsPointAveragingMode || IsPointComparingMode;
+        IsPointRecodingMode || IsPointAveragingMode || IsPointComparingMode ||
+        IsPointCrsChangeMode;
 
     private bool _isPointRenumberMode;
     public bool IsPointRenumberMode
@@ -746,6 +747,7 @@ public partial class ObliczeniaViewModel : ViewModelBase
     {
         RenumberImportedPoints = false;
         ImportedPointStartingNumber = "1";
+        ResetImportCoordinateOptions();
         IsImportFormatsOpen = true;
     }
 
@@ -884,7 +886,13 @@ public partial class ObliczeniaViewModel : ViewModelBase
             return;
         }
 
-        if (!TryPrepareImportedPointNumbers(sourcePoints, out SurveyPoint[] importedPoints, out string numberingError))
+        if (!TryApplyImportCoordinateOptions(sourcePoints, out SurveyPoint[] transformedPoints, out string crsError))
+        {
+            ReportPointError(crsError);
+            return;
+        }
+
+        if (!TryPrepareImportedPointNumbers(transformedPoints, out SurveyPoint[] importedPoints, out string numberingError))
         {
             ReportPointError(numberingError);
             return;
@@ -906,7 +914,13 @@ public partial class ObliczeniaViewModel : ViewModelBase
                     PointNumberRange = numberRange,
                     ImportedPoints = importedPoints,
                     RenumberedOnImport = RenumberImportedPoints,
-                    StartingNumber = RenumberImportedPoints ? ImportedPointStartingNumber : null
+                    StartingNumber = RenumberImportedPoints ? ImportedPointStartingNumber : null,
+                    SourceCrs = SelectedImportSourceCrs.Code,
+                    TargetCrs = CanConvertImportCoordinates
+                        ? SelectedImportTargetCrs.Code
+                        : SelectedImportSourceCrs.Code,
+                    HeightSystem = SelectedImportHeightSystem.Code,
+                    ConvertedCoordinates = CanConvertImportCoordinates
                 })))
         {
             while (Points.Count > initialPointCount)
@@ -977,7 +991,13 @@ public partial class ObliczeniaViewModel : ViewModelBase
                 nextNumber++;
         }
 
-        if (!TryPrepareImportedPointNumbers(importedPoints, out SurveyPoint[] preparedPoints, out string numberingError))
+        if (!TryApplyImportCoordinateOptions(importedPoints, out SurveyPoint[] transformedPoints, out string crsError))
+        {
+            DxfImportStatus = LocalizationService.Translate(crsError);
+            return;
+        }
+
+        if (!TryPrepareImportedPointNumbers(transformedPoints, out SurveyPoint[] preparedPoints, out string numberingError))
         {
             DxfImportStatus = LocalizationService.Translate(numberingError);
             return;
@@ -1003,6 +1023,12 @@ public partial class ObliczeniaViewModel : ViewModelBase
                     ImportedPoints = importedPoints,
                     RenumberedOnImport = RenumberImportedPoints,
                     StartingNumber = RenumberImportedPoints ? ImportedPointStartingNumber : null,
+                    SourceCrs = SelectedImportSourceCrs.Code,
+                    TargetCrs = CanConvertImportCoordinates
+                        ? SelectedImportTargetCrs.Code
+                        : SelectedImportSourceCrs.Code,
+                    HeightSystem = SelectedImportHeightSystem.Code,
+                    ConvertedCoordinates = CanConvertImportCoordinates,
                     EntityTypes = selectedEntities.Select(entity => entity.EntityType)
                         .Distinct(StringComparer.OrdinalIgnoreCase)
                         .ToArray()
@@ -1054,7 +1080,13 @@ public partial class ObliczeniaViewModel : ViewModelBase
             return;
         }
 
-        if (!TryPrepareImportedPointNumbers(importedPoints, out SurveyPoint[] preparedPoints, out string numberingError))
+        if (!TryApplyImportCoordinateOptions(importedPoints, out SurveyPoint[] transformedPoints, out string crsError))
+        {
+            TextImportValidationMessage = crsError;
+            return;
+        }
+
+        if (!TryPrepareImportedPointNumbers(transformedPoints, out SurveyPoint[] preparedPoints, out string numberingError))
         {
             TextImportValidationMessage = numberingError;
             return;
@@ -1095,6 +1127,12 @@ public partial class ObliczeniaViewModel : ViewModelBase
                 ImportedPoints = importedPoints,
                 RenumberedOnImport = RenumberImportedPoints,
                 StartingNumber = RenumberImportedPoints ? ImportedPointStartingNumber : null,
+                SourceCrs = SelectedImportSourceCrs.Code,
+                TargetCrs = CanConvertImportCoordinates
+                    ? SelectedImportTargetCrs.Code
+                    : SelectedImportSourceCrs.Code,
+                HeightSystem = SelectedImportHeightSystem.Code,
+                ConvertedCoordinates = CanConvertImportCoordinates,
                 RawFileContents = string.Join(Environment.NewLine, _textImportLines)
             });
         if (!SavePoints(importOperation))
@@ -1488,6 +1526,7 @@ public partial class ObliczeniaViewModel : ViewModelBase
         IsPointRecodingMode = mode == "recode";
         IsPointAveragingMode = mode == "average";
         IsPointComparingMode = mode == "compare";
+        IsPointCrsChangeMode = mode == "crs";
     }
 
     private void StopPointSelectionMode()
@@ -1497,6 +1536,7 @@ public partial class ObliczeniaViewModel : ViewModelBase
         IsPointRecodingMode = false;
         IsPointAveragingMode = false;
         IsPointComparingMode = false;
+        IsPointCrsChangeMode = false;
         ClearPointSelections();
     }
 
@@ -1507,6 +1547,7 @@ public partial class ObliczeniaViewModel : ViewModelBase
         _selectedPointsForRecoding.Clear();
         _selectedPointsForAveraging.Clear();
         _selectedPointsForComparison.Clear();
+        _selectedPointsForCrsChange.Clear();
         _pointSelectionOrder.Clear();
         OnPropertyChanged(nameof(SelectedPointCount));
         OnPropertyChanged(nameof(IsDeletePointsButtonVisible));
@@ -1519,6 +1560,8 @@ public partial class ObliczeniaViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsAveragePointsButtonVisible));
         OnPropertyChanged(nameof(IsComparePointsButtonVisible));
         OnPropertyChanged(nameof(SelectedPointComparisonCount));
+        OnPropertyChanged(nameof(IsChangePointCrsButtonVisible));
+        OnPropertyChanged(nameof(CanApplyPointCrsChange));
     }
 
     public void OpenPointRecodingDialog()
@@ -1629,16 +1672,19 @@ public partial class ObliczeniaViewModel : ViewModelBase
     {
         if (!CanSaveAveragePoint) return;
 
+        SurveyPoint[] averagedSourcePoints = _pointSelectionOrder
+            .Where(_selectedPointsForAveraging.Contains)
+            .ToArray();
+        SurveyPoint reference = averagedSourcePoints[0];
         var averagedPoint = new SurveyPoint(
             AveragePointNumber.Trim(),
             AveragePointX,
             AveragePointY,
             AveragePointH,
-            AveragePointCode.Trim());
+            AveragePointCode.Trim(),
+            reference.CrsCode,
+            reference.HeightSystem);
         Points.Add(averagedPoint);
-        SurveyPoint[] averagedSourcePoints = _pointSelectionOrder
-            .Where(_selectedPointsForAveraging.Contains)
-            .ToArray();
         if (!SavePoints(CreateOperationHistoryEntry(
                 "Średnia punktów",
                 $"Uśredniono punkty {string.Join(", ", averagedSourcePoints.Select(point => point.Number))} do punktu {averagedPoint.Number}.",
@@ -1667,6 +1713,12 @@ public partial class ObliczeniaViewModel : ViewModelBase
         AddComparisonRow("Y", first.Y, second.Y, 0.07, 0.15);
         AddComparisonRow("H", first.H, second.H, 0.10, 0.20);
         PointComparisonRows.Add(new(LocalizationService.Translate("Kod punktu"), first.Code, second.Code, "",
+            new SolidColorBrush(Color.Parse("#FFFFFF"))));
+        PointComparisonRows.Add(new(LocalizationService.Translate("Układ współrzędnych"),
+            first.CrsCode, second.CrsCode, "",
+            new SolidColorBrush(Color.Parse("#FFFFFF"))));
+        PointComparisonRows.Add(new(LocalizationService.Translate("Geoida / układ wysokości"),
+            first.HeightSystem, second.HeightSystem, "",
             new SolidColorBrush(Color.Parse("#FFFFFF"))));
         RecordOperationHistory(
             "Porównanie współrzędnych",
@@ -1800,6 +1852,10 @@ public partial class ObliczeniaViewModel : ViewModelBase
             UpdatePointSelection(_selectedPointsForComparison, point, isSelected);
             OnPropertyChanged(nameof(SelectedPointComparisonCount));
             OnPropertyChanged(nameof(IsComparePointsButtonVisible));
+        }
+        else if (IsPointCrsChangeMode)
+        {
+            UpdatePointCrsSelection(point, isSelected);
         }
     }
 

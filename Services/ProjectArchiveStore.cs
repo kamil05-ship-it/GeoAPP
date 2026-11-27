@@ -269,14 +269,16 @@ public static class ProjectArchiveStore
 
     private static string SerializePointsCsv(IEnumerable<SurveyPoint> points)
     {
-        var result = new StringBuilder("Number,X,Y,H,Code\r\n");
+        var result = new StringBuilder("Number,X,Y,H,Code,CrsCode,HeightSystem\r\n");
         foreach (SurveyPoint point in points)
         {
             result.Append(EncodeCsvField(point.Number)).Append(',')
                 .Append(EncodeCsvField(point.X)).Append(',')
                 .Append(EncodeCsvField(point.Y)).Append(',')
                 .Append(EncodeCsvField(point.H)).Append(',')
-                .Append(EncodeCsvField(point.Code)).Append("\r\n");
+                .Append(EncodeCsvField(point.Code)).Append(',')
+                .Append(EncodeCsvField(point.CrsCode)).Append(',')
+                .Append(EncodeCsvField(point.HeightSystem)).Append("\r\n");
         }
 
         return result.ToString();
@@ -285,22 +287,35 @@ public static class ProjectArchiveStore
     private static SurveyPoint[] ParsePointsCsv(string csv)
     {
         List<string[]> rows = ParseCsv(csv);
-        if (rows.Count == 0 ||
-            !rows[0].SequenceEqual(["Number", "X", "Y", "H", "Code"], StringComparer.Ordinal))
+        if (rows.Count == 0)
         {
             throw new InvalidDataException("Nagłówek pliku points.csv w projekcie jest nieprawidłowy.");
         }
 
+        string[] header = rows[0];
+        bool hasReferenceColumns =
+            header.SequenceEqual(["Number", "X", "Y", "H", "Code", "CrsCode", "HeightSystem"], StringComparer.Ordinal);
+        bool isLegacyHeader =
+            header.SequenceEqual(["Number", "X", "Y", "H", "Code"], StringComparer.Ordinal);
+        if (!hasReferenceColumns && !isLegacyHeader)
+        {
+            throw new InvalidDataException("Nagłówek pliku points.csv w projekcie jest nieprawidłowy.");
+        }
+
+        int expectedColumns = hasReferenceColumns ? 7 : 5;
         var points = new List<SurveyPoint>(Math.Max(0, rows.Count - 1));
         for (int i = 1; i < rows.Count; i++)
         {
             string[] row = rows[i];
-            if (row.Length != 5)
+            if (row.Length != expectedColumns)
             {
-                throw new InvalidDataException($"Wiersz {i + 1} w points.csv nie zawiera pięciu kolumn.");
+                throw new InvalidDataException(
+                    $"Wiersz {i + 1} w points.csv nie zawiera {expectedColumns} kolumn.");
             }
 
-            points.Add(new SurveyPoint(row[0], row[1], row[2], row[3], row[4]));
+            points.Add(hasReferenceColumns
+                ? new SurveyPoint(row[0], row[1], row[2], row[3], row[4], row[5], row[6])
+                : new SurveyPoint(row[0], row[1], row[2], row[3], row[4]));
         }
 
         return points.ToArray();
