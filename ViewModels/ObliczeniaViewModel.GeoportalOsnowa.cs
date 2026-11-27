@@ -17,19 +17,11 @@ public partial class ObliczeniaViewModel
     public const int GeoportalMapWidth = 720;
     public const int GeoportalMapHeight = 480;
 
-    private static readonly CoordinateSystemOption[] GeoportalCoordinateSystemOptions =
-    [
-        new("EPSG:2180", "PL-1992", 2180),
-        new("EPSG:2176", "PL-2000 strefa 5", 2176),
-        new("EPSG:2177", "PL-2000 strefa 6", 2177),
-        new("EPSG:2178", "PL-2000 strefa 7", 2178),
-        new("EPSG:2179", "PL-2000 strefa 8", 2179),
-        new("EPSG:4326", "WGS 84", 4326),
-        new("EPSG:3857", "Web Mercator", 3857)
-    ];
-
     public IReadOnlyList<CoordinateSystemOption> GeoportalCoordinateSystems =>
-        GeoportalCoordinateSystemOptions;
+        CoordinateReferenceCatalog.CoordinateSystems;
+
+    public IReadOnlyList<HeightSystemOption> GeoportalHeightSystems =>
+        CoordinateReferenceCatalog.HeightSystems;
 
     public ObservableCollection<OsnowaLayerOption> GeoportalLayers { get; } =
     [
@@ -177,6 +169,7 @@ public partial class ObliczeniaViewModel
             OnPropertyChanged(nameof(GeoportalHeightSystemDisplay));
             OnPropertyChanged(nameof(GeoportalFeatureSummary));
             OnPropertyChanged(nameof(CanSaveGeoportalFeature));
+            SyncGeoportalHeightSystemFromFeature(value);
             _ = LoadSketchAsync(value);
             UpdateGeoportalConvertedCoordinates();
         }
@@ -196,7 +189,7 @@ public partial class ObliczeniaViewModel
         get
         {
             if (SelectedGeoportalFeature is null) return "—";
-            string? h = SelectedGeoportalFeature.HEvrf2007 ?? SelectedGeoportalFeature.HKron86;
+            string? h = ResolveGeoportalHeight(SelectedGeoportalFeature);
             return h is null ? "—" : LocalizationService.FormatCoordinate(h);
         }
     }
@@ -209,11 +202,7 @@ public partial class ObliczeniaViewModel
         get
         {
             if (SelectedGeoportalFeature is null) return "—";
-            if (!string.IsNullOrWhiteSpace(SelectedGeoportalFeature.HEvrf2007))
-                return "PL-EVRF2007-NH";
-            if (!string.IsNullOrWhiteSpace(SelectedGeoportalFeature.HKron86))
-                return "PL-KRON86-NH";
-            return SelectedGeoportalFeature.HeightSystemName;
+            return SelectedGeoportalHeightSystem.DisplayName;
         }
     }
 
@@ -229,14 +218,27 @@ public partial class ObliczeniaViewModel
         }
     }
 
-    private CoordinateSystemOption _selectedGeoportalTargetCrs = GeoportalCoordinateSystemOptions[0];
+    private CoordinateSystemOption _selectedGeoportalTargetCrs = CoordinateReferenceCatalog.DefaultCrs;
     public CoordinateSystemOption SelectedGeoportalTargetCrs
     {
         get => _selectedGeoportalTargetCrs;
         set
         {
-            if (!SetProperty(ref _selectedGeoportalTargetCrs, value)) return;
+            if (!SetProperty(ref _selectedGeoportalTargetCrs, value ?? CoordinateReferenceCatalog.DefaultCrs)) return;
             UpdateGeoportalConvertedCoordinates();
+        }
+    }
+
+    private HeightSystemOption _selectedGeoportalHeightSystem = CoordinateReferenceCatalog.DefaultHeightSystem;
+    public HeightSystemOption SelectedGeoportalHeightSystem
+    {
+        get => _selectedGeoportalHeightSystem;
+        set
+        {
+            if (!SetProperty(ref _selectedGeoportalHeightSystem, value ?? CoordinateReferenceCatalog.DefaultHeightSystem))
+                return;
+            OnPropertyChanged(nameof(GeoportalSourceHDisplay));
+            OnPropertyChanged(nameof(GeoportalHeightSystemDisplay));
         }
     }
 
@@ -513,6 +515,11 @@ public partial class ObliczeniaViewModel
             return;
         }
 
+        SelectedImportSourceCrs = CoordinateReferenceCatalog.FindCrs("EPSG:2180");
+        SelectedImportTargetCrs = SelectedGeoportalTargetCrs;
+        ConvertImportCoordinates = SelectedGeoportalTargetCrs.Epsg != 2180;
+        SelectedImportHeightSystem = SelectedGeoportalHeightSystem;
+
         ImportSurveyPoints(
             GeoportalFetchedPoints.ToArray(),
             "Geoportal WFS",
@@ -574,9 +581,15 @@ public partial class ObliczeniaViewModel
             y = feature.Y;
         }
 
-        string h = feature.HEvrf2007 ?? feature.HKron86 ?? "";
+        string h = ResolveGeoportalHeight(feature) ?? "";
         string code = string.IsNullOrWhiteSpace(codeSuffix) ? "Geoportal" : codeSuffix;
-        var point = new SurveyPoint(number, x, y, h, code);
+        string crsCode = GeoportalSaveUseConverted &&
+                         SelectedGeoportalTargetCrs.Epsg != 2180 &&
+                         !string.IsNullOrWhiteSpace(GeoportalConvertedX)
+            ? SelectedGeoportalTargetCrs.Code
+            : feature.SourceCrsCode;
+        var point = new SurveyPoint(
+            number, x, y, h, code, crsCode, SelectedGeoportalHeightSystem.Code);
         int initialCount = Points.Count;
         Points.Add(point);
         if (!SavePoints(CreateOperationHistoryEntry(
@@ -588,6 +601,7 @@ public partial class ObliczeniaViewModel
                     feature.LayerTitle,
                     feature.SourceCrsCode,
                     TargetCrs = SelectedGeoportalTargetCrs.Code,
+                    HeightSystem = SelectedGeoportalHeightSystem.Code,
                     UsedConverted = GeoportalSaveUseConverted,
                     Point = point,
                     feature.SketchUrl
@@ -749,6 +763,27 @@ public partial class ObliczeniaViewModel
             GeoportalConvertedLabel = LocalizationService.TranslateFormat(
                 "Błąd przeliczenia układu: {0}", ex.Message);
         }
+    }
+
+    private void SyncGeoportalHeightSystemFromFeature(OsnowaFeatureInfo? feature)
+    {
+        if (feature is null) return;
+        if (!string.IsNullOrWhiteSpace(feature.HEvrf2007))
+            SelectedGeoportalHeightSystem = CoordinateReferenceCatalog.FindHeightSystem("PL-EVRF2007-NH");
+        else if (!string.IsNullOrWhiteSpace(feature.HKron86))
+            SelectedGeoportalHeightSystem = CoordinateReferenceCatalog.FindHeightSystem("PL-KRON86-NH");
+        else
+            SelectedGeoportalHeightSystem =
+                CoordinateReferenceCatalog.FindHeightSystem(feature.HeightSystemName);
+    }
+
+    private string? ResolveGeoportalHeight(OsnowaFeatureInfo feature)
+    {
+        if (SelectedGeoportalHeightSystem.Code.Equals("PL-KRON86-NH", StringComparison.OrdinalIgnoreCase))
+            return feature.HKron86 ?? feature.HEvrf2007;
+        if (SelectedGeoportalHeightSystem.Code.Equals("PL-EVRF2007-NH", StringComparison.OrdinalIgnoreCase))
+            return feature.HEvrf2007 ?? feature.HKron86;
+        return feature.HEvrf2007 ?? feature.HKron86;
     }
 
     private async Task LoadSketchAsync(OsnowaFeatureInfo? feature)
