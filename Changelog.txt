@@ -1,3 +1,10 @@
+Nowości w wersji 0.0.16:
+• Import / przegląd punktów osnowy z oficjalnych WMS Geoportalu GUGiK (pozioma, wysokościowa, szczegółowa KISOG)
+• Okno „Osnowa z Geoportalu”: mapa ORTO + warstwy osnowy, pan/zoom, dopasowanie do punktów projektu
+• Kliknięcie punktu na WMS → GetFeatureInfo: X/Y/H, nazwy układów (PL-1992, PL-EVRF2007-NH / PL-KRON86-NH), szkic/opis topograficzny
+• Szybkie przeliczenie współrzędnych do wybranego CRS (PL-2000, WGS84, Web Mercator) — podgląd, kopiowanie lub zapis do projektu
+• Masowy import punktów podstawowej osnowy z bieżącego widoku przez WFS (te same endpointy GUGiK)
+
 Nowości w wersji 0.0.15:
 • Osnowa — etap 1: dziennik Obserwacje (odległości, kąty poziome, kierunki) na stanowiskach zgodnych z ciągiem poligonowym
 • Import pomiarów z ciągu do dziennika; walidacja zgodności stanowisko/cel/odniesienie z punktami ciągu

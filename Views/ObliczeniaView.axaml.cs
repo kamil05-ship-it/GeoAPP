@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using GeoAPP.Models;
@@ -49,6 +50,7 @@ public partial class ObliczeniaView : UserControl
     private Rect _traverseRestoreBounds;
     private Rect _observationRestoreBounds;
     private Rect _adjustmentRestoreBounds;
+    private Rect _geoportalRestoreBounds;
 
     public ObliczeniaView()
     {
@@ -66,6 +68,7 @@ public partial class ObliczeniaView : UserControl
         ViewModel?.RefreshTraverseLocalization();
         ViewModel?.RefreshObservationLocalization();
         ViewModel?.RefreshAdjustmentLocalization();
+        ViewModel?.RefreshGeoportalLocalization();
     }
 
     private void OpenObservations_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
@@ -135,6 +138,127 @@ public partial class ObliczeniaView : UserControl
 
     private void SaveAdjustmentPoints_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
         ViewModel?.SaveAdjustedNetworkPoints();
+
+    private void OpenGeoportalOsnowa_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenGeoportalOsnowaWindow();
+
+    private void CloseGeoportalOsnowa_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseGeoportalOsnowaWindow();
+
+    private void MinimizeGeoportalOsnowa_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeGeoportalOsnowaWindow();
+
+    private void RestoreGeoportalOsnowa_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreGeoportalOsnowaWindow();
+
+    private void MaximizeGeoportalOsnowa_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(GeoportalOsnowaWindow, ref _geoportalRestoreBounds,
+            ViewModel?.IsGeoportalWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsGeoportalWindowMaximized = value; });
+    }
+
+    private void GeoportalOsnowaWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(GeoportalOsnowaWindow, e);
+
+    private void GeoportalOsnowaResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(GeoportalOsnowaWindow, sender, e, ViewModel?.IsGeoportalWindowMaximized == true);
+
+    private async void GeoportalMap_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (ViewModel is null || sender is not Control map) return;
+        if (!e.GetCurrentPoint(map).Properties.IsLeftButtonPressed) return;
+        Point position = e.GetPosition(map);
+        int i = (int)Math.Clamp(position.X / Math.Max(1, map.Bounds.Width) * ObliczeniaViewModel.GeoportalMapWidth,
+            0, ObliczeniaViewModel.GeoportalMapWidth - 1);
+        int j = (int)Math.Clamp(position.Y / Math.Max(1, map.Bounds.Height) * ObliczeniaViewModel.GeoportalMapHeight,
+            0, ObliczeniaViewModel.GeoportalMapHeight - 1);
+        await ViewModel.QueryGeoportalFeatureAtAsync(i, j);
+    }
+
+    private async void RefreshGeoportalMap_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (ViewModel is not null)
+            await ViewModel.RefreshGeoportalMapAsync();
+    }
+
+    private void GeoportalZoomIn_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.ZoomGeoportal(0.6);
+
+    private void GeoportalZoomOut_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.ZoomGeoportal(1.6);
+
+    private void GeoportalPanLeft_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.PanGeoportal(-0.25, 0);
+
+    private void GeoportalPanRight_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.PanGeoportal(0.25, 0);
+
+    private void GeoportalPanUp_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.PanGeoportal(0, 0.25);
+
+    private void GeoportalPanDown_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.PanGeoportal(0, -0.25);
+
+    private void GeoportalFitProject_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.FitGeoportalToProjectPoints();
+
+    private async void FetchGeoportalPoints_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (ViewModel is not null)
+            await ViewModel.FetchGeoportalPointsInViewAsync();
+    }
+
+    private void ImportFetchedGeoportalPoints_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.ImportFetchedGeoportalPoints();
+
+    private void SaveGeoportalFeature_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.SaveSelectedGeoportalFeatureToProject();
+
+    private async void CopyGeoportalSource_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (ViewModel is null) return;
+        string text = ViewModel.BuildGeoportalClipboardText(useConverted: false);
+        if (string.IsNullOrWhiteSpace(text)) return;
+        if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            await clipboard.SetTextAsync(text);
+    }
+
+    private async void CopyGeoportalConverted_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (ViewModel is null) return;
+        string text = ViewModel.BuildGeoportalClipboardText(useConverted: true);
+        if (string.IsNullOrWhiteSpace(text)) return;
+        if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            await clipboard.SetTextAsync(text);
+    }
+
+    private void OpenGeoportalSketch_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        string? url = ViewModel?.SelectedGeoportalFeature?.SketchUrl;
+        if (string.IsNullOrWhiteSpace(url)) return;
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = url,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            ViewModel?.ReportPointError($"Nie udało się otworzyć szkicu: {ex.Message}");
+        }
+    }
+
+    private void SelectGeoportalHit_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: OsnowaFeatureInfo feature } && ViewModel is not null)
+        {
+            ViewModel.SelectedGeoportalFeature = feature;
+            ViewModel.GeoportalSaveNumber = feature.Number;
+        }
+    }
 
     private void OpenTraverse_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
         ViewModel?.OpenTraverseWindow();
@@ -357,6 +481,12 @@ public partial class ObliczeniaView : UserControl
         string format = viewModel.GetImportFormatKey(label);
 
         viewModel.CloseImportFormats();
+        if (format == "Import z Geoportalu (osnowa WMS)")
+        {
+            viewModel.OpenGeoportalOsnowaWindow();
+            return;
+        }
+
         if (format is not ("Import z postaci tekstowej" or "Import z pliku csv" or
             "Import z pliku dxf/dwg" or "Import z starego pliku dxf" or
             "Import z pliku DGN" or "Import z pliku GI2000" or "Import z pliku Geo-Info" or
@@ -874,6 +1004,7 @@ public partial class ObliczeniaView : UserControl
         if (ViewModel?.IsTraverseWindowMaximized == true) Maximize(TraverseWindow);
         if (ViewModel?.IsObservationWindowMaximized == true) Maximize(ObservationWindow);
         if (ViewModel?.IsAdjustmentWindowMaximized == true) Maximize(AdjustmentWindow);
+        if (ViewModel?.IsGeoportalWindowMaximized == true) Maximize(GeoportalOsnowaWindow);
     }
 
     private void Maximize(Border window)
@@ -927,6 +1058,8 @@ public partial class ObliczeniaView : UserControl
             return ViewModel?.IsObservationWindowMaximized == true;
         if (ReferenceEquals(window, AdjustmentWindow))
             return ViewModel?.IsAdjustmentWindowMaximized == true;
+        if (ReferenceEquals(window, GeoportalOsnowaWindow))
+            return ViewModel?.IsGeoportalWindowMaximized == true;
         return false;
     }
 

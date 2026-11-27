@@ -32,7 +32,8 @@ public partial class ObliczeniaViewModel : ViewModelBase
         "Import z pliku cgo",
         "Import z pliku EWMAPA",
         "Import z formatu tekstowego rejestratorów",
-        "Import z innego projektu"
+        "Import z innego projektu",
+        "Import z Geoportalu (osnowa WMS)"
     ];
 
     private static readonly string[] ExportFormatKeys =
