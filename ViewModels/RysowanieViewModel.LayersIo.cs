@@ -56,12 +56,16 @@ public partial class RysowanieViewModel
         {
             Name = string.IsNullOrWhiteSpace(name) ? "Nowa warstwa" : name.Trim(),
             GeometryKind = kind,
-            DrawOrder = order
+            DrawOrder = order,
+            GmlDatabase = GmlDatabaseKind.Custom,
+            AllowsFreeGeometry = true,
+            GroupId = "szkic",
+            GroupName = "Warstwy własne"
         };
         Document.Layers.Add(layer);
         Document.ActiveLayerId = layer.Id;
         RebuildLayerItems();
-        StatusMessage = $"Dodano warstwę {layer.Name}.";
+        StatusMessage = $"Dodano warstwę własną {layer.Name} (linie/tekst bez obiektów bazy).";
         RequestMapInvalidate();
     }
 

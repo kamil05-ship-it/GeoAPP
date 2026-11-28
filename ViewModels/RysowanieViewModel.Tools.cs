@@ -87,6 +87,9 @@ public partial class RysowanieViewModel
             case MapToolMode.Offset:
                 ApplyOffsetToSelected();
                 break;
+            case MapToolMode.Symbol:
+                CommitSymbol(world);
+                break;
         }
 
         RequestMapInvalidate();
@@ -492,14 +495,53 @@ public partial class RysowanieViewModel
 
     private void CommitText(MapVertex world)
     {
+        DrawingLayer? active = Document.ActiveLayer();
+        string layerId = active is { AllowsFreeGeometry: true } || !DrawAsGmlObject
+            ? RequireActiveLayerId()
+            : RequireActiveLayerId(preferName: "Teksty");
         CommitEntity(new DrawingEntity
         {
-            LayerId = RequireActiveLayerId(preferName: "Teksty"),
+            LayerId = layerId,
             Kind = DrawingEntityKind.Text,
             Vertices = [world.Clone()],
             Text = PendingText,
-            TextHeight = Document.FindLayer(RequireActiveLayerId(preferName: "Teksty"))?.Style.TextHeight ?? 2.5
+            TextHeight = Document.FindLayer(layerId)?.Style.TextHeight ?? 2.5
         });
+    }
+
+    private void CommitSymbol(MapVertex world)
+    {
+        MapSymbolDefinition? def = MapSymbolCatalog.Find(PendingSymbolCode);
+        string code = string.IsNullOrWhiteSpace(PendingSymbolCode) ? "NORTH" : PendingSymbolCode.Trim();
+        string glyph = def?.Glyph ?? "Circle";
+        double size = def?.DefaultSizeMeters ?? 5;
+
+        DrawingLayer? target = null;
+        if (def?.PreferredDatabase is GmlDatabaseKind preferred)
+            target = Document.FindGmlLayer(preferred);
+        target ??= Document.Layers.FirstOrDefault(l =>
+            l.Name.Equals("Symbole", StringComparison.OrdinalIgnoreCase));
+        target ??= Document.ActiveLayer();
+
+        var entity = new DrawingEntity
+        {
+            LayerId = target?.Id ?? RequireActiveLayerId(),
+            Kind = DrawingEntityKind.Symbol,
+            Vertices = [world.Clone()],
+            SymbolCode = code,
+            Text = def?.DisplayName ?? code,
+            TextHeight = size,
+            Attributes =
+            {
+                ["symbolCode"] = code,
+                ["glyph"] = glyph
+            }
+        };
+        if (target?.Style is { } style)
+            style.Symbol = glyph;
+
+        CommitEntity(entity);
+        StatusMessage = $"Symbol {code} na warstwie {target?.Name ?? "?"}";
     }
 
     private void CommitParcel()
@@ -545,9 +587,15 @@ public partial class RysowanieViewModel
 
     private void CommitEntity(DrawingEntity entity)
     {
+        ApplyObjectMetadata(entity);
         PushUndo();
         Document.Entities.Add(entity);
-        StatusMessage = $"Dodano: {entity.Kind}";
+        string suffix = string.IsNullOrWhiteSpace(entity.ObjectCode)
+            ? (entity.Attributes.ContainsKey("freeGeometry") ? " (bez obiektu bazy)" : "")
+            : $" [{entity.ObjectCode}]";
+        if (entity.Kind == DrawingEntityKind.Symbol)
+            suffix = $" [{entity.SymbolCode}]";
+        StatusMessage = $"Dodano: {entity.Kind}{suffix}";
     }
 
     private void ClearRubber()
@@ -607,6 +655,7 @@ public partial class RysowanieViewModel
         {
             case DrawingEntityKind.Point:
             case DrawingEntityKind.Text:
+            case DrawingEntityKind.Symbol:
                 return entity.Vertices.Count == 0
                     ? double.PositiveInfinity
                     : DrawingGeometry.Distance(world, entity.Vertices[0]);
