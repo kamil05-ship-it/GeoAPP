@@ -61,6 +61,14 @@ public partial class NetworkPointRow : ObservableObject
     [NotifyPropertyChangedFor(nameof(FixedLabel))]
     private bool _isFixed;
 
+    /// <summary>Użytkownik ręcznie ustawił stałość (np. GNSS) — zachowaj przy synchronizacji z ciągu.</summary>
+    [ObservableProperty]
+    private bool _fixedOverride;
+
+    /// <summary>Źródło: ciąg / GNSS / ręczny / obliczony.</summary>
+    [ObservableProperty]
+    private string _source = "ciąg";
+
     public string FixedLabel => IsFixed ? "stały" : "";
 
     [ObservableProperty]
@@ -74,4 +82,7 @@ public partial class NetworkPointRow : ObservableObject
 
     [ObservableProperty]
     private string _correctionY = "";
+
+    [ObservableProperty]
+    private string _computedNote = "";
 }

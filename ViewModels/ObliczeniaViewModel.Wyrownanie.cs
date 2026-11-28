@@ -114,7 +114,8 @@ public partial class ObliczeniaViewModel
 
     public void OpenAdjustmentWindow()
     {
-        SyncNetworkPointsFromTraverse();
+        SyncNetworkPointsFromTraverse(preserveOverrides: true);
+        OnPropertyChanged(nameof(FixedPointChoices));
         ValidateObservationConsistency();
         RefreshAdjustmentReadiness();
         IsAdjustmentWindowMinimized = false;
@@ -323,7 +324,7 @@ public partial class ObliczeniaViewModel
         observations = [];
         error = null;
 
-        SyncNetworkPointsFromTraverse();
+        SyncNetworkPointsFromTraverse(preserveOverrides: true);
         if (NetworkPoints.Count < 2)
         {
             error = LocalizationService.Translate(
@@ -361,7 +362,7 @@ public partial class ObliczeniaViewModel
         if (!points.Any(p => p.IsFixed))
         {
             error = LocalizationService.Translate(
-                "Brak punktów stałych (nawiązania). Ciąg musi mieć punkty nawiązania oznaczone jako stałe.");
+                "Brak punktów stałych. Oznacz nawiązania ciągu lub dodaj punkty stałe (np. GNSS) przed wyrównaniem.");
             return false;
         }
 

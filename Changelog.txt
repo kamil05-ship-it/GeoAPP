@@ -1,3 +1,9 @@
+Nowości w wersji 0.0.18:
+• Obserwacje: obliczanie współrzędnych z pomiarów każdego stanowiska (polarne: odległość + kąt/kierunek)
+• Punkty stałe przed wyrównaniem MNW — zaznaczanie w Obserwacjach / Wyrównaniu; dodawanie z projektu (np. GNSS); stałe nie wchodzą do niewiadomych
+• Nowa kategoria Statyka: import RINEX pomiaru statycznego (epoki), import ASG-EUPOS (RINEX), wektory bazowe CSV i lokalne wyrównanie MNW
+• Udokumentowane oczekiwane formaty plików Statyki (RINEX 2/3 Observation, CSV From;To;dX;dY;σX;σY)
+
 Nowości w wersji 0.0.17:
 • Przy imporcie punktów: wybór układu źródłowego, opcjonalne przeliczenie do układu docelowego oraz wybór geoidy / układu wysokości
 • Dla zaznaczonych punktów: zmiana CRS i geoidy (z opcjonalnym przeliczeniem X/Y jak w Geoportalu)
