@@ -1,4 +1,14 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
+using GeoAPP.Models.Drawing;
+using GeoAPP.ViewModels;
 
 namespace GeoAPP.Views;
 
@@ -7,5 +17,211 @@ public partial class RysowanieView : UserControl
     public RysowanieView()
     {
         InitializeComponent();
+        DataContextChanged += (_, _) => WireCapture();
+        Loaded += (_, _) => WireCapture();
+    }
+
+    private RysowanieViewModel? Vm => DataContext as RysowanieViewModel;
+
+    private void WireCapture()
+    {
+        if (Vm is null) return;
+        Vm.CaptureMapBitmap = () =>
+        {
+            if (MapCanvas.Bounds.Width < 2 || MapCanvas.Bounds.Height < 2)
+                return null;
+            var size = new PixelSize(Math.Max(1, (int)MapCanvas.Bounds.Width), Math.Max(1, (int)MapCanvas.Bounds.Height));
+            var rtb = new RenderTargetBitmap(size, new Vector(96, 96));
+            rtb.Render(MapCanvas);
+            return rtb;
+        };
+    }
+
+    private void ToolSelect_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Select);
+    private void ToolPan_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Pan);
+    private void ToolLine_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Line);
+    private void ToolPolyline_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Polyline);
+    private void ToolArc3_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Arc3Point);
+    private void ToolArcCenter_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.ArcCenter);
+    private void ToolCircle_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Circle);
+    private void ToolRect_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Rectangle);
+    private void ToolPolygon_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Polygon);
+    private void ToolText_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Text);
+    private void ToolDim_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Dimension);
+    private void ToolParcel_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Parcel);
+    private void ToolOffset_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Offset);
+
+    private void Fit_Click(object? sender, RoutedEventArgs e) => Vm?.FitToContent();
+    private void Undo_Click(object? sender, RoutedEventArgs e) => Vm?.Undo();
+    private void Redo_Click(object? sender, RoutedEventArgs e) => Vm?.Redo();
+    private void Delete_Click(object? sender, RoutedEventArgs e) => Vm?.DeleteSelected();
+    private void Copy_Click(object? sender, RoutedEventArgs e) => Vm?.CopySelected();
+    private void Paste_Click(object? sender, RoutedEventArgs e) => Vm?.PasteClipboard();
+    private void SaveDrawing_Click(object? sender, RoutedEventArgs e) => Vm?.SaveDrawing();
+    private void SyncPoints_Click(object? sender, RoutedEventArgs e) => Vm?.ReloadProjectPoints();
+    private async void RefreshWms_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not null) await Vm.RefreshWmsAsync();
+    }
+
+    private void NudgeX_Click(object? sender, RoutedEventArgs e) => Vm?.MoveSelected(1, 0);
+    private void NudgeY_Click(object? sender, RoutedEventArgs e) => Vm?.MoveSelected(0, 1);
+
+    private void AddLineLayer_Click(object? sender, RoutedEventArgs e) =>
+        Vm?.AddLayer("Linie " + DateTime.Now.ToString("HHmmss"), DrawingGeometryKind.Line);
+
+    private void AddAreaLayer_Click(object? sender, RoutedEventArgs e) =>
+        Vm?.AddLayer("Powierzchnie " + DateTime.Now.ToString("HHmmss"), DrawingGeometryKind.Area);
+
+    private void AddGroup_Click(object? sender, RoutedEventArgs e) =>
+        Vm?.AddLayerGroup("Grupa " + DateTime.Now.ToString("HHmmss"));
+
+    private void LayerUp_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm?.LayerItems.FirstOrDefault(i => i.IsSelected) is { } item)
+            Vm.MoveLayerUp(item);
+    }
+
+    private void LayerDown_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm?.LayerItems.FirstOrDefault(i => i.IsSelected) is { } item)
+            Vm.MoveLayerDown(item);
+    }
+
+    private void LayerList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ListBox { SelectedItem: DrawingLayerListItem item })
+            Vm?.SelectLayer(item);
+    }
+
+    private void LayerVisibility_Click(object? sender, RoutedEventArgs e) =>
+        Vm?.RequestMapInvalidate();
+
+    private void Paper_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (Vm is null || sender is not ComboBox cb) return;
+        Vm.PlotPaper = cb.SelectedIndex == 1 ? PlotPaperSize.A3 : PlotPaperSize.A4;
+    }
+
+    private void Orientation_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (Vm is null || sender is not ComboBox cb) return;
+        Vm.PlotOrientation = cb.SelectedIndex == 1 ? PlotOrientation.Landscape : PlotOrientation.Portrait;
+    }
+
+    private async void ImportDxf_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickOpenAsync(["dxf", "dwg"], "DXF/DWG");
+        if (path is null) return;
+        try { Vm.ImportDxf(path); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void PrepareMappings_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickOpenAsync(["dxf", "dwg"], "DXF/DWG");
+        if (path is null) return;
+        try { Vm.PrepareImportMappingsFromDxf(path); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void ExportDxf_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickSaveAsync("mapa.dxf", ["dxf"]);
+        if (path is null) return;
+        try { Vm.ExportDxf(path); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void ImportVector_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickOpenAsync(["shp", "geojson", "json"], "SHP / GeoJSON");
+        if (path is null) return;
+        try { Vm.ImportVector(path); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void ExportGeoJson_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickSaveAsync("mapa.geojson", ["geojson", "json"]);
+        if (path is null) return;
+        try { Vm.ExportGeoJson(path); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void ExportShp_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickSaveAsync("mapa.shp", ["shp"]);
+        if (path is null) return;
+        try { Vm.ExportShapefile(path); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void LoadRaster_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickOpenAsync(["png", "jpg", "jpeg", "tif", "tiff"], "Raster");
+        if (path is null) return;
+        try { Vm.TryLoadRaster(path); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void ExportPdf_Click(object? sender, RoutedEventArgs e) =>
+        await ExportFormatAsync("mapa.pdf", "PDF", ["pdf"]);
+
+    private async void ExportPng_Click(object? sender, RoutedEventArgs e) =>
+        await ExportFormatAsync("mapa.png", "PNG", ["png"]);
+
+    private async void ExportSvg_Click(object? sender, RoutedEventArgs e) =>
+        await ExportFormatAsync("mapa.svg", "SVG", ["svg"]);
+
+    private async Task ExportFormatAsync(string suggested, string format, string[] ext)
+    {
+        if (Vm is null) return;
+        string? path = await PickSaveAsync(suggested, ext);
+        if (path is null) return;
+        try { Vm.ExportUsingCapture(path, format); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private void ShowStatus(string message)
+    {
+        if (Vm is not null)
+            Vm.StatusMessage = message;
+    }
+
+    private async Task<string?> PickOpenAsync(string[] extensions, string title)
+    {
+        if (TopLevel.GetTopLevel(this) is not { } top) return null;
+        IReadOnlyList<IStorageFile> files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType(title) { Patterns = extensions.Select(e => "*." + e).ToArray() }
+            ]
+        });
+        return files.Count > 0 ? files[0].TryGetLocalPath() : null;
+    }
+
+    private async Task<string?> PickSaveAsync(string suggested, string[] extensions)
+    {
+        if (TopLevel.GetTopLevel(this) is not { } top) return null;
+        IStorageFile? file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            SuggestedFileName = suggested,
+            FileTypeChoices =
+            [
+                new FilePickerFileType(suggested) { Patterns = extensions.Select(e => "*." + e).ToArray() }
+            ]
+        });
+        return file?.TryGetLocalPath();
     }
 }

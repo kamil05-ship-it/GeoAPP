@@ -1,3 +1,16 @@
+Nowości w wersji 0.1.0:
+• Moduł Rysowanie / mapa CAD (tor 0.1) — widok 2D z pan/zoom/fit, osiami, siatką, skalą i podziałką
+• Tryb MVP „tylko punkty projektu” oraz pełna edycja CAD; punkty zsynchronizowane z Obliczeniami
+• Warstwy punktowe/liniowe/powierzchniowe: lista, widoczność, kolejność, style, grupy/foldery
+• Snap: punkt, koniec, środek, przecięcie, prostopadle, równolegle + tolerancja i wskaźnik
+• Wybór (klik / prostokąt / multi), przesuwanie, usuwanie, kopiowanie, offset CAD, undo/redo
+• Geometria: linia, polilinia, łuk (3P / środek), okrąg, prostokąt, wielokąt, tekst, wymiarowanie
+• Działki z numeracją, powiązanie wierzchołków z punktami projektu, kontrola samoprzecięć
+• Import/eksport DXF; import SHP/GeoJSON; eksport SHP/GeoJSON; mapowanie warstw przy imporcie
+• Podkład WMS/WMTS (URL+warstwy, opacity, cache, limity skali) oraz raster lokalny (PNG/JPG + world file)
+• Plot: kompozycja A4/A3 (ramka, legenda, skala, north arrow); eksport PDF / PNG / SVG
+• Rysunek zapisany w archiwum projektu (drawing.json); zapis projektu utrwala też mapę
+
 Nowości w wersji 0.0.22:
 • Trasowanie: miary bieżące / pikietaż, skrzyżowania osi (prosta–prosta, prosta–łuk), parametry łuku (R,T,L,α), profil podłużny
 • Porównanie zbiorów współrzędnych: ΔX/ΔY/ΔH, RMS, outliers; match po nazwie / odległości; kontrola zgodności z osnową
