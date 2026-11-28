@@ -261,6 +261,18 @@ public partial class ObliczeniaViewModel
         private set => SetProperty(ref _canSaveTraversePoints, value);
     }
 
+    /// <summary>Ostatnie domknięcie kątowe z podglądu ciągu (radiany), jeśli dostępne.</summary>
+    internal double? LastTraverseAngularMisclosureRadians { get; private set; }
+
+    /// <summary>Ostatnie domknięcie liniowe z podglądu ciągu (metry), jeśli dostępne.</summary>
+    internal double? LastTraverseLinearMisclosureMeters { get; private set; }
+
+    /// <summary>Suma długości boków ostatniego udanego obliczenia ciągu.</summary>
+    internal double LastTraversePerimeterMeters { get; private set; }
+
+    /// <summary>Liczba kątów w ostatnim udanym obliczeniu ciągu.</summary>
+    internal int LastTraverseAngleCount { get; private set; }
+
     private void NotifyTraverseWindowState()
     {
         OnPropertyChanged(nameof(IsTraverseWindowVisible));
@@ -697,6 +709,13 @@ public partial class ObliczeniaViewModel
                         FormatTraverseCoordinate(result.LinearMisclosureY ?? 0));
             }
 
+            LastTraverseAngularMisclosureRadians = result.AngularMisclosureRadians;
+            LastTraverseLinearMisclosureMeters = result.LinearMisclosureMeters;
+            LastTraversePerimeterMeters = inputs
+                .Where(s => s.DistanceMeters is double)
+                .Sum(s => s.DistanceMeters!.Value);
+            LastTraverseAngleCount = inputs.Count(s => s.AngleRadians is double);
+
             SyncNetworkPointsFromTraverse();
             ValidateObservationConsistency();
             RefreshAdjustmentReadiness();
@@ -791,6 +810,10 @@ public partial class ObliczeniaViewModel
         }
 
         CanSaveTraversePoints = false;
+        LastTraverseAngularMisclosureRadians = null;
+        LastTraverseLinearMisclosureMeters = null;
+        LastTraversePerimeterMeters = 0;
+        LastTraverseAngleCount = 0;
         TraverseStatus = message;
     }
 

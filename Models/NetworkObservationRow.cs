@@ -7,8 +7,10 @@ public partial class NetworkObservationRow : ObservableObject
 {
     private static readonly IBrush OkBackground = new SolidColorBrush(Color.Parse("#18181A"));
     private static readonly IBrush ErrorBackground = new SolidColorBrush(Color.Parse("#2A1515"));
+    private static readonly IBrush WarningBackground = new SolidColorBrush(Color.Parse("#2A2410"));
     private static readonly IBrush OkBorder = new SolidColorBrush(Color.Parse("#333333"));
     private static readonly IBrush ErrorBorder = new SolidColorBrush(Color.Parse("#FF5F56"));
+    private static readonly IBrush WarningBorder = new SolidColorBrush(Color.Parse("#FFBD2E"));
 
     [ObservableProperty]
     private string _stationNumber = "";
@@ -33,13 +35,37 @@ public partial class NetworkObservationRow : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RowBackground))]
     [NotifyPropertyChangedFor(nameof(RowBorderBrush))]
+    [NotifyPropertyChangedFor(nameof(ShowConsistencyMessage))]
+    [NotifyPropertyChangedFor(nameof(ConsistencyForeground))]
     private bool _hasConsistencyError;
+
+    /// <summary>Podejrzenie zamiany kąta lewego/prawego o ~200ᵍ (osnowa).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RowBackground))]
+    [NotifyPropertyChangedFor(nameof(RowBorderBrush))]
+    [NotifyPropertyChangedFor(nameof(ShowConsistencyMessage))]
+    [NotifyPropertyChangedFor(nameof(ConsistencyForeground))]
+    private bool _hasLpSwapWarning;
 
     [ObservableProperty]
     private string _consistencyMessage = "";
 
-    public IBrush RowBackground => HasConsistencyError ? ErrorBackground : OkBackground;
-    public IBrush RowBorderBrush => HasConsistencyError ? ErrorBorder : OkBorder;
+    public bool ShowConsistencyMessage => HasConsistencyError || HasLpSwapWarning;
+
+    public IBrush ConsistencyForeground =>
+        HasConsistencyError ? ErrorBorder :
+        HasLpSwapWarning ? WarningBorder :
+        OkBorder;
+
+    public IBrush RowBackground =>
+        HasConsistencyError ? ErrorBackground :
+        HasLpSwapWarning ? WarningBackground :
+        OkBackground;
+
+    public IBrush RowBorderBrush =>
+        HasConsistencyError ? ErrorBorder :
+        HasLpSwapWarning ? WarningBorder :
+        OkBorder;
 
     public bool NeedsReference =>
         string.Equals(ObservationType, "Kąt poziomy", System.StringComparison.Ordinal) ||

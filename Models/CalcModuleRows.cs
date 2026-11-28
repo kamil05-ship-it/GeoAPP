@@ -46,3 +46,17 @@ public partial class GnssCalibrationPairRow : ObservableObject
     [ObservableProperty] private string _controlX = "";
     [ObservableProperty] private string _controlY = "";
 }
+
+public partial class EpochAngleCompareRow : ObservableObject
+{
+    [ObservableProperty] private string _label = "";
+    [ObservableProperty] private string _epoch1 = "";
+    [ObservableProperty] private string _epoch2 = "";
+}
+
+public partial class StationDirectionRow : ObservableObject
+{
+    [ObservableProperty] private string _target = "";
+    [ObservableProperty] private string _direction = "";
+    [ObservableProperty] private string _reduced = "";
+}

@@ -62,6 +62,7 @@ public partial class ObliczeniaView : UserControl
     private Rect _domiarHRestoreBounds;
     private Rect _kalibracjaGnssRestoreBounds;
     private Rect _raportyRestoreBounds;
+    private Rect _kontrolaKatowRestoreBounds;
 
     public ObliczeniaView()
     {
@@ -1464,6 +1465,55 @@ public partial class ObliczeniaView : UserControl
     private void FitKalibracja_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.FitKalibracja();
     private void ApplyKalibracja_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.ApplyKalibracjaToSelected();
     private void GenerateRaporty_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.GenerateClassicalReport();
+
+    private void OpenKontrolaKatow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenKontrolaKatowWindow();
+
+    private void CloseKontrolaKatow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseKontrolaKatowWindow();
+
+    private void MinimizeKontrolaKatow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeKontrolaKatowWindow();
+
+    private void RestoreKontrolaKatow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreKontrolaKatowWindow();
+
+    private void MaximizeKontrolaKatow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(KontrolaKatowWindow, ref _kontrolaKatowRestoreBounds,
+            ViewModel?.IsKontrolaKatowWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsKontrolaKatowWindowMaximized = value; });
+    }
+
+    private void KontrolaKatowWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(KontrolaKatowWindow, e);
+
+    private void KontrolaKatowResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(KontrolaKatowWindow, sender, e, ViewModel?.IsKontrolaKatowWindowMaximized == true);
+
+    private void RunKontrolaKatow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RunKontrolaKatow();
+
+    private void AddKontrolaEpoch_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.AddKontrolaEpochRow();
+
+    private void RemoveKontrolaEpoch_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: EpochAngleCompareRow row })
+            ViewModel?.RemoveKontrolaEpochRow(row);
+    }
+
+    private void AddKontrolaDirection_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.AddKontrolaDirectionRow();
+
+    private void RemoveKontrolaDirection_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: StationDirectionRow row })
+            ViewModel?.RemoveKontrolaDirectionRow(row);
+    }
+
+    private void LoadKontrolaDirections_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.LoadKontrolaDirectionsFromObservations();
 
     private void BeginDrag(Border window, PointerPressedEventArgs e)
     {

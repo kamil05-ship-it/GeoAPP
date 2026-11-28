@@ -59,6 +59,7 @@ public static class ClassicalReportBuilder
 
         sb.AppendLine();
         sb.AppendLine("3. RESIDUA OBSERWACJI (v)");
+        var lpFlags = new List<string>();
         foreach (var r in adjustment.Residuals)
         {
             string kind = r.Kind switch
@@ -68,10 +69,33 @@ public static class ClassicalReportBuilder
                 NetworkLeastSquaresAdjuster.ObservationKind.Direction => "kier.",
                 _ => "?"
             };
+            string lpMark = "";
+            if (r.Kind is NetworkLeastSquaresAdjuster.ObservationKind.HorizontalAngle
+                    or NetworkLeastSquaresAdjuster.ObservationKind.Direction)
+            {
+                double absGon = Math.Abs(r.Correction) * 200.0 / Math.PI;
+                if (absGon >= 200.0 - AngleControlChecker.DefaultLpToleranceGon)
+                {
+                    lpMark = "  ⚠ L↔P (~200ᵍ)";
+                    lpFlags.Add($"{r.Station}→{r.Target}: v={absGon:F2}ᵍ");
+                }
+            }
+
             sb.AppendLine(
                 $"   {kind} {r.Station}→{r.Target}" +
                 (r.Reference is null ? "" : $" (ref {r.Reference})") +
-                $"  v={r.Correction.ToString("G6", CultureInfo.InvariantCulture)}  σ={r.Sigma.ToString("G4", CultureInfo.InvariantCulture)}");
+                $"  v={r.Correction.ToString("G6", CultureInfo.InvariantCulture)}  σ={r.Sigma.ToString("G4", CultureInfo.InvariantCulture)}" +
+                lpMark);
+        }
+
+        sb.AppendLine();
+        sb.AppendLine("3a. WYKRYCIE ZAMIANY L↔P (~200ᵍ) NA OSNÓWIE");
+        if (lpFlags.Count == 0)
+            sb.AppendLine("   Brak residuów kątowych bliskich ±200ᵍ.");
+        else
+        {
+            foreach (string flag in lpFlags)
+                sb.AppendLine($"   ⚠ {flag}");
         }
 
         sb.AppendLine();

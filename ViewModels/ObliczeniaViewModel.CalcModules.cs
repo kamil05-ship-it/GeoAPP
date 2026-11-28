@@ -47,7 +47,7 @@ public partial class ObliczeniaViewModel
         }
     }
     public bool IsDomiarResizeGripVisible => !IsDomiarWindowMaximized;
-    public string DomiarWindowTitle => LocalizationService.Translate("Domiar liniowy / ortogonalny");
+    public string DomiarWindowTitle => LocalizationService.Translate("Domiar (ortogonalny / biegunowy)");
 
     public void OpenDomiarWindow()
     {
@@ -641,6 +641,69 @@ public partial class ObliczeniaViewModel
         IsRaportyWindowMinimized = false;
     }
 
+    // ========== Kontrola kątów (osnowa) ==========
+    private bool _isKontrolaKatowWindowOpen;
+    public bool IsKontrolaKatowWindowOpen
+    {
+        get => _isKontrolaKatowWindowOpen;
+        private set
+        {
+            if (!SetProperty(ref _isKontrolaKatowWindowOpen, value)) return;
+            OnPropertyChanged(nameof(IsKontrolaKatowWindowVisible));
+            OnPropertyChanged(nameof(IsKontrolaKatowTaskbarVisible));
+        }
+    }
+    public bool IsKontrolaKatowWindowVisible => IsKontrolaKatowWindowOpen && !IsKontrolaKatowWindowMinimized;
+    public bool IsKontrolaKatowTaskbarVisible => IsKontrolaKatowWindowOpen && IsKontrolaKatowWindowMinimized;
+    private bool _isKontrolaKatowWindowMinimized;
+    public bool IsKontrolaKatowWindowMinimized
+    {
+        get => _isKontrolaKatowWindowMinimized;
+        set
+        {
+            if (!SetProperty(ref _isKontrolaKatowWindowMinimized, value)) return;
+            OnPropertyChanged(nameof(IsKontrolaKatowWindowVisible));
+            OnPropertyChanged(nameof(IsKontrolaKatowTaskbarVisible));
+        }
+    }
+    private bool _isKontrolaKatowWindowMaximized;
+    public bool IsKontrolaKatowWindowMaximized
+    {
+        get => _isKontrolaKatowWindowMaximized;
+        set
+        {
+            if (!SetProperty(ref _isKontrolaKatowWindowMaximized, value)) return;
+            OnPropertyChanged(nameof(IsKontrolaKatowResizeGripVisible));
+        }
+    }
+    public bool IsKontrolaKatowResizeGripVisible => !IsKontrolaKatowWindowMaximized;
+    public string KontrolaKatowWindowTitle => LocalizationService.Translate("Kontrola kątów (osnowa)");
+
+    public void OpenKontrolaKatowWindow()
+    {
+        IsKontrolaKatowWindowMinimized = false;
+        IsKontrolaKatowWindowMaximized = false;
+        IsKontrolaKatowWindowOpen = true;
+        OnKontrolaKatowOpened();
+    }
+    public void CloseKontrolaKatowWindow()
+    {
+        IsKontrolaKatowWindowOpen = false;
+        IsKontrolaKatowWindowMinimized = false;
+        IsKontrolaKatowWindowMaximized = false;
+    }
+    public void MinimizeKontrolaKatowWindow()
+    {
+        if (!IsKontrolaKatowWindowOpen) return;
+        IsKontrolaKatowWindowMinimized = true;
+        IsKontrolaKatowWindowMaximized = false;
+    }
+    public void RestoreKontrolaKatowWindow()
+    {
+        if (!IsKontrolaKatowWindowOpen) return;
+        IsKontrolaKatowWindowMinimized = false;
+    }
+
     public void RefreshCalcModulesLocalization()
     {
         OnPropertyChanged(nameof(DomiarWindowTitle));
@@ -653,6 +716,7 @@ public partial class ObliczeniaViewModel
         OnPropertyChanged(nameof(DomiarHWindowTitle));
         OnPropertyChanged(nameof(KalibracjaGnssWindowTitle));
         OnPropertyChanged(nameof(RaportyWindowTitle));
+        OnPropertyChanged(nameof(KontrolaKatowWindowTitle));
         OnPropertyChanged(nameof(DomiarModeOptions));
         OnPropertyChanged(nameof(SelectedDomiarMode));
         OnPropertyChanged(nameof(DomiarSideOptions));
