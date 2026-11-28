@@ -45,13 +45,29 @@ public partial class DrawingLayerListItem : ObservableObject
         }
     }
 
-    public string GeometryLabel => Layer.GeometryKind switch
+    public string GeometryLabel
     {
-        DrawingGeometryKind.Point => "Punktowa",
-        DrawingGeometryKind.Line => "Liniowa",
-        DrawingGeometryKind.Area => "Powierzchniowa",
-        _ => "Mieszana"
-    };
+        get
+        {
+            string geom = Layer.GeometryKind switch
+            {
+                DrawingGeometryKind.Point => "Punktowa",
+                DrawingGeometryKind.Line => "Liniowa",
+                DrawingGeometryKind.Area => "Powierzchniowa",
+                _ => "Mieszana"
+            };
+            string? db = Layer.GmlDatabase switch
+            {
+                GmlDatabaseKind.Bdot => "BDOT",
+                GmlDatabaseKind.Gesut => "GESUT",
+                GmlDatabaseKind.Egib => "EGiB",
+                GmlDatabaseKind.Dzialki => "działki",
+                GmlDatabaseKind.Custom => Layer.AllowsFreeGeometry ? "szkic" : null,
+                _ => null
+            };
+            return db is null ? geom : $"{geom} · {db}";
+        }
+    }
 
     public string? GroupName => Layer.GroupName;
     public string StrokeColor

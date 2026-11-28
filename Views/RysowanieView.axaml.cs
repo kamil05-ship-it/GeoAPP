@@ -50,6 +50,7 @@ public partial class RysowanieView : UserControl
     private void ToolDim_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Dimension);
     private void ToolParcel_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Parcel);
     private void ToolOffset_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Offset);
+    private void ToolSymbol_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Symbol);
 
     private void Fit_Click(object? sender, RoutedEventArgs e) => Vm?.FitToContent();
     private void Undo_Click(object? sender, RoutedEventArgs e) => Vm?.Undo();
@@ -73,8 +74,38 @@ public partial class RysowanieView : UserControl
     private void AddAreaLayer_Click(object? sender, RoutedEventArgs e) =>
         Vm?.AddLayer("Powierzchnie " + DateTime.Now.ToString("HHmmss"), DrawingGeometryKind.Area);
 
+    private void AddSketchLayer_Click(object? sender, RoutedEventArgs e) =>
+        Vm?.AddCustomSketchLayer();
+
     private void AddGroup_Click(object? sender, RoutedEventArgs e) =>
         Vm?.AddLayerGroup("Grupa " + DateTime.Now.ToString("HHmmss"));
+
+    private void ObjectDatabase_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (Vm is null || sender is not ComboBox cb) return;
+        Vm.ObjectDatabaseFilter = cb.SelectedIndex switch
+        {
+            1 => GmlDatabaseKind.Gesut,
+            2 => GmlDatabaseKind.Egib,
+            3 => GmlDatabaseKind.Dzialki,
+            4 => GmlDatabaseKind.Custom,
+            _ => GmlDatabaseKind.Bdot
+        };
+        Vm.DrawAsGmlObject = cb.SelectedIndex != 4;
+    }
+
+    private void SymbolCatalog_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (Vm is null || sender is not ComboBox { SelectedItem: MapSymbolDefinition def }) return;
+        Vm.PendingSymbolCode = def.Code;
+    }
+
+    private async void CheckGmlSchema_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        try { await Vm.CheckGmlSchemaOnOpenAsync(); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
 
     private void LayerUp_Click(object? sender, RoutedEventArgs e)
     {
@@ -160,6 +191,24 @@ public partial class RysowanieView : UserControl
         string? path = await PickSaveAsync("mapa.shp", ["shp"]);
         if (path is null) return;
         try { Vm.ExportShapefile(path); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void ImportGml_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickOpenAsync(["gml", "xml"], "GML");
+        if (path is null) return;
+        try { Vm.ImportGml(path); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void ExportGml_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickSaveAsync("baza_obiektow.gml", ["gml", "xml"]);
+        if (path is null) return;
+        try { Vm.ExportGml(path); }
         catch (Exception ex) { ShowStatus(ex.Message); }
     }
 

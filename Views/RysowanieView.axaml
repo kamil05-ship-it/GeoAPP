@@ -107,6 +107,13 @@
                                         <TextBlock Text="Offset" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ToolSymbol_Click"
+                                        ToolTip.Tip="Wstaw symbol wg kodu">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⌖" FontSize="22" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Symbol" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                             <TextBlock Grid.Row="1" Text="Geometria" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
@@ -183,6 +190,20 @@
                                         <TextBlock Text="SHP" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="ImportGml_Click"
+                                        ToolTip.Tip="Import GML → warstwy BDOT / GESUT / EGiB / działki">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="GML↓" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Import" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="ExportGml_Click"
+                                        ToolTip.Tip="Eksport GML bazy obiektów">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="GML↑" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Eksport" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                             <TextBlock Grid.Row="1" Text="Wymiana" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
@@ -237,6 +258,8 @@
                     <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,8,0,0">
                         <Button Content="Dodaj warstwę liniową" Click="AddLineLayer_Click"/>
                         <Button Content="Dodaj warstwę powierzchni" Click="AddAreaLayer_Click"/>
+                        <Button Content="Warstwa własna (szkic)" Click="AddSketchLayer_Click"
+                                ToolTip.Tip="Linie i tekst bez obiektów bazy GML"/>
                         <Button Content="Dodaj grupę warstw" Click="AddGroup_Click"/>
                         <StackPanel Orientation="Horizontal" Spacing="4">
                             <Button Content="▲" Width="40" Click="LayerUp_Click"/>
@@ -292,6 +315,43 @@
                         <CheckBox Content="Przecięcie" IsChecked="{Binding SnapIntersection}"/>
                         <CheckBox Content="Prostopadle" IsChecked="{Binding SnapPerpendicular}"/>
                         <CheckBox Content="Równolegle" IsChecked="{Binding SnapParallel}"/>
+
+                        <Separator/>
+                        <TextBlock Text="GML / baza obiektów" FontWeight="Bold" Foreground="White"/>
+                        <TextBlock Text="{Binding GmlSchemaStatus}" TextWrapping="Wrap" FontSize="11" Foreground="#90A4AE"/>
+                        <Button Content="Sprawdź schematy GUGiK" Click="CheckGmlSchema_Click"/>
+                        <CheckBox Content="Rysuj jako obiekt bazy (kody rozporządzenia)"
+                                  IsChecked="{Binding DrawAsGmlObject}"/>
+                        <TextBlock Text="Baza" Foreground="Gray" FontSize="11"/>
+                        <ComboBox SelectedIndex="0" SelectionChanged="ObjectDatabase_SelectionChanged">
+                            <ComboBoxItem Content="BDOT"/>
+                            <ComboBoxItem Content="GESUT"/>
+                            <ComboBoxItem Content="EGiB"/>
+                            <ComboBoxItem Content="Działki"/>
+                            <ComboBoxItem Content="Szkic (bez obiektu)"/>
+                        </ComboBox>
+                        <TextBlock Text="Kod obiektu" Foreground="Gray" FontSize="11"/>
+                        <ComboBox ItemsSource="{Binding ObjectCatalogItems}"
+                                  SelectedItem="{Binding SelectedObjectDefinition}"
+                                  MinHeight="28">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="drawing:GmlObjectDefinition">
+                                    <TextBlock Text="{Binding Label}" Foreground="White"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBox PlaceholderText="Kod obiektu (ręcznie)" Text="{Binding PendingObjectCode}"/>
+                        <TextBlock Text="Kod symbolu" Foreground="Gray" FontSize="11"/>
+                        <ComboBox ItemsSource="{Binding SymbolCatalogItems}"
+                                  SelectionChanged="SymbolCatalog_SelectionChanged"
+                                  MinHeight="28">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="drawing:MapSymbolDefinition">
+                                    <TextBlock Text="{Binding Label}" Foreground="White"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBox PlaceholderText="np. NORTH" Text="{Binding PendingSymbolCode}"/>
 
                         <Separator/>
                         <TextBlock Text="Tekst / działka / offset" FontWeight="Bold" Foreground="White"/>

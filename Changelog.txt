@@ -1,3 +1,12 @@
+Nowości w wersji 0.1.1:
+• Integracja GML w module Rysowanie — import do warstw BDOT / GESUT / EGiB / działki
+• Eksport GML bazy obiektów (FeatureCollection, przestrzenie nazw GUGiK)
+• Przy rysowaniu: natychmiastowe obiekty z atrybutami i kodami z rozporządzeń BDOT/GESUT/EGiB
+• Przy otwarciu Rysowania: sprawdzenie aktualizacji schematów aplikacyjnych GUGiK (fingerprint)
+• Warstwy własne (szkic): linie i tekst bez obiektów bazy
+• Wstawianie symboli kodem (np. NORTH — strzałka północy) na warstwę docelową lub dowolną
+• Katalog kodów obiektów (v1) + warstwy systemowe BDOT/GESUT/EGiB/Działki/Szkic/Symbole
+
 Nowości w wersji 0.1.0:
 • Moduł Rysowanie / mapa CAD (tor 0.1) — widok 2D z pan/zoom/fit, osiami, siatką, skalą i podziałką
 • Tryb MVP „tylko punkty projektu” oraz pełna edycja CAD; punkty zsynchronizowane z Obliczeniami

@@ -18,6 +18,11 @@ public sealed class DrawingEntity
     public double TextHeight { get; set; } = 2.5;
     public string? LinkedPointNumber { get; set; }
     public string? DimensionKind { get; set; }
+    /// <summary>Kod obiektu z rozporządzenia (np. OT_SKJZ_L, GES_PrzewodWodociagowy) lub kod symbolu.</summary>
+    public string? ObjectCode { get; set; }
+    /// <summary>Kod symbolu kartograficznego (np. NORTH, K-1).</summary>
+    public string? SymbolCode { get; set; }
+    public double RotationDeg { get; set; }
     public Dictionary<string, string> Attributes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
     [JsonIgnore]
@@ -36,6 +41,9 @@ public sealed class DrawingEntity
         TextHeight = TextHeight,
         LinkedPointNumber = LinkedPointNumber,
         DimensionKind = DimensionKind,
+        ObjectCode = ObjectCode,
+        SymbolCode = SymbolCode,
+        RotationDeg = RotationDeg,
         Attributes = new Dictionary<string, string>(Attributes, StringComparer.OrdinalIgnoreCase),
         IsSelected = IsSelected
     };

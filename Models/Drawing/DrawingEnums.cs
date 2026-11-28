@@ -20,7 +20,8 @@ public enum DrawingEntityKind
     Rectangle,
     Polygon,
     Text,
-    Dimension
+    Dimension,
+    Symbol
 }
 
 public enum MapToolMode
@@ -37,7 +38,19 @@ public enum MapToolMode
     Text,
     Dimension,
     Parcel,
-    Offset
+    Offset,
+    Symbol
+}
+
+/// <summary>Baza GML / warstwa regulacyjna (rozporządzenia GUGiK).</summary>
+public enum GmlDatabaseKind
+{
+    None = 0,
+    Custom = 1,
+    Bdot = 2,
+    Gesut = 3,
+    Egib = 4,
+    Dzialki = 5
 }
 
 [Flags]

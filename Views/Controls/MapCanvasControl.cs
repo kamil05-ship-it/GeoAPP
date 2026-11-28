@@ -320,6 +320,23 @@ public sealed class MapCanvasControl : Control
                 context.DrawEllipse(null, pen, s, r, r);
                 break;
             }
+            case DrawingEntityKind.Symbol when entity.Vertices.Count >= 1:
+            {
+                Point s = vp.WorldToScreen(entity.Vertices[0]);
+                string glyph = entity.Attributes.GetValueOrDefault("glyph")
+                               ?? MapSymbolCatalog.Find(entity.SymbolCode)?.Glyph
+                               ?? style.Symbol;
+                double sizePx = Math.Max(6, (entity.TextHeight > 0 ? entity.TextHeight : style.SymbolSize) /
+                                            Math.Max(1e-9, vp.MetersPerPixel));
+                DrawSymbolGlyph(context, s, glyph, pen, strokeBrush, sizePx, entity.RotationDeg);
+                if (!string.IsNullOrWhiteSpace(entity.SymbolCode))
+                {
+                    var ft = new FormattedText(entity.SymbolCode!, CultureInfo.CurrentCulture,
+                        FlowDirection.LeftToRight, new Typeface("Segoe UI"), 9, strokeBrush);
+                    context.DrawText(ft, new Point(s.X + sizePx + 2, s.Y - 6));
+                }
+                break;
+            }
             case DrawingEntityKind.Line when entity.Vertices.Count >= 2:
                 context.DrawLine(pen, vp.WorldToScreen(entity.Vertices[0]), vp.WorldToScreen(entity.Vertices[1]));
                 break;
@@ -361,6 +378,63 @@ public sealed class MapCanvasControl : Control
                 break;
             }
         }
+    }
+
+    private static void DrawSymbolGlyph(
+        DrawingContext context, Point s, string glyph, IPen pen, IBrush brush, double sizePx, double rotationDeg)
+    {
+        double half = sizePx / 2;
+        switch (glyph)
+        {
+            case "NorthArrow":
+            {
+                var tip = new Point(s.X, s.Y - sizePx);
+                var left = new Point(s.X - half * 0.6, s.Y + half * 0.3);
+                var right = new Point(s.X + half * 0.6, s.Y + half * 0.3);
+                context.DrawLine(pen, tip, left);
+                context.DrawLine(pen, tip, right);
+                context.DrawLine(pen, left, right);
+                context.DrawLine(pen, new Point(s.X, s.Y + half * 0.3), new Point(s.X, s.Y + sizePx * 0.7));
+                var n = new FormattedText("N", CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                    new Typeface("Segoe UI", FontStyle.Normal, FontWeight.Bold), Math.Max(9, sizePx * 0.35), brush);
+                context.DrawText(n, new Point(s.X - n.Width / 2, tip.Y - n.Height - 2));
+                break;
+            }
+            case "Cross":
+                context.DrawLine(pen, new Point(s.X - half, s.Y), new Point(s.X + half, s.Y));
+                context.DrawLine(pen, new Point(s.X, s.Y - half), new Point(s.X, s.Y + half));
+                break;
+            case "Triangle":
+            {
+                var tip = new Point(s.X, s.Y - half);
+                var left = new Point(s.X - half, s.Y + half);
+                var right = new Point(s.X + half, s.Y + half);
+                context.DrawLine(pen, tip, left);
+                context.DrawLine(pen, left, right);
+                context.DrawLine(pen, right, tip);
+                break;
+            }
+            case "Square":
+                context.DrawRectangle(null, pen, new Rect(s.X - half, s.Y - half, sizePx, sizePx));
+                break;
+            case "Diamond":
+            {
+                var top = new Point(s.X, s.Y - half);
+                var right = new Point(s.X + half, s.Y);
+                var bottom = new Point(s.X, s.Y + half);
+                var left = new Point(s.X - half, s.Y);
+                context.DrawLine(pen, top, right);
+                context.DrawLine(pen, right, bottom);
+                context.DrawLine(pen, bottom, left);
+                context.DrawLine(pen, left, top);
+                break;
+            }
+            default:
+                context.DrawEllipse(null, pen, s, half, half);
+                break;
+        }
+
+        _ = rotationDeg; // reserved for future oriented symbols
     }
 
     private static void DrawParcel(DrawingContext context, MapViewport vp, DrawingParcel parcel, DrawingStyle style)

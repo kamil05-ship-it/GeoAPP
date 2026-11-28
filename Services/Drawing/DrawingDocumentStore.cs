@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -79,6 +80,13 @@ public static class DrawingDocumentStore
             });
         }
 
+        EnsureGmlLayer(doc, "BDOT", GmlDatabaseKind.Bdot, 12, "#66BB6A", fill: true);
+        EnsureGmlLayer(doc, "GESUT", GmlDatabaseKind.Gesut, 11, "#42A5F5", fill: false);
+        EnsureGmlLayer(doc, "EGiB", GmlDatabaseKind.Egib, 10, "#FFA726", fill: true);
+        EnsureGmlLayer(doc, "Działki", GmlDatabaseKind.Dzialki, 8, "#EF5350", fill: true);
+        EnsureCustomLayer(doc, "Szkic", 15, "#B0BEC5");
+        EnsureCustomLayer(doc, "Symbole", 25, "#CE93D8");
+
         if (string.IsNullOrWhiteSpace(doc.ActiveLayerId) || doc.FindLayer(doc.ActiveLayerId) is null)
             doc.ActiveLayerId = doc.Layers.FirstNonProject()?.Id ?? doc.Layers[0].Id;
 
@@ -86,6 +94,56 @@ public static class DrawingDocumentStore
         doc.Raster ??= new DrawingRasterUnderlay();
         doc.Entities ??= [];
         doc.Parcels ??= [];
+    }
+
+    private static void EnsureGmlLayer(
+        DrawingDocument doc, string name, GmlDatabaseKind kind, int order, string color, bool fill)
+    {
+        DrawingLayer? existing = doc.Layers.FirstOrDefault(l =>
+            l.GmlDatabase == kind || l.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            existing.GmlDatabase = kind;
+            existing.IsSystem = true;
+            existing.GroupId ??= "gml";
+            existing.GroupName ??= "Bazy GML";
+            return;
+        }
+
+        doc.Layers.Add(new DrawingLayer
+        {
+            Name = name,
+            GeometryKind = kind == GmlDatabaseKind.Dzialki ? DrawingGeometryKind.Area : DrawingGeometryKind.Mixed,
+            DrawOrder = order,
+            GmlDatabase = kind,
+            IsSystem = true,
+            GroupId = "gml",
+            GroupName = "Bazy GML",
+            Style = new DrawingStyle
+            {
+                StrokeColor = color,
+                StrokeWidth = 1.5,
+                FillColor = "#" + "33" + color.TrimStart('#'),
+                FillEnabled = fill
+            }
+        });
+    }
+
+    private static void EnsureCustomLayer(DrawingDocument doc, string name, int order, string color)
+    {
+        if (doc.Layers.Any(l => l.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+            return;
+        doc.Layers.Add(new DrawingLayer
+        {
+            Name = name,
+            GeometryKind = DrawingGeometryKind.Mixed,
+            DrawOrder = order,
+            GmlDatabase = GmlDatabaseKind.Custom,
+            AllowsFreeGeometry = true,
+            GroupId = "szkic",
+            GroupName = "Warstwy własne",
+            Style = new DrawingStyle { StrokeColor = color, StrokeWidth = 1.2, SymbolSize = 10 }
+        });
     }
 
     private static DrawingLayer? FirstNonProject(this List<DrawingLayer> layers) =>

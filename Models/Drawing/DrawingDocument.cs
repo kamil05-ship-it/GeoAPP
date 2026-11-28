@@ -41,24 +41,54 @@ public sealed class DrawingDocument
                 SymbolSize = 7
             }
         };
-        var lines = new DrawingLayer
+        var sketch = new DrawingLayer
         {
-            Name = "Linie",
-            GeometryKind = DrawingGeometryKind.Line,
-            DrawOrder = 10,
-            Style = new DrawingStyle { StrokeColor = "#4FC3F7", StrokeWidth = 1.5 }
+            Name = "Szkic",
+            GeometryKind = DrawingGeometryKind.Mixed,
+            DrawOrder = 15,
+            GmlDatabase = GmlDatabaseKind.Custom,
+            AllowsFreeGeometry = true,
+            GroupId = "szkic",
+            GroupName = "Warstwy własne",
+            Style = new DrawingStyle { StrokeColor = "#B0BEC5", StrokeWidth = 1.2 }
         };
-        var areas = new DrawingLayer
+        var bdot = new DrawingLayer
         {
-            Name = "Powierzchnie",
-            GeometryKind = DrawingGeometryKind.Area,
-            DrawOrder = 5,
+            Name = "BDOT",
+            GeometryKind = DrawingGeometryKind.Mixed,
+            DrawOrder = 12,
+            GmlDatabase = GmlDatabaseKind.Bdot,
+            IsSystem = true,
+            GroupId = "gml",
+            GroupName = "Bazy GML",
+            Style = new DrawingStyle { StrokeColor = "#66BB6A", StrokeWidth = 1.5, FillColor = "#3366BB6A", FillEnabled = true }
+        };
+        var gesut = new DrawingLayer
+        {
+            Name = "GESUT",
+            GeometryKind = DrawingGeometryKind.Mixed,
+            DrawOrder = 11,
+            GmlDatabase = GmlDatabaseKind.Gesut,
+            IsSystem = true,
+            GroupId = "gml",
+            GroupName = "Bazy GML",
+            Style = new DrawingStyle { StrokeColor = "#42A5F5", StrokeWidth = 1.8 }
+        };
+        var egib = new DrawingLayer
+        {
+            Name = "EGiB",
+            GeometryKind = DrawingGeometryKind.Mixed,
+            DrawOrder = 10,
+            GmlDatabase = GmlDatabaseKind.Egib,
+            IsSystem = true,
+            GroupId = "gml",
+            GroupName = "Bazy GML",
             Style = new DrawingStyle
             {
-                StrokeColor = "#81C784",
-                FillColor = "#3381C784",
-                FillEnabled = true,
-                StrokeWidth = 1.5
+                StrokeColor = "#FFA726",
+                StrokeWidth = 1.5,
+                FillColor = "#33FFA726",
+                FillEnabled = true
             }
         };
         var parcels = new DrawingLayer
@@ -66,8 +96,10 @@ public sealed class DrawingDocument
             Name = "Działki",
             GeometryKind = DrawingGeometryKind.Area,
             DrawOrder = 8,
-            GroupId = "ewidencja",
-            GroupName = "Ewidencja",
+            GmlDatabase = GmlDatabaseKind.Dzialki,
+            IsSystem = true,
+            GroupId = "gml",
+            GroupName = "Bazy GML",
             Style = new DrawingStyle
             {
                 StrokeColor = "#EF5350",
@@ -81,13 +113,28 @@ public sealed class DrawingDocument
             Name = "Teksty",
             GeometryKind = DrawingGeometryKind.Mixed,
             DrawOrder = 20,
+            GmlDatabase = GmlDatabaseKind.Custom,
+            AllowsFreeGeometry = true,
+            GroupId = "szkic",
+            GroupName = "Warstwy własne",
             Style = new DrawingStyle { StrokeColor = "#ECEFF1", TextHeight = 2.5 }
+        };
+        var symbols = new DrawingLayer
+        {
+            Name = "Symbole",
+            GeometryKind = DrawingGeometryKind.Point,
+            DrawOrder = 25,
+            GmlDatabase = GmlDatabaseKind.Custom,
+            AllowsFreeGeometry = true,
+            GroupId = "szkic",
+            GroupName = "Warstwy własne",
+            Style = new DrawingStyle { StrokeColor = "#CE93D8", Symbol = "NorthArrow", SymbolSize = 10 }
         };
 
         return new DrawingDocument
         {
-            Layers = [projectPoints, lines, areas, parcels, texts],
-            ActiveLayerId = lines.Id
+            Layers = [projectPoints, sketch, bdot, gesut, egib, parcels, texts, symbols],
+            ActiveLayerId = sketch.Id
         };
     }
 
@@ -116,4 +163,7 @@ public sealed class DrawingDocument
 
     public DrawingLayer? ActiveLayer() =>
         FindLayer(ActiveLayerId) ?? Layers.FirstOrDefault(l => !l.IsProjectPointsLayer);
+
+    public DrawingLayer? FindGmlLayer(GmlDatabaseKind kind) =>
+        Layers.FirstOrDefault(l => l.GmlDatabase == kind);
 }

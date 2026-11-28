@@ -16,6 +16,10 @@ public sealed class DrawingLayer
     public string? GroupName { get; set; }
     public bool IsProjectPointsLayer { get; set; }
     public bool IsSystem { get; set; }
+    /// <summary>Przynależność do bazy GML (BDOT/GESUT/EGiB/działki) lub warstwa własna.</summary>
+    public GmlDatabaseKind GmlDatabase { get; set; } = GmlDatabaseKind.None;
+    /// <summary>Pozwala rysować linie/tekst bez obiektu bazy (warstwy własne).</summary>
+    public bool AllowsFreeGeometry { get; set; }
 
     public DrawingLayer Clone() => new()
     {
@@ -29,6 +33,8 @@ public sealed class DrawingLayer
         GroupId = GroupId,
         GroupName = GroupName,
         IsProjectPointsLayer = IsProjectPointsLayer,
-        IsSystem = IsSystem
+        IsSystem = IsSystem,
+        GmlDatabase = GmlDatabase,
+        AllowsFreeGeometry = AllowsFreeGeometry
     };
 }
