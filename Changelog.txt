@@ -1,3 +1,11 @@
+Nowości w wersji 0.0.21:
+• Wolne stanowisko / resekcja — warianty kątowa (kierunki/kąty), liniowa, mieszana z nadliczbowymi (zakładka Wcięcia)
+• Wyrównanie lokalne stanowiska: m₀, elipsa błędów, residua, protokół tekstowy
+• Workflow polowy: po stanowisku polary do punktów nowych (kierunek limbusa lub azymut)
+• Redukcje odległości — osobny moduł (zakładka Pomiary): nachylenie→horyzontalna→poziom odniesienia
+• Korekta atmosferyczna (ppm), skala elipsoidy/odwzorowania, stała pryzmatu i addytywna/offset
+• Protokół redukcji z pełnym śladem kroków
+
 Nowości w wersji 0.0.20:
 • Kontrola kątów osnowy — nowy moduł (zakładka Osnowa → Kontrola kątów)
 • Wykrywanie zamiany kąta lewego/prawego o ~200ᵍ (L↔P) względem współrzędnych przybliżonych; żółte ostrzeżenie w dzienniku obserwacji

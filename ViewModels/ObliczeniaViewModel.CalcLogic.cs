@@ -1189,5 +1189,385 @@ public partial class ObliczeniaViewModel
             RaportyStatus = ex.Message;
         }
     }
+
+    // ── Wolne stanowisko ─────────────────────────────────────────────────────
+    private static readonly string[] WolneStanowiskoModeKeys = ["Kątowa", "Liniowa", "Mieszana"];
+    public IReadOnlyList<string> WolneStanowiskoModeOptions =>
+        WolneStanowiskoModeKeys.Select(LocalizationService.Translate).ToArray();
+    private string _selectedWolneStanowiskoMode = WolneStanowiskoModeKeys[0];
+    public string SelectedWolneStanowiskoMode
+    {
+        get => LocalizationService.Translate(_selectedWolneStanowiskoMode);
+        set
+        {
+            string key = WolneStanowiskoModeKeys.FirstOrDefault(m =>
+                m == value || LocalizationService.Translate(m) == value) ?? WolneStanowiskoModeKeys[0];
+            SetProperty(ref _selectedWolneStanowiskoMode, key);
+        }
+    }
+
+    private static readonly string[] FreeStationObsKindKeys = ["Kierunek", "Odległość", "Kąt"];
+    public IReadOnlyList<string> FreeStationObsKindOptions =>
+        FreeStationObsKindKeys.Select(LocalizationService.Translate).ToArray();
+
+    public ObservableCollection<FreeStationObsRow> FreeStationObservations { get; } = [];
+    public ObservableCollection<FreeStationShotRow> FreeStationShots { get; } = [];
+    public ObservableCollection<string> FreeStationResidualLines { get; } = [];
+
+    private string _wsStationNumber = ""; public string WsStationNumber { get => _wsStationNumber; set => SetProperty(ref _wsStationNumber, value); }
+    private string _wsStationCode = "WS"; public string WsStationCode { get => _wsStationCode; set => SetProperty(ref _wsStationCode, value); }
+    private string _wsResultX = ""; public string WsResultX { get => _wsResultX; private set => SetProperty(ref _wsResultX, value); }
+    private string _wsResultY = ""; public string WsResultY { get => _wsResultY; private set => SetProperty(ref _wsResultY, value); }
+    private string _wsSigma0 = ""; public string WsSigma0 { get => _wsSigma0; private set => SetProperty(ref _wsSigma0, value); }
+    private string _wsEllipse = ""; public string WsEllipse { get => _wsEllipse; private set => SetProperty(ref _wsEllipse, value); }
+    private string _wsOrientation = ""; public string WsOrientation { get => _wsOrientation; private set => SetProperty(ref _wsOrientation, value); }
+    private string _wsProtocol = ""; public string WsProtocol { get => _wsProtocol; private set => SetProperty(ref _wsProtocol, value); }
+    private string _wsStatus = ""; public string WsStatus { get => _wsStatus; private set => SetProperty(ref _wsStatus, value); }
+    private bool _canSaveWs; public bool CanSaveWs { get => _canSaveWs; private set => SetProperty(ref _canSaveWs, value); }
+    private bool _wsShotsAreAzimuth; public bool WsShotsAreAzimuth { get => _wsShotsAreAzimuth; set => SetProperty(ref _wsShotsAreAzimuth, value); }
+    private FreeStationCalculator.Result? _lastWsResult;
+
+    private void OnWolneStanowiskoOpened()
+    {
+        if (FreeStationObservations.Count == 0)
+        {
+            AddFreeStationObservation();
+            AddFreeStationObservation();
+            AddFreeStationObservation();
+        }
+        if (string.IsNullOrWhiteSpace(WsStationNumber))
+            WsStationNumber = GetNextAvailablePointNumber();
+        OnPropertyChanged(nameof(CalcPointChoices));
+        OnPropertyChanged(nameof(FreeStationObsKindOptions));
+        WsStatus = LocalizationService.Translate(
+            "Podaj cele nawiązania + obserwacje (kierunki/odległości/kąty). Opcjonalnie: polary do punktów nowych.");
+    }
+
+    public void AddFreeStationObservation()
+    {
+        FreeStationObservations.Add(new FreeStationObsRow
+        {
+            Kind = FreeStationObsKindKeys[0],
+            Sigma = UseGons ? "0.3" : "0.005"
+        });
+    }
+
+    public void RemoveFreeStationObservation(FreeStationObsRow row) =>
+        FreeStationObservations.Remove(row);
+
+    public void FillFreeStationObsFromPoint(FreeStationObsRow row)
+    {
+        ApplyPointXY(row.TargetPoint, (x, y) =>
+        {
+            row.X = x;
+            row.Y = y;
+            if (string.IsNullOrWhiteSpace(row.TargetName) && !string.IsNullOrWhiteSpace(row.TargetPoint))
+                row.TargetName = row.TargetPoint!;
+        });
+    }
+
+    public void FillAllFreeStationObsFromPoints()
+    {
+        foreach (FreeStationObsRow row in FreeStationObservations)
+            FillFreeStationObsFromPoint(row);
+        WsStatus = LocalizationService.Translate("Uzupełniono X/Y z numerów punktów projektu.");
+    }
+
+    public void AddFreeStationShot()
+    {
+        FreeStationShots.Add(new FreeStationShotRow
+        {
+            Number = GetNextAvailablePointNumber(),
+            Code = "WS"
+        });
+    }
+
+    public void RemoveFreeStationShot(FreeStationShotRow row) =>
+        FreeStationShots.Remove(row);
+
+    public void RunWolneStanowisko()
+    {
+        try
+        {
+            var mode = _selectedWolneStanowiskoMode switch
+            {
+                "Liniowa" => FreeStationCalculator.Mode.Linear,
+                "Mieszana" => FreeStationCalculator.Mode.Mixed,
+                _ => FreeStationCalculator.Mode.Angular
+            };
+
+            var controls = new List<FreeStationCalculator.ControlTarget>();
+            var observations = new List<FreeStationCalculator.Observation>();
+            var nameSet = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (FreeStationObsRow row in FreeStationObservations)
+            {
+                if (!string.IsNullOrWhiteSpace(row.TargetPoint) &&
+                    (string.IsNullOrWhiteSpace(row.X) || string.IsNullOrWhiteSpace(row.Y)))
+                    FillFreeStationObsFromPoint(row);
+
+                string name = string.IsNullOrWhiteSpace(row.TargetName)
+                    ? row.TargetPoint?.Trim() ?? ""
+                    : row.TargetName.Trim();
+                if (string.IsNullOrWhiteSpace(name))
+                    continue;
+                if (!TryReadCoordinate(row.X, out double x) || !TryReadCoordinate(row.Y, out double y))
+                    throw new FormatException($"Cel „{name}”: podaj X/Y.");
+                if (!TryReadCoordinate(row.Value, out double val))
+                    throw new FormatException($"Cel „{name}”: podaj wartość obserwacji.");
+
+                string kindKey = FreeStationObsKindKeys.FirstOrDefault(k =>
+                    k == row.Kind || LocalizationService.Translate(k) == row.Kind) ?? FreeStationObsKindKeys[0];
+
+                double defaultSigma = kindKey == "Odległość"
+                    ? 0.005
+                    : (UseGons ? IntersectionCalculator.ToRadians(0.3, true) : IntersectionCalculator.ToRadians(0.005, false));
+                double sigma = TryReadCoordinate(row.Sigma, out double sigRaw)
+                    ? (kindKey == "Odległość" ? sigRaw : IntersectionCalculator.ToRadians(sigRaw, UseGons))
+                    : defaultSigma;
+
+                if (nameSet.Add(name))
+                    controls.Add(new FreeStationCalculator.ControlTarget(name, x, y));
+
+                FreeStationCalculator.ObservationKind kind = kindKey switch
+                {
+                    "Odległość" => FreeStationCalculator.ObservationKind.Distance,
+                    "Kąt" => FreeStationCalculator.ObservationKind.Angle,
+                    _ => FreeStationCalculator.ObservationKind.Direction
+                };
+
+                double value = kind == FreeStationCalculator.ObservationKind.Distance
+                    ? val
+                    : IntersectionCalculator.ToRadians(val, UseGons);
+
+                string? refName = null;
+                if (kind == FreeStationCalculator.ObservationKind.Angle)
+                {
+                    refName = string.IsNullOrWhiteSpace(row.ReferenceName)
+                        ? row.ReferencePoint?.Trim()
+                        : row.ReferenceName.Trim();
+                    if (string.IsNullOrWhiteSpace(refName))
+                        throw new FormatException($"Kąt do „{name}”: podaj punkt odniesienia.");
+                    // Odniesienie musi być wśród controls — dodaj jeśli wybrano z listy
+                    if (!nameSet.Contains(refName))
+                    {
+                        SurveyPoint? rp = Points.FirstOrDefault(p =>
+                            string.Equals(p.Number, refName, StringComparison.Ordinal));
+                        if (rp is null ||
+                            !TryReadCoordinate(rp.X, out double rx) ||
+                            !TryReadCoordinate(rp.Y, out double ry))
+                            throw new FormatException($"Odniesienie „{refName}” bez współrzędnych w projekcie.");
+                        nameSet.Add(refName);
+                        controls.Add(new FreeStationCalculator.ControlTarget(refName, rx, ry));
+                    }
+                }
+
+                observations.Add(new FreeStationCalculator.Observation(kind, name, refName, value, sigma));
+            }
+
+            var shots = new List<FreeStationCalculator.PolarShot>();
+            foreach (FreeStationShotRow shot in FreeStationShots)
+            {
+                if (string.IsNullOrWhiteSpace(shot.Number)) continue;
+                if (!TryReadCoordinate(shot.Angle, out double ang) ||
+                    !TryReadCoordinate(shot.Distance, out double dist))
+                    continue;
+                double? h = TryReadCoordinate(shot.H, out double hv) ? hv : null;
+                shots.Add(new FreeStationCalculator.PolarShot(
+                    shot.Number.Trim(),
+                    string.IsNullOrWhiteSpace(shot.Code) ? "WS" : shot.Code.Trim(),
+                    IntersectionCalculator.ToRadians(ang, UseGons),
+                    dist,
+                    h));
+            }
+
+            _lastWsResult = FreeStationCalculator.Adjust(
+                mode, controls, observations, shots, WsShotsAreAzimuth);
+
+            var r = _lastWsResult.Value;
+            WsResultX = Fmt(r.StationX);
+            WsResultY = Fmt(r.StationY);
+            WsSigma0 = Fmt(r.Sigma0);
+            WsOrientation = r.OrientationRadians is double oz
+                ? Fmt(oz * (UseGons ? 200.0 / Math.PI : 180.0 / Math.PI))
+                : "";
+            WsEllipse = r.Ellipse is FreeStationCalculator.ErrorEllipse e
+                ? $"a={e.SemiMajorMeters:F4} b={e.SemiMinorMeters:F4} φ={e.OrientationRadians * 200.0 / Math.PI:F2}ᵍ mP={e.Mp:F4}"
+                : LocalizationService.Translate("(brak elipsy)");
+            WsProtocol = r.Protocol;
+            FreeStationResidualLines.Clear();
+            foreach (var res in r.Residuals)
+            {
+                string v = res.Kind == FreeStationCalculator.ObservationKind.Distance
+                    ? $"v={res.Correction:F4} m"
+                    : $"v={res.Correction * (UseGons ? 200.0 / Math.PI : 180.0 / Math.PI):F4}";
+                FreeStationResidualLines.Add($"{res.Kind} → {res.Target}: {v}");
+            }
+            foreach (var np in r.NewPoints)
+            {
+                FreeStationShotRow? row = FreeStationShots.FirstOrDefault(s =>
+                    string.Equals(s.Number, np.Number, StringComparison.Ordinal));
+                if (row is not null)
+                {
+                    row.ResultX = Fmt(np.X);
+                    row.ResultY = Fmt(np.Y);
+                }
+            }
+            CanSaveWs = true;
+            WsStatus = r.Summary;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
+        {
+            _lastWsResult = null;
+            CanSaveWs = false;
+            WsResultX = WsResultY = WsSigma0 = WsEllipse = WsOrientation = WsProtocol = "";
+            FreeStationResidualLines.Clear();
+            WsStatus = ex.Message;
+        }
+    }
+
+    public void SaveWolneStanowiskoResult()
+    {
+        if (!CanSaveWs || _lastWsResult is null)
+        {
+            WsStatus = LocalizationService.Translate("Brak poprawnego wyniku.");
+            return;
+        }
+
+        var r = _lastWsResult.Value;
+        if (!TryAddResultPoint(WsStationNumber, Fmt(r.StationX), Fmt(r.StationY), "", WsStationCode,
+                "Wolne stanowisko", $"Wolne stanowisko {WsStationNumber.Trim()}: {r.Summary}"))
+        {
+            WsStatus = LocalizationService.Translate("Nie udało się zapisać stanowiska (numer zajęty?).");
+            return;
+        }
+
+        int saved = 0;
+        foreach (var np in r.NewPoints)
+        {
+            string h = np.H is double hh ? Fmt(hh) : "";
+            if (TryAddResultPoint(np.Number, Fmt(np.X), Fmt(np.Y), h, np.Code,
+                    "Wolne stanowisko — punkt nowy",
+                    $"Punkt {np.Number} ze stanowiska {WsStationNumber.Trim()}."))
+                saved++;
+        }
+
+        WsStatus = LocalizationService.TranslateFormat(
+            "Zapisano stanowisko i {0} punktów nowych.", saved);
+        CloseWolneStanowiskoWindow();
+    }
+
+    // ── Redukcje odległości ──────────────────────────────────────────────────
+    private static readonly string[] RedukcjeInclineModeKeys =
+        ["Już pozioma", "Kąt zenitalny", "ΔH (przewyższenie)"];
+    public IReadOnlyList<string> RedukcjeInclineModeOptions =>
+        RedukcjeInclineModeKeys.Select(LocalizationService.Translate).ToArray();
+    private string _selectedRedukcjeInclineMode = RedukcjeInclineModeKeys[1];
+    public string SelectedRedukcjeInclineMode
+    {
+        get => LocalizationService.Translate(_selectedRedukcjeInclineMode);
+        set
+        {
+            string key = RedukcjeInclineModeKeys.FirstOrDefault(m =>
+                m == value || LocalizationService.Translate(m) == value) ?? RedukcjeInclineModeKeys[0];
+            if (SetProperty(ref _selectedRedukcjeInclineMode, key))
+            {
+                OnPropertyChanged(nameof(IsRedukcjeZenith));
+                OnPropertyChanged(nameof(IsRedukcjeDeltaH));
+                RecalculateRedukcje();
+            }
+        }
+    }
+    public bool IsRedukcjeZenith => _selectedRedukcjeInclineMode == RedukcjeInclineModeKeys[1];
+    public bool IsRedukcjeDeltaH => _selectedRedukcjeInclineMode == RedukcjeInclineModeKeys[2];
+
+    private string _redSlope = ""; public string RedSlope { get => _redSlope; set { if (SetProperty(ref _redSlope, value)) RecalculateRedukcje(); } }
+    private string _redZenith = "100"; public string RedZenith { get => _redZenith; set { if (SetProperty(ref _redZenith, value)) RecalculateRedukcje(); } }
+    private string _redDeltaH = ""; public string RedDeltaH { get => _redDeltaH; set { if (SetProperty(ref _redDeltaH, value)) RecalculateRedukcje(); } }
+    private string _redMeanH = "0"; public string RedMeanH { get => _redMeanH; set { if (SetProperty(ref _redMeanH, value)) RecalculateRedukcje(); } }
+    private string _redEarthR = "6371000"; public string RedEarthR { get => _redEarthR; set { if (SetProperty(ref _redEarthR, value)) RecalculateRedukcje(); } }
+    private string _redPpm = "0"; public string RedPpm { get => _redPpm; set { if (SetProperty(ref _redPpm, value)) RecalculateRedukcje(); } }
+    private string _redScale = "1"; public string RedScale { get => _redScale; set { if (SetProperty(ref _redScale, value)) RecalculateRedukcje(); } }
+    private string _redPrism = "0"; public string RedPrism { get => _redPrism; set { if (SetProperty(ref _redPrism, value)) RecalculateRedukcje(); } }
+    private string _redAdditive = "0"; public string RedAdditive { get => _redAdditive; set { if (SetProperty(ref _redAdditive, value)) RecalculateRedukcje(); } }
+    private bool _redApplyRefLevel = true;
+    public bool RedApplyRefLevel
+    {
+        get => _redApplyRefLevel;
+        set { if (SetProperty(ref _redApplyRefLevel, value)) RecalculateRedukcje(); }
+    }
+
+    private string _redHorizontal = ""; public string RedHorizontal { get => _redHorizontal; private set => SetProperty(ref _redHorizontal, value); }
+    private string _redAtRef = ""; public string RedAtRef { get => _redAtRef; private set => SetProperty(ref _redAtRef, value); }
+    private string _redAtm = ""; public string RedAtm { get => _redAtm; private set => SetProperty(ref _redAtm, value); }
+    private string _redFinal = ""; public string RedFinal { get => _redFinal; private set => SetProperty(ref _redFinal, value); }
+    private string _redProtocol = ""; public string RedProtocol { get => _redProtocol; private set => SetProperty(ref _redProtocol, value); }
+    private string _redStatus = ""; public string RedStatus { get => _redStatus; private set => SetProperty(ref _redStatus, value); }
+
+    private void OnRedukcjeOpened()
+    {
+        RecalculateRedukcje();
+    }
+
+    private void RecalculateRedukcje()
+    {
+        try
+        {
+            if (!TryReadCoordinate(RedSlope, out double slope))
+            {
+                ClearRedukcje(LocalizationService.Translate("Podaj odległość skośną / mierzoną."));
+                return;
+            }
+
+            double? zenith = null;
+            double? dh = null;
+            if (IsRedukcjeZenith)
+            {
+                if (!TryReadCoordinate(RedZenith, out double zVal))
+                {
+                    ClearRedukcje(LocalizationService.Translate("Podaj kąt zenitalny."));
+                    return;
+                }
+                zenith = IntersectionCalculator.ToRadians(zVal, UseGons);
+            }
+            else if (IsRedukcjeDeltaH)
+            {
+                if (!TryReadCoordinate(RedDeltaH, out double dhv))
+                {
+                    ClearRedukcje(LocalizationService.Translate("Podaj ΔH."));
+                    return;
+                }
+                dh = dhv;
+            }
+
+            TryReadCoordinate(RedMeanH, out double meanH);
+            TryReadCoordinate(RedEarthR, out double earthR);
+            if (!(earthR > 0)) earthR = DistanceReductionCalculator.DefaultEarthRadiusMeters;
+            TryReadCoordinate(RedPpm, out double ppm);
+            if (!TryReadCoordinate(RedScale, out double scale) || !(scale > 0)) scale = 1.0;
+            TryReadCoordinate(RedPrism, out double prism);
+            TryReadCoordinate(RedAdditive, out double additive);
+
+            var r = DistanceReductionCalculator.Reduce(
+                slope, zenith, dh, meanH, earthR, ppm, scale, prism, additive, RedApplyRefLevel);
+
+            RedHorizontal = Fmt(r.HorizontalDistance);
+            RedAtRef = Fmt(r.DistanceAtReferenceLevel);
+            RedAtm = Fmt(r.AtmosphericCorrected);
+            RedFinal = Fmt(r.FinalDistance);
+            RedProtocol = r.Protocol;
+            RedStatus = r.Summary;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            ClearRedukcje(ex.Message);
+        }
+    }
+
+    private void ClearRedukcje(string msg)
+    {
+        RedHorizontal = RedAtRef = RedAtm = RedFinal = RedProtocol = "";
+        RedStatus = LocalizationService.Translate(msg);
+    }
 }
 

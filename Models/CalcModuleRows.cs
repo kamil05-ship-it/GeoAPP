@@ -60,3 +60,28 @@ public partial class StationDirectionRow : ObservableObject
     [ObservableProperty] private string _direction = "";
     [ObservableProperty] private string _reduced = "";
 }
+
+public partial class FreeStationObsRow : ObservableObject
+{
+    [ObservableProperty] private string? _targetPoint;
+    [ObservableProperty] private string _targetName = "";
+    [ObservableProperty] private string _x = "";
+    [ObservableProperty] private string _y = "";
+    /// <summary>Kierunek | Odległość | Kąt</summary>
+    [ObservableProperty] private string _kind = "Kierunek";
+    [ObservableProperty] private string _value = "";
+    [ObservableProperty] private string _sigma = "";
+    [ObservableProperty] private string? _referencePoint;
+    [ObservableProperty] private string _referenceName = "";
+}
+
+public partial class FreeStationShotRow : ObservableObject
+{
+    [ObservableProperty] private string _number = "";
+    [ObservableProperty] private string _code = "WS";
+    [ObservableProperty] private string _angle = "";
+    [ObservableProperty] private string _distance = "";
+    [ObservableProperty] private string _h = "";
+    [ObservableProperty] private string _resultX = "";
+    [ObservableProperty] private string _resultY = "";
+}
