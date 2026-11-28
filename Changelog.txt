@@ -1,3 +1,16 @@
+Nowości w wersji 0.0.19:
+• Domiar liniowy / ortogonalny (odcięta l, rzędna d) — zakładka Pomiary
+• Wcięcie wstecz: Pothenot (Cassini) i Hansen — zakładka Wcięcia
+• Przecięcie prostych / łuków (prosta–prosta, prosta–okrąg, okrąg–okrąg)
+• Transformacja Helmerta 2D i afiniczna 2D (pary łączne → przeliczenie punktów) — Edycja
+• Objętości / powierzchnie z punktów (shoelace + pryzma względem H₀)
+• Niwelacja geometryczna: ciąg BS/FS, domknięcie, wyrównanie proporcjonalne do odległości, protokół
+• Tachymetria z redukcjami H/V oraz korekcją krzywizny/refrakcji (1−k)S²/2R
+• Domiar wysokościowy / wcięcie wysokościowe (ΔH, 2 stanowiska, kąt pionowy)
+• Kalibracja lokalna GNSS ↔ osnowa (Helmert / afiniczna) — Statyka
+• Raporty klasyczne: m₀, elipsy błędów punktów, protokół MNW — Osnowa
+• Okna przesuwalne, nieblokujące (jak Lista punktów / wcięcia); wyniki można zapisać do projektu
+
 Nowości w wersji 0.0.18:
 • Obserwacje: obliczanie współrzędnych z pomiarów każdego stanowiska (polarne: odległość + kąt/kierunek)
 • Punkty stałe przed wyrównaniem MNW — zaznaczanie w Obserwacjach / Wyrównaniu; dodawanie z projektu (np. GNSS); stałe nie wchodzą do niewiadomych

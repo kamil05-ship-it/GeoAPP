@@ -1,0 +1,1040 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using GeoAPP.Models;
+using GeoAPP.Services;
+
+namespace GeoAPP.ViewModels;
+
+public partial class ObliczeniaViewModel
+{
+    // ── Domiar ───────────────────────────────────────────────────────────────
+    private static readonly string[] DomiarModeKeys = ["Ortogonalny (l, d)", "Liniowy (wzdłuż A→B)"];
+    private static readonly string[] DomiarSideKeys = ["Lewa (względem A→B)", "Prawa (względem A→B)"];
+    public IReadOnlyList<string> DomiarModeOptions => DomiarModeKeys.Select(LocalizationService.Translate).ToArray();
+    public IReadOnlyList<string> DomiarSideOptions => DomiarSideKeys.Select(LocalizationService.Translate).ToArray();
+    private string _selectedDomiarMode = DomiarModeKeys[0];
+    public string SelectedDomiarMode
+    {
+        get => LocalizationService.Translate(_selectedDomiarMode);
+        set
+        {
+            string key = DomiarModeKeys.FirstOrDefault(m => m == value || LocalizationService.Translate(m) == value) ?? DomiarModeKeys[0];
+            if (SetProperty(ref _selectedDomiarMode, key))
+            {
+                OnPropertyChanged(nameof(IsDomiarOrthogonal));
+                RecalculateDomiar();
+            }
+        }
+    }
+    public bool IsDomiarOrthogonal => _selectedDomiarMode == DomiarModeKeys[0];
+    private string _selectedDomiarSide = DomiarSideKeys[0];
+    public string SelectedDomiarSide
+    {
+        get => LocalizationService.Translate(_selectedDomiarSide);
+        set
+        {
+            string key = DomiarSideKeys.FirstOrDefault(s => s == value || LocalizationService.Translate(s) == value) ?? DomiarSideKeys[0];
+            if (SetProperty(ref _selectedDomiarSide, key)) RecalculateDomiar();
+        }
+    }
+    private string? _domiarPointA; public string? DomiarPointA { get => _domiarPointA; set { if (SetProperty(ref _domiarPointA, value)) { ApplyPointXY(value, (x, y) => { DomiarAx = x; DomiarAy = y; }); RecalculateDomiar(); } } }
+    private string? _domiarPointB; public string? DomiarPointB { get => _domiarPointB; set { if (SetProperty(ref _domiarPointB, value)) { ApplyPointXY(value, (x, y) => { DomiarBx = x; DomiarBy = y; }); RecalculateDomiar(); } } }
+    private string _domiarAx = ""; public string DomiarAx { get => _domiarAx; set { if (SetProperty(ref _domiarAx, value)) RecalculateDomiar(); } }
+    private string _domiarAy = ""; public string DomiarAy { get => _domiarAy; set { if (SetProperty(ref _domiarAy, value)) RecalculateDomiar(); } }
+    private string _domiarBx = ""; public string DomiarBx { get => _domiarBx; set { if (SetProperty(ref _domiarBx, value)) RecalculateDomiar(); } }
+    private string _domiarBy = ""; public string DomiarBy { get => _domiarBy; set { if (SetProperty(ref _domiarBy, value)) RecalculateDomiar(); } }
+    private string _domiarStation = ""; public string DomiarStation { get => _domiarStation; set { if (SetProperty(ref _domiarStation, value)) RecalculateDomiar(); } }
+    private string _domiarOffset = ""; public string DomiarOffset { get => _domiarOffset; set { if (SetProperty(ref _domiarOffset, value)) RecalculateDomiar(); } }
+    private string _domiarDistance = ""; public string DomiarDistance { get => _domiarDistance; set { if (SetProperty(ref _domiarDistance, value)) RecalculateDomiar(); } }
+    private string _domiarResultNumber = ""; public string DomiarResultNumber { get => _domiarResultNumber; set => SetProperty(ref _domiarResultNumber, value); }
+    private string _domiarResultCode = "DOMIAR"; public string DomiarResultCode { get => _domiarResultCode; set => SetProperty(ref _domiarResultCode, value); }
+    private string _domiarResultH = ""; public string DomiarResultH { get => _domiarResultH; set => SetProperty(ref _domiarResultH, value); }
+    private string _domiarResultX = ""; public string DomiarResultX { get => _domiarResultX; private set => SetProperty(ref _domiarResultX, value); }
+    private string _domiarResultY = ""; public string DomiarResultY { get => _domiarResultY; private set => SetProperty(ref _domiarResultY, value); }
+    private string _domiarStatus = ""; public string DomiarStatus { get => _domiarStatus; private set => SetProperty(ref _domiarStatus, value); }
+    private bool _canSaveDomiar; public bool CanSaveDomiar { get => _canSaveDomiar; private set => SetProperty(ref _canSaveDomiar, value); }
+
+    private void OnDomiarOpened()
+    {
+        DomiarResultNumber = GetNextAvailablePointNumber();
+        DomiarResultCode = "DOMIAR";
+        OnPropertyChanged(nameof(CalcPointChoices));
+        RecalculateDomiar();
+    }
+
+    private void RecalculateDomiar()
+    {
+        try
+        {
+            if (!TryReadCoordinate(DomiarAx, out double ax) || !TryReadCoordinate(DomiarAy, out double ay) ||
+                !TryReadCoordinate(DomiarBx, out double bx) || !TryReadCoordinate(DomiarBy, out double by))
+            {
+                DomiarResultX = DomiarResultY = ""; CanSaveDomiar = false;
+                DomiarStatus = LocalizationService.Translate("Podaj punkty A i B (lub ich X/Y).");
+                return;
+            }
+            DomiarCalculator.Result r;
+            if (IsDomiarOrthogonal)
+            {
+                if (!TryReadCoordinate(DomiarStation, out double l) || !TryReadCoordinate(DomiarOffset, out double d))
+                    throw new FormatException(LocalizationService.Translate("Podaj odciętą l i rzędną d."));
+                var side = _selectedDomiarSide.StartsWith("Prawa", StringComparison.Ordinal)
+                    ? DomiarCalculator.OffsetSide.Right : DomiarCalculator.OffsetSide.Left;
+                r = DomiarCalculator.Orthogonal(ax, ay, bx, by, l, d, side);
+            }
+            else
+            {
+                if (!TryReadCoordinate(DomiarDistance, out double s))
+                    throw new FormatException(LocalizationService.Translate("Podaj odległość wzdłuż A→B."));
+                r = DomiarCalculator.Linear(ax, ay, bx, by, s);
+            }
+            DomiarResultX = Fmt(r.X); DomiarResultY = Fmt(r.Y);
+            CanSaveDomiar = true; DomiarStatus = r.Summary;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
+        {
+            DomiarResultX = DomiarResultY = ""; CanSaveDomiar = false; DomiarStatus = ex.Message;
+        }
+    }
+
+    public void SaveDomiarResult()
+    {
+        if (!CanSaveDomiar) { DomiarStatus = LocalizationService.Translate("Brak poprawnego wyniku."); return; }
+        if (!TryAddResultPoint(DomiarResultNumber, DomiarResultX, DomiarResultY, DomiarResultH, DomiarResultCode,
+                "Domiar", $"Domiar: punkt {DomiarResultNumber.Trim()}."))
+        {
+            DomiarStatus = LocalizationService.Translate("Nie udało się zapisać punktu (numer zajęty lub złe dane).");
+            return;
+        }
+        CloseDomiarWindow();
+    }
+
+    // ── Wcięcie wstecz ───────────────────────────────────────────────────────
+    private static readonly string[] WciecieWsteczModeKeys = ["Pothenot (Cassini)", "Hansen"];
+    public IReadOnlyList<string> WciecieWsteczModeOptions => WciecieWsteczModeKeys.Select(LocalizationService.Translate).ToArray();
+    private string _selectedWciecieWsteczMode = WciecieWsteczModeKeys[0];
+    public string SelectedWciecieWsteczMode
+    {
+        get => LocalizationService.Translate(_selectedWciecieWsteczMode);
+        set
+        {
+            string key = WciecieWsteczModeKeys.FirstOrDefault(m => m == value || LocalizationService.Translate(m) == value) ?? WciecieWsteczModeKeys[0];
+            if (SetProperty(ref _selectedWciecieWsteczMode, key))
+            {
+                OnPropertyChanged(nameof(IsPothenotMode));
+                OnPropertyChanged(nameof(IsHansenMode));
+                RecalculateWciecieWstecz();
+            }
+        }
+    }
+    public bool IsPothenotMode => _selectedWciecieWsteczMode == WciecieWsteczModeKeys[0];
+    public bool IsHansenMode => _selectedWciecieWsteczMode == WciecieWsteczModeKeys[1];
+
+    private string? _wwPointA; public string? WwPointA { get => _wwPointA; set { if (SetProperty(ref _wwPointA, value)) { ApplyPointXY(value, (x, y) => { WwAx = x; WwAy = y; }); RecalculateWciecieWstecz(); } } }
+    private string? _wwPointB; public string? WwPointB { get => _wwPointB; set { if (SetProperty(ref _wwPointB, value)) { ApplyPointXY(value, (x, y) => { WwBx = x; WwBy = y; }); RecalculateWciecieWstecz(); } } }
+    private string? _wwPointC; public string? WwPointC { get => _wwPointC; set { if (SetProperty(ref _wwPointC, value)) { ApplyPointXY(value, (x, y) => { WwCx = x; WwCy = y; }); RecalculateWciecieWstecz(); } } }
+    private string _wwAx = ""; public string WwAx { get => _wwAx; set { if (SetProperty(ref _wwAx, value)) RecalculateWciecieWstecz(); } }
+    private string _wwAy = ""; public string WwAy { get => _wwAy; set { if (SetProperty(ref _wwAy, value)) RecalculateWciecieWstecz(); } }
+    private string _wwBx = ""; public string WwBx { get => _wwBx; set { if (SetProperty(ref _wwBx, value)) RecalculateWciecieWstecz(); } }
+    private string _wwBy = ""; public string WwBy { get => _wwBy; set { if (SetProperty(ref _wwBy, value)) RecalculateWciecieWstecz(); } }
+    private string _wwCx = ""; public string WwCx { get => _wwCx; set { if (SetProperty(ref _wwCx, value)) RecalculateWciecieWstecz(); } }
+    private string _wwCy = ""; public string WwCy { get => _wwCy; set { if (SetProperty(ref _wwCy, value)) RecalculateWciecieWstecz(); } }
+    private string _wwAlpha = ""; public string WwAlpha { get => _wwAlpha; set { if (SetProperty(ref _wwAlpha, value)) RecalculateWciecieWstecz(); } }
+    private string _wwBeta = ""; public string WwBeta { get => _wwBeta; set { if (SetProperty(ref _wwBeta, value)) RecalculateWciecieWstecz(); } }
+    private string _wwGamma = ""; public string WwGamma { get => _wwGamma; set { if (SetProperty(ref _wwGamma, value)) RecalculateWciecieWstecz(); } }
+    private string _wwDelta = ""; public string WwDelta { get => _wwDelta; set { if (SetProperty(ref _wwDelta, value)) RecalculateWciecieWstecz(); } }
+    private string _wwResultNumber = ""; public string WwResultNumber { get => _wwResultNumber; set => SetProperty(ref _wwResultNumber, value); }
+    private string _wwResultNumberQ = ""; public string WwResultNumberQ { get => _wwResultNumberQ; set => SetProperty(ref _wwResultNumberQ, value); }
+    private string _wwResultCode = "POT"; public string WwResultCode { get => _wwResultCode; set => SetProperty(ref _wwResultCode, value); }
+    private string _wwResultX = ""; public string WwResultX { get => _wwResultX; private set => SetProperty(ref _wwResultX, value); }
+    private string _wwResultY = ""; public string WwResultY { get => _wwResultY; private set => SetProperty(ref _wwResultY, value); }
+    private string _wwResultQx = ""; public string WwResultQx { get => _wwResultQx; private set => SetProperty(ref _wwResultQx, value); }
+    private string _wwResultQy = ""; public string WwResultQy { get => _wwResultQy; private set => SetProperty(ref _wwResultQy, value); }
+    private string _wwStatus = ""; public string WwStatus { get => _wwStatus; private set => SetProperty(ref _wwStatus, value); }
+    private bool _canSaveWw; public bool CanSaveWw { get => _canSaveWw; private set => SetProperty(ref _canSaveWw, value); }
+
+    private void OnWciecieWsteczOpened()
+    {
+        WwResultNumber = GetNextAvailablePointNumber();
+        WwResultNumberQ = "";
+        WwResultCode = IsPothenotMode ? "POT" : "HAN";
+        OnPropertyChanged(nameof(CalcPointChoices));
+        RecalculateWciecieWstecz();
+    }
+
+    private void RecalculateWciecieWstecz()
+    {
+        try
+        {
+            if (!TryReadCoordinate(WwAx, out double ax) || !TryReadCoordinate(WwAy, out double ay) ||
+                !TryReadCoordinate(WwBx, out double bx) || !TryReadCoordinate(WwBy, out double by))
+            {
+                ClearWw("Podaj punkty A i B.");
+                return;
+            }
+            if (IsPothenotMode)
+            {
+                if (!TryReadCoordinate(WwCx, out double cx) || !TryReadCoordinate(WwCy, out double cy))
+                { ClearWw("Pothenot: podaj punkt C."); return; }
+                if (!TryReadCoordinate(WwAlpha, out double a) || !TryReadCoordinate(WwBeta, out double b))
+                    throw new FormatException("Podaj kąty α=∠APB i β=∠BPC.");
+                var r = ResectionCalculator.Pothenot(ax, ay, bx, by, cx, cy,
+                    IntersectionCalculator.ToRadians(a, UseGons),
+                    IntersectionCalculator.ToRadians(b, UseGons));
+                WwResultX = Fmt(r.X); WwResultY = Fmt(r.Y);
+                WwResultQx = WwResultQy = "";
+                CanSaveWw = true; WwStatus = r.Summary;
+            }
+            else
+            {
+                if (!TryReadCoordinate(WwAlpha, out double a) || !TryReadCoordinate(WwBeta, out double b) ||
+                    !TryReadCoordinate(WwGamma, out double g) || !TryReadCoordinate(WwDelta, out double d))
+                    throw new FormatException("Hansen: podaj kąty α, β (w P) oraz γ, δ (w Q).");
+                var r = ResectionCalculator.Hansen(ax, ay, bx, by,
+                    IntersectionCalculator.ToRadians(a, UseGons),
+                    IntersectionCalculator.ToRadians(b, UseGons),
+                    IntersectionCalculator.ToRadians(g, UseGons),
+                    IntersectionCalculator.ToRadians(d, UseGons));
+                WwResultX = Fmt(r.Px); WwResultY = Fmt(r.Py);
+                WwResultQx = Fmt(r.Qx); WwResultQy = Fmt(r.Qy);
+                if (string.IsNullOrWhiteSpace(WwResultNumberQ))
+                    WwResultNumberQ = GetNextAvailablePointNumber();
+                CanSaveWw = true; WwStatus = r.Summary;
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
+        {
+            ClearWw(ex.Message);
+        }
+    }
+
+    private void ClearWw(string msg)
+    {
+        WwResultX = WwResultY = WwResultQx = WwResultQy = "";
+        CanSaveWw = false; WwStatus = LocalizationService.Translate(msg);
+    }
+
+    public void SaveWciecieWsteczResult()
+    {
+        if (!CanSaveWw) { WwStatus = LocalizationService.Translate("Brak poprawnego wyniku."); return; }
+        if (!TryAddResultPoint(WwResultNumber, WwResultX, WwResultY, "", WwResultCode,
+                "Wcięcie wstecz", $"Wcięcie wstecz P: {WwResultNumber.Trim()}."))
+        {
+            WwStatus = LocalizationService.Translate("Nie udało się zapisać punktu P.");
+            return;
+        }
+        if (IsHansenMode)
+        {
+            if (!TryAddResultPoint(WwResultNumberQ, WwResultQx, WwResultQy, "", "HAN",
+                    "Wcięcie wstecz Hansen", $"Hansen Q: {WwResultNumberQ.Trim()}."))
+            {
+                WwStatus = LocalizationService.Translate("Zapisano P, ale nie udało się zapisać Q (numer zajęty?).");
+                return;
+            }
+        }
+        CloseWciecieWsteczWindow();
+    }
+
+    // ── Przecięcie ───────────────────────────────────────────────────────────
+    private static readonly string[] PrzeciecieModeKeys = ["Prosta–prosta", "Prosta–okrąg", "Okrąg–okrąg"];
+    public IReadOnlyList<string> PrzeciecieModeOptions => PrzeciecieModeKeys.Select(LocalizationService.Translate).ToArray();
+    private string _selectedPrzeciecieMode = PrzeciecieModeKeys[0];
+    public string SelectedPrzeciecieMode
+    {
+        get => LocalizationService.Translate(_selectedPrzeciecieMode);
+        set
+        {
+            string key = PrzeciecieModeKeys.FirstOrDefault(m => m == value || LocalizationService.Translate(m) == value) ?? PrzeciecieModeKeys[0];
+            if (SetProperty(ref _selectedPrzeciecieMode, key))
+            {
+                OnPropertyChanged(nameof(IsPrzeciecieLineLine));
+                OnPropertyChanged(nameof(IsPrzeciecieLineCircle));
+                OnPropertyChanged(nameof(IsPrzeciecieCircleCircle));
+                RecalculatePrzeciecie();
+            }
+        }
+    }
+    public bool IsPrzeciecieLineLine => _selectedPrzeciecieMode == PrzeciecieModeKeys[0];
+    public bool IsPrzeciecieLineCircle => _selectedPrzeciecieMode == PrzeciecieModeKeys[1];
+    public bool IsPrzeciecieCircleCircle => _selectedPrzeciecieMode == PrzeciecieModeKeys[2];
+
+    private string _prA1x = "", _prA1y = "", _prA2x = "", _prA2y = "";
+    private string _prB1x = "", _prB1y = "", _prB2x = "", _prB2y = "";
+    private string _prC1x = "", _prC1y = "", _prR1 = "", _prC2x = "", _prC2y = "", _prR2 = "";
+    public string PrA1x { get => _prA1x; set { if (SetProperty(ref _prA1x, value)) RecalculatePrzeciecie(); } }
+    public string PrA1y { get => _prA1y; set { if (SetProperty(ref _prA1y, value)) RecalculatePrzeciecie(); } }
+    public string PrA2x { get => _prA2x; set { if (SetProperty(ref _prA2x, value)) RecalculatePrzeciecie(); } }
+    public string PrA2y { get => _prA2y; set { if (SetProperty(ref _prA2y, value)) RecalculatePrzeciecie(); } }
+    public string PrB1x { get => _prB1x; set { if (SetProperty(ref _prB1x, value)) RecalculatePrzeciecie(); } }
+    public string PrB1y { get => _prB1y; set { if (SetProperty(ref _prB1y, value)) RecalculatePrzeciecie(); } }
+    public string PrB2x { get => _prB2x; set { if (SetProperty(ref _prB2x, value)) RecalculatePrzeciecie(); } }
+    public string PrB2y { get => _prB2y; set { if (SetProperty(ref _prB2y, value)) RecalculatePrzeciecie(); } }
+    public string PrC1x { get => _prC1x; set { if (SetProperty(ref _prC1x, value)) RecalculatePrzeciecie(); } }
+    public string PrC1y { get => _prC1y; set { if (SetProperty(ref _prC1y, value)) RecalculatePrzeciecie(); } }
+    public string PrR1 { get => _prR1; set { if (SetProperty(ref _prR1, value)) RecalculatePrzeciecie(); } }
+    public string PrC2x { get => _prC2x; set { if (SetProperty(ref _prC2x, value)) RecalculatePrzeciecie(); } }
+    public string PrC2y { get => _prC2y; set { if (SetProperty(ref _prC2y, value)) RecalculatePrzeciecie(); } }
+    public string PrR2 { get => _prR2; set { if (SetProperty(ref _prR2, value)) RecalculatePrzeciecie(); } }
+    private string? _prPickA1; public string? PrPickA1 { get => _prPickA1; set { if (SetProperty(ref _prPickA1, value)) ApplyPointXY(value, (x, y) => { PrA1x = x; PrA1y = y; }); } }
+    private string? _prPickA2; public string? PrPickA2 { get => _prPickA2; set { if (SetProperty(ref _prPickA2, value)) ApplyPointXY(value, (x, y) => { PrA2x = x; PrA2y = y; }); } }
+    private string? _prPickB1; public string? PrPickB1 { get => _prPickB1; set { if (SetProperty(ref _prPickB1, value)) ApplyPointXY(value, (x, y) => { PrB1x = x; PrB1y = y; }); } }
+    private string? _prPickB2; public string? PrPickB2 { get => _prPickB2; set { if (SetProperty(ref _prPickB2, value)) ApplyPointXY(value, (x, y) => { PrB2x = x; PrB2y = y; }); } }
+    private string? _prPickC1; public string? PrPickC1 { get => _prPickC1; set { if (SetProperty(ref _prPickC1, value)) ApplyPointXY(value, (x, y) => { PrC1x = x; PrC1y = y; }); } }
+    private string? _prPickC2; public string? PrPickC2 { get => _prPickC2; set { if (SetProperty(ref _prPickC2, value)) ApplyPointXY(value, (x, y) => { PrC2x = x; PrC2y = y; }); } }
+
+    private string _prResultNumber = ""; public string PrResultNumber { get => _prResultNumber; set => SetProperty(ref _prResultNumber, value); }
+    private string _prResultNumber2 = ""; public string PrResultNumber2 { get => _prResultNumber2; set => SetProperty(ref _prResultNumber2, value); }
+    private string _prResultX = ""; public string PrResultX { get => _prResultX; private set => SetProperty(ref _prResultX, value); }
+    private string _prResultY = ""; public string PrResultY { get => _prResultY; private set => SetProperty(ref _prResultY, value); }
+    private string _prResultX2 = ""; public string PrResultX2 { get => _prResultX2; private set => SetProperty(ref _prResultX2, value); }
+    private string _prResultY2 = ""; public string PrResultY2 { get => _prResultY2; private set => SetProperty(ref _prResultY2, value); }
+    private string _prStatus = ""; public string PrStatus { get => _prStatus; private set => SetProperty(ref _prStatus, value); }
+    private bool _canSavePr; public bool CanSavePr { get => _canSavePr; private set => SetProperty(ref _canSavePr, value); }
+    private bool _prHasSecond; public bool PrHasSecond { get => _prHasSecond; private set => SetProperty(ref _prHasSecond, value); }
+
+    private void OnPrzeciecieOpened()
+    {
+        PrResultNumber = GetNextAvailablePointNumber();
+        OnPropertyChanged(nameof(CalcPointChoices));
+        RecalculatePrzeciecie();
+    }
+
+    private void RecalculatePrzeciecie()
+    {
+        try
+        {
+            LineArcIntersectionCalculator.Result r;
+            if (IsPrzeciecieLineLine)
+            {
+                if (!TryReadCoordinate(PrA1x, out double a1x) || !TryReadCoordinate(PrA1y, out double a1y) ||
+                    !TryReadCoordinate(PrA2x, out double a2x) || !TryReadCoordinate(PrA2y, out double a2y) ||
+                    !TryReadCoordinate(PrB1x, out double b1x) || !TryReadCoordinate(PrB1y, out double b1y) ||
+                    !TryReadCoordinate(PrB2x, out double b2x) || !TryReadCoordinate(PrB2y, out double b2y))
+                { ClearPr("Podaj po dwa punkty na każdej prostej."); return; }
+                r = LineArcIntersectionCalculator.LineLine(a1x, a1y, a2x, a2y, b1x, b1y, b2x, b2y);
+            }
+            else if (IsPrzeciecieLineCircle)
+            {
+                if (!TryReadCoordinate(PrA1x, out double a1x) || !TryReadCoordinate(PrA1y, out double a1y) ||
+                    !TryReadCoordinate(PrA2x, out double a2x) || !TryReadCoordinate(PrA2y, out double a2y) ||
+                    !TryReadCoordinate(PrC1x, out double cx) || !TryReadCoordinate(PrC1y, out double cy) ||
+                    !TryReadCoordinate(PrR1, out double radius))
+                { ClearPr("Podaj prostą (2 pkt) oraz środek i promień okręgu."); return; }
+                r = LineArcIntersectionCalculator.LineCircle(a1x, a1y, a2x, a2y, cx, cy, radius);
+            }
+            else
+            {
+                if (!TryReadCoordinate(PrC1x, out double c1x) || !TryReadCoordinate(PrC1y, out double c1y) ||
+                    !TryReadCoordinate(PrR1, out double r1) ||
+                    !TryReadCoordinate(PrC2x, out double c2x) || !TryReadCoordinate(PrC2y, out double c2y) ||
+                    !TryReadCoordinate(PrR2, out double r2))
+                { ClearPr("Podaj środki i promienie obu okręgów."); return; }
+                r = LineArcIntersectionCalculator.CircleCircle(c1x, c1y, r1, c2x, c2y, r2);
+            }
+
+            PrResultX = Fmt(r.Points[0].X); PrResultY = Fmt(r.Points[0].Y);
+            PrHasSecond = r.Points.Count > 1;
+            if (PrHasSecond)
+            {
+                PrResultX2 = Fmt(r.Points[1].X); PrResultY2 = Fmt(r.Points[1].Y);
+                if (string.IsNullOrWhiteSpace(PrResultNumber2))
+                    PrResultNumber2 = GetNextAvailablePointNumber();
+            }
+            else { PrResultX2 = PrResultY2 = ""; }
+            CanSavePr = true; PrStatus = r.Summary;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
+        {
+            ClearPr(ex.Message);
+        }
+    }
+
+    private void ClearPr(string msg)
+    {
+        PrResultX = PrResultY = PrResultX2 = PrResultY2 = "";
+        PrHasSecond = false; CanSavePr = false;
+        PrStatus = LocalizationService.Translate(msg);
+    }
+
+    public void SavePrzeciecieResult()
+    {
+        if (!CanSavePr) return;
+        if (!TryAddResultPoint(PrResultNumber, PrResultX, PrResultY, "", "PRZEC",
+                "Przecięcie", $"Przecięcie P1: {PrResultNumber.Trim()}."))
+        { PrStatus = LocalizationService.Translate("Nie udało się zapisać P1."); return; }
+        if (PrHasSecond && !string.IsNullOrWhiteSpace(PrResultNumber2))
+        {
+            TryAddResultPoint(PrResultNumber2, PrResultX2, PrResultY2, "", "PRZEC",
+                "Przecięcie", $"Przecięcie P2: {PrResultNumber2.Trim()}.");
+        }
+        ClosePrzeciecieWindow();
+    }
+
+    // ── Helmert / afiniczna ──────────────────────────────────────────────────
+    private static readonly string[] HelmertModeKeys = ["Helmert 2D (4 param.)", "Afiniczna 2D (6 param.)"];
+    public IReadOnlyList<string> HelmertModeOptions => HelmertModeKeys.Select(LocalizationService.Translate).ToArray();
+    private string _selectedHelmertMode = HelmertModeKeys[0];
+    public string SelectedHelmertMode
+    {
+        get => LocalizationService.Translate(_selectedHelmertMode);
+        set
+        {
+            string key = HelmertModeKeys.FirstOrDefault(m => m == value || LocalizationService.Translate(m) == value) ?? HelmertModeKeys[0];
+            SetProperty(ref _selectedHelmertMode, key);
+        }
+    }
+    public ObservableCollection<HelmertPairRow> HelmertPairs { get; } = [];
+    public ObservableCollection<string> HelmertResidualLines { get; } = [];
+    private string _helmertStatus = ""; public string HelmertStatus { get => _helmertStatus; private set => SetProperty(ref _helmertStatus, value); }
+    private string _helmertParamsText = ""; public string HelmertParamsText { get => _helmertParamsText; private set => SetProperty(ref _helmertParamsText, value); }
+    private bool _canApplyHelmert; public bool CanApplyHelmert { get => _canApplyHelmert; private set => SetProperty(ref _canApplyHelmert, value); }
+    private HelmertTransformCalculator.HelmertParams? _fittedHelmert;
+    private HelmertTransformCalculator.AffineParams? _fittedAffine;
+
+    private void OnHelmertOpened()
+    {
+        if (HelmertPairs.Count == 0)
+        {
+            HelmertPairs.Add(new HelmertPairRow());
+            HelmertPairs.Add(new HelmertPairRow());
+        }
+        HelmertStatus = "";
+        CanApplyHelmert = false;
+    }
+
+    public void AddHelmertPair() => HelmertPairs.Add(new HelmertPairRow());
+    public void RemoveHelmertPair(HelmertPairRow row) => HelmertPairs.Remove(row);
+
+    public void FitHelmertTransform()
+    {
+        try
+        {
+            var pairs = new List<HelmertTransformCalculator.ControlPair>();
+            foreach (HelmertPairRow row in HelmertPairs)
+            {
+                if (!TryReadCoordinate(row.SourceX, out double sx) || !TryReadCoordinate(row.SourceY, out double sy) ||
+                    !TryReadCoordinate(row.TargetX, out double tx) || !TryReadCoordinate(row.TargetY, out double ty))
+                    continue;
+                pairs.Add(new HelmertTransformCalculator.ControlPair(sx, sy, tx, ty));
+            }
+
+            HelmertResidualLines.Clear();
+            if (_selectedHelmertMode == HelmertModeKeys[0])
+            {
+                _fittedHelmert = HelmertTransformCalculator.FitHelmert(pairs);
+                _fittedAffine = null;
+                HelmertParamsText = _fittedHelmert.Value.Summary;
+                foreach (var p in pairs)
+                {
+                    var t = HelmertTransformCalculator.ApplyHelmert(p.SourceX, p.SourceY, _fittedHelmert.Value);
+                    double vx = p.TargetX - t.X, vy = p.TargetY - t.Y;
+                    HelmertResidualLines.Add($"vX={vx:F4}  vY={vy:F4}  vR={Math.Sqrt(vx * vx + vy * vy):F4}");
+                }
+            }
+            else
+            {
+                _fittedAffine = HelmertTransformCalculator.FitAffine(pairs);
+                _fittedHelmert = null;
+                HelmertParamsText = _fittedAffine.Value.Summary;
+                foreach (var p in pairs)
+                {
+                    var t = HelmertTransformCalculator.ApplyAffine(p.SourceX, p.SourceY, _fittedAffine.Value);
+                    double vx = p.TargetX - t.X, vy = p.TargetY - t.Y;
+                    HelmertResidualLines.Add($"vX={vx:F4}  vY={vy:F4}  vR={Math.Sqrt(vx * vx + vy * vy):F4}");
+                }
+            }
+            CanApplyHelmert = true;
+            HelmertStatus = LocalizationService.Translate("Dopasowanie OK — możesz przeliczyć punkty projektu.");
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            CanApplyHelmert = false;
+            _fittedHelmert = null; _fittedAffine = null;
+            HelmertStatus = ex.Message;
+        }
+    }
+
+    public void ApplyHelmertToSelectedPoints()
+    {
+        if (!CanApplyHelmert) return;
+        if (Points.Count == 0)
+        {
+            HelmertStatus = LocalizationService.Translate("Brak punktów w projekcie.");
+            return;
+        }
+
+        var updated = new List<SurveyPoint>();
+        int count = 0;
+        foreach (SurveyPoint p in Points)
+        {
+            if (!TryReadCoordinate(p.X, out double x) || !TryReadCoordinate(p.Y, out double y))
+            {
+                HelmertStatus = LocalizationService.TranslateFormat("Punkt {0}: złe współrzędne.", p.Number);
+                return;
+            }
+            HelmertTransformCalculator.TransformedPoint t = _fittedHelmert is { } h
+                ? HelmertTransformCalculator.ApplyHelmert(x, y, h)
+                : HelmertTransformCalculator.ApplyAffine(x, y, _fittedAffine!.Value);
+            updated.Add(p with
+            {
+                X = t.X.ToString("R", CultureInfo.InvariantCulture),
+                Y = t.Y.ToString("R", CultureInfo.InvariantCulture)
+            });
+            count++;
+        }
+
+        Points.Clear();
+        foreach (var p in updated) Points.Add(p);
+        if (!SavePoints(CreateOperationHistoryEntry(
+                "Transformacja Helmerta/afiniczna",
+                $"Przeliczono {count} punktów.",
+                new { Mode = _selectedHelmertMode, Count = count })))
+        {
+            HelmertStatus = LocalizationService.Translate("Zapis projektu nieudany.");
+            return;
+        }
+        HelmertStatus = LocalizationService.TranslateFormat("Przeliczono {0} punktów projektu.", count);
+        RefreshPointCoordinateDisplays();
+    }
+
+    // ── Objętości / powierzchnie ─────────────────────────────────────────────
+    public ObservableCollection<PolygonVertexRow> AreaVertices { get; } = [];
+    private string _areaRefH = ""; public string AreaRefH { get => _areaRefH; set => SetProperty(ref _areaRefH, value); }
+    private string _areaStatus = ""; public string AreaStatus { get => _areaStatus; private set => SetProperty(ref _areaStatus, value); }
+    private string _areaResult = ""; public string AreaResult { get => _areaResult; private set => SetProperty(ref _areaResult, value); }
+
+    private void OnObjetosciOpened()
+    {
+        if (AreaVertices.Count == 0)
+        {
+            for (int i = 0; i < 3; i++) AreaVertices.Add(new PolygonVertexRow());
+        }
+        OnPropertyChanged(nameof(CalcPointChoices));
+    }
+
+    public void AddAreaVertex() => AreaVertices.Add(new PolygonVertexRow());
+    public void RemoveAreaVertex(PolygonVertexRow row) => AreaVertices.Remove(row);
+
+    public void FillAreaVerticesFromPointNumbers()
+    {
+        foreach (PolygonVertexRow row in AreaVertices)
+            ApplyPointXYH(row.PointNumber, (x, y, h) => { row.X = x; row.Y = y; row.H = h; });
+        AreaStatus = LocalizationService.Translate("Uzupełniono XYH z numerów punktów projektu (gdy znaleziono).");
+    }
+
+    public void OnAreaVertexPointChanged(PolygonVertexRow row)
+    {
+        ApplyPointXYH(row.PointNumber, (x, y, h) => { row.X = x; row.Y = y; row.H = h; });
+    }
+
+    public void ComputeArea()
+    {
+        try
+        {
+            var pts = new List<AreaVolumeCalculator.Point2>();
+            foreach (PolygonVertexRow row in AreaVertices)
+            {
+                if (!TryReadCoordinate(row.X, out double x) || !TryReadCoordinate(row.Y, out double y))
+                    continue;
+                pts.Add(new AreaVolumeCalculator.Point2(x, y));
+            }
+            var r = AreaVolumeCalculator.PolygonArea(pts);
+            AreaResult = r.Summary; AreaStatus = "OK";
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            AreaResult = ""; AreaStatus = ex.Message;
+        }
+    }
+
+    public void ComputeVolume()
+    {
+        try
+        {
+            var pts = new List<AreaVolumeCalculator.Point3>();
+            foreach (PolygonVertexRow row in AreaVertices)
+            {
+                if (!TryReadCoordinate(row.X, out double x) || !TryReadCoordinate(row.Y, out double y) ||
+                    !TryReadCoordinate(row.H, out double h))
+                    continue;
+                pts.Add(new AreaVolumeCalculator.Point3(x, y, h));
+            }
+            double? href = TryReadCoordinate(AreaRefH, out double rh) ? rh : null;
+            var r = AreaVolumeCalculator.PrismVolume(pts, href);
+            AreaResult = r.Summary; AreaStatus = "OK";
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            AreaResult = ""; AreaStatus = ex.Message;
+        }
+    }
+
+    // ── Niwelacja ────────────────────────────────────────────────────────────
+    public ObservableCollection<LevelingSightRow> LevelingSights { get; } = [];
+    public ObservableCollection<string> LevelingResultLines { get; } = [];
+    private string _nivStartPoint = ""; public string NivStartPoint { get => _nivStartPoint; set => SetProperty(ref _nivStartPoint, value); }
+    private string _nivStartH = ""; public string NivStartH { get => _nivStartH; set => SetProperty(ref _nivStartH, value); }
+    private string _nivEndPoint = ""; public string NivEndPoint { get => _nivEndPoint; set => SetProperty(ref _nivEndPoint, value); }
+    private string _nivEndH = ""; public string NivEndH { get => _nivEndH; set => SetProperty(ref _nivEndH, value); }
+    private bool _nivClosed; public bool NivClosed { get => _nivClosed; set => SetProperty(ref _nivClosed, value); }
+    private string _nivStatus = ""; public string NivStatus { get => _nivStatus; private set => SetProperty(ref _nivStatus, value); }
+    private string _nivProtocol = ""; public string NivProtocol { get => _nivProtocol; private set => SetProperty(ref _nivProtocol, value); }
+    private LevelingCalculator.Result? _lastLeveling;
+
+    private void OnNiwelacjaOpened()
+    {
+        if (LevelingSights.Count == 0)
+            LevelingSights.Add(new LevelingSightRow());
+    }
+
+    public void AddLevelingSight() => LevelingSights.Add(new LevelingSightRow());
+    public void RemoveLevelingSight(LevelingSightRow row) => LevelingSights.Remove(row);
+
+    public void RunLeveling()
+    {
+        try
+        {
+            if (!TryReadCoordinate(NivStartH, out double startH) || string.IsNullOrWhiteSpace(NivStartPoint))
+                throw new FormatException("Podaj punkt startowy i jego H.");
+            var sights = new List<LevelingCalculator.Sight>();
+            foreach (LevelingSightRow row in LevelingSights)
+            {
+                if (string.IsNullOrWhiteSpace(row.FromStation) || string.IsNullOrWhiteSpace(row.ToPoint))
+                    continue;
+                if (!TryReadCoordinate(row.Backsight, out double bs) ||
+                    !TryReadCoordinate(row.Foresight, out double fs) ||
+                    !TryReadCoordinate(row.Distance, out double d))
+                    throw new FormatException($"Odczyt {row.FromStation}→{row.ToPoint}: BS/FS/d.");
+                sights.Add(new LevelingCalculator.Sight(row.FromStation.Trim(), row.ToPoint.Trim(), bs, fs, d));
+            }
+            string? endPt = NivClosed ? NivEndPoint.Trim() : null;
+            double? endH = null;
+            if (NivClosed)
+            {
+                if (!TryReadCoordinate(NivEndH, out double eh))
+                    throw new FormatException("Ciąg zamknięty: podaj H końcową.");
+                endH = eh;
+            }
+            var result = LevelingCalculator.Calculate(NivStartPoint.Trim(), startH, sights, endPt, endH);
+            _lastLeveling = result;
+            LevelingResultLines.Clear();
+            foreach (var h in result.Heights)
+                LevelingResultLines.Add($"{h.Point}: H={h.H:F4} m  v={h.Correction * 1000:F2} mm{(h.IsFixed ? " (stały)" : "")}");
+            NivProtocol = result.Protocol;
+            NivStatus = result.Summary;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
+        {
+            _lastLeveling = null;
+            LevelingResultLines.Clear();
+            NivStatus = ex.Message;
+        }
+    }
+
+    public void SaveLevelingHeights()
+    {
+        if (_lastLeveling is null) { NivStatus = LocalizationService.Translate("Najpierw oblicz ciąg."); return; }
+        int added = 0, updated = 0;
+        foreach (var h in _lastLeveling.Value.Heights)
+        {
+            string hs = h.H.ToString("R", CultureInfo.InvariantCulture);
+            int idx = -1;
+            for (int i = 0; i < Points.Count; i++)
+            {
+                if (string.Equals(Points[i].Number, h.Point, StringComparison.Ordinal)) { idx = i; break; }
+            }
+            if (idx >= 0)
+            {
+                var old = Points[idx];
+                Points[idx] = old with { H = hs };
+                updated++;
+            }
+            else
+            {
+                Points.Add(new SurveyPoint(h.Point, "0", "0", hs, "NIW"));
+                added++;
+            }
+        }
+        if (!SavePoints(CreateOperationHistoryEntry("Niwelacja", NivStatus, new { Added = added, Updated = updated })))
+        {
+            NivStatus = LocalizationService.Translate("Zapis nieudany.");
+            return;
+        }
+        NivStatus = LocalizationService.TranslateFormat(
+            "Zapisano wysokości: +{0} nowych, {1} zaktualizowanych.", added, updated);
+        RefreshPointCoordinateDisplays();
+    }
+
+    // ── Tachymetria ──────────────────────────────────────────────────────────
+    private string? _tachStation; public string? TachStation { get => _tachStation; set { if (SetProperty(ref _tachStation, value)) ApplyPointXYH(value, (x, y, h) => { TachSx = x; TachSy = y; TachSh = h; }); } }
+    private string _tachSx = ""; public string TachSx { get => _tachSx; set { if (SetProperty(ref _tachSx, value)) RecalculateTachymetria(); } }
+    private string _tachSy = ""; public string TachSy { get => _tachSy; set { if (SetProperty(ref _tachSy, value)) RecalculateTachymetria(); } }
+    private string _tachSh = ""; public string TachSh { get => _tachSh; set { if (SetProperty(ref _tachSh, value)) RecalculateTachymetria(); } }
+    private string _tachS = ""; public string TachS { get => _tachS; set { if (SetProperty(ref _tachS, value)) RecalculateTachymetria(); } }
+    private string _tachZenith = ""; public string TachZenith { get => _tachZenith; set { if (SetProperty(ref _tachZenith, value)) RecalculateTachymetria(); } }
+    private string _tachAzimuth = ""; public string TachAzimuth { get => _tachAzimuth; set { if (SetProperty(ref _tachAzimuth, value)) RecalculateTachymetria(); } }
+    private string _tachI = "1.5"; public string TachI { get => _tachI; set { if (SetProperty(ref _tachI, value)) RecalculateTachymetria(); } }
+    private string _tachT = "0"; public string TachT { get => _tachT; set { if (SetProperty(ref _tachT, value)) RecalculateTachymetria(); } }
+    private string _tachK = "0.13"; public string TachK { get => _tachK; set { if (SetProperty(ref _tachK, value)) RecalculateTachymetria(); } }
+    private bool _tachApplyRefraction = true; public bool TachApplyRefraction { get => _tachApplyRefraction; set { if (SetProperty(ref _tachApplyRefraction, value)) RecalculateTachymetria(); } }
+    private string _tachResultNumber = ""; public string TachResultNumber { get => _tachResultNumber; set => SetProperty(ref _tachResultNumber, value); }
+    private string _tachResultCode = "TACH"; public string TachResultCode { get => _tachResultCode; set => SetProperty(ref _tachResultCode, value); }
+    private string _tachResultX = ""; public string TachResultX { get => _tachResultX; private set => SetProperty(ref _tachResultX, value); }
+    private string _tachResultY = ""; public string TachResultY { get => _tachResultY; private set => SetProperty(ref _tachResultY, value); }
+    private string _tachResultH = ""; public string TachResultH { get => _tachResultH; private set => SetProperty(ref _tachResultH, value); }
+    private string _tachStatus = ""; public string TachStatus { get => _tachStatus; private set => SetProperty(ref _tachStatus, value); }
+    private bool _canSaveTach; public bool CanSaveTach { get => _canSaveTach; private set => SetProperty(ref _canSaveTach, value); }
+
+    private void OnTachymetriaOpened()
+    {
+        TachResultNumber = GetNextAvailablePointNumber();
+        OnPropertyChanged(nameof(CalcPointChoices));
+        RecalculateTachymetria();
+    }
+
+    private void RecalculateTachymetria()
+    {
+        try
+        {
+            if (!TryReadCoordinate(TachSx, out double sx) || !TryReadCoordinate(TachSy, out double sy) ||
+                !TryReadCoordinate(TachSh, out double sh) || !TryReadCoordinate(TachS, out double s) ||
+                !TryReadCoordinate(TachZenith, out double z) || !TryReadCoordinate(TachAzimuth, out double az) ||
+                !TryReadCoordinate(TachI, out double i) || !TryReadCoordinate(TachT, out double t))
+            {
+                TachResultX = TachResultY = TachResultH = ""; CanSaveTach = false;
+                TachStatus = LocalizationService.Translate("Podaj stanowisko, S, z, Az, i, t.");
+                return;
+            }
+            double k = TryReadCoordinate(TachK, out double kv) ? kv : TacheometryCalculator.DefaultRefractionCoefficient;
+            var r = TacheometryCalculator.Reduce(sx, sy, sh, s,
+                IntersectionCalculator.ToRadians(z, UseGons),
+                IntersectionCalculator.ToRadians(az, UseGons),
+                i, t, k, TachApplyRefraction);
+            TachResultX = Fmt(r.TargetX); TachResultY = Fmt(r.TargetY); TachResultH = Fmt(r.TargetH);
+            CanSaveTach = true; TachStatus = r.Summary;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
+        {
+            TachResultX = TachResultY = TachResultH = ""; CanSaveTach = false; TachStatus = ex.Message;
+        }
+    }
+
+    public void SaveTachymetriaResult()
+    {
+        if (!CanSaveTach) return;
+        if (!TryAddResultPoint(TachResultNumber, TachResultX, TachResultY, TachResultH, TachResultCode,
+                "Tachymetria", $"Tachymetria: {TachResultNumber.Trim()}."))
+        { TachStatus = LocalizationService.Translate("Zapis nieudany."); return; }
+        CloseTachymetriaWindow();
+    }
+
+    // ── Domiar H ─────────────────────────────────────────────────────────────
+    private static readonly string[] DomiarHModeKeys = ["Domiar ΔH", "Wcięcie z 2 stanowisk", "Z kąta pionowego"];
+    public IReadOnlyList<string> DomiarHModeOptions => DomiarHModeKeys.Select(LocalizationService.Translate).ToArray();
+    private string _selectedDomiarHMode = DomiarHModeKeys[0];
+    public string SelectedDomiarHMode
+    {
+        get => LocalizationService.Translate(_selectedDomiarHMode);
+        set
+        {
+            string key = DomiarHModeKeys.FirstOrDefault(m => m == value || LocalizationService.Translate(m) == value) ?? DomiarHModeKeys[0];
+            if (SetProperty(ref _selectedDomiarHMode, key))
+            {
+                OnPropertyChanged(nameof(IsDomiarHOffset));
+                OnPropertyChanged(nameof(IsDomiarHIntersection));
+                OnPropertyChanged(nameof(IsDomiarHVertical));
+                RecalculateDomiarH();
+            }
+        }
+    }
+    public bool IsDomiarHOffset => _selectedDomiarHMode == DomiarHModeKeys[0];
+    public bool IsDomiarHIntersection => _selectedDomiarHMode == DomiarHModeKeys[1];
+    public bool IsDomiarHVertical => _selectedDomiarHMode == DomiarHModeKeys[2];
+
+    private string _dhHa = ""; public string DhHa { get => _dhHa; set { if (SetProperty(ref _dhHa, value)) RecalculateDomiarH(); } }
+    private string _dhDha = ""; public string DhDha { get => _dhDha; set { if (SetProperty(ref _dhDha, value)) RecalculateDomiarH(); } }
+    private string _dhHb = ""; public string DhHb { get => _dhHb; set { if (SetProperty(ref _dhHb, value)) RecalculateDomiarH(); } }
+    private string _dhDhb = ""; public string DhDhb { get => _dhDhb; set { if (SetProperty(ref _dhDhb, value)) RecalculateDomiarH(); } }
+    private string _dhD = ""; public string DhD { get => _dhD; set { if (SetProperty(ref _dhD, value)) RecalculateDomiarH(); } }
+    private string _dhV = ""; public string DhV { get => _dhV; set { if (SetProperty(ref _dhV, value)) RecalculateDomiarH(); } }
+    private string _dhI = "1.5"; public string DhI { get => _dhI; set { if (SetProperty(ref _dhI, value)) RecalculateDomiarH(); } }
+    private string _dhT = "0"; public string DhT { get => _dhT; set { if (SetProperty(ref _dhT, value)) RecalculateDomiarH(); } }
+    private string? _dhPointA; public string? DhPointA { get => _dhPointA; set { if (SetProperty(ref _dhPointA, value)) { ApplyPointXYH(value, (_, _, h) => { if (!string.IsNullOrEmpty(h)) DhHa = h; }); RecalculateDomiarH(); } } }
+    private string? _dhPointB; public string? DhPointB { get => _dhPointB; set { if (SetProperty(ref _dhPointB, value)) { ApplyPointXYH(value, (_, _, h) => { if (!string.IsNullOrEmpty(h)) DhHb = h; }); RecalculateDomiarH(); } } }
+    private string _dhResultNumber = ""; public string DhResultNumber { get => _dhResultNumber; set => SetProperty(ref _dhResultNumber, value); }
+    private string _dhResultH = ""; public string DhResultH { get => _dhResultH; private set => SetProperty(ref _dhResultH, value); }
+    private string _dhStatus = ""; public string DhStatus { get => _dhStatus; private set => SetProperty(ref _dhStatus, value); }
+    private bool _canSaveDh; public bool CanSaveDh { get => _canSaveDh; private set => SetProperty(ref _canSaveDh, value); }
+
+    private void OnDomiarHOpened()
+    {
+        DhResultNumber = GetNextAvailablePointNumber();
+        OnPropertyChanged(nameof(CalcPointChoices));
+        OnPropertyChanged(nameof(DomiarHModeOptions));
+        RecalculateDomiarH();
+    }
+
+    private void RecalculateDomiarH()
+    {
+        try
+        {
+            HeightIntersectionCalculator.Result r;
+            if (IsDomiarHOffset)
+            {
+                if (!TryReadCoordinate(DhHa, out double ha) || !TryReadCoordinate(DhDha, out double dha))
+                    throw new FormatException("Podaj H_A i ΔH.");
+                r = HeightIntersectionCalculator.HeightOffset(ha, dha);
+            }
+            else if (IsDomiarHIntersection)
+            {
+                if (!TryReadCoordinate(DhHa, out double ha) || !TryReadCoordinate(DhDha, out double dha) ||
+                    !TryReadCoordinate(DhHb, out double hb) || !TryReadCoordinate(DhDhb, out double dhb))
+                    throw new FormatException("Podaj H i ΔH z obu stanowisk.");
+                r = HeightIntersectionCalculator.HeightIntersection(ha, dha, hb, dhb);
+            }
+            else
+            {
+                if (!TryReadCoordinate(DhHa, out double ha) || !TryReadCoordinate(DhD, out double d) ||
+                    !TryReadCoordinate(DhV, out double v) || !TryReadCoordinate(DhI, out double i) ||
+                    !TryReadCoordinate(DhT, out double t))
+                    throw new FormatException("Podaj H, D, v, i, t.");
+                r = HeightIntersectionCalculator.FromVerticalAngle(ha, d,
+                    IntersectionCalculator.ToRadians(v, UseGons), i, t);
+            }
+            DhResultH = Fmt(r.H); CanSaveDh = true; DhStatus = r.Summary;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
+        {
+            DhResultH = ""; CanSaveDh = false; DhStatus = ex.Message;
+        }
+    }
+
+    public void SaveDomiarHResult()
+    {
+        if (!CanSaveDh) return;
+        string number = DhResultNumber.Trim();
+        if (string.IsNullOrWhiteSpace(number)) { DhStatus = LocalizationService.Translate("Podaj numer punktu."); return; }
+        int idx = -1;
+        for (int i = 0; i < Points.Count; i++)
+        {
+            if (string.Equals(Points[i].Number, number, StringComparison.Ordinal)) { idx = i; break; }
+        }
+        if (!TryNormalizeCoordinate(DhResultH, out string nh))
+        { DhStatus = LocalizationService.Translate("Zła wysokość."); return; }
+
+        if (idx >= 0)
+        {
+            var old = Points[idx];
+            Points[idx] = old with { H = nh };
+        }
+        else
+        {
+            Points.Add(new SurveyPoint(number, "0", "0", nh, "DH"));
+        }
+        if (!SavePoints(CreateOperationHistoryEntry("Domiar wysokościowy", DhStatus, new { Number = number, H = nh })))
+        {
+            DhStatus = LocalizationService.Translate("Zapis nieudany.");
+            return;
+        }
+        CloseDomiarHWindow();
+        RefreshPointCoordinateDisplays();
+    }
+
+    // ── Kalibracja GNSS ──────────────────────────────────────────────────────
+    private static readonly string[] KalibracjaModeKeys = ["Helmert 2D", "Afiniczna 2D"];
+    public IReadOnlyList<string> KalibracjaModeOptions => KalibracjaModeKeys.Select(LocalizationService.Translate).ToArray();
+    private string _selectedKalibracjaMode = KalibracjaModeKeys[0];
+    public string SelectedKalibracjaMode
+    {
+        get => LocalizationService.Translate(_selectedKalibracjaMode);
+        set
+        {
+            string key = KalibracjaModeKeys.FirstOrDefault(m => m == value || LocalizationService.Translate(m) == value) ?? KalibracjaModeKeys[0];
+            SetProperty(ref _selectedKalibracjaMode, key);
+        }
+    }
+    public ObservableCollection<GnssCalibrationPairRow> KalibracjaPairs { get; } = [];
+    public ObservableCollection<string> KalibracjaResidualLines { get; } = [];
+    private string _kalibracjaStatus = ""; public string KalibracjaStatus { get => _kalibracjaStatus; private set => SetProperty(ref _kalibracjaStatus, value); }
+    private string _kalibracjaParams = ""; public string KalibracjaParams { get => _kalibracjaParams; private set => SetProperty(ref _kalibracjaParams, value); }
+    private bool _canApplyKalibracja; public bool CanApplyKalibracja { get => _canApplyKalibracja; private set => SetProperty(ref _canApplyKalibracja, value); }
+    private GnssLocalCalibrationCalculator.CalibrationResult? _lastKalibracja;
+
+    private void OnKalibracjaGnssOpened()
+    {
+        if (KalibracjaPairs.Count == 0)
+        {
+            KalibracjaPairs.Add(new GnssCalibrationPairRow());
+            KalibracjaPairs.Add(new GnssCalibrationPairRow());
+        }
+        OnPropertyChanged(nameof(CalcPointChoices));
+        CanApplyKalibracja = false;
+    }
+
+    public void AddKalibracjaPair() => KalibracjaPairs.Add(new GnssCalibrationPairRow());
+    public void RemoveKalibracjaPair(GnssCalibrationPairRow row) => KalibracjaPairs.Remove(row);
+
+    public void FillKalibracjaFromPointNumbers()
+    {
+        foreach (GnssCalibrationPairRow row in KalibracjaPairs)
+        {
+            ApplyPointXY(row.GnssPoint, (x, y) => { row.GnssX = x; row.GnssY = y; });
+            ApplyPointXY(row.ControlPoint, (x, y) => { row.ControlX = x; row.ControlY = y; });
+        }
+        KalibracjaStatus = LocalizationService.Translate("Uzupełniono współrzędne z numerów punktów projektu.");
+    }
+
+    public void OnKalibracjaGnssPointChanged(GnssCalibrationPairRow row)
+    {
+        ApplyPointXY(row.GnssPoint, (x, y) => { row.GnssX = x; row.GnssY = y; });
+    }
+
+    public void OnKalibracjaControlPointChanged(GnssCalibrationPairRow row)
+    {
+        ApplyPointXY(row.ControlPoint, (x, y) => { row.ControlX = x; row.ControlY = y; });
+    }
+
+    public void FitKalibracja()
+    {
+        try
+        {
+            var pairs = new List<GnssLocalCalibrationCalculator.Pair>();
+            foreach (GnssCalibrationPairRow row in KalibracjaPairs)
+            {
+                if (!TryReadCoordinate(row.GnssX, out double gx) || !TryReadCoordinate(row.GnssY, out double gy) ||
+                    !TryReadCoordinate(row.ControlX, out double cx) || !TryReadCoordinate(row.ControlY, out double cy))
+                    continue;
+                pairs.Add(new GnssLocalCalibrationCalculator.Pair(
+                    string.IsNullOrWhiteSpace(row.Name) ? row.GnssPoint ?? "?" : row.Name.Trim(),
+                    gx, gy, cx, cy));
+            }
+            _lastKalibracja = _selectedKalibracjaMode == KalibracjaModeKeys[0]
+                ? GnssLocalCalibrationCalculator.CalibrateHelmert(pairs)
+                : GnssLocalCalibrationCalculator.CalibrateAffine(pairs);
+            KalibracjaParams = _lastKalibracja.Value.Summary;
+            KalibracjaResidualLines.Clear();
+            foreach (var r in _lastKalibracja.Value.Residuals)
+                KalibracjaResidualLines.Add($"{r.Name}: vX={r.Vx:F4} vY={r.Vy:F4} vR={r.Vr:F4}");
+            CanApplyKalibracja = true;
+            KalibracjaStatus = LocalizationService.Translate("Kalibracja OK — przelicz zaznaczone punkty GNSS.");
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            _lastKalibracja = null; CanApplyKalibracja = false;
+            KalibracjaStatus = ex.Message;
+        }
+    }
+
+    public void ApplyKalibracjaToSelected()
+    {
+        if (_lastKalibracja is null || !CanApplyKalibracja) return;
+        if (Points.Count == 0)
+        {
+            KalibracjaStatus = LocalizationService.Translate("Brak punktów w projekcie.");
+            return;
+        }
+
+        // Punkty łączne (osnowa) — nie ruszamy; pozostałe traktujemy jako GNSS do przeliczenia.
+        var controlNames = new HashSet<string>(
+            KalibracjaPairs
+                .Select(r => r.ControlPoint)
+                .Where(n => !string.IsNullOrWhiteSpace(n))!,
+            StringComparer.Ordinal);
+
+        var src = new List<(string Number, double X, double Y)>();
+        foreach (var p in Points)
+        {
+            if (controlNames.Contains(p.Number)) continue;
+            if (!TryReadCoordinate(p.X, out double x) || !TryReadCoordinate(p.Y, out double y))
+            { KalibracjaStatus = LocalizationService.TranslateFormat("Złe współrzędne: {0}", p.Number); return; }
+            src.Add((p.Number, x, y));
+        }
+        if (src.Count == 0)
+        {
+            KalibracjaStatus = LocalizationService.Translate("Brak punktów GNSS do przeliczenia (wszystkie to punkty osnowy).");
+            return;
+        }
+
+        var transformed = GnssLocalCalibrationCalculator.TransformPoints(_lastKalibracja.Value, src);
+        var map = transformed.ToDictionary(t => t.Number, t => t, StringComparer.Ordinal);
+        var updated = Points.Select(p =>
+        {
+            if (!map.TryGetValue(p.Number, out var t)) return p;
+            return p with
+            {
+                X = t.X.ToString("R", CultureInfo.InvariantCulture),
+                Y = t.Y.ToString("R", CultureInfo.InvariantCulture)
+            };
+        }).ToList();
+        Points.Clear();
+        foreach (var p in updated) Points.Add(p);
+        if (!SavePoints(CreateOperationHistoryEntry("Kalibracja GNSS", KalibracjaParams, new { Count = src.Count })))
+        {
+            KalibracjaStatus = LocalizationService.Translate("Zapis nieudany.");
+            return;
+        }
+        KalibracjaStatus = LocalizationService.TranslateFormat("Przeliczono {0} punktów GNSS.", src.Count);
+        RefreshPointCoordinateDisplays();
+    }
+
+    // ── Raporty klasyczne ────────────────────────────────────────────────────
+    public ObservableCollection<string> RaportyEllipseLines { get; } = [];
+    private string _raportyProtocol = ""; public string RaportyProtocol { get => _raportyProtocol; private set => SetProperty(ref _raportyProtocol, value); }
+    private string _raportyStatus = ""; public string RaportyStatus { get => _raportyStatus; private set => SetProperty(ref _raportyStatus, value); }
+    private string _raportySigma0 = ""; public string RaportySigma0 { get => _raportySigma0; private set => SetProperty(ref _raportySigma0, value); }
+
+    private void OnRaportyOpened()
+    {
+        RaportyStatus = LocalizationService.Translate(
+            "Uruchom raport na podstawie bieżących obserwacji i punktów sieci (jak w Wyrównaniu).");
+    }
+
+    public void GenerateClassicalReport()
+    {
+        try
+        {
+            if (!TryBuildAdjustmentInput(out var points, out var observations, out string? error))
+            {
+                RaportyProtocol = "";
+                RaportyEllipseLines.Clear();
+                RaportyStatus = error ?? LocalizationService.Translate("Nie można zbudować układu obserwacji.");
+                return;
+            }
+
+            var adjustment = NetworkLeastSquaresAdjuster.Adjust(points, observations);
+            // Użyj współrzędnych wyrównanych do elips
+            var adjustedPoints = points.Select(p =>
+            {
+                var a = adjustment.Points.First(x => x.Number == p.Number);
+                return new NetworkLeastSquaresAdjuster.Point(p.Number, a.X, a.Y, p.IsFixed);
+            }).ToList();
+            var report = ClassicalReportBuilder.BuildFromAdjustment(adjustment, adjustedPoints, observations);
+
+            RaportySigma0 = Fmt(report.Sigma0);
+            RaportyProtocol = report.ProtocolText;
+            RaportyEllipseLines.Clear();
+            foreach (var e in report.Ellipses)
+            {
+                double phiGon = e.OrientationRadians * 200.0 / Math.PI;
+                RaportyEllipseLines.Add(
+                    $"{e.PointNumber}: a={e.SemiMajorMeters:F4} b={e.SemiMinorMeters:F4} φ={phiGon:F2}ᵍ mP={e.Mp:F4}");
+            }
+            RaportyStatus = report.Summary;
+
+            AdjustmentStatus = adjustment.Summary;
+            AdjustmentStats =
+                $"n={adjustment.ObservationCount} u={adjustment.UnknownCount} r={adjustment.Redundancy} m₀={adjustment.Sigma0:F4}";
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            RaportyProtocol = "";
+            RaportyEllipseLines.Clear();
+            RaportyStatus = ex.Message;
+        }
+    }
+}
+

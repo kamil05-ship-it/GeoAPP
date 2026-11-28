@@ -52,6 +52,16 @@ public partial class ObliczeniaView : UserControl
     private Rect _adjustmentRestoreBounds;
     private Rect _geoportalRestoreBounds;
     private Rect _statykaRestoreBounds;
+    private Rect _domiarRestoreBounds;
+    private Rect _wciecieWsteczRestoreBounds;
+    private Rect _przeciecieRestoreBounds;
+    private Rect _helmertRestoreBounds;
+    private Rect _objetosciRestoreBounds;
+    private Rect _niwelacjaRestoreBounds;
+    private Rect _tachymetriaRestoreBounds;
+    private Rect _domiarHRestoreBounds;
+    private Rect _kalibracjaGnssRestoreBounds;
+    private Rect _raportyRestoreBounds;
 
     public ObliczeniaView()
     {
@@ -71,6 +81,7 @@ public partial class ObliczeniaView : UserControl
         ViewModel?.RefreshAdjustmentLocalization();
         ViewModel?.RefreshGeoportalLocalization();
         ViewModel?.RefreshStatykaLocalization();
+        ViewModel?.RefreshCalcModulesLocalization();
     }
 
     private void OpenObservations_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
@@ -1155,6 +1166,304 @@ public partial class ObliczeniaView : UserControl
 
     private void AddPointTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
         BeginDrag(AddPointWindow, e);
+
+
+    private void OpenDomiar_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenDomiarWindow();
+
+    private void CloseDomiar_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseDomiarWindow();
+
+    private void MinimizeDomiar_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeDomiarWindow();
+
+    private void RestoreDomiar_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreDomiarWindow();
+
+    private void MaximizeDomiar_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(DomiarWindow, ref _domiarRestoreBounds,
+            ViewModel?.IsDomiarWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsDomiarWindowMaximized = value; });
+    }
+
+    private void DomiarWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(DomiarWindow, e);
+
+    private void DomiarResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(DomiarWindow, sender, e, ViewModel?.IsDomiarWindowMaximized == true);
+
+
+    private void OpenWciecieWstecz_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenWciecieWsteczWindow();
+
+    private void CloseWciecieWstecz_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseWciecieWsteczWindow();
+
+    private void MinimizeWciecieWstecz_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeWciecieWsteczWindow();
+
+    private void RestoreWciecieWstecz_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreWciecieWsteczWindow();
+
+    private void MaximizeWciecieWstecz_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(WciecieWsteczWindow, ref _wciecieWsteczRestoreBounds,
+            ViewModel?.IsWciecieWsteczWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsWciecieWsteczWindowMaximized = value; });
+    }
+
+    private void WciecieWsteczWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(WciecieWsteczWindow, e);
+
+    private void WciecieWsteczResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(WciecieWsteczWindow, sender, e, ViewModel?.IsWciecieWsteczWindowMaximized == true);
+
+
+    private void OpenPrzeciecie_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenPrzeciecieWindow();
+
+    private void ClosePrzeciecie_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.ClosePrzeciecieWindow();
+
+    private void MinimizePrzeciecie_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizePrzeciecieWindow();
+
+    private void RestorePrzeciecie_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestorePrzeciecieWindow();
+
+    private void MaximizePrzeciecie_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(PrzeciecieWindow, ref _przeciecieRestoreBounds,
+            ViewModel?.IsPrzeciecieWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsPrzeciecieWindowMaximized = value; });
+    }
+
+    private void PrzeciecieWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(PrzeciecieWindow, e);
+
+    private void PrzeciecieResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(PrzeciecieWindow, sender, e, ViewModel?.IsPrzeciecieWindowMaximized == true);
+
+
+    private void OpenHelmert_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenHelmertWindow();
+
+    private void CloseHelmert_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseHelmertWindow();
+
+    private void MinimizeHelmert_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeHelmertWindow();
+
+    private void RestoreHelmert_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreHelmertWindow();
+
+    private void MaximizeHelmert_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(HelmertWindow, ref _helmertRestoreBounds,
+            ViewModel?.IsHelmertWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsHelmertWindowMaximized = value; });
+    }
+
+    private void HelmertWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(HelmertWindow, e);
+
+    private void HelmertResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(HelmertWindow, sender, e, ViewModel?.IsHelmertWindowMaximized == true);
+
+
+    private void OpenObjetosci_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenObjetosciWindow();
+
+    private void CloseObjetosci_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseObjetosciWindow();
+
+    private void MinimizeObjetosci_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeObjetosciWindow();
+
+    private void RestoreObjetosci_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreObjetosciWindow();
+
+    private void MaximizeObjetosci_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(ObjetosciWindow, ref _objetosciRestoreBounds,
+            ViewModel?.IsObjetosciWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsObjetosciWindowMaximized = value; });
+    }
+
+    private void ObjetosciWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(ObjetosciWindow, e);
+
+    private void ObjetosciResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(ObjetosciWindow, sender, e, ViewModel?.IsObjetosciWindowMaximized == true);
+
+
+    private void OpenNiwelacja_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenNiwelacjaWindow();
+
+    private void CloseNiwelacja_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseNiwelacjaWindow();
+
+    private void MinimizeNiwelacja_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeNiwelacjaWindow();
+
+    private void RestoreNiwelacja_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreNiwelacjaWindow();
+
+    private void MaximizeNiwelacja_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(NiwelacjaWindow, ref _niwelacjaRestoreBounds,
+            ViewModel?.IsNiwelacjaWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsNiwelacjaWindowMaximized = value; });
+    }
+
+    private void NiwelacjaWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(NiwelacjaWindow, e);
+
+    private void NiwelacjaResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(NiwelacjaWindow, sender, e, ViewModel?.IsNiwelacjaWindowMaximized == true);
+
+
+    private void OpenTachymetria_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenTachymetriaWindow();
+
+    private void CloseTachymetria_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseTachymetriaWindow();
+
+    private void MinimizeTachymetria_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeTachymetriaWindow();
+
+    private void RestoreTachymetria_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreTachymetriaWindow();
+
+    private void MaximizeTachymetria_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(TachymetriaWindow, ref _tachymetriaRestoreBounds,
+            ViewModel?.IsTachymetriaWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsTachymetriaWindowMaximized = value; });
+    }
+
+    private void TachymetriaWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(TachymetriaWindow, e);
+
+    private void TachymetriaResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(TachymetriaWindow, sender, e, ViewModel?.IsTachymetriaWindowMaximized == true);
+
+
+    private void OpenDomiarH_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenDomiarHWindow();
+
+    private void CloseDomiarH_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseDomiarHWindow();
+
+    private void MinimizeDomiarH_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeDomiarHWindow();
+
+    private void RestoreDomiarH_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreDomiarHWindow();
+
+    private void MaximizeDomiarH_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(DomiarHWindow, ref _domiarHRestoreBounds,
+            ViewModel?.IsDomiarHWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsDomiarHWindowMaximized = value; });
+    }
+
+    private void DomiarHWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(DomiarHWindow, e);
+
+    private void DomiarHResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(DomiarHWindow, sender, e, ViewModel?.IsDomiarHWindowMaximized == true);
+
+
+    private void OpenKalibracjaGnss_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenKalibracjaGnssWindow();
+
+    private void CloseKalibracjaGnss_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseKalibracjaGnssWindow();
+
+    private void MinimizeKalibracjaGnss_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeKalibracjaGnssWindow();
+
+    private void RestoreKalibracjaGnss_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreKalibracjaGnssWindow();
+
+    private void MaximizeKalibracjaGnss_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(KalibracjaGnssWindow, ref _kalibracjaGnssRestoreBounds,
+            ViewModel?.IsKalibracjaGnssWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsKalibracjaGnssWindowMaximized = value; });
+    }
+
+    private void KalibracjaGnssWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(KalibracjaGnssWindow, e);
+
+    private void KalibracjaGnssResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(KalibracjaGnssWindow, sender, e, ViewModel?.IsKalibracjaGnssWindowMaximized == true);
+
+
+    private void OpenRaporty_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenRaportyWindow();
+
+    private void CloseRaporty_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseRaportyWindow();
+
+    private void MinimizeRaporty_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeRaportyWindow();
+
+    private void RestoreRaporty_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreRaportyWindow();
+
+    private void MaximizeRaporty_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(RaportyWindow, ref _raportyRestoreBounds,
+            ViewModel?.IsRaportyWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsRaportyWindowMaximized = value; });
+    }
+
+    private void RaportyWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(RaportyWindow, e);
+
+    private void RaportyResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(RaportyWindow, sender, e, ViewModel?.IsRaportyWindowMaximized == true);
+
+
+    private void SaveDomiar_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.SaveDomiarResult();
+    private void SaveWciecieWstecz_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.SaveWciecieWsteczResult();
+    private void SavePrzeciecie_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.SavePrzeciecieResult();
+    private void AddHelmertPair_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.AddHelmertPair();
+    private void RemoveHelmertPair_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: HelmertPairRow row }) ViewModel?.RemoveHelmertPair(row);
+    }
+    private void FitHelmert_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.FitHelmertTransform();
+    private void ApplyHelmert_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.ApplyHelmertToSelectedPoints();
+    private void AddAreaVertex_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.AddAreaVertex();
+    private void RemoveAreaVertex_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: PolygonVertexRow row }) ViewModel?.RemoveAreaVertex(row);
+    }
+    private void FillAreaFromPointNumbers_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.FillAreaVerticesFromPointNumbers();
+    private void ComputeArea_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.ComputeArea();
+    private void ComputeVolume_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.ComputeVolume();
+    private void AddLevelingSight_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.AddLevelingSight();
+    private void RemoveLevelingSight_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: LevelingSightRow row }) ViewModel?.RemoveLevelingSight(row);
+    }
+    private void RunLeveling_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.RunLeveling();
+    private void SaveLeveling_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.SaveLevelingHeights();
+    private void SaveTachymetria_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.SaveTachymetriaResult();
+    private void SaveDomiarH_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.SaveDomiarHResult();
+    private void AddKalibracjaPair_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.AddKalibracjaPair();
+    private void RemoveKalibracjaPair_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: GnssCalibrationPairRow row }) ViewModel?.RemoveKalibracjaPair(row);
+    }
+    private void FillKalibracjaFromNumbers_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.FillKalibracjaFromPointNumbers();
+    private void FitKalibracja_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.FitKalibracja();
+    private void ApplyKalibracja_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.ApplyKalibracjaToSelected();
+    private void GenerateRaporty_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.GenerateClassicalReport();
 
     private void BeginDrag(Border window, PointerPressedEventArgs e)
     {

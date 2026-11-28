@@ -1,0 +1,48 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+
+namespace GeoAPP.Models;
+
+public partial class NamedCoordRow : ObservableObject
+{
+    [ObservableProperty] private string _name = "";
+    [ObservableProperty] private string _x = "";
+    [ObservableProperty] private string _y = "";
+    [ObservableProperty] private string _h = "";
+}
+
+public partial class HelmertPairRow : ObservableObject
+{
+    [ObservableProperty] private string _name = "";
+    [ObservableProperty] private string _sourceX = "";
+    [ObservableProperty] private string _sourceY = "";
+    [ObservableProperty] private string _targetX = "";
+    [ObservableProperty] private string _targetY = "";
+}
+
+public partial class LevelingSightRow : ObservableObject
+{
+    [ObservableProperty] private string _fromStation = "";
+    [ObservableProperty] private string _toPoint = "";
+    [ObservableProperty] private string _backsight = "";
+    [ObservableProperty] private string _foresight = "";
+    [ObservableProperty] private string _distance = "";
+}
+
+public partial class PolygonVertexRow : ObservableObject
+{
+    [ObservableProperty] private string? _pointNumber;
+    [ObservableProperty] private string _x = "";
+    [ObservableProperty] private string _y = "";
+    [ObservableProperty] private string _h = "";
+}
+
+public partial class GnssCalibrationPairRow : ObservableObject
+{
+    [ObservableProperty] private string _name = "";
+    [ObservableProperty] private string? _gnssPoint;
+    [ObservableProperty] private string _gnssX = "";
+    [ObservableProperty] private string _gnssY = "";
+    [ObservableProperty] private string? _controlPoint;
+    [ObservableProperty] private string _controlX = "";
+    [ObservableProperty] private string _controlY = "";
+}

@@ -165,6 +165,85 @@ public static class NetworkLeastSquaresAdjuster
         throw new InvalidOperationException("Wyrównanie nie zbiegło się w zadanej liczbie iteracji.");
     }
 
+    /// <summary>
+    /// Elipsy błędów 1σ z Q = N⁻¹ po ostatniej iteracji (współrzędne jak po <see cref="Adjust"/>).
+    /// </summary>
+    public static (IReadOnlyList<ClassicalReportBuilder.ErrorEllipse> Ellipses, double[,] Qxx)
+        ComputeErrorEllipses(
+            IReadOnlyList<Point> points,
+            IReadOnlyList<Observation> observations,
+            double sigma0)
+    {
+        ValidateObservationPoints(points, observations);
+
+        var coords = points.ToDictionary(
+            p => p.Number,
+            p => (X: p.X, Y: p.Y, p.IsFixed),
+            StringComparer.Ordinal);
+
+        var directionStations = observations
+            .Where(o => o.Kind == ObservationKind.Direction)
+            .Select(o => o.Station)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToList();
+
+        var orientations = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (string station in directionStations)
+            orientations[station] = EstimateInitialOrientation(station, coords, observations);
+
+        var freePointNumbers = points.Where(p => !p.IsFixed).Select(p => p.Number).ToList();
+        int unknownCount = freePointNumbers.Count * 2 + directionStations.Count;
+        if (unknownCount == 0)
+            return ([], new double[0, 0]);
+
+        // Jedna iteracja jakobianu w bieżących współrzędnych (po Adjust).
+        var (a, pWeights, _, _) = BuildDesign(
+            freePointNumbers, directionStations, coords, orientations, observations);
+
+        var nMatrix = new double[unknownCount, unknownCount];
+        for (int i = 0; i < observations.Count; i++)
+        {
+            double w = pWeights[i];
+            for (int c = 0; c < unknownCount; c++)
+            {
+                for (int r = 0; r < unknownCount; r++)
+                    nMatrix[r, c] += a[i, r] * w * a[i, c];
+            }
+        }
+
+        double[,] qxx = DenseLinearAlgebra.InvertSymmetricPositiveDefinite(nMatrix);
+        double s0 = Math.Max(sigma0, 0);
+        var ellipses = new List<ClassicalReportBuilder.ErrorEllipse>(freePointNumbers.Count);
+
+        for (int i = 0; i < freePointNumbers.Count; i++)
+        {
+            int ix = i * 2;
+            int iy = i * 2 + 1;
+            double qxxVal = qxx[ix, ix];
+            double qyyVal = qxx[iy, iy];
+            double qxyVal = qxx[ix, iy];
+
+            double mx = s0 * Math.Sqrt(Math.Max(0, qxxVal));
+            double my = s0 * Math.Sqrt(Math.Max(0, qyyVal));
+            double mp = Math.Sqrt(mx * mx + my * my);
+
+            // Elipsa: λ = ½(Qxx+Qyy) ± ½√((Qxx−Qyy)²+4Qxy²)
+            double trace = qxxVal + qyyVal;
+            double disc = Math.Sqrt(Math.Max(0, (qxxVal - qyyVal) * (qxxVal - qyyVal) + 4.0 * qxyVal * qxyVal));
+            double l1 = 0.5 * (trace + disc);
+            double l2 = 0.5 * (trace - disc);
+            double aAxis = s0 * Math.Sqrt(Math.Max(0, l1));
+            double bAxis = s0 * Math.Sqrt(Math.Max(0, l2));
+            double orientation = 0.5 * Math.Atan2(2.0 * qxyVal, qxxVal - qyyVal);
+
+            ellipses.Add(new ClassicalReportBuilder.ErrorEllipse(
+                freePointNumbers[i], aAxis, bAxis, orientation, mx, my, mp));
+        }
+
+        return (ellipses, qxx);
+    }
+
     private static void ValidateObservationPoints(
         IReadOnlyList<Point> points,
         IReadOnlyList<Observation> observations)
