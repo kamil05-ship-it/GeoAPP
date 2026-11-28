@@ -1,3 +1,14 @@
+Nowości w wersji 0.0.22:
+• Trasowanie: miary bieżące / pikietaż, skrzyżowania osi (prosta–prosta, prosta–łuk), parametry łuku (R,T,L,α), profil podłużny
+• Porównanie zbiorów współrzędnych: ΔX/ΔY/ΔH, RMS, outliers; match po nazwie / odległości; kontrola zgodności z osnową
+• Uśrednianie wieloepokowe z odrzuceniem grubych błędów (3σ)
+• Raporty i operaty: protokół G-7, szablony stanowiska / ciągu; eksport TXT/RTF/DOCX/PDF; zestawienie CSV/XLSX
+• Eksport/import: GeoLab-like, LandXML lite, TXT/CSV konfigurowalny, wyniki MNW (Qxx/elipsy/poprawki)
+• Transformacje między układami EPSG (poza Helmertem lokalnym)
+• Obliczenia działek z numeracją graniczników
+• Wyrównanie sieci niwelacyjnej (MNW ΔH)
+• Kalkulator geodezyjny: zadanie odwrotne/wprost, azymut, długość, zasłona/offset
+
 Nowości w wersji 0.0.21:
 • Wolne stanowisko / resekcja — warianty kątowa (kierunki/kąty), liniowa, mieszana z nadliczbowymi (zakładka Wcięcia)
 • Wyrównanie lokalne stanowiska: m₀, elipsa błędów, residua, protokół tekstowy
