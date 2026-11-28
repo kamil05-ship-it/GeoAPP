@@ -111,31 +111,54 @@
                                 <TextBlock Text="Wcięcie liniowo-kątowe" FontSize="10" Foreground="LightGray"/>
                             </StackPanel>
                         </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="110" Height="68"
+                                Click="OpenWciecieWstecz_Click">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="↻" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Wcięcie wstecz" FontSize="10" Foreground="LightGray"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
+                                Click="OpenDomiarH_Click">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="⇅" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Domiar wysokościowy" FontSize="10" Foreground="LightGray"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
 
                     <StackPanel IsVisible="{Binding IsPomiaryTab}" Orientation="Horizontal" Spacing="4">
-                        <Button Background="Transparent" BorderThickness="0" Width="86" Height="68">
+                        <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
+                                Click="OpenDomiar_Click">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
-                                <TextBlock Text="↔" FontSize="22" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Odległość" FontSize="10" Foreground="LightGray"/>
+                                <TextBlock Text="⊥" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Domiar liniowy / ort." FontSize="10" Foreground="LightGray"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
                         </Button>
-                        <Button Background="Transparent" BorderThickness="0" Width="76" Height="68">
+                        <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
+                                Click="OpenPrzeciecie_Click">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
-                                <TextBlock Text="∠" FontSize="22" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Kąt" FontSize="10" Foreground="LightGray"/>
+                                <TextBlock Text="✕" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Przecięcie prostych/łuków" FontSize="10" Foreground="LightGray"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
                         </Button>
-                        <Button Background="Transparent" BorderThickness="0" Width="76" Height="68">
+                        <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
+                                Click="OpenObjetosci_Click">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
-                                <TextBlock Text="↗" FontSize="22" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Azimut" FontSize="10" Foreground="LightGray"/>
+                                <TextBlock Text="⬡" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Objętości / powierzchnie" FontSize="10" Foreground="LightGray"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
                         </Button>
-                        <Button Background="Transparent" BorderThickness="0" Width="100" Height="68">
+                        <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
+                                Click="OpenTachymetria_Click">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
-                                <TextBlock Text="↕" FontSize="22" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Różnica wysokości" FontSize="10" Foreground="LightGray"/>
+                                <TextBlock Text="⊿" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Tachymetria" FontSize="10" Foreground="LightGray"/>
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -184,6 +207,23 @@
                                            TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
                         </Button>
+
+                        <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
+                                Click="OpenNiwelacja_Click">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="≡" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Niwelacja geometryczna" FontSize="10" Foreground="LightGray"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="110" Height="68"
+                                Click="OpenRaporty_Click">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="¶" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Raporty klasyczne" FontSize="10" Foreground="LightGray"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                         <Button Background="Transparent" BorderThickness="0" Width="86" Height="68">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
                                 <TextBlock Text="✓" FontSize="22" HorizontalAlignment="Center"/>
@@ -214,6 +254,15 @@
                             <StackPanel VerticalAlignment="Center" Spacing="4">
                                 <TextBlock Text="≈" FontSize="22" HorizontalAlignment="Center"/>
                                 <TextBlock Text="Wyrównanie lokalne" FontSize="10" Foreground="LightGray"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    
+                        <Button Background="Transparent" BorderThickness="0" Width="130" Height="68"
+                                Click="OpenKalibracjaGnss_Click">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="◎" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Kalibracja GNSS ↔ osnowa" FontSize="10" Foreground="LightGray"
                                            TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
                         </Button>
@@ -263,6 +312,15 @@
                             <StackPanel VerticalAlignment="Center" Spacing="4">
                                 <TextBlock Text="×" FontSize="22" HorizontalAlignment="Center"/>
                                 <TextBlock Text="Usuń" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                    
+                        <Button Background="Transparent" BorderThickness="0" Width="130" Height="68"
+                                Click="OpenHelmert_Click">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="⟷" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Helmert / afiniczna" FontSize="10" Foreground="LightGray"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -1735,6 +1793,771 @@
                     </Grid>
                 </Border>
 
+
+                <Border x:Name="DomiarWindow"
+                        Canvas.Left="40" Canvas.Top="20" Width="560" Height="560"
+                        MinWidth="420" MinHeight="320"
+                        IsVisible="{Binding IsDomiarWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="DomiarWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding DomiarWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeDomiar_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeDomiar_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseDomiar_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,10" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+
+                                <ComboBox ItemsSource="{Binding DomiarModeOptions}" SelectedItem="{Binding SelectedDomiarMode, Mode=TwoWay}"/>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Punkt A" Foreground="LightGray"/>
+                                        <ComboBox ItemsSource="{Binding CalcPointChoices}" SelectedItem="{Binding DomiarPointA, Mode=TwoWay}"/>
+                                        <TextBox PlaceholderText="X" Text="{Binding DomiarAx, Mode=TwoWay}"/>
+                                        <TextBox PlaceholderText="Y" Text="{Binding DomiarAy, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="Punkt B" Foreground="LightGray"/>
+                                        <ComboBox ItemsSource="{Binding CalcPointChoices}" SelectedItem="{Binding DomiarPointB, Mode=TwoWay}"/>
+                                        <TextBox PlaceholderText="X" Text="{Binding DomiarBx, Mode=TwoWay}"/>
+                                        <TextBox PlaceholderText="Y" Text="{Binding DomiarBy, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel IsVisible="{Binding IsDomiarOrthogonal}" Spacing="6">
+                                    <TextBox PlaceholderText="Odcięta l [m]" Text="{Binding DomiarStation, Mode=TwoWay}"/>
+                                    <TextBox PlaceholderText="Rzędna d [m]" Text="{Binding DomiarOffset, Mode=TwoWay}"/>
+                                    <ComboBox ItemsSource="{Binding DomiarSideOptions}" SelectedItem="{Binding SelectedDomiarSide, Mode=TwoWay}"/>
+                                </StackPanel>
+                                <TextBox IsVisible="{Binding !IsDomiarOrthogonal}" PlaceholderText="Odległość s [m]" Text="{Binding DomiarDistance, Mode=TwoWay}"/>
+                                <ComboBox ItemsSource="{Binding CalcAngleUnitOptions}" SelectedItem="{Binding SelectedCalcAngleUnit, Mode=TwoWay}"/>
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                                    <TextBox PlaceholderText="Nr" Text="{Binding DomiarResultNumber, Mode=TwoWay}"/>
+                                    <TextBox Grid.Column="1" PlaceholderText="Kod" Text="{Binding DomiarResultCode, Mode=TwoWay}"/>
+                                    <TextBox Grid.Column="2" PlaceholderText="H" Text="{Binding DomiarResultH, Mode=TwoWay}"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <TextBox PlaceholderText="X" Text="{Binding DomiarResultX}" IsReadOnly="True"/>
+                                    <TextBox Grid.Column="1" PlaceholderText="Y" Text="{Binding DomiarResultY}" IsReadOnly="True"/>
+                                </Grid>
+                                <TextBlock Text="{Binding DomiarStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Anuluj" Click="CloseDomiar_Click"/>
+                            <Button Content="Dodaj punkt" IsEnabled="{Binding CanSaveDomiar}" Background="#27C93F" Foreground="Black" Click="SaveDomiar_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsDomiarResizeGripVisible}"
+                            PointerPressed="DomiarResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsDomiarResizeGripVisible}"
+                            PointerPressed="DomiarResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsDomiarResizeGripVisible}"
+                            PointerPressed="DomiarResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
+
+                <Border x:Name="WciecieWsteczWindow"
+                        Canvas.Left="70" Canvas.Top="30" Width="640" Height="600"
+                        MinWidth="420" MinHeight="320"
+                        IsVisible="{Binding IsWciecieWsteczWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="WciecieWsteczWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding WciecieWsteczWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeWciecieWstecz_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeWciecieWstecz_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseWciecieWstecz_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,10" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+
+                                <ComboBox ItemsSource="{Binding WciecieWsteczModeOptions}" SelectedItem="{Binding SelectedWciecieWsteczMode, Mode=TwoWay}"/>
+                                <ComboBox ItemsSource="{Binding CalcAngleUnitOptions}" SelectedItem="{Binding SelectedCalcAngleUnit, Mode=TwoWay}"/>
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="A" Foreground="LightGray"/><ComboBox ItemsSource="{Binding CalcPointChoices}" SelectedItem="{Binding WwPointA, Mode=TwoWay}"/>
+                                        <TextBox Text="{Binding WwAx, Mode=TwoWay}"/><TextBox Text="{Binding WwAy, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="B" Foreground="LightGray"/><ComboBox ItemsSource="{Binding CalcPointChoices}" SelectedItem="{Binding WwPointB, Mode=TwoWay}"/>
+                                        <TextBox Text="{Binding WwBx, Mode=TwoWay}"/><TextBox Text="{Binding WwBy, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2" Spacing="4" IsVisible="{Binding IsPothenotMode}">
+                                        <TextBlock Text="C" Foreground="LightGray"/><ComboBox ItemsSource="{Binding CalcPointChoices}" SelectedItem="{Binding WwPointC, Mode=TwoWay}"/>
+                                        <TextBox Text="{Binding WwCx, Mode=TwoWay}"/><TextBox Text="{Binding WwCy, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="{Binding IsPothenotMode}">
+                                    <TextBox PlaceholderText="α = ∠APB" Text="{Binding WwAlpha, Mode=TwoWay}"/>
+                                    <TextBox Grid.Column="1" PlaceholderText="β = ∠BPC" Text="{Binding WwBeta, Mode=TwoWay}"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="6" IsVisible="{Binding IsHansenMode}">
+                                    <TextBox PlaceholderText="α ∠APQ" Text="{Binding WwAlpha, Mode=TwoWay}"/>
+                                    <TextBox Grid.Column="1" PlaceholderText="β ∠BPQ" Text="{Binding WwBeta, Mode=TwoWay}"/>
+                                    <TextBox Grid.Column="2" PlaceholderText="γ ∠AQP" Text="{Binding WwGamma, Mode=TwoWay}"/>
+                                    <TextBox Grid.Column="3" PlaceholderText="δ ∠BQP" Text="{Binding WwDelta, Mode=TwoWay}"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <TextBox PlaceholderText="Nr P" Text="{Binding WwResultNumber, Mode=TwoWay}"/>
+                                    <TextBox Grid.Column="1" PlaceholderText="Kod" Text="{Binding WwResultCode, Mode=TwoWay}"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <TextBox PlaceholderText="X P" Text="{Binding WwResultX}" IsReadOnly="True"/>
+                                    <TextBox Grid.Column="1" PlaceholderText="Y P" Text="{Binding WwResultY}" IsReadOnly="True"/>
+                                </Grid>
+                                <StackPanel IsVisible="{Binding IsHansenMode}" Spacing="6">
+                                    <TextBox PlaceholderText="Nr Q" Text="{Binding WwResultNumberQ, Mode=TwoWay}"/>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                        <TextBox PlaceholderText="X Q" Text="{Binding WwResultQx}" IsReadOnly="True"/>
+                                        <TextBox Grid.Column="1" PlaceholderText="Y Q" Text="{Binding WwResultQy}" IsReadOnly="True"/>
+                                    </Grid>
+                                </StackPanel>
+                                <TextBlock Text="{Binding WwStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Anuluj" Click="CloseWciecieWstecz_Click"/>
+                            <Button Content="Zapisz" IsEnabled="{Binding CanSaveWw}" Background="#27C93F" Foreground="Black" Click="SaveWciecieWstecz_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsWciecieWsteczResizeGripVisible}"
+                            PointerPressed="WciecieWsteczResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsWciecieWsteczResizeGripVisible}"
+                            PointerPressed="WciecieWsteczResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsWciecieWsteczResizeGripVisible}"
+                            PointerPressed="WciecieWsteczResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
+
+                <Border x:Name="PrzeciecieWindow"
+                        Canvas.Left="90" Canvas.Top="40" Width="620" Height="620"
+                        MinWidth="420" MinHeight="320"
+                        IsVisible="{Binding IsPrzeciecieWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="PrzeciecieWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding PrzeciecieWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizePrzeciecie_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizePrzeciecie_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="ClosePrzeciecie_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,10" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+
+                                <ComboBox ItemsSource="{Binding PrzeciecieModeOptions}" SelectedItem="{Binding SelectedPrzeciecieMode, Mode=TwoWay}"/>
+                                <TextBlock Text="Prosta A (2 punkty)" Foreground="White" FontWeight="Bold" IsVisible="{Binding !IsPrzeciecieCircleCircle}"/>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="{Binding !IsPrzeciecieCircleCircle}">
+                                    <StackPanel Spacing="4">
+                                        <ComboBox ItemsSource="{Binding CalcPointChoices}" SelectedItem="{Binding PrPickA1, Mode=TwoWay}"/>
+                                        <TextBox Text="{Binding PrA1x, Mode=TwoWay}"/><TextBox Text="{Binding PrA1y, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <ComboBox ItemsSource="{Binding CalcPointChoices}" SelectedItem="{Binding PrPickA2, Mode=TwoWay}"/>
+                                        <TextBox Text="{Binding PrA2x, Mode=TwoWay}"/><TextBox Text="{Binding PrA2y, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel IsVisible="{Binding IsPrzeciecieLineLine}" Spacing="6">
+                                    <TextBlock Text="Prosta B" Foreground="White" FontWeight="Bold"/>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                        <StackPanel Spacing="4">
+                                            <ComboBox ItemsSource="{Binding CalcPointChoices}" SelectedItem="{Binding PrPickB1, Mode=TwoWay}"/>
+                                            <TextBox Text="{Binding PrB1x, Mode=TwoWay}"/><TextBox Text="{Binding PrB1y, Mode=TwoWay}"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="4">
+                                            <ComboBox ItemsSource="{Binding CalcPointChoices}" SelectedItem="{Binding PrPickB2, Mode=TwoWay}"/>
+                                            <TextBox Text="{Binding PrB2x, Mode=TwoWay}"/><TextBox Text="{Binding PrB2y, Mode=TwoWay}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel IsVisible="{Binding !IsPrzeciecieLineLine}" Spacing="6">
+                                    <TextBlock Text="Okrąg 1" Foreground="White" FontWeight="Bold"/>
+                                    <ComboBox ItemsSource="{Binding CalcPointChoices}" SelectedItem="{Binding PrPickC1, Mode=TwoWay}"/>
+                                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+                                        <TextBox Text="{Binding PrC1x, Mode=TwoWay}" PlaceholderText="X"/><TextBox Grid.Column="1" Text="{Binding PrC1y, Mode=TwoWay}" PlaceholderText="Y"/><TextBox Grid.Column="2" Text="{Binding PrR1, Mode=TwoWay}" PlaceholderText="R"/>
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel IsVisible="{Binding IsPrzeciecieCircleCircle}" Spacing="6">
+                                    <TextBlock Text="Okrąg 2" Foreground="White" FontWeight="Bold"/>
+                                    <ComboBox ItemsSource="{Binding CalcPointChoices}" SelectedItem="{Binding PrPickC2, Mode=TwoWay}"/>
+                                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+                                        <TextBox Text="{Binding PrC2x, Mode=TwoWay}"/><TextBox Grid.Column="1" Text="{Binding PrC2y, Mode=TwoWay}"/><TextBox Grid.Column="2" Text="{Binding PrR2, Mode=TwoWay}" PlaceholderText="R"/>
+                                    </Grid>
+                                </StackPanel>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <TextBox PlaceholderText="Nr P1" Text="{Binding PrResultNumber, Mode=TwoWay}"/>
+                                    <TextBox Grid.Column="1" IsVisible="{Binding PrHasSecond}" PlaceholderText="Nr P2" Text="{Binding PrResultNumber2, Mode=TwoWay}"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <TextBox Text="{Binding PrResultX}" IsReadOnly="True"/><TextBox Grid.Column="1" Text="{Binding PrResultY}" IsReadOnly="True"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="{Binding PrHasSecond}">
+                                    <TextBox Text="{Binding PrResultX2}" IsReadOnly="True"/><TextBox Grid.Column="1" Text="{Binding PrResultY2}" IsReadOnly="True"/>
+                                </Grid>
+                                <TextBlock Text="{Binding PrStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Anuluj" Click="ClosePrzeciecie_Click"/>
+                            <Button Content="Zapisz" IsEnabled="{Binding CanSavePr}" Background="#27C93F" Foreground="Black" Click="SavePrzeciecie_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsPrzeciecieResizeGripVisible}"
+                            PointerPressed="PrzeciecieResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsPrzeciecieResizeGripVisible}"
+                            PointerPressed="PrzeciecieResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsPrzeciecieResizeGripVisible}"
+                            PointerPressed="PrzeciecieResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
+
+                <Border x:Name="HelmertWindow"
+                        Canvas.Left="50" Canvas.Top="24" Width="720" Height="560"
+                        MinWidth="420" MinHeight="320"
+                        IsVisible="{Binding IsHelmertWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="HelmertWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding HelmertWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeHelmert_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeHelmert_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseHelmert_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,10" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+
+                                <ComboBox ItemsSource="{Binding HelmertModeOptions}" SelectedItem="{Binding SelectedHelmertMode, Mode=TwoWay}"/>
+                                <TextBlock Text="Pary punktów łącznych (źródło → docelowy)" Foreground="White" FontWeight="Bold"/>
+                                <ItemsControl ItemsSource="{Binding HelmertPairs}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="70,70,70,70,70,Auto" ColumnSpacing="4" Margin="0,0,0,4">
+                                                <TextBox Text="{Binding Name, Mode=TwoWay}" PlaceholderText="Nazwa"/>
+                                                <TextBox Grid.Column="1" Text="{Binding SourceX, Mode=TwoWay}" PlaceholderText="Xs"/>
+                                                <TextBox Grid.Column="2" Text="{Binding SourceY, Mode=TwoWay}" PlaceholderText="Ys"/>
+                                                <TextBox Grid.Column="3" Text="{Binding TargetX, Mode=TwoWay}" PlaceholderText="Xt"/>
+                                                <TextBox Grid.Column="4" Text="{Binding TargetY, Mode=TwoWay}" PlaceholderText="Yt"/>
+                                                <Button Grid.Column="5" Content="−" Width="32" Click="RemoveHelmertPair_Click"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button Content="Dodaj parę" Click="AddHelmertPair_Click" HorizontalAlignment="Left"/>
+                                <TextBlock Text="{Binding HelmertParamsText}" Foreground="#7EC8E3" TextWrapping="Wrap"/>
+                                <ItemsControl ItemsSource="{Binding HelmertResidualLines}">
+                                    <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Foreground="Gray" FontSize="12"/></DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{Binding HelmertStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Zamknij" Click="CloseHelmert_Click"/>
+                            <Button Content="Dopasuj" Background="#3D7EA6" Foreground="White" Click="FitHelmert_Click"/>
+                            <Button Content="Przelicz punkty projektu" IsEnabled="{Binding CanApplyHelmert}" Background="#27C93F" Foreground="Black" Click="ApplyHelmert_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsHelmertResizeGripVisible}"
+                            PointerPressed="HelmertResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsHelmertResizeGripVisible}"
+                            PointerPressed="HelmertResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsHelmertResizeGripVisible}"
+                            PointerPressed="HelmertResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
+
+                <Border x:Name="ObjetosciWindow"
+                        Canvas.Left="80" Canvas.Top="28" Width="640" Height="520"
+                        MinWidth="420" MinHeight="320"
+                        IsVisible="{Binding IsObjetosciWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="ObjetosciWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding ObjetosciWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeObjetosci_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeObjetosci_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseObjetosci_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,10" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+
+                                <TextBlock Text="Wierzchołki wielokąta (kolejność)" Foreground="White" FontWeight="Bold"/>
+                                <ItemsControl ItemsSource="{Binding AreaVertices}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="100,90,90,90,Auto" ColumnSpacing="4" Margin="0,0,0,4">
+                                                <TextBox Text="{Binding PointNumber, Mode=TwoWay}" PlaceholderText="Nr (opc.)"/>
+                                                <TextBox Grid.Column="1" Text="{Binding X, Mode=TwoWay}" PlaceholderText="X"/>
+                                                <TextBox Grid.Column="2" Text="{Binding Y, Mode=TwoWay}" PlaceholderText="Y"/>
+                                                <TextBox Grid.Column="3" Text="{Binding H, Mode=TwoWay}" PlaceholderText="H"/>
+                                                <Button Grid.Column="4" Content="−" Width="32" Click="RemoveAreaVertex_Click"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button Content="Dodaj wierzchołek" Click="AddAreaVertex_Click" HorizontalAlignment="Left"/>
+                                <Button Content="Uzupełnij XYH z nr punktów projektu" Click="FillAreaFromPointNumbers_Click" HorizontalAlignment="Left"/>
+                                <TextBox PlaceholderText="H₀ (opcjonalnie, do objętości)" Text="{Binding AreaRefH, Mode=TwoWay}"/>
+                                <TextBlock Text="{Binding AreaResult}" Foreground="#7EC8E3" FontWeight="Bold" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding AreaStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Zamknij" Click="CloseObjetosci_Click"/>
+                            <Button Content="Powierzchnia" Background="#3D7EA6" Foreground="White" Click="ComputeArea_Click"/>
+                            <Button Content="Objętość" Background="#27C93F" Foreground="Black" Click="ComputeVolume_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsObjetosciResizeGripVisible}"
+                            PointerPressed="ObjetosciResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsObjetosciResizeGripVisible}"
+                            PointerPressed="ObjetosciResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsObjetosciResizeGripVisible}"
+                            PointerPressed="ObjetosciResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
+
+                <Border x:Name="NiwelacjaWindow"
+                        Canvas.Left="36" Canvas.Top="16" Width="720" Height="620"
+                        MinWidth="420" MinHeight="320"
+                        IsVisible="{Binding IsNiwelacjaWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="NiwelacjaWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding NiwelacjaWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeNiwelacja_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeNiwelacja_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseNiwelacja_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,10" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Punkt startowy" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding NivStartPoint, Mode=TwoWay}"/>
+                                        <TextBox PlaceholderText="H start" Text="{Binding NivStartH, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <CheckBox Content="Ciąg zamknięty / nawiązany" IsChecked="{Binding NivClosed, Mode=TwoWay}" Foreground="LightGray"/>
+                                        <TextBox IsVisible="{Binding NivClosed}" Text="{Binding NivEndPoint, Mode=TwoWay}" PlaceholderText="Punkt końcowy"/>
+                                        <TextBox IsVisible="{Binding NivClosed}" Text="{Binding NivEndH, Mode=TwoWay}" PlaceholderText="H końcowa"/>
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock Text="Odczyty BS / FS" Foreground="White" FontWeight="Bold"/>
+                                <ItemsControl ItemsSource="{Binding LevelingSights}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="70,70,70,70,70,Auto" ColumnSpacing="4" Margin="0,0,0,4">
+                                                <TextBox Text="{Binding FromStation, Mode=TwoWay}" PlaceholderText="Od"/>
+                                                <TextBox Grid.Column="1" Text="{Binding ToPoint, Mode=TwoWay}" PlaceholderText="Do"/>
+                                                <TextBox Grid.Column="2" Text="{Binding Backsight, Mode=TwoWay}" PlaceholderText="BS"/>
+                                                <TextBox Grid.Column="3" Text="{Binding Foresight, Mode=TwoWay}" PlaceholderText="FS"/>
+                                                <TextBox Grid.Column="4" Text="{Binding Distance, Mode=TwoWay}" PlaceholderText="d"/>
+                                                <Button Grid.Column="5" Content="−" Width="32" Click="RemoveLevelingSight_Click"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button Content="Dodaj odczyt" Click="AddLevelingSight_Click" HorizontalAlignment="Left"/>
+                                <ItemsControl ItemsSource="{Binding LevelingResultLines}">
+                                    <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Foreground="#7EC8E3" FontSize="12"/></DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBox Text="{Binding NivProtocol}" IsReadOnly="True" AcceptsReturn="True" Height="120" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding NivStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Zamknij" Click="CloseNiwelacja_Click"/>
+                            <Button Content="Oblicz" Background="#3D7EA6" Foreground="White" Click="RunLeveling_Click"/>
+                            <Button Content="Zapisz H" Background="#27C93F" Foreground="Black" Click="SaveLeveling_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsNiwelacjaResizeGripVisible}"
+                            PointerPressed="NiwelacjaResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsNiwelacjaResizeGripVisible}"
+                            PointerPressed="NiwelacjaResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsNiwelacjaResizeGripVisible}"
+                            PointerPressed="NiwelacjaResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
+
+                <Border x:Name="TachymetriaWindow"
+                        Canvas.Left="100" Canvas.Top="36" Width="560" Height="580"
+                        MinWidth="420" MinHeight="320"
+                        IsVisible="{Binding IsTachymetriaWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="TachymetriaWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding TachymetriaWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeTachymetria_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeTachymetria_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseTachymetria_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,10" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+
+                                <ComboBox ItemsSource="{Binding CalcAngleUnitOptions}" SelectedItem="{Binding SelectedCalcAngleUnit, Mode=TwoWay}"/>
+                                <TextBlock Text="Stanowisko" Foreground="LightGray"/>
+                                <ComboBox ItemsSource="{Binding CalcPointChoices}" SelectedItem="{Binding TachStation, Mode=TwoWay}"/>
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                                    <TextBox Text="{Binding TachSx, Mode=TwoWay}" PlaceholderText="X"/><TextBox Grid.Column="1" Text="{Binding TachSy, Mode=TwoWay}" PlaceholderText="Y"/><TextBox Grid.Column="2" Text="{Binding TachSh, Mode=TwoWay}" PlaceholderText="H"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <TextBox Text="{Binding TachS, Mode=TwoWay}" PlaceholderText="S skośna"/><TextBox Grid.Column="1" Text="{Binding TachZenith, Mode=TwoWay}" PlaceholderText="z zenitalny"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <TextBox Text="{Binding TachAzimuth, Mode=TwoWay}" PlaceholderText="Azymut"/><TextBox Grid.Column="1" Text="{Binding TachK, Mode=TwoWay}" PlaceholderText="k refrakcji"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <TextBox Text="{Binding TachI, Mode=TwoWay}" PlaceholderText="i instrument"/><TextBox Grid.Column="1" Text="{Binding TachT, Mode=TwoWay}" PlaceholderText="t tarcza"/>
+                                </Grid>
+                                <CheckBox Content="Korekcja krzywizny + refrakcji (1−k)S²/2R" IsChecked="{Binding TachApplyRefraction, Mode=TwoWay}" Foreground="LightGray"/>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <TextBox Text="{Binding TachResultNumber, Mode=TwoWay}" PlaceholderText="Nr"/><TextBox Grid.Column="1" Text="{Binding TachResultCode, Mode=TwoWay}" PlaceholderText="Kod"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                                    <TextBox Text="{Binding TachResultX}" IsReadOnly="True"/><TextBox Grid.Column="1" Text="{Binding TachResultY}" IsReadOnly="True"/><TextBox Grid.Column="2" Text="{Binding TachResultH}" IsReadOnly="True"/>
+                                </Grid>
+                                <TextBlock Text="{Binding TachStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Anuluj" Click="CloseTachymetria_Click"/>
+                            <Button Content="Dodaj punkt" IsEnabled="{Binding CanSaveTach}" Background="#27C93F" Foreground="Black" Click="SaveTachymetria_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsTachymetriaResizeGripVisible}"
+                            PointerPressed="TachymetriaResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsTachymetriaResizeGripVisible}"
+                            PointerPressed="TachymetriaResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsTachymetriaResizeGripVisible}"
+                            PointerPressed="TachymetriaResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
+
+                <Border x:Name="DomiarHWindow"
+                        Canvas.Left="110" Canvas.Top="44" Width="560" Height="520"
+                        MinWidth="420" MinHeight="320"
+                        IsVisible="{Binding IsDomiarHWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="DomiarHWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding DomiarHWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeDomiarH_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeDomiarH_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseDomiarH_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,10" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+
+                                <ComboBox ItemsSource="{Binding DomiarHModeOptions}" SelectedItem="{Binding SelectedDomiarHMode, Mode=TwoWay}"/>
+                                <ComboBox ItemsSource="{Binding CalcAngleUnitOptions}" SelectedItem="{Binding SelectedCalcAngleUnit, Mode=TwoWay}"/>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <StackPanel Spacing="4">
+                                        <ComboBox ItemsSource="{Binding CalcPointChoices}" SelectedItem="{Binding DhPointA, Mode=TwoWay}"/>
+                                        <TextBox Text="{Binding DhHa, Mode=TwoWay}" PlaceholderText="H_A"/>
+                                        <TextBox Text="{Binding DhDha, Mode=TwoWay}" PlaceholderText="ΔH z A"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4" IsVisible="{Binding IsDomiarHIntersection}">
+                                        <ComboBox ItemsSource="{Binding CalcPointChoices}" SelectedItem="{Binding DhPointB, Mode=TwoWay}"/>
+                                        <TextBox Text="{Binding DhHb, Mode=TwoWay}" PlaceholderText="H_B"/>
+                                        <TextBox Text="{Binding DhDhb, Mode=TwoWay}" PlaceholderText="ΔH z B"/>
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel IsVisible="{Binding IsDomiarHVertical}" Spacing="6">
+                                    <TextBox Text="{Binding DhD, Mode=TwoWay}" PlaceholderText="D pozioma"/>
+                                    <TextBox Text="{Binding DhV, Mode=TwoWay}" PlaceholderText="v kąt pionowy"/>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                        <TextBox Text="{Binding DhI, Mode=TwoWay}" PlaceholderText="i"/><TextBox Grid.Column="1" Text="{Binding DhT, Mode=TwoWay}" PlaceholderText="t"/>
+                                    </Grid>
+                                </StackPanel>
+                                <TextBox Text="{Binding DhResultNumber, Mode=TwoWay}" PlaceholderText="Nr punktu (nowy lub istniejący)"/>
+                                <TextBox Text="{Binding DhResultH}" IsReadOnly="True" PlaceholderText="H wynik"/>
+                                <TextBlock Text="{Binding DhStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Anuluj" Click="CloseDomiarH_Click"/>
+                            <Button Content="Zapisz H" IsEnabled="{Binding CanSaveDh}" Background="#27C93F" Foreground="Black" Click="SaveDomiarH_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsDomiarHResizeGripVisible}"
+                            PointerPressed="DomiarHResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsDomiarHResizeGripVisible}"
+                            PointerPressed="DomiarHResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsDomiarHResizeGripVisible}"
+                            PointerPressed="DomiarHResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
+
+                <Border x:Name="KalibracjaGnssWindow"
+                        Canvas.Left="30" Canvas.Top="20" Width="780" Height="560"
+                        MinWidth="420" MinHeight="320"
+                        IsVisible="{Binding IsKalibracjaGnssWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="KalibracjaGnssWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding KalibracjaGnssWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeKalibracjaGnss_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeKalibracjaGnss_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseKalibracjaGnss_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,10" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+
+                                <ComboBox ItemsSource="{Binding KalibracjaModeOptions}" SelectedItem="{Binding SelectedKalibracjaMode, Mode=TwoWay}"/>
+                                <TextBlock Text="Pary GNSS ↔ osnowa" Foreground="White" FontWeight="Bold"/>
+                                <ItemsControl ItemsSource="{Binding KalibracjaPairs}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="60,70,70,70,70,70,70,Auto" ColumnSpacing="3" Margin="0,0,0,4">
+                                                <TextBox Text="{Binding Name, Mode=TwoWay}" PlaceholderText="Nazwa"/>
+                                                <TextBox Grid.Column="1" Text="{Binding GnssPoint, Mode=TwoWay}" PlaceholderText="GNSS"/>
+                                                <TextBox Grid.Column="2" Text="{Binding GnssX, Mode=TwoWay}" PlaceholderText="Xg"/>
+                                                <TextBox Grid.Column="3" Text="{Binding GnssY, Mode=TwoWay}" PlaceholderText="Yg"/>
+                                                <TextBox Grid.Column="4" Text="{Binding ControlPoint, Mode=TwoWay}" PlaceholderText="Osnowa"/>
+                                                <TextBox Grid.Column="5" Text="{Binding ControlX, Mode=TwoWay}" PlaceholderText="Xo"/>
+                                                <TextBox Grid.Column="6" Text="{Binding ControlY, Mode=TwoWay}" PlaceholderText="Yo"/>
+                                                <Button Grid.Column="7" Content="−" Width="28" Click="RemoveKalibracjaPair_Click"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button Content="Dodaj parę" Click="AddKalibracjaPair_Click" HorizontalAlignment="Left"/>
+                                <Button Content="Uzupełnij XY z nr punktów" Click="FillKalibracjaFromNumbers_Click" HorizontalAlignment="Left"/>
+                                <TextBlock Text="{Binding KalibracjaParams}" Foreground="#7EC8E3" TextWrapping="Wrap"/>
+                                <ItemsControl ItemsSource="{Binding KalibracjaResidualLines}">
+                                    <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Foreground="Gray" FontSize="12"/></DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{Binding KalibracjaStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Zamknij" Click="CloseKalibracjaGnss_Click"/>
+                            <Button Content="Kalibruj" Background="#3D7EA6" Foreground="White" Click="FitKalibracja_Click"/>
+                            <Button Content="Przelicz GNSS" IsEnabled="{Binding CanApplyKalibracja}" Background="#27C93F" Foreground="Black" Click="ApplyKalibracja_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsKalibracjaGnssResizeGripVisible}"
+                            PointerPressed="KalibracjaGnssResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsKalibracjaGnssResizeGripVisible}"
+                            PointerPressed="KalibracjaGnssResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsKalibracjaGnssResizeGripVisible}"
+                            PointerPressed="KalibracjaGnssResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
+
+                <Border x:Name="RaportyWindow"
+                        Canvas.Left="60" Canvas.Top="18" Width="700" Height="640"
+                        MinWidth="420" MinHeight="320"
+                        IsVisible="{Binding IsRaportyWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="RaportyWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding RaportyWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeRaporty_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeRaporty_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseRaporty_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,10" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+
+                                <TextBlock Text="Raport klasyczny z wyrównania MNW (obserwacje + ciąg)." Foreground="LightGray" TextWrapping="Wrap"/>
+                                <TextBlock Text="m₀ =" Foreground="White" FontWeight="Bold"/>
+                                <TextBox Text="{Binding RaportySigma0}" IsReadOnly="True"/>
+                                <TextBlock Text="Elipsy błędów" Foreground="White" FontWeight="Bold"/>
+                                <ItemsControl ItemsSource="{Binding RaportyEllipseLines}">
+                                    <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Foreground="#7EC8E3" FontSize="12" Margin="0,2"/></DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="Protokół" Foreground="White" FontWeight="Bold"/>
+                                <TextBox Text="{Binding RaportyProtocol}" IsReadOnly="True" AcceptsReturn="True" Height="220"
+                                         TextWrapping="Wrap" FontFamily="Consolas, monospace" FontSize="11"/>
+                                <TextBlock Text="{Binding RaportyStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Zamknij" Click="CloseRaporty_Click"/>
+                            <Button Content="Generuj raport" Background="#27C93F" Foreground="Black" Click="GenerateRaporty_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsRaportyResizeGripVisible}"
+                            PointerPressed="RaportyResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsRaportyResizeGripVisible}"
+                            PointerPressed="RaportyResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsRaportyResizeGripVisible}"
+                            PointerPressed="RaportyResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
                 <StackPanel Orientation="Horizontal" Canvas.Left="12" Canvas.Bottom="12" Spacing="8">
                     <Button IsVisible="{Binding IsPointListTaskbarVisible}" Content="Lista punktów" Click="RestorePointList_Click"/>
                     <Button IsVisible="{Binding IsAddPointTaskbarVisible}" Content="Dodaj punkt" Click="RestoreAddPoint_Click"/>
@@ -1746,6 +2569,17 @@
                     <Button IsVisible="{Binding IsAdjustmentTaskbarVisible}" Content="{Binding AdjustmentWindowTitle}" Click="RestoreAdjustment_Click"/>
                     <Button IsVisible="{Binding IsGeoportalTaskbarVisible}" Content="{Binding GeoportalWindowTitle}" Click="RestoreGeoportalOsnowa_Click"/>
                     <Button IsVisible="{Binding IsStatykaTaskbarVisible}" Content="{Binding StatykaWindowTitle}" Click="RestoreStatyka_Click"/>
+
+                    <Button IsVisible="{Binding IsDomiarTaskbarVisible}" Content="{Binding DomiarWindowTitle}" Click="RestoreDomiar_Click"/>
+                    <Button IsVisible="{Binding IsWciecieWsteczTaskbarVisible}" Content="{Binding WciecieWsteczWindowTitle}" Click="RestoreWciecieWstecz_Click"/>
+                    <Button IsVisible="{Binding IsPrzeciecieTaskbarVisible}" Content="{Binding PrzeciecieWindowTitle}" Click="RestorePrzeciecie_Click"/>
+                    <Button IsVisible="{Binding IsHelmertTaskbarVisible}" Content="{Binding HelmertWindowTitle}" Click="RestoreHelmert_Click"/>
+                    <Button IsVisible="{Binding IsObjetosciTaskbarVisible}" Content="{Binding ObjetosciWindowTitle}" Click="RestoreObjetosci_Click"/>
+                    <Button IsVisible="{Binding IsNiwelacjaTaskbarVisible}" Content="{Binding NiwelacjaWindowTitle}" Click="RestoreNiwelacja_Click"/>
+                    <Button IsVisible="{Binding IsTachymetriaTaskbarVisible}" Content="{Binding TachymetriaWindowTitle}" Click="RestoreTachymetria_Click"/>
+                    <Button IsVisible="{Binding IsDomiarHTaskbarVisible}" Content="{Binding DomiarHWindowTitle}" Click="RestoreDomiarH_Click"/>
+                    <Button IsVisible="{Binding IsKalibracjaGnssTaskbarVisible}" Content="{Binding KalibracjaGnssWindowTitle}" Click="RestoreKalibracjaGnss_Click"/>
+                    <Button IsVisible="{Binding IsRaportyTaskbarVisible}" Content="{Binding RaportyWindowTitle}" Click="RestoreRaporty_Click"/>
                 </StackPanel>
             </Canvas>
 

@@ -54,4 +54,33 @@ internal static class DenseLinearAlgebra
 
         return x;
     }
+
+    /// <summary>Odwraca macierz SPD przez rozwiązanie N·X = I kolumnami.</summary>
+    public static double[,] InvertSymmetricPositiveDefinite(double[,] a)
+    {
+        int n = a.GetLength(0);
+        if (a.GetLength(1) != n)
+            throw new ArgumentException("Macierz musi być kwadratowa.");
+
+        var inverse = new double[n, n];
+        for (int col = 0; col < n; col++)
+        {
+            var e = new double[n];
+            e[col] = 1.0;
+            double[] sol = SolveSymmetricPositiveDefinite(Clone(a), e);
+            for (int row = 0; row < n; row++)
+                inverse[row, col] = sol[row];
+        }
+
+        return inverse;
+    }
+
+    private static double[,] Clone(double[,] a)
+    {
+        int n = a.GetLength(0);
+        int m = a.GetLength(1);
+        var copy = new double[n, m];
+        Array.Copy(a, copy, a.Length);
+        return copy;
+    }
 }
