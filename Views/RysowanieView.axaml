@@ -1,43 +1,356 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:GeoAPP.ViewModels"
+             xmlns:ctrl="using:GeoAPP.Views.Controls"
+             xmlns:drawing="using:GeoAPP.Models.Drawing"
              x:Class="GeoAPP.Views.RysowanieView"
              x:DataType="vm:RysowanieViewModel">
-    
-    <Grid RowDefinitions="Auto, *">
-        <!-- PASEK WSTĄŻKI: RYSOWANIE -->
+
+    <Grid RowDefinitions="Auto,*,Auto">
+        <!-- Wstążka -->
         <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                 <StackPanel Orientation="Horizontal" Spacing="10">
 
-                    <!-- GRUPA: NARZĘDZIA GŁÓWNE -->
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
-                        <Grid RowDefinitions="*, Auto">
+                        <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
-                                <Button Background="Transparent" BorderThickness="0" Width="68" Height="68" CornerRadius="4">
-                                    <StackPanel VerticalAlignment="Center" Spacing="4">
-                                        <TextBlock Text="✏️" FontSize="22" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="Rysuj&#x0a;Linię" FontSize="10" TextAlignment="Center" Foreground="LightGray" LineHeight="12"/>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ToolSelect_Click" ToolTip.Tip="Wybór">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="↖" FontSize="20" HorizontalAlignment="Center" Foreground="White"/>
+                                        <TextBlock Text="Wybór" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button Background="Transparent" BorderThickness="0" Width="68" Height="68" CornerRadius="4">
-                                    <StackPanel VerticalAlignment="Center" Spacing="4">
-                                        <TextBlock Text="⭕" FontSize="22" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="Wstaw&#x0a;Okrąg" FontSize="10" TextAlignment="Center" Foreground="LightGray" LineHeight="12"/>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ToolPan_Click" ToolTip.Tip="Pan">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="✋" FontSize="20" HorizontalAlignment="Center" Foreground="White"/>
+                                        <TextBlock Text="Pan" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="Fit_Click" ToolTip.Tip="Dopasuj do zasięgu">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⛶" FontSize="20" HorizontalAlignment="Center" Foreground="White"/>
+                                        <TextBlock Text="Fit" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Kształty" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Widok" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ToolLine_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="/" FontSize="22" HorizontalAlignment="Center" Foreground="#4FC3F7"/>
+                                        <TextBlock Text="Linia" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ToolPolyline_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⌇" FontSize="22" HorizontalAlignment="Center" Foreground="#4FC3F7"/>
+                                        <TextBlock Text="Polilinia" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ToolArc3_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⌢" FontSize="22" HorizontalAlignment="Center" Foreground="#4FC3F7"/>
+                                        <TextBlock Text="Łuk 3P" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ToolArcCenter_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="◠" FontSize="22" HorizontalAlignment="Center" Foreground="#4FC3F7"/>
+                                        <TextBlock Text="Łuk Śr." FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ToolCircle_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="○" FontSize="22" HorizontalAlignment="Center" Foreground="#4FC3F7"/>
+                                        <TextBlock Text="Okrąg" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ToolRect_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▭" FontSize="22" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="Prostokąt" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ToolPolygon_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⬠" FontSize="22" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="Wielokąt" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ToolText_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="T" FontSize="22" HorizontalAlignment="Center" Foreground="White"/>
+                                        <TextBlock Text="Tekst" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ToolDim_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⟷" FontSize="22" HorizontalAlignment="Center" Foreground="#FFD54F"/>
+                                        <TextBlock Text="Wymiar" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ToolParcel_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⬚" FontSize="22" HorizontalAlignment="Center" Foreground="#EF5350"/>
+                                        <TextBlock Text="Działka" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ToolOffset_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⇉" FontSize="22" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Offset" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Geometria" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="Undo_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="↶" FontSize="22" HorizontalAlignment="Center" Foreground="White"/>
+                                        <TextBlock Text="Undo" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="Redo_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="↷" FontSize="22" HorizontalAlignment="Center" Foreground="White"/>
+                                        <TextBlock Text="Redo" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="Delete_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⌫" FontSize="22" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="Usuń" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="Copy_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="❐" FontSize="22" HorizontalAlignment="Center" Foreground="White"/>
+                                        <TextBlock Text="Kopiuj" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="Paste_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📋" FontSize="18" HorizontalAlignment="Center" Foreground="White"/>
+                                        <TextBlock Text="Wklej" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Edycja" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="ImportDxf_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="DXF↓" FontSize="14" HorizontalAlignment="Center" Foreground="White"/>
+                                        <TextBlock Text="Import" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="ExportDxf_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="DXF↑" FontSize="14" HorizontalAlignment="Center" Foreground="White"/>
+                                        <TextBlock Text="Eksport" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="ImportVector_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="SHP↓" FontSize="14" HorizontalAlignment="Center" Foreground="White"/>
+                                        <TextBlock Text="SHP/GJ" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="ExportGeoJson_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="GJ↑" FontSize="14" HorizontalAlignment="Center" Foreground="White"/>
+                                        <TextBlock Text="GeoJSON" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="ExportShp_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="SHP↑" FontSize="14" HorizontalAlignment="Center" Foreground="White"/>
+                                        <TextBlock Text="SHP" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Wymiana" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="ExportPdf_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="PDF" FontSize="16" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="Plot PDF" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="ExportPng_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="PNG" FontSize="16" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Eksport" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="ExportSvg_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="SVG" FontSize="16" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Eksport" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="SaveDrawing_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="💾" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Zapisz" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="SyncPoints_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⟳" FontSize="20" HorizontalAlignment="Center" Foreground="#FFEB3B"/>
+                                        <TextBlock Text="Punkty" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Projekt / plot" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
                 </StackPanel>
             </ScrollViewer>
         </Border>
 
-        <!-- OBSZAR ROBOCZY -->
-        <Border Grid.Row="1" Background="#1E2D24"> <!-- Zielonkawe tło -->
-            <TextBlock Text="[ Obszar roboczy RYSOWANIA ]" 
-                       Foreground="DimGray" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="20"/>
+        <Grid Grid.Row="1" ColumnDefinitions="260,*,280">
+            <!-- Warstwy -->
+            <Border Grid.Column="0" Background="#141416" BorderBrush="#333" BorderThickness="0,0,1,0" Padding="8">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Warstwy" FontWeight="Bold" Foreground="White" Margin="0,0,0,8"/>
+                    <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,8,0,0">
+                        <Button Content="Dodaj warstwę liniową" Click="AddLineLayer_Click"/>
+                        <Button Content="Dodaj warstwę powierzchni" Click="AddAreaLayer_Click"/>
+                        <Button Content="Dodaj grupę warstw" Click="AddGroup_Click"/>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Button Content="▲" Width="40" Click="LayerUp_Click"/>
+                            <Button Content="▼" Width="40" Click="LayerDown_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <ListBox ItemsSource="{Binding LayerItems}" SelectionChanged="LayerList_SelectionChanged">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="drawing:DrawingLayerListItem">
+                                <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,2">
+                                    <CheckBox IsChecked="{Binding IsVisible}" Click="LayerVisibility_Click"/>
+                                    <StackPanel Grid.Column="1" Margin="6,0">
+                                        <TextBlock Text="{Binding Name}" Foreground="White"/>
+                                        <TextBlock FontSize="10" Foreground="Gray"
+                                                   Text="{Binding GeometryLabel}"/>
+                                        <TextBlock FontSize="10" Foreground="#78909C" Text="{Binding GroupName}"
+                                                   IsVisible="{Binding GroupName, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="2" Width="14" Height="14" CornerRadius="2"
+                                            Background="{Binding StrokeColor}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- Mapa -->
+            <Border Grid.Column="1" Background="#1E2D24">
+                <ctrl:MapCanvasControl x:Name="MapCanvas"/>
+            </Border>
+
+            <!-- Panel boczny -->
+            <Border Grid.Column="2" Background="#141416" BorderBrush="#333" BorderThickness="1,0,0,0" Padding="10">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="10">
+                        <TextBlock Text="Ustawienia mapy" FontWeight="Bold" Foreground="White"/>
+                        <TextBlock Foreground="Gray" Text="{Binding CrsText}"/>
+                        <TextBlock Foreground="Gray" Text="{Binding ScaleText}"/>
+                        <CheckBox Content="Osie X/Y" IsChecked="{Binding ShowAxes}"/>
+                        <CheckBox Content="Siatka" IsChecked="{Binding ShowGrid}"/>
+                        <CheckBox Content="Tylko podgląd punktów (MVP)" IsChecked="{Binding PreviewPointsOnly}"/>
+
+                        <Separator/>
+                        <TextBlock Text="Snap" FontWeight="Bold" Foreground="White"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="Tolerancja px" Foreground="Gray" VerticalAlignment="Center"/>
+                            <NumericUpDown Width="80" Minimum="2" Maximum="40" Value="{Binding SnapTolerancePixels}"/>
+                        </StackPanel>
+                        <CheckBox Content="Punkt" IsChecked="{Binding SnapPoint}"/>
+                        <CheckBox Content="Koniec" IsChecked="{Binding SnapEndpoint}"/>
+                        <CheckBox Content="Środek" IsChecked="{Binding SnapMidpoint}"/>
+                        <CheckBox Content="Przecięcie" IsChecked="{Binding SnapIntersection}"/>
+                        <CheckBox Content="Prostopadle" IsChecked="{Binding SnapPerpendicular}"/>
+                        <CheckBox Content="Równolegle" IsChecked="{Binding SnapParallel}"/>
+
+                        <Separator/>
+                        <TextBlock Text="Tekst / działka / offset" FontWeight="Bold" Foreground="White"/>
+                        <TextBox PlaceholderText="Tekst" Text="{Binding PendingText}"/>
+                        <TextBox PlaceholderText="Nr działki" Text="{Binding PendingParcelNumber}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="Offset [m]" Foreground="Gray" VerticalAlignment="Center"/>
+                            <NumericUpDown Width="100" Value="{Binding OffsetDistance}"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Button Content="ΔX+1" Click="NudgeX_Click"/>
+                            <Button Content="ΔY+1" Click="NudgeY_Click"/>
+                        </StackPanel>
+
+                        <Separator/>
+                        <TextBlock Text="WMS / raster" FontWeight="Bold" Foreground="White"/>
+                        <CheckBox Content="Włącz WMS" IsChecked="{Binding WmsEnabled}"/>
+                        <TextBox PlaceholderText="URL WMS" Text="{Binding WmsUrl}"/>
+                        <TextBox PlaceholderText="Warstwy WMS" Text="{Binding WmsLayers}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock Text="Opacity" Foreground="Gray" VerticalAlignment="Center"/>
+                            <NumericUpDown Width="90" Minimum="0" Maximum="1" Increment="0.05" Value="{Binding WmsOpacity}"/>
+                        </StackPanel>
+                        <Button Content="Odśwież WMS" Click="RefreshWms_Click"/>
+                        <Button Content="Podkład rastra (PNG/JPG + world)" Click="LoadRaster_Click"/>
+
+                        <Separator/>
+                        <TextBlock Text="Plot / szablon" FontWeight="Bold" Foreground="White"/>
+                        <TextBox PlaceholderText="Tytuł wydruku" Text="{Binding PlotTitle}"/>
+                        <TextBlock Foreground="Gray" Text="Papier: A4/A3, orientacja w PDF (domyślnie A4 pion)."/>
+                        <ComboBox SelectedIndex="0" SelectionChanged="Paper_SelectionChanged">
+                            <ComboBoxItem Content="A4"/>
+                            <ComboBoxItem Content="A3"/>
+                        </ComboBox>
+                        <ComboBox SelectedIndex="0" SelectionChanged="Orientation_SelectionChanged">
+                            <ComboBoxItem Content="Pionowa"/>
+                            <ComboBoxItem Content="Pozioma"/>
+                        </ComboBox>
+
+                        <Separator/>
+                        <TextBlock Text="Mapowanie warstw (import)" FontWeight="Bold" Foreground="White"/>
+                        <Button Content="Wczytaj warstwy z DXF…" Click="PrepareMappings_Click"/>
+                        <ItemsControl ItemsSource="{Binding ImportMappings}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="drawing:DrawingLayerMapping">
+                                    <DockPanel Margin="0,2">
+                                        <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Import}"/>
+                                        <TextBlock Text="{Binding SourceLayer}" Foreground="LightGray" Margin="6,0"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="2" Background="#18181A" Padding="10,6" BorderBrush="#333" BorderThickness="0,1,0,0">
+            <TextBlock Text="{Binding StatusMessage}" Foreground="#B0BEC5" FontSize="12"/>
         </Border>
     </Grid>
 </UserControl>

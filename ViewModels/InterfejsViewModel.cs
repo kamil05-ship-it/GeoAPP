@@ -253,6 +253,8 @@ public partial class InterfejsViewModel : ViewModelBase
             try
             {
                 ProjectArchiveStore.SaveModuleIndex(_aktualnaSciezkaPliku, SelectedModuleIndex);
+                if (CurrentView is RysowanieViewModel rysowanie)
+                    rysowanie.SaveDrawing();
                 ProjectStatus = "";
                 Console.WriteLine($"Projekt zapisany pomyślnie w: {_aktualnaSciezkaPliku}");
                 IsSaveConfirmationVisible = true;
@@ -319,7 +321,7 @@ public partial class InterfejsViewModel : ViewModelBase
      }
 
      if (index == 0) CurrentView = new ObliczeniaViewModel(_aktualnaSciezkaPliku);
-     else if (index == 1) CurrentView = new RysowanieViewModel();
+     else if (index == 1) CurrentView = new RysowanieViewModel(_aktualnaSciezkaPliku);
      else if (index == 2) CurrentView = new OperatyViewModel();
      else if (index == 3) CurrentView = new AnalizyPrzestrzenneViewModel();
      else if (index == 4) CurrentView = new SkaneryViewModel();

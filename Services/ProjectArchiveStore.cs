@@ -6,6 +6,8 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using GeoAPP.Models;
+using GeoAPP.Models.Drawing;
+using GeoAPP.Services.Drawing;
 using SharpCompress.Archives;
 using SharpCompress.Common;
 using SharpCompress.Writers;
@@ -17,6 +19,7 @@ public static class ProjectArchiveStore
     private const string StateEntryName = "state.json";
     private const string PointsEntryName = "points.csv";
     private const string OperationHistoryEntryName = "operation-history.json";
+    private const string DrawingEntryName = DrawingDocumentStore.DrawingEntryName;
     private const string LegacyPointsMarker = "# GEOAPP_POINTS_V1";
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
@@ -36,8 +39,26 @@ public static class ProjectArchiveStore
         {
             [StateEntryName] = SerializeState(new ProjectState(0, projectName, DateTime.Now)),
             [PointsEntryName] = Encoding.UTF8.GetBytes(SerializePointsCsv([])),
-            [OperationHistoryEntryName] = SerializeOperationHistory([])
+            [OperationHistoryEntryName] = SerializeOperationHistory([]),
+            [DrawingEntryName] = DrawingDocumentStore.Serialize(DrawingDocument.CreateDefault())
         });
+    }
+
+    public static DrawingDocument ReadDrawing(string projectPath)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        if (!entries.TryGetValue(DrawingEntryName, out byte[]? content) || content.Length == 0)
+            return DrawingDocument.CreateDefault();
+        return DrawingDocumentStore.Deserialize(content);
+    }
+
+    public static void SaveDrawing(string projectPath, DrawingDocument document)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        entries[DrawingEntryName] = DrawingDocumentStore.Serialize(document);
+        WriteArchive(projectPath, entries);
     }
 
     public static ProjectData Open(string projectPath)
@@ -195,7 +216,8 @@ public static class ProjectArchiveStore
         {
             [StateEntryName] = SerializeState(state),
             [PointsEntryName] = Encoding.UTF8.GetBytes(SerializePointsCsv(points)),
-            [OperationHistoryEntryName] = SerializeOperationHistory([])
+            [OperationHistoryEntryName] = SerializeOperationHistory([]),
+            [DrawingEntryName] = DrawingDocumentStore.Serialize(DrawingDocument.CreateDefault())
         };
 
     private static byte[] SerializeState(ProjectState state) =>
