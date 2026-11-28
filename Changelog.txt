@@ -1,3 +1,15 @@
+Nowości w wersji 0.0.20:
+• Kontrola kątów osnowy — nowy moduł (zakładka Osnowa → Kontrola kątów)
+• Wykrywanie zamiany kąta lewego/prawego o ~200ᵍ (L↔P) względem współrzędnych przybliżonych; żółte ostrzeżenie w dzienniku obserwacji
+• Flagi L↔P w protokole raportów klasycznych MNW (residua kątowe bliskie ±200ᵍ)
+• Kontrola sumy kątów zamkniętych ((n±2)·200ᵍ) z dopuszczalną odchyłką
+• Domknięcie ciągu kątowe/liniowe względem limitów klas dokładności (I–III / pomiarowa)
+• Porównanie kątów między epokami (stary vs nowy pomiar na stanowisku osnowy)
+• Redukcja kierunków na stanowisku do zera (orientacja / kontrola grubych)
+• Protokół tekstowy kontroli kątów osnowy
+• Domiar biegunowy: warianty pełny / skrócony / z wysokością (kąt zenitalny, i/t)
+• Domiar ortogonalny — łańcuch (wiele par l;d;L|P w jednym przebiegu)
+
 Nowości w wersji 0.0.19:
 • Domiar liniowy / ortogonalny (odcięta l, rzędna d) — zakładka Pomiary
 • Wcięcie wstecz: Pothenot (Cassini) i Hansen — zakładka Wcięcia

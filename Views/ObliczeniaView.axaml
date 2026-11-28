@@ -134,7 +134,7 @@
                                 Click="OpenDomiar_Click">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
                                 <TextBlock Text="⊥" FontSize="22" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Domiar liniowy / ort." FontSize="10" Foreground="LightGray"
+                                <TextBlock Text="Domiar ort./bieg." FontSize="10" Foreground="LightGray"
                                            TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
                         </Button>
@@ -224,10 +224,12 @@
                                            TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
                         </Button>
-                        <Button Background="Transparent" BorderThickness="0" Width="86" Height="68">
+                        <Button Background="Transparent" BorderThickness="0" Width="100" Height="68"
+                                Click="OpenKontrolaKatow_Click">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
                                 <TextBlock Text="✓" FontSize="22" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Kontrola" FontSize="10" Foreground="LightGray"/>
+                                <TextBlock Text="Kontrola kątów" FontSize="10" Foreground="LightGray"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -1093,7 +1095,7 @@
                                                     Background="{Binding RowBackground}"
                                                     BorderBrush="{Binding RowBorderBrush}"
                                                     BorderThickness="1" CornerRadius="6">
-                                                <Grid ColumnDefinitions="90,120,130,*,*,Auto" ColumnSpacing="6">
+                                                <Grid ColumnDefinitions="90,120,130,*,*,Auto">
                                                     <StackPanel Spacing="2">
                                                         <TextBox Text="{Binding Number, Mode=TwoWay}"/>
                                                         <TextBlock Text="{Binding RoleLabel}" Foreground="#7EC8E3"
@@ -1250,7 +1252,7 @@
                                 <ItemsControl ItemsSource="{Binding NetworkPoints}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Grid ColumnDefinitions="70,90,90,70,70,*" Margin="0,0,0,4" ColumnSpacing="6" MinHeight="28">
+                                            <Grid ColumnDefinitions="70,90,90,70,70,*" Margin="0,0,0,4" MinHeight="28">
                                                 <TextBlock Text="{Binding Number}" Foreground="LightGray" VerticalAlignment="Center"/>
                                                 <TextBox Grid.Column="1" Text="{Binding ApproxX, Mode=TwoWay}" Padding="4,2"/>
                                                 <TextBox Grid.Column="2" Text="{Binding ApproxY, Mode=TwoWay}" Padding="4,2"/>
@@ -1283,7 +1285,7 @@
                                                     BorderBrush="{Binding RowBorderBrush}"
                                                     BorderThickness="1" CornerRadius="6">
                                                 <StackPanel Spacing="4">
-                                                    <Grid ColumnDefinitions="110,120,100,100,90,70,Auto" ColumnSpacing="6">
+                                                    <Grid ColumnDefinitions="110,120,100,100,90,70,Auto">
                                                         <ComboBox ItemsSource="{Binding $parent[UserControl].DataContext.ObservationTypeOptions}"
                                                                   SelectedItem="{Binding ObservationType, Mode=TwoWay}"/>
                                                         <ComboBox Grid.Column="1"
@@ -1300,8 +1302,10 @@
                                                         <Button Grid.Column="6" Content="−" Width="32"
                                                                 Click="RemoveObservation_Click"/>
                                                     </Grid>
-                                                    <TextBlock Text="{Binding ConsistencyMessage}" Foreground="#FF7777"
-                                                               FontSize="10" IsVisible="{Binding HasConsistencyError}"/>
+                                                    <TextBlock Text="{Binding ConsistencyMessage}"
+                                                               Foreground="{Binding ConsistencyForeground}"
+                                                               FontSize="10"
+                                                               IsVisible="{Binding ShowConsistencyMessage}"/>
                                                 </StackPanel>
                                             </Border>
                                         </DataTemplate>
@@ -1398,7 +1402,7 @@
                                 <ItemsControl ItemsSource="{Binding AdjustmentResultPoints}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Grid ColumnDefinitions="70,*,*,*,*,Auto" MinHeight="28" ColumnSpacing="6">
+                                            <Grid ColumnDefinitions="70,*,*,*,*,Auto" MinHeight="28">
                                                 <TextBlock Text="{Binding Number}" Foreground="LightGray" VerticalAlignment="Center"/>
                                                 <TextBlock Grid.Column="1" Text="{Binding AdjustedX}" Foreground="LightGray" VerticalAlignment="Center"/>
                                                 <TextBlock Grid.Column="2" Text="{Binding AdjustedY}" Foreground="LightGray" VerticalAlignment="Center"/>
@@ -1820,13 +1824,13 @@
                                 <ComboBox ItemsSource="{Binding DomiarModeOptions}" SelectedItem="{Binding SelectedDomiarMode, Mode=TwoWay}"/>
                                 <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
                                     <StackPanel Spacing="4">
-                                        <TextBlock Text="Punkt A" Foreground="LightGray"/>
+                                        <TextBlock Text="Punkt A / stanowisko" Foreground="LightGray"/>
                                         <ComboBox ItemsSource="{Binding CalcPointChoices}" SelectedItem="{Binding DomiarPointA, Mode=TwoWay}"/>
                                         <TextBox PlaceholderText="X" Text="{Binding DomiarAx, Mode=TwoWay}"/>
                                         <TextBox PlaceholderText="Y" Text="{Binding DomiarAy, Mode=TwoWay}"/>
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" Spacing="4">
-                                        <TextBlock Text="Punkt B" Foreground="LightGray"/>
+                                    <StackPanel Grid.Column="1" Spacing="4" IsVisible="{Binding IsDomiarNeedsBaseAB}">
+                                        <TextBlock Text="Punkt B / orientacja" Foreground="LightGray"/>
                                         <ComboBox ItemsSource="{Binding CalcPointChoices}" SelectedItem="{Binding DomiarPointB, Mode=TwoWay}"/>
                                         <TextBox PlaceholderText="X" Text="{Binding DomiarBx, Mode=TwoWay}"/>
                                         <TextBox PlaceholderText="Y" Text="{Binding DomiarBy, Mode=TwoWay}"/>
@@ -1837,7 +1841,36 @@
                                     <TextBox PlaceholderText="Rzędna d [m]" Text="{Binding DomiarOffset, Mode=TwoWay}"/>
                                     <ComboBox ItemsSource="{Binding DomiarSideOptions}" SelectedItem="{Binding SelectedDomiarSide, Mode=TwoWay}"/>
                                 </StackPanel>
-                                <TextBox IsVisible="{Binding !IsDomiarOrthogonal}" PlaceholderText="Odległość s [m]" Text="{Binding DomiarDistance, Mode=TwoWay}"/>
+                                <TextBox IsVisible="{Binding IsDomiarLinear}" PlaceholderText="Odległość s [m]" Text="{Binding DomiarDistance, Mode=TwoWay}"/>
+                                <StackPanel IsVisible="{Binding IsDomiarChain}" Spacing="6">
+                                    <TextBlock Text="Łańcuch: wiersze l;d;L|P" Foreground="LightGray" FontSize="12"/>
+                                    <TextBox AcceptsReturn="True" Height="90" TextWrapping="Wrap"
+                                             Text="{Binding DomiarChainShots, Mode=TwoWay}"
+                                             FontFamily="Consolas, monospace" FontSize="12"/>
+                                    <ItemsControl ItemsSource="{Binding DomiarChainResultLines}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding}" Foreground="#7EC8E3" FontSize="11" Margin="0,1"/>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                                <StackPanel IsVisible="{Binding IsDomiarPolarAny}" Spacing="6">
+                                    <TextBox IsVisible="{Binding IsDomiarPolarShort}" PlaceholderText="Azymut [ᵍ/°]"
+                                             Text="{Binding DomiarAzimuth, Mode=TwoWay}"/>
+                                    <TextBox IsVisible="{Binding !IsDomiarPolarShort}" PlaceholderText="Kąt poziomy β od orientacji"
+                                             Text="{Binding DomiarAngle, Mode=TwoWay}"/>
+                                    <TextBox PlaceholderText="Odległość pozioma d [m]" Text="{Binding DomiarDistance, Mode=TwoWay}"/>
+                                    <TextBox PlaceholderText="Odległość skośna (opc.)" Text="{Binding DomiarSlope, Mode=TwoWay}"/>
+                                    <TextBox PlaceholderText="Kąt zenitalny (opc./wymagany przy H)" Text="{Binding DomiarZenith, Mode=TwoWay}"/>
+                                    <StackPanel IsVisible="{Binding IsDomiarPolarHeight}" Spacing="4">
+                                        <TextBox PlaceholderText="H stanowiska" Text="{Binding DomiarStationH, Mode=TwoWay}"/>
+                                        <TextBox PlaceholderText="Wys. instrumentu i" Text="{Binding DomiarInstrumentH, Mode=TwoWay}"/>
+                                        <TextBox PlaceholderText="Wys. celu t" Text="{Binding DomiarTargetH, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                    <TextBox IsVisible="{Binding IsDomiarPolarShort}" PlaceholderText="ΔH (opc.)"
+                                             Text="{Binding DomiarDeltaH, Mode=TwoWay}"/>
+                                </StackPanel>
                                 <ComboBox ItemsSource="{Binding CalcAngleUnitOptions}" SelectedItem="{Binding SelectedCalcAngleUnit, Mode=TwoWay}"/>
                                 <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
                                     <TextBox PlaceholderText="Nr" Text="{Binding DomiarResultNumber, Mode=TwoWay}"/>
@@ -1917,7 +1950,7 @@
                                     <TextBox PlaceholderText="α = ∠APB" Text="{Binding WwAlpha, Mode=TwoWay}"/>
                                     <TextBox Grid.Column="1" PlaceholderText="β = ∠BPC" Text="{Binding WwBeta, Mode=TwoWay}"/>
                                 </Grid>
-                                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="6" IsVisible="{Binding IsHansenMode}">
+                                <Grid ColumnDefinitions="*,*,*,*" IsVisible="{Binding IsHansenMode}">
                                     <TextBox PlaceholderText="α ∠APQ" Text="{Binding WwAlpha, Mode=TwoWay}"/>
                                     <TextBox Grid.Column="1" PlaceholderText="β ∠BPQ" Text="{Binding WwBeta, Mode=TwoWay}"/>
                                     <TextBox Grid.Column="2" PlaceholderText="γ ∠AQP" Text="{Binding WwGamma, Mode=TwoWay}"/>
@@ -2015,14 +2048,14 @@
                                 <StackPanel IsVisible="{Binding !IsPrzeciecieLineLine}" Spacing="6">
                                     <TextBlock Text="Okrąg 1" Foreground="White" FontWeight="Bold"/>
                                     <ComboBox ItemsSource="{Binding CalcPointChoices}" SelectedItem="{Binding PrPickC1, Mode=TwoWay}"/>
-                                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+                                    <Grid ColumnDefinitions="*,*,*">
                                         <TextBox Text="{Binding PrC1x, Mode=TwoWay}" PlaceholderText="X"/><TextBox Grid.Column="1" Text="{Binding PrC1y, Mode=TwoWay}" PlaceholderText="Y"/><TextBox Grid.Column="2" Text="{Binding PrR1, Mode=TwoWay}" PlaceholderText="R"/>
                                     </Grid>
                                 </StackPanel>
                                 <StackPanel IsVisible="{Binding IsPrzeciecieCircleCircle}" Spacing="6">
                                     <TextBlock Text="Okrąg 2" Foreground="White" FontWeight="Bold"/>
                                     <ComboBox ItemsSource="{Binding CalcPointChoices}" SelectedItem="{Binding PrPickC2, Mode=TwoWay}"/>
-                                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+                                    <Grid ColumnDefinitions="*,*,*">
                                         <TextBox Text="{Binding PrC2x, Mode=TwoWay}"/><TextBox Grid.Column="1" Text="{Binding PrC2y, Mode=TwoWay}"/><TextBox Grid.Column="2" Text="{Binding PrR2, Mode=TwoWay}" PlaceholderText="R"/>
                                     </Grid>
                                 </StackPanel>
@@ -2558,6 +2591,122 @@
                     </Grid>
                 </Border>
 
+                <Border x:Name="KontrolaKatowWindow"
+                        Canvas.Left="40" Canvas.Top="12" Width="760" Height="680"
+                        MinWidth="460" MinHeight="360"
+                        IsVisible="{Binding IsKontrolaKatowWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="KontrolaKatowWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding KontrolaKatowWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeKontrolaKatow_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeKontrolaKatow_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseKontrolaKatow_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,10" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="12">
+                                <TextBlock Text="Kontrola kątów osnowy — zamiana L↔P (~200ᵍ), suma zamknięta, limity ciągu, epoki, kierunki."
+                                           Foreground="LightGray" TextWrapping="Wrap"/>
+
+                                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" Margin="0,4">
+                                    <StackPanel Grid.Column="0" Margin="0,0,8,0" Spacing="4">
+                                        <TextBlock Text="Tolerancja L↔P [ᵍ]" Foreground="White" FontSize="12"/>
+                                        <TextBox Text="{Binding KontrolaLpToleranceGon}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="4">
+                                        <TextBlock Text="Tolerancja sumy zamkniętej [ᵍ]" Foreground="White" FontSize="12"/>
+                                        <TextBox Text="{Binding KontrolaClosedToleranceGon}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,8,8,0" Spacing="4">
+                                        <TextBlock Text="Klasa dokładności ciągu" Foreground="White" FontSize="12"/>
+                                        <ComboBox ItemsSource="{Binding KontrolaAccuracyClassOptions}"
+                                                  SelectedItem="{Binding SelectedKontrolaAccuracyClass}"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <TextBlock Text="Flagi / wyniki" Foreground="White" FontWeight="Bold"/>
+                                <ItemsControl ItemsSource="{Binding KontrolaFlagLines}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" Foreground="#FFBD2E" FontSize="12" Margin="0,2" TextWrapping="Wrap"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock Text="Porównanie kątów między epokami" Foreground="White" FontWeight="Bold"/>
+                                <ItemsControl ItemsSource="{Binding KontrolaEpochRows}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="100,*,*,32" Margin="0,2">
+                                                <TextBox Grid.Column="0" Text="{Binding Label}" PlaceholderText="etykieta"/>
+                                                <TextBox Grid.Column="1" Text="{Binding Epoch1}" PlaceholderText="epoka 1"/>
+                                                <TextBox Grid.Column="2" Text="{Binding Epoch2}" PlaceholderText="epoka 2"/>
+                                                <Button Grid.Column="3" Content="−" Width="32"
+                                                        Click="RemoveKontrolaEpoch_Click"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button Content="Dodaj parę epok" HorizontalAlignment="Left" Click="AddKontrolaEpoch_Click"/>
+
+                                <TextBlock Text="Kierunki na stanowisku (redukcja do zera)" Foreground="White" FontWeight="Bold"/>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="Stanowisko" Foreground="LightGray" VerticalAlignment="Center"/>
+                                    <ComboBox Width="140" ItemsSource="{Binding NetworkStationChoices}"
+                                              SelectedItem="{Binding KontrolaDirectionStation}"/>
+                                    <Button Content="Wczytaj z obserwacji" Click="LoadKontrolaDirections_Click"/>
+                                    <Button Content="+" Width="32" Click="AddKontrolaDirection_Click"/>
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding KontrolaDirectionRows}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="*,*,*,32" Margin="0,2">
+                                                <TextBox Grid.Column="0" Text="{Binding Target}" PlaceholderText="cel"/>
+                                                <TextBox Grid.Column="1" Text="{Binding Direction}" PlaceholderText="kierunek"/>
+                                                <TextBox Grid.Column="2" Text="{Binding Reduced}" IsReadOnly="True" PlaceholderText="zredukowany"/>
+                                                <Button Grid.Column="3" Content="−" Width="32"
+                                                        Click="RemoveKontrolaDirection_Click"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock Text="Protokół" Foreground="White" FontWeight="Bold"/>
+                                <TextBox Text="{Binding KontrolaProtocol}" IsReadOnly="True" AcceptsReturn="True" Height="200"
+                                         TextWrapping="Wrap" FontFamily="Consolas, monospace" FontSize="11"/>
+                                <TextBlock Text="{Binding KontrolaStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Zamknij" Click="CloseKontrolaKatow_Click"/>
+                            <Button Content="Uruchom kontrolę" Background="#27C93F" Foreground="Black"
+                                    Click="RunKontrolaKatow_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsKontrolaKatowResizeGripVisible}"
+                            PointerPressed="KontrolaKatowResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsKontrolaKatowResizeGripVisible}"
+                            PointerPressed="KontrolaKatowResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsKontrolaKatowResizeGripVisible}"
+                            PointerPressed="KontrolaKatowResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
                 <StackPanel Orientation="Horizontal" Canvas.Left="12" Canvas.Bottom="12" Spacing="8">
                     <Button IsVisible="{Binding IsPointListTaskbarVisible}" Content="Lista punktów" Click="RestorePointList_Click"/>
                     <Button IsVisible="{Binding IsAddPointTaskbarVisible}" Content="Dodaj punkt" Click="RestoreAddPoint_Click"/>
@@ -2580,6 +2729,7 @@
                     <Button IsVisible="{Binding IsDomiarHTaskbarVisible}" Content="{Binding DomiarHWindowTitle}" Click="RestoreDomiarH_Click"/>
                     <Button IsVisible="{Binding IsKalibracjaGnssTaskbarVisible}" Content="{Binding KalibracjaGnssWindowTitle}" Click="RestoreKalibracjaGnss_Click"/>
                     <Button IsVisible="{Binding IsRaportyTaskbarVisible}" Content="{Binding RaportyWindowTitle}" Click="RestoreRaporty_Click"/>
+                    <Button IsVisible="{Binding IsKontrolaKatowTaskbarVisible}" Content="{Binding KontrolaKatowWindowTitle}" Click="RestoreKontrolaKatow_Click"/>
                 </StackPanel>
             </Canvas>
 

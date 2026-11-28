@@ -12,7 +12,15 @@ namespace GeoAPP.ViewModels;
 public partial class ObliczeniaViewModel
 {
     // ── Domiar ───────────────────────────────────────────────────────────────
-    private static readonly string[] DomiarModeKeys = ["Ortogonalny (l, d)", "Liniowy (wzdłuż A→B)"];
+    private static readonly string[] DomiarModeKeys =
+    [
+        "Ortogonalny (l, d)",
+        "Liniowy (wzdłuż A→B)",
+        "Biegunowy pełny",
+        "Biegunowy skrócony",
+        "Biegunowy z wysokością",
+        "Ortogonalny — łańcuch"
+    ];
     private static readonly string[] DomiarSideKeys = ["Lewa (względem A→B)", "Prawa (względem A→B)"];
     public IReadOnlyList<string> DomiarModeOptions => DomiarModeKeys.Select(LocalizationService.Translate).ToArray();
     public IReadOnlyList<string> DomiarSideOptions => DomiarSideKeys.Select(LocalizationService.Translate).ToArray();
@@ -26,11 +34,25 @@ public partial class ObliczeniaViewModel
             if (SetProperty(ref _selectedDomiarMode, key))
             {
                 OnPropertyChanged(nameof(IsDomiarOrthogonal));
+                OnPropertyChanged(nameof(IsDomiarLinear));
+                OnPropertyChanged(nameof(IsDomiarPolarFull));
+                OnPropertyChanged(nameof(IsDomiarPolarShort));
+                OnPropertyChanged(nameof(IsDomiarPolarHeight));
+                OnPropertyChanged(nameof(IsDomiarChain));
+                OnPropertyChanged(nameof(IsDomiarNeedsBaseAB));
+                OnPropertyChanged(nameof(IsDomiarPolarAny));
                 RecalculateDomiar();
             }
         }
     }
     public bool IsDomiarOrthogonal => _selectedDomiarMode == DomiarModeKeys[0];
+    public bool IsDomiarLinear => _selectedDomiarMode == DomiarModeKeys[1];
+    public bool IsDomiarPolarFull => _selectedDomiarMode == DomiarModeKeys[2];
+    public bool IsDomiarPolarShort => _selectedDomiarMode == DomiarModeKeys[3];
+    public bool IsDomiarPolarHeight => _selectedDomiarMode == DomiarModeKeys[4];
+    public bool IsDomiarChain => _selectedDomiarMode == DomiarModeKeys[5];
+    public bool IsDomiarNeedsBaseAB => IsDomiarOrthogonal || IsDomiarLinear || IsDomiarChain || IsDomiarPolarFull || IsDomiarPolarHeight;
+    public bool IsDomiarPolarAny => IsDomiarPolarFull || IsDomiarPolarShort || IsDomiarPolarHeight;
     private string _selectedDomiarSide = DomiarSideKeys[0];
     public string SelectedDomiarSide
     {
@@ -41,7 +63,7 @@ public partial class ObliczeniaViewModel
             if (SetProperty(ref _selectedDomiarSide, key)) RecalculateDomiar();
         }
     }
-    private string? _domiarPointA; public string? DomiarPointA { get => _domiarPointA; set { if (SetProperty(ref _domiarPointA, value)) { ApplyPointXY(value, (x, y) => { DomiarAx = x; DomiarAy = y; }); RecalculateDomiar(); } } }
+    private string? _domiarPointA; public string? DomiarPointA { get => _domiarPointA; set { if (SetProperty(ref _domiarPointA, value)) { ApplyPointXYH(value, (x, y, h) => { DomiarAx = x; DomiarAy = y; if (!string.IsNullOrEmpty(h)) DomiarStationH = h; }); RecalculateDomiar(); } } }
     private string? _domiarPointB; public string? DomiarPointB { get => _domiarPointB; set { if (SetProperty(ref _domiarPointB, value)) { ApplyPointXY(value, (x, y) => { DomiarBx = x; DomiarBy = y; }); RecalculateDomiar(); } } }
     private string _domiarAx = ""; public string DomiarAx { get => _domiarAx; set { if (SetProperty(ref _domiarAx, value)) RecalculateDomiar(); } }
     private string _domiarAy = ""; public string DomiarAy { get => _domiarAy; set { if (SetProperty(ref _domiarAy, value)) RecalculateDomiar(); } }
@@ -50,6 +72,15 @@ public partial class ObliczeniaViewModel
     private string _domiarStation = ""; public string DomiarStation { get => _domiarStation; set { if (SetProperty(ref _domiarStation, value)) RecalculateDomiar(); } }
     private string _domiarOffset = ""; public string DomiarOffset { get => _domiarOffset; set { if (SetProperty(ref _domiarOffset, value)) RecalculateDomiar(); } }
     private string _domiarDistance = ""; public string DomiarDistance { get => _domiarDistance; set { if (SetProperty(ref _domiarDistance, value)) RecalculateDomiar(); } }
+    private string _domiarAngle = ""; public string DomiarAngle { get => _domiarAngle; set { if (SetProperty(ref _domiarAngle, value)) RecalculateDomiar(); } }
+    private string _domiarAzimuth = ""; public string DomiarAzimuth { get => _domiarAzimuth; set { if (SetProperty(ref _domiarAzimuth, value)) RecalculateDomiar(); } }
+    private string _domiarSlope = ""; public string DomiarSlope { get => _domiarSlope; set { if (SetProperty(ref _domiarSlope, value)) RecalculateDomiar(); } }
+    private string _domiarZenith = ""; public string DomiarZenith { get => _domiarZenith; set { if (SetProperty(ref _domiarZenith, value)) RecalculateDomiar(); } }
+    private string _domiarStationH = ""; public string DomiarStationH { get => _domiarStationH; set { if (SetProperty(ref _domiarStationH, value)) RecalculateDomiar(); } }
+    private string _domiarInstrumentH = "1.550"; public string DomiarInstrumentH { get => _domiarInstrumentH; set { if (SetProperty(ref _domiarInstrumentH, value)) RecalculateDomiar(); } }
+    private string _domiarTargetH = "0"; public string DomiarTargetH { get => _domiarTargetH; set { if (SetProperty(ref _domiarTargetH, value)) RecalculateDomiar(); } }
+    private string _domiarDeltaH = ""; public string DomiarDeltaH { get => _domiarDeltaH; set { if (SetProperty(ref _domiarDeltaH, value)) RecalculateDomiar(); } }
+    private string _domiarChainShots = ""; public string DomiarChainShots { get => _domiarChainShots; set { if (SetProperty(ref _domiarChainShots, value)) RecalculateDomiar(); } }
     private string _domiarResultNumber = ""; public string DomiarResultNumber { get => _domiarResultNumber; set => SetProperty(ref _domiarResultNumber, value); }
     private string _domiarResultCode = "DOMIAR"; public string DomiarResultCode { get => _domiarResultCode; set => SetProperty(ref _domiarResultCode, value); }
     private string _domiarResultH = ""; public string DomiarResultH { get => _domiarResultH; set => SetProperty(ref _domiarResultH, value); }
@@ -57,6 +88,7 @@ public partial class ObliczeniaViewModel
     private string _domiarResultY = ""; public string DomiarResultY { get => _domiarResultY; private set => SetProperty(ref _domiarResultY, value); }
     private string _domiarStatus = ""; public string DomiarStatus { get => _domiarStatus; private set => SetProperty(ref _domiarStatus, value); }
     private bool _canSaveDomiar; public bool CanSaveDomiar { get => _canSaveDomiar; private set => SetProperty(ref _canSaveDomiar, value); }
+    public ObservableCollection<string> DomiarChainResultLines { get; } = [];
 
     private void OnDomiarOpened()
     {
@@ -70,35 +102,156 @@ public partial class ObliczeniaViewModel
     {
         try
         {
-            if (!TryReadCoordinate(DomiarAx, out double ax) || !TryReadCoordinate(DomiarAy, out double ay) ||
-                !TryReadCoordinate(DomiarBx, out double bx) || !TryReadCoordinate(DomiarBy, out double by))
+            DomiarChainResultLines.Clear();
+            double ax = 0, ay = 0, bx = 0, by = 0;
+            bool needsAb = IsDomiarOrthogonal || IsDomiarLinear || IsDomiarChain || IsDomiarPolarFull || IsDomiarPolarHeight;
+            if (needsAb)
             {
-                DomiarResultX = DomiarResultY = ""; CanSaveDomiar = false;
-                DomiarStatus = LocalizationService.Translate("Podaj punkty A i B (lub ich X/Y).");
-                return;
+                if (!TryReadCoordinate(DomiarAx, out ax) || !TryReadCoordinate(DomiarAy, out ay) ||
+                    !TryReadCoordinate(DomiarBx, out bx) || !TryReadCoordinate(DomiarBy, out by))
+                {
+                    DomiarResultX = DomiarResultY = ""; CanSaveDomiar = false;
+                    DomiarStatus = LocalizationService.Translate(
+                        IsDomiarPolarAny
+                            ? "Podaj stanowisko (A) i punkt orientujący (B)."
+                            : "Podaj punkty A i B (lub ich X/Y).");
+                    return;
+                }
             }
-            DomiarCalculator.Result r;
+
             if (IsDomiarOrthogonal)
             {
                 if (!TryReadCoordinate(DomiarStation, out double l) || !TryReadCoordinate(DomiarOffset, out double d))
                     throw new FormatException(LocalizationService.Translate("Podaj odciętą l i rzędną d."));
                 var side = _selectedDomiarSide.StartsWith("Prawa", StringComparison.Ordinal)
                     ? DomiarCalculator.OffsetSide.Right : DomiarCalculator.OffsetSide.Left;
-                r = DomiarCalculator.Orthogonal(ax, ay, bx, by, l, d, side);
+                var r = DomiarCalculator.Orthogonal(ax, ay, bx, by, l, d, side);
+                DomiarResultX = Fmt(r.X); DomiarResultY = Fmt(r.Y);
+                CanSaveDomiar = true; DomiarStatus = r.Summary;
+                return;
             }
-            else
+
+            if (IsDomiarLinear)
             {
                 if (!TryReadCoordinate(DomiarDistance, out double s))
                     throw new FormatException(LocalizationService.Translate("Podaj odległość wzdłuż A→B."));
-                r = DomiarCalculator.Linear(ax, ay, bx, by, s);
+                var r = DomiarCalculator.Linear(ax, ay, bx, by, s);
+                DomiarResultX = Fmt(r.X); DomiarResultY = Fmt(r.Y);
+                CanSaveDomiar = true; DomiarStatus = r.Summary;
+                return;
             }
-            DomiarResultX = Fmt(r.X); DomiarResultY = Fmt(r.Y);
-            CanSaveDomiar = true; DomiarStatus = r.Summary;
+
+            if (IsDomiarChain)
+            {
+                var shots = ParseDomiarChainShots(DomiarChainShots);
+                if (shots.Count == 0)
+                    throw new FormatException(LocalizationService.Translate(
+                        "Podaj łańcuch: wiersze „l;d;L|P” (odcięta;rzędna;strona)."));
+                var results = DomiarCalculator.OrthogonalChain(ax, ay, bx, by, shots);
+                for (int i = 0; i < results.Length; i++)
+                    DomiarChainResultLines.Add($"{i + 1}: X={Fmt(results[i].X)} Y={Fmt(results[i].Y)} — {results[i].Summary}");
+                DomiarResultX = Fmt(results[^1].X); DomiarResultY = Fmt(results[^1].Y);
+                CanSaveDomiar = true;
+                DomiarStatus = LocalizationService.TranslateFormat(
+                    "Łańcuch ortogonalny — {0} punktów (zapisze ostatni; pozostałe w podglądzie).",
+                    results.Length.ToString(CultureInfo.InvariantCulture));
+                return;
+            }
+
+            // Biegunowe
+            if (!TryReadCoordinate(DomiarAx, out ax) || !TryReadCoordinate(DomiarAy, out ay))
+            {
+                DomiarResultX = DomiarResultY = ""; CanSaveDomiar = false;
+                DomiarStatus = LocalizationService.Translate("Podaj współrzędne stanowiska (A).");
+                return;
+            }
+
+            double horizDist;
+            if (TryReadCoordinate(DomiarSlope, out double slope) && TryReadCoordinate(DomiarZenith, out double zenithVal))
+            {
+                double zenithRad = IntersectionCalculator.ToRadians(zenithVal, UseGons);
+                horizDist = DomiarCalculator.SlopeToHorizontal(slope, zenithRad);
+            }
+            else if (!TryReadCoordinate(DomiarDistance, out horizDist))
+            {
+                throw new FormatException(LocalizationService.Translate(
+                    "Podaj odległość poziomą d albo skośną + kąt zenitalny."));
+            }
+
+            DomiarCalculator.PolarResult pr;
+            if (IsDomiarPolarShort)
+            {
+                if (!TryReadCoordinate(DomiarAzimuth, out double azVal))
+                    throw new FormatException(LocalizationService.Translate("Podaj azymut na punkt."));
+                double? dh = TryReadCoordinate(DomiarDeltaH, out double dhv) ? dhv : null;
+                double? hs = TryReadCoordinate(DomiarStationH, out double hsv) ? hsv : null;
+                pr = DomiarCalculator.PolarShort(
+                    ax, ay,
+                    IntersectionCalculator.ToRadians(azVal, UseGons),
+                    horizDist, hs, dh);
+            }
+            else
+            {
+                // pełny / z wysokością — orientacja z A→B
+                if (!TryReadCoordinate(DomiarBx, out bx) || !TryReadCoordinate(DomiarBy, out by))
+                    throw new FormatException(LocalizationService.Translate("Podaj punkt orientujący B."));
+                if (!TryReadCoordinate(DomiarAngle, out double angVal))
+                    throw new FormatException(LocalizationService.Translate("Podaj kąt poziomy β od orientacji."));
+                double orientAz = TraverseCalculator.AzimuthBetween(ax, ay, bx, by);
+                double? zenith = null, iH = null, tH = null, sH = null;
+                if (IsDomiarPolarHeight)
+                {
+                    if (!TryReadCoordinate(DomiarStationH, out double hs))
+                        throw new FormatException(LocalizationService.Translate("Podaj wysokość stanowiska H."));
+                    if (!TryReadCoordinate(DomiarInstrumentH, out double ih) ||
+                        !TryReadCoordinate(DomiarTargetH, out double th))
+                        throw new FormatException(LocalizationService.Translate("Podaj wysokości instrumentu i celu (i, t)."));
+                    if (!TryReadCoordinate(DomiarZenith, out double zv))
+                        throw new FormatException(LocalizationService.Translate("Podaj kąt zenitalny."));
+                    sH = hs; iH = ih; tH = th;
+                    zenith = IntersectionCalculator.ToRadians(zv, UseGons);
+                    if (TryReadCoordinate(DomiarSlope, out double sl))
+                        horizDist = DomiarCalculator.SlopeToHorizontal(sl, zenith.Value);
+                }
+
+                pr = DomiarCalculator.PolarFull(
+                    ax, ay, orientAz,
+                    IntersectionCalculator.ToRadians(angVal, UseGons),
+                    horizDist, sH, iH, tH, zenith);
+            }
+
+            DomiarResultX = Fmt(pr.X); DomiarResultY = Fmt(pr.Y);
+            if (pr.H is double computedH)
+                DomiarResultH = Fmt(computedH);
+            CanSaveDomiar = true; DomiarStatus = pr.Summary;
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
         {
             DomiarResultX = DomiarResultY = ""; CanSaveDomiar = false; DomiarStatus = ex.Message;
         }
+    }
+
+    private List<(double StationAlong, double Offset, DomiarCalculator.OffsetSide Side)> ParseDomiarChainShots(string text)
+    {
+        var list = new List<(double, double, DomiarCalculator.OffsetSide)>();
+        if (string.IsNullOrWhiteSpace(text)) return list;
+        foreach (string rawLine in text.Replace("\r\n", "\n").Split('\n'))
+        {
+            string line = rawLine.Trim();
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            string[] parts = line.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2) continue;
+            if (!TryReadCoordinate(parts[0], out double l) || !TryReadCoordinate(parts[1], out double d))
+                continue;
+            var side = DomiarCalculator.OffsetSide.Left;
+            if (parts.Length >= 3 &&
+                (parts[2].StartsWith("P", StringComparison.OrdinalIgnoreCase) ||
+                 parts[2].StartsWith("R", StringComparison.OrdinalIgnoreCase)))
+                side = DomiarCalculator.OffsetSide.Right;
+            list.Add((l, d, side));
+        }
+
+        return list;
     }
 
     public void SaveDomiarResult()

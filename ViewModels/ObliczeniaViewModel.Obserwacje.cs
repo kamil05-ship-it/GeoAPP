@@ -574,8 +574,17 @@ public partial class ObliczeniaViewModel
     internal void ValidateObservationConsistency()
     {
         var allowed = new HashSet<string>(NetworkStationChoices, StringComparer.Ordinal);
-        // Orientujący z nawiązania też dozwolony, jeśli jest w sieci
+        var coords = new Dictionary<string, (double X, double Y)>(StringComparer.Ordinal);
+        foreach (NetworkPointRow pt in NetworkPoints)
+        {
+            if (TryReadCoordinate(pt.ApproxX, out double x) &&
+                TryReadCoordinate(pt.ApproxY, out double y))
+                coords[pt.Number.Trim()] = (x, y);
+        }
+
+        bool useGons = _observationAngleUnit == "Gony";
         int errors = 0;
+        int lpWarnings = 0;
         foreach (NetworkObservationRow row in NetworkObservations)
         {
             var messages = new List<string>();
@@ -591,7 +600,31 @@ public partial class ObliczeniaViewModel
                     messages.Add(LocalizationService.Translate("Odniesienie poza ciągiem"));
             }
 
-            row.HasConsistencyError = messages.Count > 0;
+            bool lpSwap = false;
+            if (messages.Count == 0 && needsRef &&
+                TryReadCoordinate(row.Value, out double obsValue) &&
+                coords.TryGetValue(row.StationNumber.Trim(), out var sc) &&
+                coords.TryGetValue(row.TargetNumber.Trim(), out var tc) &&
+                coords.TryGetValue(row.ReferenceNumber.Trim(), out var rc))
+            {
+                double observed = IntersectionCalculator.ToRadians(obsValue, useGons);
+                double expected = AngleControlChecker.ExpectedLeftAngleRadians(
+                    sc.X, sc.Y, rc.X, rc.Y, tc.X, tc.Y);
+                if (AngleControlChecker.IsLikelyLeftRightSwap(observed, expected))
+                {
+                    lpSwap = true;
+                    double deltaGon = AngleControlChecker.FoldedAngleDifference(observed, expected) * 200.0 / Math.PI;
+                    messages.Add(LocalizationService.TranslateFormat(
+                        "Możliwa zamiana L↔P (~200ᵍ), Δβ = {0}ᵍ",
+                        deltaGon.ToString("F2", CultureInfo.InvariantCulture)));
+                    lpWarnings++;
+                }
+            }
+
+            int structuralCount = messages.Count - (lpSwap ? 1 : 0);
+            // Wyłącznie L↔P → ostrzeżenie (nie blokuje MNW); błąd strukturalny → HasConsistencyError.
+            row.HasLpSwapWarning = lpSwap;
+            row.HasConsistencyError = structuralCount > 0;
             row.ConsistencyMessage = string.Join("; ", messages);
             if (row.HasConsistencyError) errors++;
         }
@@ -606,6 +639,12 @@ public partial class ObliczeniaViewModel
             ObservationStatus = LocalizationService.TranslateFormat(
                 "Niezgodność ze stacjami ciągu: {0} obserwacji. Stanowiska/cele muszą należeć do ciągu.",
                 errors.ToString(CultureInfo.InvariantCulture));
+        }
+        else if (lpWarnings > 0)
+        {
+            ObservationStatus = LocalizationService.TranslateFormat(
+                "Ostrzeżenie osnowy: {0} kąt(ów) z możliwą zamianą L↔P (~200ᵍ).",
+                lpWarnings.ToString(CultureInfo.InvariantCulture));
         }
     }
 
