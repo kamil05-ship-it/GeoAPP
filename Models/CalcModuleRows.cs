@@ -85,3 +85,54 @@ public partial class FreeStationShotRow : ObservableObject
     [ObservableProperty] private string _resultX = "";
     [ObservableProperty] private string _resultY = "";
 }
+
+public partial class AxisVertexRow : ObservableObject
+{
+    [ObservableProperty] private string? _pointNumber;
+    [ObservableProperty] private string _name = "";
+    [ObservableProperty] private string _x = "";
+    [ObservableProperty] private string _y = "";
+    [ObservableProperty] private string _h = "";
+    [ObservableProperty] private string _station = "";
+}
+
+public partial class ProfileSampleRow : ObservableObject
+{
+    [ObservableProperty] private string _label = "";
+    [ObservableProperty] private string _station = "";
+    [ObservableProperty] private string _h = "";
+}
+
+public partial class SetPointRow : ObservableObject
+{
+    [ObservableProperty] private string _number = "";
+    [ObservableProperty] private string _x = "";
+    [ObservableProperty] private string _y = "";
+    [ObservableProperty] private string _h = "";
+    [ObservableProperty] private string _epoch = "";
+}
+
+public partial class LevelingNetworkObsRow : ObservableObject
+{
+    [ObservableProperty] private string _from = "";
+    [ObservableProperty] private string _to = "";
+    [ObservableProperty] private string _deltaH = "";
+    [ObservableProperty] private string _distance = "";
+    [ObservableProperty] private string _sigma = "";
+}
+
+public partial class FixedHeightRow : ObservableObject
+{
+    [ObservableProperty] private string? _pointNumber;
+    [ObservableProperty] private string _name = "";
+    [ObservableProperty] private string _height = "";
+}
+
+public partial class SheetRow : ObservableObject
+{
+    [ObservableProperty] private string _station = "";
+    [ObservableProperty] private string _target = "";
+    [ObservableProperty] private string _kind = "";
+    [ObservableProperty] private string _value = "";
+    [ObservableProperty] private string _result = "";
+}

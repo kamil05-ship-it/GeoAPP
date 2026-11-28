@@ -867,6 +867,7 @@ public partial class ObliczeniaViewModel
         OnPropertyChanged(nameof(CalcAngleUnitOptions));
         OnPropertyChanged(nameof(SelectedCalcAngleUnit));
         OnPropertyChanged(nameof(CalcPointChoices));
+        RefreshNewModulesLocalization();
     }
 
     public string[] CalcPointChoices => Points.Select(p => p.Number).ToArray();
@@ -899,6 +900,7 @@ public partial class ObliczeniaViewModel
         if (IsTachymetriaWindowOpen) RecalculateTachymetria();
         if (IsDomiarHWindowOpen) RecalculateDomiarH();
         if (IsRedukcjeWindowOpen) RecalculateRedukcje();
+        if (IsKalkulatorGeoWindowOpen) RecalculateKalkulatorGeo();
     }
 
     private void ApplyPointXY(string? number, Action<string, string> apply)

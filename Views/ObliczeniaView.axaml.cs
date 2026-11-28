@@ -85,6 +85,7 @@ public partial class ObliczeniaView : UserControl
         ViewModel?.RefreshGeoportalLocalization();
         ViewModel?.RefreshStatykaLocalization();
         ViewModel?.RefreshCalcModulesLocalization();
+        ViewModel?.RefreshNewModulesLocalization();
     }
 
     private void OpenObservations_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
@@ -1739,4 +1740,288 @@ public partial class ObliczeniaView : UserControl
         _dragPointer = null;
         _dragStart = null;
     }
+
+    // ===== New modules (0.0.22) =====
+
+    private Rect _trasowanieRestoreBounds;
+    private void OpenTrasowanie_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenTrasowanieWindow();
+    private void CloseTrasowanie_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseTrasowanieWindow();
+    private void MinimizeTrasowanie_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeTrasowanieWindow();
+    private void RestoreTrasowanie_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreTrasowanieWindow();
+    private void MaximizeTrasowanie_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(TrasowanieWindow, ref _trasowanieRestoreBounds,
+            ViewModel?.IsTrasowanieWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsTrasowanieWindowMaximized = value; });
+    }
+    private void TrasowanieWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(TrasowanieWindow, e);
+    private void TrasowanieResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(TrasowanieWindow, sender, e, ViewModel?.IsTrasowanieWindowMaximized == true);
+
+    private Rect _porownanieZbiorowRestoreBounds;
+    private void OpenPorownanieZbiorow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenPorownanieZbiorowWindow();
+    private void ClosePorownanieZbiorow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.ClosePorownanieZbiorowWindow();
+    private void MinimizePorownanieZbiorow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizePorownanieZbiorowWindow();
+    private void RestorePorownanieZbiorow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestorePorownanieZbiorowWindow();
+    private void MaximizePorownanieZbiorow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(PorownanieZbiorowWindow, ref _porownanieZbiorowRestoreBounds,
+            ViewModel?.IsPorownanieZbiorowWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsPorownanieZbiorowWindowMaximized = value; });
+    }
+    private void PorownanieZbiorowWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(PorownanieZbiorowWindow, e);
+    private void PorownanieZbiorowResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(PorownanieZbiorowWindow, sender, e, ViewModel?.IsPorownanieZbiorowWindowMaximized == true);
+
+    private Rect _raportyOperatyRestoreBounds;
+    private void OpenRaportyOperaty_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenRaportyOperatyWindow();
+    private void CloseRaportyOperaty_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseRaportyOperatyWindow();
+    private void MinimizeRaportyOperaty_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeRaportyOperatyWindow();
+    private void RestoreRaportyOperaty_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreRaportyOperatyWindow();
+    private void MaximizeRaportyOperaty_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(RaportyOperatyWindow, ref _raportyOperatyRestoreBounds,
+            ViewModel?.IsRaportyOperatyWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsRaportyOperatyWindowMaximized = value; });
+    }
+    private void RaportyOperatyWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(RaportyOperatyWindow, e);
+    private void RaportyOperatyResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(RaportyOperatyWindow, sender, e, ViewModel?.IsRaportyOperatyWindowMaximized == true);
+
+    private Rect _formatyWymienneRestoreBounds;
+    private void OpenFormatyWymienne_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenFormatyWymienneWindow();
+    private void CloseFormatyWymienne_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseFormatyWymienneWindow();
+    private void MinimizeFormatyWymienne_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeFormatyWymienneWindow();
+    private void RestoreFormatyWymienne_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreFormatyWymienneWindow();
+    private void MaximizeFormatyWymienne_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(FormatyWymienneWindow, ref _formatyWymienneRestoreBounds,
+            ViewModel?.IsFormatyWymienneWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsFormatyWymienneWindowMaximized = value; });
+    }
+    private void FormatyWymienneWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(FormatyWymienneWindow, e);
+    private void FormatyWymienneResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(FormatyWymienneWindow, sender, e, ViewModel?.IsFormatyWymienneWindowMaximized == true);
+
+    private Rect _transformacjeCrsRestoreBounds;
+    private void OpenTransformacjeCrs_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenTransformacjeCrsWindow();
+    private void CloseTransformacjeCrs_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseTransformacjeCrsWindow();
+    private void MinimizeTransformacjeCrs_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeTransformacjeCrsWindow();
+    private void RestoreTransformacjeCrs_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreTransformacjeCrsWindow();
+    private void MaximizeTransformacjeCrs_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(TransformacjeCrsWindow, ref _transformacjeCrsRestoreBounds,
+            ViewModel?.IsTransformacjeCrsWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsTransformacjeCrsWindowMaximized = value; });
+    }
+    private void TransformacjeCrsWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(TransformacjeCrsWindow, e);
+    private void TransformacjeCrsResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(TransformacjeCrsWindow, sender, e, ViewModel?.IsTransformacjeCrsWindowMaximized == true);
+
+    private Rect _dzialkiRestoreBounds;
+    private void OpenDzialki_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenDzialkiWindow();
+    private void CloseDzialki_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseDzialkiWindow();
+    private void MinimizeDzialki_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeDzialkiWindow();
+    private void RestoreDzialki_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreDzialkiWindow();
+    private void MaximizeDzialki_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(DzialkiWindow, ref _dzialkiRestoreBounds,
+            ViewModel?.IsDzialkiWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsDzialkiWindowMaximized = value; });
+    }
+    private void DzialkiWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(DzialkiWindow, e);
+    private void DzialkiResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(DzialkiWindow, sender, e, ViewModel?.IsDzialkiWindowMaximized == true);
+
+    private Rect _siecNiwelacyjnaRestoreBounds;
+    private void OpenSiecNiwelacyjna_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenSiecNiwelacyjnaWindow();
+    private void CloseSiecNiwelacyjna_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseSiecNiwelacyjnaWindow();
+    private void MinimizeSiecNiwelacyjna_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeSiecNiwelacyjnaWindow();
+    private void RestoreSiecNiwelacyjna_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreSiecNiwelacyjnaWindow();
+    private void MaximizeSiecNiwelacyjna_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(SiecNiwelacyjnaWindow, ref _siecNiwelacyjnaRestoreBounds,
+            ViewModel?.IsSiecNiwelacyjnaWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsSiecNiwelacyjnaWindowMaximized = value; });
+    }
+    private void SiecNiwelacyjnaWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(SiecNiwelacyjnaWindow, e);
+    private void SiecNiwelacyjnaResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(SiecNiwelacyjnaWindow, sender, e, ViewModel?.IsSiecNiwelacyjnaWindowMaximized == true);
+
+    private Rect _kalkulatorGeoRestoreBounds;
+    private void OpenKalkulatorGeo_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenKalkulatorGeoWindow();
+    private void CloseKalkulatorGeo_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseKalkulatorGeoWindow();
+    private void MinimizeKalkulatorGeo_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeKalkulatorGeoWindow();
+    private void RestoreKalkulatorGeo_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreKalkulatorGeoWindow();
+    private void MaximizeKalkulatorGeo_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(KalkulatorGeoWindow, ref _kalkulatorGeoRestoreBounds,
+            ViewModel?.IsKalkulatorGeoWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsKalkulatorGeoWindowMaximized = value; });
+    }
+    private void KalkulatorGeoWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(KalkulatorGeoWindow, e);
+    private void KalkulatorGeoResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(KalkulatorGeoWindow, sender, e, ViewModel?.IsKalkulatorGeoWindowMaximized == true);
+
+    private void AddTrasowanieAxisA_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.AddTrasowanieAxisA();
+    private void AddTrasowanieAxisB_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.AddTrasowanieAxisB();
+    private void AddTrasowanieSide_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.AddTrasowanieSidePoint();
+    private void AddTrasowanieProfile_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.AddTrasowanieProfileRow();
+    private void RemoveTrasowanieAxisA_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    { if (sender is Button { DataContext: AxisVertexRow row }) ViewModel?.RemoveTrasowanieAxisA(row); }
+    private void RemoveTrasowanieAxisB_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    { if (sender is Button { DataContext: AxisVertexRow row }) ViewModel?.RemoveTrasowanieAxisB(row); }
+    private void RemoveTrasowanieSide_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    { if (sender is Button { DataContext: AxisVertexRow row }) ViewModel?.RemoveTrasowanieSidePoint(row); }
+    private void RemoveTrasowanieProfile_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    { if (sender is Button { DataContext: ProfileSampleRow row }) ViewModel?.RemoveTrasowanieProfileRow(row); }
+    private void FillTrasowanie_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.FillAllTrasowanieFromPoints();
+    private void RunTrasowanie_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.RunTrasowanie();
+    private void SaveTrasowanie_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.SaveTrasowanieIntersection();
+
+    private void AddPorA_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.AddPorownanieSetA();
+    private void AddPorB_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.AddPorownanieSetB();
+    private void AddPorEpoch_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.AddPorownanieEpoch();
+    private void RemovePorA_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    { if (sender is Button { DataContext: SetPointRow row }) ViewModel?.RemovePorownanieSetA(row); }
+    private void RemovePorB_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    { if (sender is Button { DataContext: SetPointRow row }) ViewModel?.RemovePorownanieSetB(row); }
+    private void RemovePorEpoch_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    { if (sender is Button { DataContext: SetPointRow row }) ViewModel?.RemovePorownanieEpoch(row); }
+    private void LoadPorA_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.LoadPorownanieAFromProject();
+    private void LoadPorB_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.LoadPorownanieBFromProject();
+    private void RunPorownanie_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.RunPorownanieZbiorow();
+    private void RunKontrolaOsnowy_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.RunKontrolaOsnowy();
+    private void RunUsrednianie_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.RunUśrednianieEpok();
+    private void SaveUsrednianie_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.SaveUśrednioneEpoki();
+
+    private void AddSheetRow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.AddRaportySheetRow();
+    private void RemoveSheetRow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    { if (sender is Button { DataContext: SheetRow row }) ViewModel?.RemoveRaportySheetRow(row); }
+    private void GenerateRaportyOperaty_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.GenerateRaportyOperaty();
+
+    private async void ExportRaportyOperaty_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (ViewModel is null || TopLevel.GetTopLevel(this) is not { } top) return;
+        string fmt = ViewModel.SelectedRaportyExportFormat ?? "TXT";
+        string ext = fmt.ToLowerInvariant();
+        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Eksport protokołu",
+            SuggestedFileName = $"protokol.{ext}",
+            DefaultExtension = ext,
+            FileTypeChoices = [new FilePickerFileType(fmt) { Patterns = [$"*.{ext}"] }]
+        });
+        if (file is null) return;
+        try { ViewModel.ExportRaportyOperatyToFile(file.Path.LocalPath); }
+        catch (Exception ex) { ViewModel.RoStatus = ex.Message; }
+    }
+    private async void ExportSheetCsv_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (ViewModel is null || TopLevel.GetTopLevel(this) is not { } top) return;
+        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Eksport CSV", SuggestedFileName = "zestawienie.csv", DefaultExtension = "csv",
+            FileTypeChoices = [new FilePickerFileType("CSV") { Patterns = ["*.csv"] }]
+        });
+        if (file is null) return;
+        try { ViewModel.ExportRaportySheetToFile(file.Path.LocalPath, false); }
+        catch (Exception ex) { ViewModel.RoStatus = ex.Message; }
+    }
+    private async void ExportSheetXlsx_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (ViewModel is null || TopLevel.GetTopLevel(this) is not { } top) return;
+        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Eksport XLSX", SuggestedFileName = "zestawienie.xlsx", DefaultExtension = "xlsx",
+            FileTypeChoices = [new FilePickerFileType("XLSX") { Patterns = ["*.xlsx"] }]
+        });
+        if (file is null) return;
+        try { ViewModel.ExportRaportySheetToFile(file.Path.LocalPath, true); }
+        catch (Exception ex) { ViewModel.RoStatus = ex.Message; }
+    }
+
+    private async void ExportFormaty_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (ViewModel is null || TopLevel.GetTopLevel(this) is not { } top) return;
+        string ext = ViewModel.IsFormatyLandXml ? "xml" : ViewModel.IsFormatyConfigurable ? "csv" : "txt";
+        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Eksport formatu", SuggestedFileName = $"eksport.{ext}", DefaultExtension = ext,
+            FileTypeChoices = [new FilePickerFileType("Plik") { Patterns = [$"*.{ext}", "*.*"] }]
+        });
+        if (file is null) return;
+        try { ViewModel.ExportFormatyWymienne(file.Path.LocalPath); }
+        catch (Exception ex) { ViewModel.FwStatus = ex.Message; }
+    }
+    private async void ImportFormaty_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        string? path = await PickOpenFileAsync("Import TXT/CSV", [
+            new FilePickerFileType("TXT/CSV") { Patterns = ["*.txt", "*.csv", "*.TXT", "*.CSV"] },
+            new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }
+        ]);
+        if (path is null || ViewModel is null) return;
+        try { ViewModel.ImportFormatyConfigurable(path); }
+        catch (Exception ex) { ViewModel.FwStatus = ex.Message; }
+    }
+
+    private void PreviewTransform_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.PreviewTransformacjeCrs();
+    private void ApplyTransform_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.ApplyTransformacjeCrs();
+
+    private void AddDzialki_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.AddDzialkiMarker();
+    private void RemoveDzialki_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    { if (sender is Button { DataContext: AxisVertexRow row }) ViewModel?.RemoveDzialkiMarker(row); }
+    private void FillDzialki_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.FillDzialkiFromPoints();
+    private void RunDzialki_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.RunDzialki();
+
+    private void AddSiecFixed_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.AddSiecFixed();
+    private void AddSiecObs_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.AddSiecObs();
+    private void RemoveSiecFixed_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    { if (sender is Button { DataContext: FixedHeightRow row }) ViewModel?.RemoveSiecFixed(row); }
+    private void RemoveSiecObs_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    { if (sender is Button { DataContext: LevelingNetworkObsRow row }) ViewModel?.RemoveSiecObs(row); }
+    private void RunSiec_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.RunSiecNiwelacyjna();
+    private void SaveSiec_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.SaveSiecNiwelacyjna();
+
+    private void SaveKalk_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.SaveKalkulatorGeoPoint();
 }
