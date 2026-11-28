@@ -63,6 +63,8 @@ public partial class ObliczeniaView : UserControl
     private Rect _kalibracjaGnssRestoreBounds;
     private Rect _raportyRestoreBounds;
     private Rect _kontrolaKatowRestoreBounds;
+    private Rect _wolneStanowiskoRestoreBounds;
+    private Rect _redukcjeRestoreBounds;
 
     public ObliczeniaView()
     {
@@ -1493,6 +1495,83 @@ public partial class ObliczeniaView : UserControl
 
     private void RunKontrolaKatow_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
         ViewModel?.RunKontrolaKatow();
+
+    private void OpenWolneStanowisko_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenWolneStanowiskoWindow();
+
+    private void CloseWolneStanowisko_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseWolneStanowiskoWindow();
+
+    private void MinimizeWolneStanowisko_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeWolneStanowiskoWindow();
+
+    private void RestoreWolneStanowisko_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreWolneStanowiskoWindow();
+
+    private void MaximizeWolneStanowisko_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(WolneStanowiskoWindow, ref _wolneStanowiskoRestoreBounds,
+            ViewModel?.IsWolneStanowiskoWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsWolneStanowiskoWindowMaximized = value; });
+    }
+
+    private void WolneStanowiskoWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(WolneStanowiskoWindow, e);
+
+    private void WolneStanowiskoResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(WolneStanowiskoWindow, sender, e, ViewModel?.IsWolneStanowiskoWindowMaximized == true);
+
+    private void AddFreeStationObs_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.AddFreeStationObservation();
+
+    private void FillFreeStationObs_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.FillAllFreeStationObsFromPoints();
+
+    private void RemoveFreeStationObs_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: FreeStationObsRow row })
+            ViewModel?.RemoveFreeStationObservation(row);
+    }
+
+    private void AddFreeStationShot_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.AddFreeStationShot();
+
+    private void RemoveFreeStationShot_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: FreeStationShotRow row })
+            ViewModel?.RemoveFreeStationShot(row);
+    }
+
+    private void RunWolneStanowisko_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RunWolneStanowisko();
+
+    private void SaveWolneStanowisko_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.SaveWolneStanowiskoResult();
+
+    private void OpenRedukcje_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenRedukcjeWindow();
+
+    private void CloseRedukcje_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseRedukcjeWindow();
+
+    private void MinimizeRedukcje_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeRedukcjeWindow();
+
+    private void RestoreRedukcje_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreRedukcjeWindow();
+
+    private void MaximizeRedukcje_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(RedukcjeWindow, ref _redukcjeRestoreBounds,
+            ViewModel?.IsRedukcjeWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsRedukcjeWindowMaximized = value; });
+    }
+
+    private void RedukcjeWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(RedukcjeWindow, e);
+
+    private void RedukcjeResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(RedukcjeWindow, sender, e, ViewModel?.IsRedukcjeWindowMaximized == true);
 
     private void AddKontrolaEpoch_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
         ViewModel?.AddKontrolaEpochRow();

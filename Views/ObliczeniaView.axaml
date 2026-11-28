@@ -127,6 +127,14 @@
                                            TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
                         </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
+                                Click="OpenWolneStanowisko_Click">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="◎" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Wolne stanowisko" FontSize="10" Foreground="LightGray"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
 
                     <StackPanel IsVisible="{Binding IsPomiaryTab}" Orientation="Horizontal" Spacing="4">
@@ -159,6 +167,14 @@
                             <StackPanel VerticalAlignment="Center" Spacing="4">
                                 <TextBlock Text="⊿" FontSize="22" HorizontalAlignment="Center"/>
                                 <TextBlock Text="Tachymetria" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
+                                Click="OpenRedukcje_Click">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="∿" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Redukcje odległości" FontSize="10" Foreground="LightGray"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -2707,6 +2723,217 @@
                     </Grid>
                 </Border>
 
+                <Border x:Name="WolneStanowiskoWindow"
+                        Canvas.Left="24" Canvas.Top="10" Width="860" Height="700"
+                        MinWidth="520" MinHeight="360"
+                        IsVisible="{Binding IsWolneStanowiskoWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="WolneStanowiskoWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding WolneStanowiskoWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeWolneStanowisko_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeWolneStanowisko_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseWolneStanowisko_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,10" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                                    <ComboBox ItemsSource="{Binding WolneStanowiskoModeOptions}"
+                                              SelectedItem="{Binding SelectedWolneStanowiskoMode, Mode=TwoWay}"/>
+                                    <ComboBox Grid.Column="1" ItemsSource="{Binding CalcAngleUnitOptions}"
+                                              SelectedItem="{Binding SelectedCalcAngleUnit, Mode=TwoWay}"/>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                                        <TextBox Width="90" PlaceholderText="Nr S" Text="{Binding WsStationNumber, Mode=TwoWay}"/>
+                                        <TextBox Width="70" PlaceholderText="Kod" Text="{Binding WsStationCode, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <TextBlock Text="Obserwacje do punktów nawiązania" Foreground="White" FontWeight="Bold"/>
+                                <TextBlock Text="Typ: Kierunek | Odległość | Kąt — odn. tylko dla kąta" Foreground="Gray" FontSize="11"/>
+                                <ItemsControl ItemsSource="{Binding FreeStationObservations}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="#2A2A2A" BorderThickness="0,0,0,1" Padding="0,4">
+                                                <Grid ColumnDefinitions="70,70,70,90,80,60,70,Auto" ColumnSpacing="4">
+                                                    <TextBox Text="{Binding TargetPoint, Mode=TwoWay}" PlaceholderText="Cel"/>
+                                                    <TextBox Grid.Column="1" Text="{Binding X, Mode=TwoWay}" PlaceholderText="X"/>
+                                                    <TextBox Grid.Column="2" Text="{Binding Y, Mode=TwoWay}" PlaceholderText="Y"/>
+                                                    <TextBox Grid.Column="3" Text="{Binding Kind, Mode=TwoWay}" PlaceholderText="Typ"/>
+                                                    <TextBox Grid.Column="4" Text="{Binding Value, Mode=TwoWay}" PlaceholderText="Wartość"/>
+                                                    <TextBox Grid.Column="5" Text="{Binding Sigma, Mode=TwoWay}" PlaceholderText="σ"/>
+                                                    <TextBox Grid.Column="6" Text="{Binding ReferencePoint, Mode=TwoWay}" PlaceholderText="Odn."
+                                                             ToolTip.Tip="Odniesienie (dla kąta)"/>
+                                                    <Button Grid.Column="7" Content="−" Width="32" Click="RemoveFreeStationObs_Click"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Content="Dodaj obserwację" Click="AddFreeStationObs_Click"/>
+                                    <Button Content="Uzupełnij XY z nr" Click="FillFreeStationObs_Click"/>
+                                </StackPanel>
+
+                                <TextBlock Text="Punkty nowe (polar ze stanowiska)" Foreground="White" FontWeight="Bold"/>
+                                <CheckBox Content="Kąt polara = azymut od północy (zamiast kierunku limbusa)"
+                                          IsChecked="{Binding WsShotsAreAzimuth, Mode=TwoWay}" Foreground="LightGray"/>
+                                <ItemsControl ItemsSource="{Binding FreeStationShots}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="70,60,80,80,70,80,80,Auto" ColumnSpacing="4" Margin="0,0,0,4">
+                                                <TextBox Text="{Binding Number, Mode=TwoWay}" PlaceholderText="Nr"/>
+                                                <TextBox Grid.Column="1" Text="{Binding Code, Mode=TwoWay}" PlaceholderText="Kod"/>
+                                                <TextBox Grid.Column="2" Text="{Binding Angle, Mode=TwoWay}" PlaceholderText="Kąt/az"/>
+                                                <TextBox Grid.Column="3" Text="{Binding Distance, Mode=TwoWay}" PlaceholderText="D [m]"/>
+                                                <TextBox Grid.Column="4" Text="{Binding H, Mode=TwoWay}" PlaceholderText="H"/>
+                                                <TextBox Grid.Column="5" Text="{Binding ResultX}" IsReadOnly="True" PlaceholderText="X"/>
+                                                <TextBox Grid.Column="6" Text="{Binding ResultY}" IsReadOnly="True" PlaceholderText="Y"/>
+                                                <Button Grid.Column="7" Content="−" Width="32" Click="RemoveFreeStationShot_Click"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button Content="Dodaj punkt nowy" Click="AddFreeStationShot_Click" HorizontalAlignment="Left"/>
+
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <TextBox PlaceholderText="X stanowiska" Text="{Binding WsResultX}" IsReadOnly="True"/>
+                                    <TextBox Grid.Column="1" PlaceholderText="Y stanowiska" Text="{Binding WsResultY}" IsReadOnly="True"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                                    <TextBox PlaceholderText="m₀" Text="{Binding WsSigma0}" IsReadOnly="True"/>
+                                    <TextBox Grid.Column="1" PlaceholderText="Orientacja" Text="{Binding WsOrientation}" IsReadOnly="True"/>
+                                    <TextBox Grid.Column="2" PlaceholderText="Elipsa" Text="{Binding WsEllipse}" IsReadOnly="True"/>
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding FreeStationResidualLines}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" Foreground="#7EC8E3" FontSize="11"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBox Text="{Binding WsProtocol}" IsReadOnly="True" AcceptsReturn="True" Height="140"
+                                         TextWrapping="Wrap" FontFamily="Consolas, monospace" FontSize="11"/>
+                                <TextBlock Text="{Binding WsStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Zamknij" Click="CloseWolneStanowisko_Click"/>
+                            <Button Content="Oblicz" Background="#3D7EA6" Foreground="White" Click="RunWolneStanowisko_Click"/>
+                            <Button Content="Zapisz" IsEnabled="{Binding CanSaveWs}" Background="#27C93F" Foreground="Black"
+                                    Click="SaveWolneStanowisko_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsWolneStanowiskoResizeGripVisible}"
+                            PointerPressed="WolneStanowiskoResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsWolneStanowiskoResizeGripVisible}"
+                            PointerPressed="WolneStanowiskoResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsWolneStanowiskoResizeGripVisible}"
+                            PointerPressed="WolneStanowiskoResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
+                <Border x:Name="RedukcjeWindow"
+                        Canvas.Left="80" Canvas.Top="30" Width="560" Height="640"
+                        MinWidth="420" MinHeight="320"
+                        IsVisible="{Binding IsRedukcjeWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="RedukcjeWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding RedukcjeWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeRedukcje_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeRedukcje_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseRedukcje_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,10" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+                                <ComboBox ItemsSource="{Binding CalcAngleUnitOptions}"
+                                          SelectedItem="{Binding SelectedCalcAngleUnit, Mode=TwoWay}"/>
+                                <TextBox PlaceholderText="Odległość skośna / mierzona S [m]"
+                                         Text="{Binding RedSlope, Mode=TwoWay}"/>
+                                <ComboBox ItemsSource="{Binding RedukcjeInclineModeOptions}"
+                                          SelectedItem="{Binding SelectedRedukcjeInclineMode, Mode=TwoWay}"/>
+                                <TextBox IsVisible="{Binding IsRedukcjeZenith}"
+                                         PlaceholderText="Kąt zenitalny z"
+                                         Text="{Binding RedZenith, Mode=TwoWay}"/>
+                                <TextBox IsVisible="{Binding IsRedukcjeDeltaH}"
+                                         PlaceholderText="ΔH [m]"
+                                         Text="{Binding RedDeltaH, Mode=TwoWay}"/>
+
+                                <TextBlock Text="Poziom odniesienia / atmosfera / skala" Foreground="White" FontWeight="Bold"/>
+                                <CheckBox Content="Redukcja na poziom odniesienia D·R/(R+H)"
+                                          IsChecked="{Binding RedApplyRefLevel, Mode=TwoWay}" Foreground="LightGray"/>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <TextBox PlaceholderText="H średnia [m]" Text="{Binding RedMeanH, Mode=TwoWay}"/>
+                                    <TextBox Grid.Column="1" PlaceholderText="R [m]" Text="{Binding RedEarthR, Mode=TwoWay}"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <TextBox PlaceholderText="Atmosfera [ppm]" Text="{Binding RedPpm, Mode=TwoWay}"/>
+                                    <TextBox Grid.Column="1" PlaceholderText="Skala odwzorowania" Text="{Binding RedScale, Mode=TwoWay}"/>
+                                </Grid>
+
+                                <TextBlock Text="Stała pryzmatu / offset" Foreground="White" FontWeight="Bold"/>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <TextBox PlaceholderText="Stała pryzmatu [m]" Text="{Binding RedPrism, Mode=TwoWay}"/>
+                                    <TextBox Grid.Column="1" PlaceholderText="Addytywna / offset [m]" Text="{Binding RedAdditive, Mode=TwoWay}"/>
+                                </Grid>
+
+                                <TextBlock Text="Wyniki" Foreground="White" FontWeight="Bold"/>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <TextBox PlaceholderText="D pozioma" Text="{Binding RedHorizontal}" IsReadOnly="True"/>
+                                    <TextBox Grid.Column="1" PlaceholderText="D₀ na poziomie" Text="{Binding RedAtRef}" IsReadOnly="True"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                    <TextBox PlaceholderText="Po ppm" Text="{Binding RedAtm}" IsReadOnly="True"/>
+                                    <TextBox Grid.Column="1" PlaceholderText="Końcowa" Text="{Binding RedFinal}" IsReadOnly="True"/>
+                                </Grid>
+                                <TextBox Text="{Binding RedProtocol}" IsReadOnly="True" AcceptsReturn="True" Height="180"
+                                         TextWrapping="Wrap" FontFamily="Consolas, monospace" FontSize="11"/>
+                                <TextBlock Text="{Binding RedStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Zamknij" Click="CloseRedukcje_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsRedukcjeResizeGripVisible}"
+                            PointerPressed="RedukcjeResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsRedukcjeResizeGripVisible}"
+                            PointerPressed="RedukcjeResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsRedukcjeResizeGripVisible}"
+                            PointerPressed="RedukcjeResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
                 <StackPanel Orientation="Horizontal" Canvas.Left="12" Canvas.Bottom="12" Spacing="8">
                     <Button IsVisible="{Binding IsPointListTaskbarVisible}" Content="Lista punktów" Click="RestorePointList_Click"/>
                     <Button IsVisible="{Binding IsAddPointTaskbarVisible}" Content="Dodaj punkt" Click="RestoreAddPoint_Click"/>
@@ -2730,6 +2957,8 @@
                     <Button IsVisible="{Binding IsKalibracjaGnssTaskbarVisible}" Content="{Binding KalibracjaGnssWindowTitle}" Click="RestoreKalibracjaGnss_Click"/>
                     <Button IsVisible="{Binding IsRaportyTaskbarVisible}" Content="{Binding RaportyWindowTitle}" Click="RestoreRaporty_Click"/>
                     <Button IsVisible="{Binding IsKontrolaKatowTaskbarVisible}" Content="{Binding KontrolaKatowWindowTitle}" Click="RestoreKontrolaKatow_Click"/>
+                    <Button IsVisible="{Binding IsWolneStanowiskoTaskbarVisible}" Content="{Binding WolneStanowiskoWindowTitle}" Click="RestoreWolneStanowisko_Click"/>
+                    <Button IsVisible="{Binding IsRedukcjeTaskbarVisible}" Content="{Binding RedukcjeWindowTitle}" Click="RestoreRedukcje_Click"/>
                 </StackPanel>
             </Canvas>
 

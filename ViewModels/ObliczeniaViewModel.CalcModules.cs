@@ -704,6 +704,132 @@ public partial class ObliczeniaViewModel
         IsKontrolaKatowWindowMinimized = false;
     }
 
+    // ========== Wolne stanowisko ==========
+    private bool _isWolneStanowiskoWindowOpen;
+    public bool IsWolneStanowiskoWindowOpen
+    {
+        get => _isWolneStanowiskoWindowOpen;
+        private set
+        {
+            if (!SetProperty(ref _isWolneStanowiskoWindowOpen, value)) return;
+            OnPropertyChanged(nameof(IsWolneStanowiskoWindowVisible));
+            OnPropertyChanged(nameof(IsWolneStanowiskoTaskbarVisible));
+        }
+    }
+    public bool IsWolneStanowiskoWindowVisible => IsWolneStanowiskoWindowOpen && !IsWolneStanowiskoWindowMinimized;
+    public bool IsWolneStanowiskoTaskbarVisible => IsWolneStanowiskoWindowOpen && IsWolneStanowiskoWindowMinimized;
+    private bool _isWolneStanowiskoWindowMinimized;
+    public bool IsWolneStanowiskoWindowMinimized
+    {
+        get => _isWolneStanowiskoWindowMinimized;
+        set
+        {
+            if (!SetProperty(ref _isWolneStanowiskoWindowMinimized, value)) return;
+            OnPropertyChanged(nameof(IsWolneStanowiskoWindowVisible));
+            OnPropertyChanged(nameof(IsWolneStanowiskoTaskbarVisible));
+        }
+    }
+    private bool _isWolneStanowiskoWindowMaximized;
+    public bool IsWolneStanowiskoWindowMaximized
+    {
+        get => _isWolneStanowiskoWindowMaximized;
+        set
+        {
+            if (!SetProperty(ref _isWolneStanowiskoWindowMaximized, value)) return;
+            OnPropertyChanged(nameof(IsWolneStanowiskoResizeGripVisible));
+        }
+    }
+    public bool IsWolneStanowiskoResizeGripVisible => !IsWolneStanowiskoWindowMaximized;
+    public string WolneStanowiskoWindowTitle => LocalizationService.Translate("Wolne stanowisko");
+
+    public void OpenWolneStanowiskoWindow()
+    {
+        IsWolneStanowiskoWindowMinimized = false;
+        IsWolneStanowiskoWindowMaximized = false;
+        IsWolneStanowiskoWindowOpen = true;
+        OnWolneStanowiskoOpened();
+    }
+    public void CloseWolneStanowiskoWindow()
+    {
+        IsWolneStanowiskoWindowOpen = false;
+        IsWolneStanowiskoWindowMinimized = false;
+        IsWolneStanowiskoWindowMaximized = false;
+    }
+    public void MinimizeWolneStanowiskoWindow()
+    {
+        if (!IsWolneStanowiskoWindowOpen) return;
+        IsWolneStanowiskoWindowMinimized = true;
+        IsWolneStanowiskoWindowMaximized = false;
+    }
+    public void RestoreWolneStanowiskoWindow()
+    {
+        if (!IsWolneStanowiskoWindowOpen) return;
+        IsWolneStanowiskoWindowMinimized = false;
+    }
+
+    // ========== Redukcje odległości ==========
+    private bool _isRedukcjeWindowOpen;
+    public bool IsRedukcjeWindowOpen
+    {
+        get => _isRedukcjeWindowOpen;
+        private set
+        {
+            if (!SetProperty(ref _isRedukcjeWindowOpen, value)) return;
+            OnPropertyChanged(nameof(IsRedukcjeWindowVisible));
+            OnPropertyChanged(nameof(IsRedukcjeTaskbarVisible));
+        }
+    }
+    public bool IsRedukcjeWindowVisible => IsRedukcjeWindowOpen && !IsRedukcjeWindowMinimized;
+    public bool IsRedukcjeTaskbarVisible => IsRedukcjeWindowOpen && IsRedukcjeWindowMinimized;
+    private bool _isRedukcjeWindowMinimized;
+    public bool IsRedukcjeWindowMinimized
+    {
+        get => _isRedukcjeWindowMinimized;
+        set
+        {
+            if (!SetProperty(ref _isRedukcjeWindowMinimized, value)) return;
+            OnPropertyChanged(nameof(IsRedukcjeWindowVisible));
+            OnPropertyChanged(nameof(IsRedukcjeTaskbarVisible));
+        }
+    }
+    private bool _isRedukcjeWindowMaximized;
+    public bool IsRedukcjeWindowMaximized
+    {
+        get => _isRedukcjeWindowMaximized;
+        set
+        {
+            if (!SetProperty(ref _isRedukcjeWindowMaximized, value)) return;
+            OnPropertyChanged(nameof(IsRedukcjeResizeGripVisible));
+        }
+    }
+    public bool IsRedukcjeResizeGripVisible => !IsRedukcjeWindowMaximized;
+    public string RedukcjeWindowTitle => LocalizationService.Translate("Redukcje odległości");
+
+    public void OpenRedukcjeWindow()
+    {
+        IsRedukcjeWindowMinimized = false;
+        IsRedukcjeWindowMaximized = false;
+        IsRedukcjeWindowOpen = true;
+        OnRedukcjeOpened();
+    }
+    public void CloseRedukcjeWindow()
+    {
+        IsRedukcjeWindowOpen = false;
+        IsRedukcjeWindowMinimized = false;
+        IsRedukcjeWindowMaximized = false;
+    }
+    public void MinimizeRedukcjeWindow()
+    {
+        if (!IsRedukcjeWindowOpen) return;
+        IsRedukcjeWindowMinimized = true;
+        IsRedukcjeWindowMaximized = false;
+    }
+    public void RestoreRedukcjeWindow()
+    {
+        if (!IsRedukcjeWindowOpen) return;
+        IsRedukcjeWindowMinimized = false;
+    }
+
     public void RefreshCalcModulesLocalization()
     {
         OnPropertyChanged(nameof(DomiarWindowTitle));
@@ -717,6 +843,8 @@ public partial class ObliczeniaViewModel
         OnPropertyChanged(nameof(KalibracjaGnssWindowTitle));
         OnPropertyChanged(nameof(RaportyWindowTitle));
         OnPropertyChanged(nameof(KontrolaKatowWindowTitle));
+        OnPropertyChanged(nameof(WolneStanowiskoWindowTitle));
+        OnPropertyChanged(nameof(RedukcjeWindowTitle));
         OnPropertyChanged(nameof(DomiarModeOptions));
         OnPropertyChanged(nameof(SelectedDomiarMode));
         OnPropertyChanged(nameof(DomiarSideOptions));
@@ -731,6 +859,11 @@ public partial class ObliczeniaViewModel
         OnPropertyChanged(nameof(SelectedKalibracjaMode));
         OnPropertyChanged(nameof(DomiarHModeOptions));
         OnPropertyChanged(nameof(SelectedDomiarHMode));
+        OnPropertyChanged(nameof(WolneStanowiskoModeOptions));
+        OnPropertyChanged(nameof(SelectedWolneStanowiskoMode));
+        OnPropertyChanged(nameof(FreeStationObsKindOptions));
+        OnPropertyChanged(nameof(RedukcjeInclineModeOptions));
+        OnPropertyChanged(nameof(SelectedRedukcjeInclineMode));
         OnPropertyChanged(nameof(CalcAngleUnitOptions));
         OnPropertyChanged(nameof(SelectedCalcAngleUnit));
         OnPropertyChanged(nameof(CalcPointChoices));
@@ -765,6 +898,7 @@ public partial class ObliczeniaViewModel
         if (IsPrzeciecieWindowOpen) RecalculatePrzeciecie();
         if (IsTachymetriaWindowOpen) RecalculateTachymetria();
         if (IsDomiarHWindowOpen) RecalculateDomiarH();
+        if (IsRedukcjeWindowOpen) RecalculateRedukcje();
     }
 
     private void ApplyPointXY(string? number, Action<string, string> apply)
