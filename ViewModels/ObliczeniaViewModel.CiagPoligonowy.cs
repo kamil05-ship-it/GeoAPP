@@ -724,7 +724,8 @@ public partial class ObliczeniaViewModel
                 Number = key,
                 ApproxX = xText,
                 ApproxY = yText,
-                IsFixed = isFixed
+                IsFixed = isFixed,
+                Source = "ciąg"
             });
         }
 

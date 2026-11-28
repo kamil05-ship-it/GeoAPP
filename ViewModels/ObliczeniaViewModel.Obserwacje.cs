@@ -94,7 +94,8 @@ public partial class ObliczeniaViewModel
 
     public void OpenObservationWindow()
     {
-        SyncNetworkPointsFromTraverse();
+        SyncNetworkPointsFromTraverse(preserveOverrides: true);
+        OnPropertyChanged(nameof(FixedPointChoices));
         if (NetworkPoints.Count < 2)
         {
             ObservationStatus = LocalizationService.Translate(
@@ -144,7 +145,18 @@ public partial class ObliczeniaViewModel
         OnPropertyChanged(nameof(ObservationAngleUnits));
         OnPropertyChanged(nameof(SelectedObservationAngleUnit));
         OnPropertyChanged(nameof(NetworkStationChoices));
+        OnPropertyChanged(nameof(FixedPointChoices));
         ValidateObservationConsistency();
+    }
+
+    public string[] FixedPointChoices =>
+        Points.Select(p => p.Number).Distinct(StringComparer.Ordinal).OrderBy(n => n).ToArray();
+
+    private string? _selectedFixedPointNumber;
+    public string? SelectedFixedPointNumber
+    {
+        get => _selectedFixedPointNumber;
+        set => SetProperty(ref _selectedFixedPointNumber, value);
     }
 
     public void AddNetworkObservation()
@@ -167,6 +179,203 @@ public partial class ObliczeniaViewModel
         ValidateObservationConsistency();
         RefreshAdjustmentReadiness();
     }
+
+    /// <summary>
+    /// Oblicza przybliżone współrzędne punktów z pomiarów każdego stanowiska (polarne).
+    /// </summary>
+    public void ComputeStationMeasurementCoordinates()
+    {
+        SyncNetworkPointsFromTraverse(preserveOverrides: true);
+        if (NetworkPoints.Count < 2)
+        {
+            ObservationStatus = LocalizationService.Translate(
+                "Najpierw oblicz ciąg poligonowy z numerami i współrzędnymi punktów — stanowiska muszą być zgodne z ciągiem.");
+            return;
+        }
+
+        if (NetworkObservations.Count == 0)
+        {
+            ObservationStatus = LocalizationService.Translate(
+                "Brak obserwacji. Dodaj pomiary (odległość + kąt/kierunek), potem oblicz współrzędne.");
+            return;
+        }
+
+        if (NetworkObservations.Any(o => o.HasConsistencyError))
+        {
+            ObservationStatus = LocalizationService.Translate(
+                "Obserwacje nie są zgodne ze stacjami ciągu. Popraw dziennik obserwacji.");
+            return;
+        }
+
+        bool useGons = _observationAngleUnit == "Gony";
+        var observations = new List<StationCoordinateCalculator.Observation>();
+        foreach (NetworkObservationRow row in NetworkObservations)
+        {
+            if (!TryReadCoordinate(row.Value, out double value))
+            {
+                ObservationStatus = LocalizationService.Translate("Każda obserwacja musi mieć wartość liczbową.");
+                return;
+            }
+
+            string typeKey = ObservationTypeKeys.FirstOrDefault(t =>
+                t == row.ObservationType || LocalizationService.Translate(t) == row.ObservationType) ?? "Odległość";
+
+            NetworkLeastSquaresAdjuster.ObservationKind kind;
+            double obsValue;
+            string? reference = null;
+            switch (typeKey)
+            {
+                case "Odległość":
+                    kind = NetworkLeastSquaresAdjuster.ObservationKind.Distance;
+                    obsValue = value;
+                    break;
+                case "Kąt poziomy":
+                    kind = NetworkLeastSquaresAdjuster.ObservationKind.HorizontalAngle;
+                    obsValue = IntersectionCalculator.ToRadians(value, useGons);
+                    reference = row.ReferenceNumber.Trim();
+                    break;
+                case "Kierunek":
+                    kind = NetworkLeastSquaresAdjuster.ObservationKind.Direction;
+                    obsValue = IntersectionCalculator.ToRadians(value, useGons);
+                    break;
+                default:
+                    continue;
+            }
+
+            observations.Add(new StationCoordinateCalculator.Observation(
+                kind, row.StationNumber.Trim(), row.TargetNumber.Trim(), reference, obsValue));
+        }
+
+        try
+        {
+            // Punkty z Approx służą jako stanowiska znane; przeliczamy cele (wolne / bez Approx).
+            var seedPoints = NetworkPoints.Select(row =>
+            {
+                bool hasX = TryReadCoordinate(row.ApproxX, out double x);
+                bool hasY = TryReadCoordinate(row.ApproxY, out double y);
+                bool hasApprox = hasX && hasY;
+                return new StationCoordinateCalculator.Point(
+                    row.Number,
+                    hasApprox ? x : double.NaN,
+                    hasApprox ? y : double.NaN,
+                    IsKnown: hasApprox);
+            }).ToList();
+
+            StationCoordinateCalculator.Result result = StationCoordinateCalculator.Compute(seedPoints, observations);
+
+            int updated = 0;
+            foreach (var computed in result.Computed)
+            {
+                NetworkPointRow? row = NetworkPoints.FirstOrDefault(p =>
+                    string.Equals(p.Number, computed.Number, StringComparison.Ordinal));
+                if (row is null)
+                {
+                    row = new NetworkPointRow
+                    {
+                        Number = computed.Number,
+                        Source = "obliczony",
+                        IsFixed = false
+                    };
+                    HookNetworkPoint(row);
+                    NetworkPoints.Add(row);
+                }
+
+                if (row.IsFixed)
+                    continue;
+
+                row.ApproxX = FormatNetworkCoordinate(computed.X);
+                row.ApproxY = FormatNetworkCoordinate(computed.Y);
+                row.ComputedNote = $"{computed.Method} ← {computed.FromStation}";
+                row.Source = "obliczony";
+                updated++;
+            }
+
+            OnPropertyChanged(nameof(NetworkStationChoices));
+            ValidateObservationConsistency();
+            RefreshAdjustmentReadiness();
+
+            string warn = result.Warnings.Count > 0
+                ? " " + LocalizationService.TranslateFormat(
+                    "Ostrzeżenia: {0}.",
+                    string.Join("; ", result.Warnings.Take(3)))
+                : "";
+            string summary = result.Computed.Count == 0
+                ? LocalizationService.Translate(result.Summary)
+                : LocalizationService.TranslateFormat(result.Summary, result.Computed.Count.ToString(CultureInfo.InvariantCulture));
+            ObservationStatus = summary + " " +
+                LocalizationService.TranslateFormat("Zaktualizowano: {0}.", updated.ToString(CultureInfo.InvariantCulture)) +
+                warn;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            ObservationStatus = ex.Message;
+        }
+    }
+
+    /// <summary>Dodaje punkt z listy projektu jako stały (np. GNSS statyczny) — nie bierze udziału w niewiadomych MNW.</summary>
+    public void AddFixedPointFromProject()
+    {
+        if (string.IsNullOrWhiteSpace(SelectedFixedPointNumber))
+        {
+            ObservationStatus = LocalizationService.Translate("Wybierz punkt z projektu do oznaczenia jako stały.");
+            return;
+        }
+
+        SurveyPoint? point = Points.FirstOrDefault(p =>
+            string.Equals(p.Number, SelectedFixedPointNumber, StringComparison.Ordinal));
+        if (point is null)
+        {
+            ObservationStatus = LocalizationService.Translate("Nie znaleziono punktu w projekcie.");
+            return;
+        }
+
+        NetworkPointRow? existing = NetworkPoints.FirstOrDefault(p =>
+            string.Equals(p.Number, point.Number, StringComparison.Ordinal));
+        if (existing is not null)
+        {
+            existing.ApproxX = point.X;
+            existing.ApproxY = point.Y;
+            existing.IsFixed = true;
+            existing.FixedOverride = true;
+            existing.Source = "GNSS";
+            existing.ComputedNote = LocalizationService.Translate("punkt stały z projektu");
+        }
+        else
+        {
+            var row = new NetworkPointRow
+            {
+                Number = point.Number,
+                ApproxX = point.X,
+                ApproxY = point.Y,
+                IsFixed = true,
+                FixedOverride = true,
+                Source = "GNSS",
+                ComputedNote = LocalizationService.Translate("punkt stały z projektu")
+            };
+            HookNetworkPoint(row);
+            NetworkPoints.Add(row);
+        }
+
+        OnPropertyChanged(nameof(NetworkStationChoices));
+        ValidateObservationConsistency();
+        RefreshAdjustmentReadiness();
+        ObservationStatus = LocalizationService.TranslateFormat(
+            "Dodano punkt stały {0} (nie uczestniczy w niewiadomych wyrównania).",
+            point.Number);
+    }
+
+    public void ToggleNetworkPointFixed(NetworkPointRow? row)
+    {
+        if (row is null) return;
+        row.IsFixed = !row.IsFixed;
+        row.FixedOverride = true;
+        if (row.IsFixed && string.IsNullOrWhiteSpace(row.Source))
+            row.Source = "ręczny";
+        RefreshAdjustmentReadiness();
+    }
+
+    private static string FormatNetworkCoordinate(double value) =>
+        LocalizationService.FormatCoordinate(value.ToString("R", CultureInfo.InvariantCulture));
 
     public void ImportObservationsFromTraverse()
     {
@@ -271,25 +480,95 @@ public partial class ObliczeniaViewModel
             !TryReadCoordinate(TraverseStartOrientationY, out _))
             return;
 
-        NetworkPoints.Insert(0, new NetworkPointRow
+        var row = new NetworkPointRow
         {
             Number = number,
             ApproxX = TraverseStartOrientationX,
             ApproxY = TraverseStartOrientationY,
-            IsFixed = true
-        });
+            IsFixed = true,
+            Source = "ciąg"
+        };
+        HookNetworkPoint(row);
+        NetworkPoints.Insert(0, row);
     }
 
     private static string ObservationKey(NetworkObservationRow row) =>
         $"{row.ObservationType}|{row.StationNumber}|{row.TargetNumber}|{row.ReferenceNumber}|{row.Value}";
 
-    internal void SyncNetworkPointsFromTraverse()
+    internal void SyncNetworkPointsFromTraverse(bool preserveOverrides = true)
     {
+        var previous = NetworkPoints.ToDictionary(p => p.Number, StringComparer.Ordinal);
         var snapshot = GetTraverseNetworkSnapshot();
+
+        foreach (NetworkPointRow old in NetworkPoints.ToList())
+            UnhookNetworkPoint(old);
         NetworkPoints.Clear();
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (NetworkPointRow point in snapshot)
+        {
+            seen.Add(point.Number);
+            if (preserveOverrides && previous.TryGetValue(point.Number, out NetworkPointRow? old))
+            {
+                if (old.FixedOverride)
+                {
+                    point.IsFixed = old.IsFixed;
+                    point.FixedOverride = true;
+                    point.Source = string.IsNullOrWhiteSpace(old.Source) ? point.Source : old.Source;
+                }
+
+                // Zachowaj współrzędne obliczone ze stanowisk, jeśli użytkownik je już wyliczył
+                if (!string.IsNullOrWhiteSpace(old.ComputedNote) &&
+                    TryReadCoordinate(old.ApproxX, out _) &&
+                    TryReadCoordinate(old.ApproxY, out _) &&
+                    !point.IsFixed)
+                {
+                    point.ApproxX = old.ApproxX;
+                    point.ApproxY = old.ApproxY;
+                    point.ComputedNote = old.ComputedNote;
+                    point.Source = old.Source;
+                }
+            }
+
+            HookNetworkPoint(point);
             NetworkPoints.Add(point);
+        }
+
+        // Zachowaj ręcznie dodane punkty stałe (GNSS), których nie ma w ciągu
+        if (preserveOverrides)
+        {
+            foreach ((string number, NetworkPointRow old) in previous)
+            {
+                if (seen.Contains(number)) continue;
+                if (!old.FixedOverride && !string.Equals(old.Source, "GNSS", StringComparison.Ordinal))
+                    continue;
+                HookNetworkPoint(old);
+                NetworkPoints.Add(old);
+            }
+        }
+
         OnPropertyChanged(nameof(NetworkStationChoices));
+        OnPropertyChanged(nameof(FixedPointChoices));
+    }
+
+    private void HookNetworkPoint(NetworkPointRow row) =>
+        row.PropertyChanged += OnNetworkPointPropertyChanged;
+
+    private void UnhookNetworkPoint(NetworkPointRow row) =>
+        row.PropertyChanged -= OnNetworkPointPropertyChanged;
+
+    private void OnNetworkPointPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is not NetworkPointRow row) return;
+        if (e.PropertyName == nameof(NetworkPointRow.IsFixed))
+        {
+            row.FixedOverride = true;
+            RefreshAdjustmentReadiness();
+        }
+        else if (e.PropertyName is nameof(NetworkPointRow.ApproxX) or nameof(NetworkPointRow.ApproxY))
+        {
+            RefreshAdjustmentReadiness();
+        }
     }
 
     internal void ValidateObservationConsistency()

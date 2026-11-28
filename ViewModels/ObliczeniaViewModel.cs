@@ -2244,6 +2244,7 @@ public partial class ObliczeniaViewModel : ViewModelBase
             OnPropertyChanged(nameof(IsWcieciaTab));
             OnPropertyChanged(nameof(IsPomiaryTab));
             OnPropertyChanged(nameof(IsOsnowaTab));
+            OnPropertyChanged(nameof(IsStatykaTab));
             OnPropertyChanged(nameof(IsRejestratorTab));
             OnPropertyChanged(nameof(IsEdycjaTab));
             OnPropertyChanged(nameof(IsSzkicTab));

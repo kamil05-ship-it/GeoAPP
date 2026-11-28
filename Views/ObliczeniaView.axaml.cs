@@ -51,6 +51,7 @@ public partial class ObliczeniaView : UserControl
     private Rect _observationRestoreBounds;
     private Rect _adjustmentRestoreBounds;
     private Rect _geoportalRestoreBounds;
+    private Rect _statykaRestoreBounds;
 
     public ObliczeniaView()
     {
@@ -69,10 +70,17 @@ public partial class ObliczeniaView : UserControl
         ViewModel?.RefreshObservationLocalization();
         ViewModel?.RefreshAdjustmentLocalization();
         ViewModel?.RefreshGeoportalLocalization();
+        ViewModel?.RefreshStatykaLocalization();
     }
 
     private void OpenObservations_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
         ViewModel?.OpenObservationWindow();
+
+    private void ComputeStationCoordinates_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.ComputeStationMeasurementCoordinates();
+
+    private void AddFixedPointFromProject_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.AddFixedPointFromProject();
 
     private void CloseObservation_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
         ViewModel?.CloseObservationWindow();
@@ -163,6 +171,107 @@ public partial class ObliczeniaView : UserControl
 
     private void GeoportalOsnowaResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
         BeginIntersectionResize(GeoportalOsnowaWindow, sender, e, ViewModel?.IsGeoportalWindowMaximized == true);
+
+    private void OpenStatyka_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenStatykaWindow();
+
+    private void CloseStatyka_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseStatykaWindow();
+
+    private void MinimizeStatyka_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeStatykaWindow();
+
+    private void RestoreStatyka_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreStatykaWindow();
+
+    private void MaximizeStatyka_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(StatykaWindow, ref _statykaRestoreBounds,
+            ViewModel?.IsStatykaWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsStatykaWindowMaximized = value; });
+    }
+
+    private void StatykaWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(StatykaWindow, e);
+
+    private void StatykaResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(StatykaWindow, sender, e, ViewModel?.IsStatykaWindowMaximized == true);
+
+    private async void ImportStatykaRover_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        string? path = await PickOpenFileAsync(
+            "Import RINEX (pomiar statyczny)",
+            [
+                new FilePickerFileType("RINEX Observation")
+                {
+                    Patterns = ["*.obs", "*.OBS", "*.*o", "*.*O", "*.rnx", "*.RNX", "*.25o", "*.24o", "*.23o"]
+                },
+                new FilePickerFileType("Wszystkie pliki") { Patterns = ["*.*"] }
+            ]);
+        if (path is not null)
+            ViewModel?.LoadStatykaRoverRinex(path);
+    }
+
+    private async void ImportStatykaAsg_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        string? path = await PickOpenFileAsync(
+            "Import ASG-EUPOS (RINEX)",
+            [
+                new FilePickerFileType("RINEX Observation")
+                {
+                    Patterns = ["*.obs", "*.OBS", "*.*o", "*.*O", "*.rnx", "*.RNX", "*.25o", "*.24o", "*.23o"]
+                },
+                new FilePickerFileType("Wszystkie pliki") { Patterns = ["*.*"] }
+            ]);
+        if (path is not null)
+            ViewModel?.LoadStatykaAsgRinex(path);
+    }
+
+    private async void ImportStatykaBaselines_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        string? path = await PickOpenFileAsync(
+            "Import wektorów bazowych",
+            [
+                new FilePickerFileType("CSV / TXT") { Patterns = ["*.csv", "*.CSV", "*.txt", "*.TXT"] },
+                new FilePickerFileType("Wszystkie pliki") { Patterns = ["*.*"] }
+            ]);
+        if (path is not null)
+            ViewModel?.LoadStatykaBaselines(path);
+    }
+
+    private void AddStatykaBaseline_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.AddStatykaBaselineRow();
+
+    private void RemoveStatykaBaseline_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: StaticBaselineRow row })
+            ViewModel?.RemoveStatykaBaselineRow(row);
+    }
+
+    private void AddStatykaPointFromProject_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.AddStatykaPointFromProject(ViewModel.SelectedFixedPointNumber);
+
+    private void RunStatykaAdjustment_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RunStatykaAdjustment();
+
+    private void SaveStatykaPoints_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.SaveStatykaAdjustedPoints();
+
+    private async Task<string?> PickOpenFileAsync(string title, IReadOnlyList<FilePickerFileType> types)
+    {
+        if (TopLevel.GetTopLevel(this) is not { } topLevel)
+            return null;
+
+        IReadOnlyList<IStorageFile> files = await topLevel.StorageProvider.OpenFilePickerAsync(
+            new FilePickerOpenOptions
+            {
+                Title = title,
+                AllowMultiple = false,
+                FileTypeFilter = types
+            });
+
+        return files.Count > 0 ? files[0].TryGetLocalPath() : null;
+    }
 
     private async void GeoportalMap_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
@@ -1030,6 +1139,7 @@ public partial class ObliczeniaView : UserControl
         if (ViewModel?.IsObservationWindowMaximized == true) Maximize(ObservationWindow);
         if (ViewModel?.IsAdjustmentWindowMaximized == true) Maximize(AdjustmentWindow);
         if (ViewModel?.IsGeoportalWindowMaximized == true) Maximize(GeoportalOsnowaWindow);
+        if (ViewModel?.IsStatykaWindowMaximized == true) Maximize(StatykaWindow);
     }
 
     private void Maximize(Border window)
@@ -1085,6 +1195,8 @@ public partial class ObliczeniaView : UserControl
             return ViewModel?.IsAdjustmentWindowMaximized == true;
         if (ReferenceEquals(window, GeoportalOsnowaWindow))
             return ViewModel?.IsGeoportalWindowMaximized == true;
+        if (ReferenceEquals(window, StatykaWindow))
+            return ViewModel?.IsStatykaWindowMaximized == true;
         return false;
     }
 

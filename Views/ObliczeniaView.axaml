@@ -16,6 +16,7 @@
                 <ToggleButton Content="Wcięcia" IsChecked="{Binding IsWcieciaTab, Mode=TwoWay}" Padding="16,8"/>
                 <ToggleButton Content="Pomiary" IsChecked="{Binding IsPomiaryTab, Mode=TwoWay}" Padding="16,8"/>
                 <ToggleButton Content="Osnowa" IsChecked="{Binding IsOsnowaTab, Mode=TwoWay}" Padding="16,8"/>
+                <ToggleButton Content="Statyka" IsChecked="{Binding IsStatykaTab, Mode=TwoWay}" Padding="16,8"/>
                 <ToggleButton Content="Rejestrator" IsChecked="{Binding IsRejestratorTab, Mode=TwoWay}" Padding="16,8"/>
                 <ToggleButton Content="Edycja" IsChecked="{Binding IsEdycjaTab, Mode=TwoWay}" Padding="16,8"/>
                 <ToggleButton Content="Szkic" IsChecked="{Binding IsSzkicTab, Mode=TwoWay}" Padding="16,8"/>
@@ -187,6 +188,33 @@
                             <StackPanel VerticalAlignment="Center" Spacing="4">
                                 <TextBlock Text="✓" FontSize="22" HorizontalAlignment="Center"/>
                                 <TextBlock Text="Kontrola" FontSize="10" Foreground="LightGray"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel IsVisible="{Binding IsStatykaTab}" Orientation="Horizontal" Spacing="4">
+                        <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
+                                Click="OpenStatyka_Click">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="📡" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Pomiar statyczny" FontSize="10" Foreground="LightGray"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
+                                Click="OpenStatyka_Click">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="〰" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="ASG-EUPOS / wektory" FontSize="10" Foreground="LightGray"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
+                                Click="OpenStatyka_Click">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="≈" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Wyrównanie lokalne" FontSize="10" Foreground="LightGray"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -1128,7 +1156,7 @@
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Etap 1: dziennik obserwacji. Stanowiska i cele muszą należeć do punktów obliczonego ciągu poligonowego."
                                            Foreground="Gray" FontSize="11" TextWrapping="Wrap"/>
-                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                                <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="10">
                                     <StackPanel Spacing="4">
                                         <TextBlock Text="Jednostka kąta / σ kątowych" Foreground="LightGray"/>
                                         <ComboBox ItemsSource="{Binding ObservationAngleUnits}"
@@ -1138,18 +1166,43 @@
                                             Click="ImportObservationsFromTraverse_Click"/>
                                     <Button Grid.Column="2" Content="＋ Obserwacja" VerticalAlignment="Bottom"
                                             Click="AddObservation_Click"/>
+                                    <Button Grid.Column="3" Content="Oblicz współrzędne stanowisk" VerticalAlignment="Bottom"
+                                            Background="#3D7EA6" Foreground="White"
+                                            Click="ComputeStationCoordinates_Click"
+                                            ToolTip.Tip="Polarne X/Y z odległości + kąt/kierunek na każdym stanowisku"/>
                                 </Grid>
 
-                                <TextBlock Text="Punkty sieci (z ciągu)" Foreground="White" FontWeight="Bold"/>
+                                <TextBlock Text="Punkty sieci — zaznacz stałe przed wyrównaniem (np. GNSS)"
+                                           Foreground="White" FontWeight="Bold"/>
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,4">
+                                    <ComboBox ItemsSource="{Binding FixedPointChoices}"
+                                              SelectedItem="{Binding SelectedFixedPointNumber, Mode=TwoWay}"
+                                              PlaceholderText="Punkt z projektu…"/>
+                                    <Button Grid.Column="1" Content="＋ Stały z projektu"
+                                            Click="AddFixedPointFromProject_Click"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="70,90,90,70,70,*" Margin="0,0,0,4">
+                                    <TextBlock Text="Nr" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="1" Text="X≈" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="2" Text="Y≈" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="3" Text="Stały" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="4" Text="Źródło" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="5" Text="Uwagi" Foreground="Gray" FontWeight="Bold"/>
+                                </Grid>
                                 <ItemsControl ItemsSource="{Binding NetworkPoints}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Grid ColumnDefinitions="80,*,*,Auto" Margin="0,0,0,4" ColumnSpacing="8">
+                                            <Grid ColumnDefinitions="70,90,90,70,70,*" Margin="0,0,0,4" ColumnSpacing="6" MinHeight="28">
                                                 <TextBlock Text="{Binding Number}" Foreground="LightGray" VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding ApproxX}" Foreground="Gray" VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="2" Text="{Binding ApproxY}" Foreground="Gray" VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="3" Text="{Binding FixedLabel}" Foreground="#7EC8E3"
+                                                <TextBox Grid.Column="1" Text="{Binding ApproxX, Mode=TwoWay}" Padding="4,2"/>
+                                                <TextBox Grid.Column="2" Text="{Binding ApproxY, Mode=TwoWay}" Padding="4,2"/>
+                                                <CheckBox Grid.Column="3" IsChecked="{Binding IsFixed, Mode=TwoWay}"
+                                                          VerticalAlignment="Center"
+                                                          ToolTip.Tip="Punkt stały — nie uczestniczy w niewiadomych MNW"/>
+                                                <TextBlock Grid.Column="4" Text="{Binding Source}" Foreground="#7EC8E3"
                                                            VerticalAlignment="Center" FontSize="11"/>
+                                                <TextBlock Grid.Column="5" Text="{Binding ComputedNote}" Foreground="Gray"
+                                                           VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis"/>
                                             </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -1248,6 +1301,30 @@
                                     <ComboBox ItemsSource="{Binding AdjustmentMethodOptions}"
                                               SelectedItem="{Binding SelectedAdjustmentMethod, Mode=TwoWay}"/>
                                 </StackPanel>
+                                <TextBlock Text="Punkty stałe przed wyrównaniem (nie wchodzą do niewiadomych)"
+                                           Foreground="White" FontWeight="Bold"/>
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <ComboBox ItemsSource="{Binding FixedPointChoices}"
+                                              SelectedItem="{Binding SelectedFixedPointNumber, Mode=TwoWay}"
+                                              PlaceholderText="Punkt z projektu (np. GNSS)…"/>
+                                    <Button Grid.Column="1" Content="＋ Stały z projektu"
+                                            Click="AddFixedPointFromProject_Click"/>
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding NetworkPoints}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="80,*,*,Auto,Auto" Margin="0,0,0,4" ColumnSpacing="8" MinHeight="28">
+                                                <TextBlock Text="{Binding Number}" Foreground="LightGray" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding ApproxX}" Foreground="Gray" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding ApproxY}" Foreground="Gray" VerticalAlignment="Center"/>
+                                                <CheckBox Grid.Column="3" IsChecked="{Binding IsFixed, Mode=TwoWay}"
+                                                          Content="stały" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="4" Text="{Binding Source}" Foreground="#7EC8E3"
+                                                           VerticalAlignment="Center" FontSize="11"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                                 <TextBlock Text="{Binding AdjustmentStats}" Foreground="#7EC8E3" FontWeight="Bold"/>
                                 <TextBlock Text="{Binding AdjustmentStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
 
@@ -1507,6 +1584,157 @@
                     </Grid>
                 </Border>
 
+                <Border x:Name="StatykaWindow"
+                        Canvas.Left="36" Canvas.Top="18" Width="900" Height="640"
+                        MinWidth="640" MinHeight="420"
+                        IsVisible="{Binding IsStatykaWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="StatykaWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding StatykaWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeStatyka_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeStatyka_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseStatyka_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,12" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Kategoria Statyka: RINEX pomiaru, ASG-EUPOS (RINEX), wektory bazowe CSV, lokalne wyrównanie MNW."
+                                           Foreground="Gray" FontSize="11" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding StatykaFormatsHint}" Foreground="#666666" FontSize="10"
+                                           TextWrapping="Wrap"/>
+                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+                                    <Button Content="1. Import RINEX (rover)" Click="ImportStatykaRover_Click"/>
+                                    <Button Grid.Column="1" Content="2. Import ASG-EUPOS (RINEX)" Click="ImportStatykaAsg_Click"/>
+                                    <Button Grid.Column="2" Content="3. Import wektorów CSV" Click="ImportStatykaBaselines_Click"/>
+                                </Grid>
+                                <TextBlock Text="{Binding StatykaRoverInfo}" Foreground="#7EC8E3" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding StatykaAsgInfo}" Foreground="#7EC8E3" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding StatykaOverlapInfo}" Foreground="LightGray" TextWrapping="Wrap"/>
+
+                                <TextBlock Text="Epoki (podgląd)" Foreground="White" FontWeight="Bold" Margin="0,4,0,0"/>
+                                <Grid ColumnDefinitions="180,60,*" Margin="0,0,0,4">
+                                    <TextBlock Text="Czas UTC" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="1" Text="Sat" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="2" Text="PRN" Foreground="Gray" FontWeight="Bold"/>
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding StatykaEpochs}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="180,60,*" MinHeight="22">
+                                                <TextBlock Text="{Binding TimeUtc}" Foreground="LightGray" FontSize="11"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding SatelliteCount}" Foreground="Gray" FontSize="11"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding Satellites}" Foreground="Gray" FontSize="11"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" Margin="0,8,0,0">
+                                    <TextBlock Text="Punkty sieci statycznej" Foreground="White" FontWeight="Bold" VerticalAlignment="Center"/>
+                                    <ComboBox Grid.Column="1" Width="160" ItemsSource="{Binding FixedPointChoices}"
+                                              SelectedItem="{Binding SelectedFixedPointNumber, Mode=TwoWay}"
+                                              PlaceholderText="Z projektu…"/>
+                                    <Button Grid.Column="2" Content="＋ Stały z projektu"
+                                            Click="AddStatykaPointFromProject_Click"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="80,100,100,70,100,*,*" Margin="0,0,0,4">
+                                    <TextBlock Text="Nr" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="1" Text="X≈" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="2" Text="Y≈" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="3" Text="Stały" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="4" Text="Źródło" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="5" Text="X'" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="6" Text="Y'" Foreground="Gray" FontWeight="Bold"/>
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding StatykaPoints}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="80,100,100,70,100,*,*" MinHeight="28" ColumnSpacing="4">
+                                                <TextBlock Text="{Binding Number}" Foreground="LightGray" VerticalAlignment="Center"/>
+                                                <TextBox Grid.Column="1" Text="{Binding ApproxX, Mode=TwoWay}" Padding="4,2"/>
+                                                <TextBox Grid.Column="2" Text="{Binding ApproxY, Mode=TwoWay}" Padding="4,2"/>
+                                                <CheckBox Grid.Column="3" IsChecked="{Binding IsFixed, Mode=TwoWay}" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="4" Text="{Binding Source}" Foreground="#7EC8E3" VerticalAlignment="Center" FontSize="11"/>
+                                                <TextBlock Grid.Column="5" Text="{Binding AdjustedX}" Foreground="LightGray" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="6" Text="{Binding AdjustedY}" Foreground="LightGray" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <Grid ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                                    <TextBlock Text="Wektory bazowe" Foreground="White" FontWeight="Bold" VerticalAlignment="Center"/>
+                                    <Button Grid.Column="1" Content="＋ Wektor" Click="AddStatykaBaseline_Click"/>
+                                </Grid>
+                                <Grid ColumnDefinitions="90,90,90,90,70,70,Auto" Margin="0,0,0,4">
+                                    <TextBlock Text="From" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="1" Text="To" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="2" Text="dX" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="3" Text="dY" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="4" Text="σX" Foreground="Gray" FontWeight="Bold"/>
+                                    <TextBlock Grid.Column="5" Text="σY" Foreground="Gray" FontWeight="Bold"/>
+                                </Grid>
+                                <ItemsControl ItemsSource="{Binding StatykaBaselines}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid ColumnDefinitions="90,90,90,90,70,70,Auto" MinHeight="28" ColumnSpacing="4" Margin="0,0,0,4">
+                                                <TextBox Text="{Binding From, Mode=TwoWay}" Padding="4,2"/>
+                                                <TextBox Grid.Column="1" Text="{Binding To, Mode=TwoWay}" Padding="4,2"/>
+                                                <TextBox Grid.Column="2" Text="{Binding DeltaX, Mode=TwoWay}" Padding="4,2"/>
+                                                <TextBox Grid.Column="3" Text="{Binding DeltaY, Mode=TwoWay}" Padding="4,2"/>
+                                                <TextBox Grid.Column="4" Text="{Binding SigmaX, Mode=TwoWay}" Padding="4,2"/>
+                                                <TextBox Grid.Column="5" Text="{Binding SigmaY, Mode=TwoWay}" Padding="4,2"/>
+                                                <Button Grid.Column="6" Content="−" Width="32" Click="RemoveStatykaBaseline_Click"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock Text="{Binding StatykaStats}" Foreground="#7EC8E3" FontWeight="Bold"/>
+                                <TextBlock Text="{Binding StatykaStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+                                <TextBlock Text="Residua wektorów" Foreground="White" FontWeight="Bold" Margin="0,4,0,0"/>
+                                <ItemsControl ItemsSource="{Binding StatykaResidualLines}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" Foreground="Gray" FontSize="12" Margin="0,2"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Zamknij" Click="CloseStatyka_Click"/>
+                            <Button Content="Wyrównaj lokalnie" IsEnabled="{Binding CanRunStatykaAdjustment}"
+                                    Background="#3D7EA6" Foreground="White" Click="RunStatykaAdjustment_Click"/>
+                            <Button Content="Zapisz punkty" IsEnabled="{Binding CanSaveStatykaPoints}"
+                                    Background="#27C93F" Foreground="Black" Click="SaveStatykaPoints_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsStatykaResizeGripVisible}"
+                            PointerPressed="StatykaResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsStatykaResizeGripVisible}"
+                            PointerPressed="StatykaResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsStatykaResizeGripVisible}"
+                            PointerPressed="StatykaResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
                 <StackPanel Orientation="Horizontal" Canvas.Left="12" Canvas.Bottom="12" Spacing="8">
                     <Button IsVisible="{Binding IsPointListTaskbarVisible}" Content="Lista punktów" Click="RestorePointList_Click"/>
                     <Button IsVisible="{Binding IsAddPointTaskbarVisible}" Content="Dodaj punkt" Click="RestoreAddPoint_Click"/>
@@ -1517,6 +1745,7 @@
                     <Button IsVisible="{Binding IsObservationTaskbarVisible}" Content="{Binding ObservationWindowTitle}" Click="RestoreObservation_Click"/>
                     <Button IsVisible="{Binding IsAdjustmentTaskbarVisible}" Content="{Binding AdjustmentWindowTitle}" Click="RestoreAdjustment_Click"/>
                     <Button IsVisible="{Binding IsGeoportalTaskbarVisible}" Content="{Binding GeoportalWindowTitle}" Click="RestoreGeoportalOsnowa_Click"/>
+                    <Button IsVisible="{Binding IsStatykaTaskbarVisible}" Content="{Binding StatykaWindowTitle}" Click="RestoreStatyka_Click"/>
                 </StackPanel>
             </Canvas>
 
