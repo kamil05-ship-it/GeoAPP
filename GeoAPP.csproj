@@ -25,7 +25,7 @@
       <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageReference Include="MaxRev.Gdal.Universal" Version="3.13.3.583" />
+    <PackageReference Include="MaxRev.Gdal.Universal" Version="3.13.3.637" />
     <PackageReference Include="SharpCompress" Version="0.50.5" />
   </ItemGroup>
   
