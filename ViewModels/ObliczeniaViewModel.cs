@@ -9,7 +9,9 @@ using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Media;
 using GeoAPP.Models;
+using GeoAPP.Models.Drawing;
 using GeoAPP.Services;
+using GeoAPP.Services.Drawing;
 
 namespace GeoAPP.ViewModels;
 
@@ -82,6 +84,22 @@ public partial class ObliczeniaViewModel : ViewModelBase
 
     private string _selectedPointExportFormat = "";
     public string SelectedPointExportFormat => LocalizationService.Translate(_selectedPointExportFormat);
+
+    public IReadOnlyList<CadExportVersionOption> CadExportVersionOptions => CadExportVersions.All;
+
+    private CadExportVersionOption _selectedCadExportVersion = CadExportVersions.Default;
+    public CadExportVersionOption SelectedCadExportVersion
+    {
+        get => _selectedCadExportVersion;
+        set
+        {
+            if (value is null) return;
+            SetProperty(ref _selectedCadExportVersion, value);
+        }
+    }
+
+    public bool IsCadPointExport =>
+        string.Equals(_selectedPointExportFormat, "Plik DXF/DWG", StringComparison.Ordinal);
 
     private bool _isImportFormatsOpen;
     public bool IsImportFormatsOpen
@@ -767,6 +785,7 @@ public partial class ObliczeniaViewModel : ViewModelBase
 
         _selectedPointExportFormat = GetExportFormatKey(formatLabel);
         OnPropertyChanged(nameof(SelectedPointExportFormat));
+        OnPropertyChanged(nameof(IsCadPointExport));
         PointExportOptions.Clear();
         foreach (SurveyPoint point in Points)
             PointExportOptions.Add(new PointExportOption(point));
@@ -791,7 +810,10 @@ public partial class ObliczeniaViewModel : ViewModelBase
             return;
         }
 
-        PointExportService.Export(filePath, _selectedPointExportFormat, selectedPoints);
+        ACadSharp.ACadVersion? cadVersion = IsCadPointExport
+            ? SelectedCadExportVersion.Version
+            : null;
+        PointExportService.Export(filePath, _selectedPointExportFormat, selectedPoints, cadVersion);
         PointStatus = LocalizationService.TranslateFormat("Wyeksportowano punktów: {0}.", selectedPoints.Count);
         IsPointExportSelectionOpen = false;
     }

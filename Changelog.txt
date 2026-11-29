@@ -1,3 +1,10 @@
+Nowości w wersji 0.1.2:
+• Konwersja plików CAD w module Rysowanie (Wymiana → Konwersja): DWG↔DXF oraz DWG/DXF → GeoJSON/SHP
+• Biblioteka ACadSharp (cross-platform) — odczyt/zapis DWG bez zewnętrznego AutoCAD / ODA
+• Wybór wersji AutoCAD przy eksporcie DXF/DWG i konwersji: 2000, 2004, 2007 (DXF), 2010, 2015, 2018, 2020
+• Eksport rysunku także do DWG; ten sam wybór wersji przy eksporcie punktów DXF/DWG w Obliczeniach
+• Ograniczenie: zapis DWG AC1021 (AutoCAD 2007) niewspierany przez ACadSharp — użyj DXF lub innej wersji
+
 Nowości w wersji 0.1.1:
 • Integracja GML w module Rysowanie — import do warstw BDOT / GESUT / EGiB / działki
 • Eksport GML bazy obiektów (FeatureCollection, przestrzenie nazw GUGiK)

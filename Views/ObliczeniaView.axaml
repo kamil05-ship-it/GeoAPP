@@ -3930,8 +3930,18 @@
                                     Margin="0,0,14,0" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
                                     Click="ClosePointExportSelection_Click" ToolTip.Tip="Zamknij"/>
                         </Grid>
-                        <TextBlock Grid.Row="1" Text="Zaznacz punkty do zapisania w pliku:"
-                                   Foreground="LightGray" Margin="16,12"/>
+                        <StackPanel Grid.Row="1" Margin="16,12,16,0" Spacing="8">
+                            <TextBlock Text="Zaznacz punkty do zapisania w pliku:"
+                                       Foreground="LightGray"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8"
+                                        IsVisible="{Binding IsCadPointExport}">
+                                <TextBlock Text="Wersja AutoCAD:" Foreground="Gray"
+                                           VerticalAlignment="Center"/>
+                                <ComboBox Width="320"
+                                          ItemsSource="{Binding CadExportVersionOptions}"
+                                          SelectedItem="{Binding SelectedCadExportVersion, Mode=TwoWay}"/>
+                            </StackPanel>
+                        </StackPanel>
                         <ScrollViewer Grid.Row="2" Margin="16,0" VerticalScrollBarVisibility="Visible">
                             <ItemsControl ItemsSource="{Binding PointExportOptions}">
                                 <ItemsControl.ItemTemplate>

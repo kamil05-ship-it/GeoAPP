@@ -16,7 +16,11 @@ namespace GeoAPP.Services;
 
 public static class PointExportService
 {
-    public static void Export(string filePath, string format, IReadOnlyList<SurveyPoint> points)
+    public static void Export(
+        string filePath,
+        string format,
+        IReadOnlyList<SurveyPoint> points,
+        ACadVersion? cadVersion = null)
     {
         if (points.Count == 0)
             throw new InvalidDataException("Zaznacz co najmniej jeden punkt do eksportu.");
@@ -30,7 +34,7 @@ public static class PointExportService
                 WriteCsv(filePath, points);
                 break;
             case "Plik DXF/DWG":
-                WriteCad(filePath, points);
+                WriteCad(filePath, points, cadVersion);
                 break;
             case "GI2000 (.gi2000)":
                 WriteGi2000(filePath, points);
@@ -107,10 +111,16 @@ public static class PointExportService
         writer.WriteLine("#KONIEC");
     }
 
-    private static void WriteCad(string filePath, IEnumerable<SurveyPoint> points)
+    private static void WriteCad(
+        string filePath,
+        IEnumerable<SurveyPoint> points,
+        ACadVersion? version = null)
     {
         string extension = Path.GetExtension(filePath);
-        var document = new CadDocument();
+        ACadVersion targetVersion = version ?? Services.Drawing.CadExportVersions.DefaultVersion;
+        Services.Drawing.DrawingCadFileConverter.EnsureDwgVersionSupported(extension, targetVersion);
+        var document = new CadDocument(targetVersion);
+        document.Header.Version = targetVersion;
         var layers = new Dictionary<string, ACadSharp.Tables.Layer>(StringComparer.OrdinalIgnoreCase);
         foreach (SurveyPoint surveyPoint in points)
         {

@@ -166,10 +166,18 @@
                                         <TextBlock Text="Import" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="ExportDxf_Click">
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="ExportDxf_Click"
+                                        ToolTip.Tip="Eksport DXF/DWG (wersja AutoCAD w panelu bocznym)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="DXF↑" FontSize="14" HorizontalAlignment="Center" Foreground="White"/>
-                                        <TextBlock Text="Eksport" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="DXF/DWG" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="ConvertCad_Click"
+                                        ToolTip.Tip="Konwersja DWG↔DXF oraz DWG/DXF → GeoJSON/SHP (ACadSharp)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="CAD⇄" FontSize="14" HorizontalAlignment="Center" Foreground="#81D4FA"/>
+                                        <TextBlock Text="Konwersja" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="ImportVector_Click">
@@ -390,6 +398,13 @@
                             <ComboBoxItem Content="Pionowa"/>
                             <ComboBoxItem Content="Pozioma"/>
                         </ComboBox>
+
+                        <Separator/>
+                        <TextBlock Text="Wersja AutoCAD (eksport / konwersja)" FontWeight="Bold" Foreground="White"/>
+                        <ComboBox ItemsSource="{Binding CadExportVersionOptions}"
+                                  SelectedItem="{Binding SelectedCadExportVersion, Mode=TwoWay}"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="11"
+                                   Text="2015 = AC1027; 2018/2020 = AC1032. DWG 2007 (AC1021) tylko jako DXF. Biblioteka ACadSharp — bez zewnętrznego AutoCAD."/>
 
                         <Separator/>
                         <TextBlock Text="Mapowanie warstw (import)" FontWeight="Bold" Foreground="White"/>

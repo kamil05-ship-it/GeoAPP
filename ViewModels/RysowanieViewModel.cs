@@ -30,6 +30,19 @@ public partial class RysowanieViewModel : ViewModelBase
     public ObservableCollection<SurveyPoint> ProjectPoints { get; } = new();
     public ObservableCollection<DrawingLayerMapping> ImportMappings { get; } = new();
 
+    public IReadOnlyList<CadExportVersionOption> CadExportVersionOptions => CadExportVersions.All;
+
+    private CadExportVersionOption _selectedCadExportVersion = CadExportVersions.Default;
+    public CadExportVersionOption SelectedCadExportVersion
+    {
+        get => _selectedCadExportVersion;
+        set
+        {
+            if (value is null) return;
+            SetProperty(ref _selectedCadExportVersion, value);
+        }
+    }
+
     public List<MapVertex> RubberBandVertices { get; } = [];
     public bool RubberBandClosed { get; private set; }
     public double? RubberBandRadius { get; private set; }
