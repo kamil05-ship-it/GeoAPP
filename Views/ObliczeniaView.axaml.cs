@@ -558,9 +558,13 @@ public partial class ObliczeniaView : UserControl
             "SHP (QGIS, ArcGIS)" => ".shp",
             _ => throw new InvalidOperationException($"Nieobsługiwany format eksportu: {format}")
         };
-        string[] patterns = format == "Plik DXF/DWG"
-            ? ["*.dxf", "*.dwg"]
-            : [$"*{extension}"];
+        FilePickerFileType[] fileTypes = format == "Plik DXF/DWG"
+            ?
+            [
+                new FilePickerFileType("DXF") { Patterns = ["*.dxf"] },
+                new FilePickerFileType("DWG") { Patterns = ["*.dwg"] }
+            ]
+            : [new FilePickerFileType(format) { Patterns = [$"*{extension}"] }];
 
         try
         {
@@ -569,7 +573,7 @@ public partial class ObliczeniaView : UserControl
                 Title = format,
                 SuggestedFileName = $"punkty{extension}",
                 DefaultExtension = extension[1..],
-                FileTypeChoices = [new FilePickerFileType(format) { Patterns = patterns }]
+                FileTypeChoices = fileTypes
             });
             if (file is null) return;
             viewModel.ExportSelectedPoints(file.Path.LocalPath);

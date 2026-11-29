@@ -121,8 +121,19 @@ public partial class RysowanieViewModel
 
     public void ExportDxf(string path)
     {
-        DrawingDxfExchange.Export(path, Document);
-        StatusMessage = $"Eksport DXF: {path}";
+        DrawingDxfExchange.Export(path, Document, SelectedCadExportVersion.Version);
+        string kind = path.EndsWith(".dwg", StringComparison.OrdinalIgnoreCase) ? "DWG" : "DXF";
+        StatusMessage = $"Eksport {kind} ({SelectedCadExportVersion.ShortLabel}): {path}";
+    }
+
+    public void ConvertCadFile(string sourcePath, string targetPath)
+    {
+        DrawingCadFileConverter.ConversionResult result = DrawingCadFileConverter.Convert(
+            sourcePath,
+            targetPath,
+            SelectedCadExportVersion.Version);
+        StatusMessage =
+            $"Konwersja → {result.FormatLabel}: {result.EntityCount} obiektów. {result.Notes}";
     }
 
     public void ImportVector(string path)
@@ -157,8 +168,10 @@ public partial class RysowanieViewModel
 
     public void ExportShapefile(string path)
     {
-        DrawingVectorExchange.ExportShapefile(path, Document);
-        StatusMessage = $"Eksport SHP: {path}";
+        IReadOnlyList<string> written = DrawingVectorExchange.ExportShapefile(path, Document);
+        StatusMessage = written.Count == 1
+            ? $"Eksport SHP: {written[0]}"
+            : $"Eksport SHP ({written.Count} warstw typów): {string.Join(", ", written.Select(Path.GetFileName))}";
     }
 
     public void TryLoadRaster(string path, bool applyWorld = true)

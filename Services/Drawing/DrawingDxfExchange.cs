@@ -49,9 +49,13 @@ public static class DrawingDxfExchange
         return (entities, layers.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList());
     }
 
-    public static void Export(string filePath, DrawingDocument drawing)
+    public static void Export(string filePath, DrawingDocument drawing, ACadVersion? version = null)
     {
-        var document = new CadDocument();
+        ACadVersion targetVersion = version ?? CadExportVersions.DefaultVersion;
+        DrawingCadFileConverter.EnsureDwgVersionSupported(Path.GetExtension(filePath), targetVersion);
+
+        var document = new CadDocument(targetVersion);
+        document.Header.Version = targetVersion;
         var cadLayers = new Dictionary<string, Layer>(StringComparer.OrdinalIgnoreCase);
 
         Layer GetOrCreateLayer(string name)

@@ -161,9 +161,30 @@ public partial class RysowanieView : UserControl
     private async void ExportDxf_Click(object? sender, RoutedEventArgs e)
     {
         if (Vm is null) return;
-        string? path = await PickSaveAsync("mapa.dxf", ["dxf"]);
+        string? path = await PickSaveAsync("mapa.dxf", ["dxf", "dwg"]);
         if (path is null) return;
         try { Vm.ExportDxf(path); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void ConvertCad_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? source = await PickOpenAsync(["dxf", "dwg"], "Źródło DXF/DWG");
+        if (source is null) return;
+
+        string baseName = System.IO.Path.GetFileNameWithoutExtension(source);
+        string srcExt = System.IO.Path.GetExtension(source);
+        string suggested = srcExt.Equals(".dwg", StringComparison.OrdinalIgnoreCase)
+            ? baseName + ".dxf"
+            : baseName + ".dwg";
+
+        string? target = await PickSaveAsync(
+            suggested,
+            ["dxf", "dwg", "geojson", "json", "shp"]);
+        if (target is null) return;
+
+        try { Vm.ConvertCadFile(source, target); }
         catch (Exception ex) { ShowStatus(ex.Message); }
     }
 
@@ -263,13 +284,16 @@ public partial class RysowanieView : UserControl
     private async Task<string?> PickSaveAsync(string suggested, string[] extensions)
     {
         if (TopLevel.GetTopLevel(this) is not { } top) return null;
+        var choices = extensions
+            .Select(ext => new FilePickerFileType(ext.ToUpperInvariant())
+            {
+                Patterns = ["*." + ext]
+            })
+            .ToList();
         IStorageFile? file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             SuggestedFileName = suggested,
-            FileTypeChoices =
-            [
-                new FilePickerFileType(suggested) { Patterns = extensions.Select(e => "*." + e).ToArray() }
-            ]
+            FileTypeChoices = choices
         });
         return file?.TryGetLocalPath();
     }
