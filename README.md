@@ -9,6 +9,19 @@ Gotowe buildy są na stronie [Releases](https://github.com/kamil05-ship-it/GeoAP
 
 Pakiety są self-contained (nie trzeba instalować .NET).
 
+## Build from source
+
+Do lokalnego builda potrzebny jest .NET SDK 10.0.
+
+```bash
+dotnet restore
+dotnet build GeoAPP.csproj -c Release
+```
+
+## Bezpieczeństwo danych
+
+GeoAPP działa jako aplikacja desktopowa i pracuje na plikach wskazanych przez użytkownika. Przed otwieraniem obcych danych projektowych warto zachować standardową ostrożność operacyjną: pracować na kopiach, weryfikować źródło plików i nie publikować danych wrażliwych w zgłoszeniach błędów.
+
 ## CAD (DXF / DWG)
 
 Moduł **Rysowanie → Wymiana** obsługuje import/eksport DXF/DWG oraz **konwersję** DWG↔DXF i DWG/DXF → GeoJSON/SHP.
