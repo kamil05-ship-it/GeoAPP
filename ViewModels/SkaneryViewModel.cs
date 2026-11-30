@@ -31,6 +31,8 @@ public partial class SkaneryViewModel : ViewModelBase
 
     public ObservableCollection<string> LogLines { get; } = new();
     public ObservableCollection<RemoteClassificationModelItem> RemoteClassificationModels { get; } = new();
+    public ObservableCollection<UserClassificationModelItem> UserClassificationModels { get; } = new();
+    public IReadOnlyList<string> TrainDataSourceOptions { get; } = ["Aktywna chmura", "Plik LAZ/LAS"];
     public Array ScannerKinds { get; } = Enum.GetValues(typeof(ScannerKind));
     public Array ColorModes { get; } = Enum.GetValues(typeof(PointCloudColorMode));
     public Array TlsRegistrationModes { get; } = Enum.GetValues(typeof(TlsRegistrationMode));
@@ -66,7 +68,7 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private bool _isFineTuneMode;
     [ObservableProperty] private string _fineTuneSummary = "";
     [ObservableProperty] private string _methodHint =
-        "★ Hybrid LIO + Pose-graph. 0.3.7: huby OSS (HF) + native — katalog → download → cache → inference/bridge.";
+        "★ Hybrid LIO + Pose-graph. 0.3.8: trening własnego modelu (parametry, progress, biblioteka, export/import).";
     [ObservableProperty] private string _computeBackendLabel = PointCloudCompute.BackendName;
     [ObservableProperty] private ClassificationMethodOption _selectedClassificationMethod = ClassificationMethodCatalog.Default;
     [ObservableProperty] private ClassificationPaletteItem _selectedPaintClass = AsprsClassification.Palette[1];
@@ -77,12 +79,24 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private string _modelSummary = "Brak modelu — pobierz open weights lub wczytaj/wytrenuj.";
     [ObservableProperty] private string _remoteModelCatalogSummary = "Katalog modeli: nie załadowany";
     [ObservableProperty] private RemoteClassificationModelItem? _selectedRemoteModel;
+    [ObservableProperty] private UserClassificationModelItem? _selectedUserModel;
+    [ObservableProperty] private string _userModelLibrarySummary = "Biblioteka modeli użytkownika: —";
+    [ObservableProperty] private string _trainModelName = "user-model";
+    [ObservableProperty] private string _selectedTrainDataSource = "Aktywna chmura";
+    [ObservableProperty] private int _trainTreeCount = 64;
+    [ObservableProperty] private int _trainMaxSamples = 80_000;
+    [ObservableProperty] private int _trainSeed = 42;
+    [ObservableProperty] private double _trainHoldoutPercent = 20;
+    [ObservableProperty] private bool _trainUseGeometricFeatures = true;
+    [ObservableProperty] private bool _trainStratifyByClass = true;
+    [ObservableProperty] private bool _trainSkipUnlabeled = true;
     [ObservableProperty] private int _assembleMaxFrames = 24;
     [ObservableProperty] private int _assembleEveryNth = 25;
 
     public SkaneryViewModel()
     {
         _ = LoadRemoteModelCatalogCoreAsync(preferRemote: false);
+        _ = RefreshUserModelLibraryAsync();
     }
 
     partial void OnColorModeChanged(PointCloudColorMode value) => ApplyRenderSettings();
@@ -774,25 +788,62 @@ public partial class SkaneryViewModel : ViewModelBase
         StatusText = ClassificationSummary;
     }
 
+    private ClassificationTrainOptions BuildTrainOptions(string? nameOverride = null) => new()
+    {
+        ModelName = string.IsNullOrWhiteSpace(nameOverride) ? TrainModelName : nameOverride!,
+        TreeCount = Math.Clamp(TrainTreeCount, 8, 256),
+        MaxSamples = Math.Clamp(TrainMaxSamples, 500, 500_000),
+        Seed = TrainSeed,
+        ValidationHoldout = Math.Clamp(TrainHoldoutPercent, 0, 50) / 100.0,
+        UseGeometricFeatures = TrainUseGeometricFeatures,
+        StratifyByClass = TrainStratifyByClass,
+        SkipUnlabeled = TrainSkipUnlabeled
+    };
+
+    [RelayCommand]
+    private async Task TrainModelFromActiveCloudAsync()
+    {
+        var cloud = GetActiveCloudForModeling();
+        if (cloud is null)
+        {
+            StatusText = "Brak aktywnej chmury — zaimportuj oznaczony LAZ lub wybierz źródło „Plik”.";
+            return;
+        }
+        if (!cloud.HasClassification)
+        {
+            StatusText = "Aktywna chmura nie ma etykiet — najpierw Auto klasa / malowanie, albo wskaż oznaczony LAZ.";
+            return;
+        }
+        await TrainModelCoreAsync(cloud, TrainModelName).ConfigureAwait(true);
+    }
+
     public async Task TrainModelFromFileAsync(string labeledLazPath)
     {
         if (IsBusy) return;
-        IsBusy = true;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
         try
         {
-            StatusText = "Wczytywanie chmury treningowej…";
-            var labeled = await PointCloudIo.LoadAsync(labeledLazPath, everyNth: 10, maxPoints: 250_000).ConfigureAwait(true);
-            var progress = new Progress<string>(msg => { StatusText = msg; AppendLog(msg); });
-            var train = await Task.Run(() =>
-                ClassificationModelTrainer.TrainFromLabeledCloud(labeled, Path.GetFileNameWithoutExtension(labeledLazPath), progress: progress))
+            var progress = CreateJobProgress();
+            PointCloudProgress.Report(progress, "Wczytywanie chmury treningowej…", 0.05, "train");
+            string name = string.IsNullOrWhiteSpace(TrainModelName) || TrainModelName == "user-model"
+                ? Path.GetFileNameWithoutExtension(labeledLazPath)
+                : TrainModelName;
+            TrainModelName = name;
+            var labeled = await PointCloudIo.LoadAsync(
+                    labeledLazPath,
+                    progress: PointCloudProgress.AdaptLoad(progress),
+                    ct: ct,
+                    everyNth: 10,
+                    maxPoints: 250_000)
                 .ConfigureAwait(true);
-            _userModel = train.Model;
-            ModelSummary = train.Summary;
-            string dir = Path.GetDirectoryName(labeledLazPath) ?? Path.GetTempPath();
-            string modelPath = Path.Combine(dir, train.Model.Name + ".geoapp-cls.json");
-            await train.Model.SaveAsync(modelPath).ConfigureAwait(true);
-            AppendLog("Zapisano model: " + modelPath);
-            StatusText = train.Summary;
+            await TrainModelCoreAsync(labeled, name, alreadyInJob: true, ct: ct).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Trening anulowany.";
+            AppendLog(StatusText);
         }
         catch (Exception ex)
         {
@@ -801,7 +852,58 @@ public partial class SkaneryViewModel : ViewModelBase
         }
         finally
         {
-            IsBusy = false;
+            EndJob();
+        }
+    }
+
+    private async Task TrainModelCoreAsync(
+        PointCloudBuffer labeled,
+        string modelName,
+        bool alreadyInJob = false,
+        CancellationToken ct = default)
+    {
+        if (!alreadyInJob)
+        {
+            if (IsBusy) return;
+            _processCts?.Cancel();
+            _processCts = new CancellationTokenSource();
+            BeginJob(_processCts, out ct);
+        }
+        try
+        {
+            var opts = BuildTrainOptions(modelName);
+            var progress = CreateJobProgress();
+            var train = await Task.Run(
+                    () => ClassificationModelTrainer.TrainFromLabeledCloud(labeled, opts, progress, ct), ct)
+                .ConfigureAwait(true);
+            _userModel = train.Model;
+            _activeOssBridge = null;
+            ModelSummary = train.Summary;
+            SelectedClassificationMethod = ClassificationMethodCatalog.Find(ClassificationMethodId.TrainedModel);
+            string libPath = await UserClassificationModelLibrary.SaveAsync(train.Model, train.Model.Name, ct)
+                .ConfigureAwait(true);
+            AppendLog("Zapisano w bibliotece: " + libPath);
+            await RefreshUserModelLibraryAsync().ConfigureAwait(true);
+            SelectUserModelById(UserClassificationModelLibrary.SanitizeId(train.Model.Name));
+            StatusText = train.Summary;
+            JobProgress = 1;
+            JobProgressText = "100%";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Trening anulowany.";
+            AppendLog(StatusText);
+            if (alreadyInJob) throw;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd treningu: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            if (!alreadyInJob)
+                EndJob();
         }
     }
 
@@ -809,17 +911,169 @@ public partial class SkaneryViewModel : ViewModelBase
     {
         try
         {
-            _userModel = await ClassificationModel.LoadAsync(path).ConfigureAwait(true);
-            ModelSummary = $"Model „{_userModel.Name}”: drzewa={_userModel.Trees.Count}, acc≈{_userModel.TrainAccuracy:P1}";
+            var imported = await UserClassificationModelLibrary.ImportAsync(path, alsoSaveToLibrary: true)
+                .ConfigureAwait(true);
+            _userModel = imported.Model;
+            _activeOssBridge = null;
+            ModelSummary =
+                $"Model „{_userModel.Name}”: drzewa={_userModel.Trees.Count}, feat={_userModel.FeatureCount}, " +
+                $"acc≈{_userModel.TrainAccuracy:P1}" +
+                (_userModel.ValidationAccuracy > 0 ? $", val≈{_userModel.ValidationAccuracy:P1}" : "");
             SelectedClassificationMethod = ClassificationMethodCatalog.Find(ClassificationMethodId.TrainedModel);
+            await RefreshUserModelLibraryAsync().ConfigureAwait(true);
+            SelectUserModelById(UserClassificationModelLibrary.SanitizeId(_userModel.Name));
             StatusText = ModelSummary;
-            AppendLog(ModelSummary);
+            AppendLog(ModelSummary + " ← " + imported.LibraryPath);
         }
         catch (Exception ex)
         {
             StatusText = "Błąd modelu: " + ex.Message;
             AppendLog(StatusText);
         }
+    }
+
+    public async Task ExportUserModelAsync(string destinationPath)
+    {
+        if (_userModel is null)
+        {
+            StatusText = "Brak aktywnego modelu do eksportu.";
+            return;
+        }
+        try
+        {
+            string path = await UserClassificationModelLibrary.ExportAsync(_userModel, destinationPath).ConfigureAwait(true);
+            StatusText = "Wyeksportowano model: " + path;
+            AppendLog(StatusText);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd eksportu modelu: " + ex.Message;
+            AppendLog(StatusText);
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshUserModelLibraryAsync()
+    {
+        try
+        {
+            var entries = await UserClassificationModelLibrary.ListAsync().ConfigureAwait(true);
+            string? keepId = SelectedUserModel?.Id;
+            UserClassificationModels.Clear();
+            UserClassificationModelItem? keep = null;
+            foreach (var e in entries)
+            {
+                var item = new UserClassificationModelItem { Entry = e };
+                UserClassificationModels.Add(item);
+                if (keepId is not null && e.Id == keepId)
+                    keep = item;
+            }
+            SelectedUserModel = keep ?? UserClassificationModels.FirstOrDefault();
+            UserModelLibrarySummary =
+                $"Biblioteka użytkownika: {UserClassificationModels.Count} modeli " +
+                $"({UserClassificationModelLibrary.LibraryDirectory})";
+        }
+        catch (Exception ex)
+        {
+            UserModelLibrarySummary = "Błąd biblioteki: " + ex.Message;
+            AppendLog(UserModelLibrarySummary);
+        }
+    }
+
+    [RelayCommand]
+    private async Task UseSelectedUserModelAsync()
+    {
+        var item = SelectedUserModel;
+        if (item is null)
+        {
+            StatusText = "Wybierz model z biblioteki użytkownika.";
+            return;
+        }
+        try
+        {
+            _userModel = await UserClassificationModelLibrary.LoadAsync(item.Id).ConfigureAwait(true);
+            _activeOssBridge = null;
+            TrainModelName = _userModel.Name;
+            ModelSummary =
+                $"Model „{_userModel.Name}”: drzewa={_userModel.Trees.Count}, feat={_userModel.FeatureCount}, " +
+                $"acc≈{_userModel.TrainAccuracy:P1}" +
+                (_userModel.ValidationAccuracy > 0 ? $", val≈{_userModel.ValidationAccuracy:P1}" : "");
+            SelectedClassificationMethod = ClassificationMethodCatalog.Find(ClassificationMethodId.TrainedModel);
+            StatusText = ModelSummary;
+            AppendLog(ModelSummary);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd wczytania modelu: " + ex.Message;
+            AppendLog(StatusText);
+        }
+    }
+
+    [RelayCommand]
+    private async Task InferWithUserModelAsync()
+    {
+        if (_userModel is null)
+        {
+            if (SelectedUserModel is not null)
+                await UseSelectedUserModelAsync().ConfigureAwait(true);
+            if (_userModel is null)
+            {
+                StatusText = "Brak modelu — wytrenuj lub wczytaj.";
+                return;
+            }
+        }
+        SelectedClassificationMethod = ClassificationMethodCatalog.Find(ClassificationMethodId.TrainedModel);
+        await ClassifyAutoAsync().ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task SaveActiveUserModelToLibraryAsync()
+    {
+        if (_userModel is null)
+        {
+            StatusText = "Brak aktywnego modelu do zapisu.";
+            return;
+        }
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(TrainModelName))
+                _userModel.Name = TrainModelName.Trim();
+            string path = await UserClassificationModelLibrary.SaveAsync(_userModel, _userModel.Name).ConfigureAwait(true);
+            await RefreshUserModelLibraryAsync().ConfigureAwait(true);
+            SelectUserModelById(UserClassificationModelLibrary.SanitizeId(_userModel.Name));
+            StatusText = "Zapisano w bibliotece: " + path;
+            AppendLog(StatusText);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd zapisu: " + ex.Message;
+            AppendLog(StatusText);
+        }
+    }
+
+    [RelayCommand]
+    private async Task DeleteSelectedUserModelAsync()
+    {
+        var item = SelectedUserModel;
+        if (item is null) return;
+        try
+        {
+            UserClassificationModelLibrary.Delete(item.Id);
+            await RefreshUserModelLibraryAsync().ConfigureAwait(true);
+            StatusText = "Usunięto model z biblioteki: " + item.Id;
+            AppendLog(StatusText);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd usuwania: " + ex.Message;
+            AppendLog(StatusText);
+        }
+    }
+
+    private void SelectUserModelById(string id)
+    {
+        SelectedUserModel = UserClassificationModels.FirstOrDefault(m => m.Id == id)
+                            ?? UserClassificationModels.FirstOrDefault();
     }
 
     [RelayCommand]

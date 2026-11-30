@@ -33,6 +33,6 @@ Przy eksporcie / konwersji DXF/DWG wybierz wersję AutoCAD (panel boczny lub dia
 
 Moduł **Skanery** (oraz podgląd w **Modelowanie 3D**) obsługuje duże chmury z naciskiem na płynność: oktree LOD, culling widoku, soft-Z, progressive stream i budżet punktów na klatkę. Opcjonalne przerzedzanie wyświetlania (co *n*-ty punkt, bazowo `n=1000`) jest dostępne dopiero jako dodatkowy filtr.
 
-Import: **LAZ**/LAS, PLY, XYZ/PTS/TXT/CSV. Pipeline MLS / ALS / TLS (inspiracja workflow [HDMapping](https://github.com/MapsHD/HDMapping), implementacja własna) buduje trajektorię i chmurę w wspólnym układzie. Od `0.3.4`: klasyfikacja (auto/ręczna/model użytkownika) oraz składanie `continuousScanning` (IMU+LIO, porównanie z HDMapping). Od `0.3.6`/`0.3.7`: katalog modeli open-weights + **publiczne huby OSS** (Hugging Face ONNX/FRNet) — download, cache, wybór, inference native lub jasny bridge ONNX/torch.
+Import: **LAZ**/LAS, PLY, XYZ/PTS/TXT/CSV. Pipeline MLS / ALS / TLS (inspiracja workflow [HDMapping](https://github.com/MapsHD/HDMapping), implementacja własna) buduje trajektorię i chmurę w wspólnym układzie. Od `0.3.4`: klasyfikacja (auto/ręczna/model użytkownika) oraz składanie `continuousScanning` (IMU+LIO, porównanie z HDMapping). Od `0.3.6`/`0.3.7`: katalog modeli open-weights + **publiczne huby OSS** (Hugging Face ONNX/FRNet) — download, cache, wybór, inference native lub jasny bridge ONNX/torch. Od `0.3.8`: pełny trening modelu użytkownika (parametry, progress, biblioteka lokalna, export/import, RF + cechy PCA).
 
 Vibecoded!

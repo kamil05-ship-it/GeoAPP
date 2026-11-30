@@ -238,20 +238,6 @@
                                     </StackPanel>
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
-                                        Click="TrainModel_Click" ToolTip.Tip="Trenuj model na oznaczonym LAZ">
-                                    <StackPanel Spacing="2">
-                                        <TextBlock Text="🧠" FontSize="18" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="Trenuj" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
-                                        Click="LoadModel_Click" ToolTip.Tip="Wczytaj model .geoapp-cls.json">
-                                    <StackPanel Spacing="2">
-                                        <TextBlock Text="📦" FontSize="18" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="Model" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
-                                    </StackPanel>
-                                </Button>
-                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="ExportLaz_Click" ToolTip.Tip="Eksport LAZ z klasyfikacją">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="💾" FontSize="18" HorizontalAlignment="Center"/>
@@ -308,7 +294,137 @@
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Klasyfikacja (auto / ręczna / model / open-weights z netu)" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Klasyfikacja (auto / ręczna / open-weights) · trening → panel obok" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <StackPanel Spacing="2" Width="120">
+                                    <TextBlock Text="Nazwa modelu" Foreground="Gray" FontSize="10"/>
+                                    <TextBox Text="{Binding TrainModelName}" Height="28" MinWidth="110"
+                                             Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                                <StackPanel Spacing="2" Width="130">
+                                    <TextBlock Text="Źródło danych" Foreground="Gray" FontSize="10"/>
+                                    <ComboBox ItemsSource="{Binding TrainDataSourceOptions}"
+                                              SelectedItem="{Binding SelectedTrainDataSource}"
+                                              MinWidth="120" Height="28"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                                <StackPanel Spacing="2" Width="72">
+                                    <TextBlock Text="Drzewa" Foreground="Gray" FontSize="10"/>
+                                    <NumericUpDown Value="{Binding TrainTreeCount}" Minimum="8" Maximum="256"
+                                                   Increment="8" FormatString="0" Height="28"
+                                                   Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                                <StackPanel Spacing="2" Width="88">
+                                    <TextBlock Text="Max próbek" Foreground="Gray" FontSize="10"/>
+                                    <NumericUpDown Value="{Binding TrainMaxSamples}" Minimum="500" Maximum="500000"
+                                                   Increment="5000" FormatString="0" Height="28"
+                                                   Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                                <StackPanel Spacing="2" Width="64">
+                                    <TextBlock Text="Holdout %" Foreground="Gray" FontSize="10"/>
+                                    <NumericUpDown Value="{Binding TrainHoldoutPercent}" Minimum="0" Maximum="50"
+                                                   Increment="5" FormatString="0" Height="28"
+                                                   Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                                <StackPanel Spacing="2" Width="64">
+                                    <TextBlock Text="Seed" Foreground="Gray" FontSize="10"/>
+                                    <NumericUpDown Value="{Binding TrainSeed}" Minimum="0" Maximum="999999"
+                                                   Increment="1" FormatString="0" Height="28"
+                                                   Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <CheckBox Content="PCA/geom" IsChecked="{Binding TrainUseGeometricFeatures}"
+                                              Foreground="LightGray" FontSize="11"/>
+                                    <CheckBox Content="Stratyfikuj" IsChecked="{Binding TrainStratifyByClass}"
+                                              Foreground="LightGray" FontSize="11"/>
+                                    <CheckBox Content="Pomiń 0/1" IsChecked="{Binding TrainSkipUnlabeled}"
+                                              Foreground="LightGray" FontSize="11"
+                                              ToolTip.Tip="Pomiń Created/Unclassified przy treningu"/>
+                                </StackPanel>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="TrainModel_Click"
+                                        ToolTip.Tip="Trenuj wg źródła (aktywna chmura lub plik LAZ) — progress + zapis do biblioteki">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🧠" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Trenuj" FontSize="10" Foreground="#A5D6A7" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel Spacing="2" Width="200">
+                                    <TextBlock Text="Biblioteka użytkownika" Foreground="Gray" FontSize="10"/>
+                                    <ComboBox ItemsSource="{Binding UserClassificationModels}"
+                                              SelectedItem="{Binding SelectedUserModel}"
+                                              MinWidth="190" Height="28"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:UserClassificationModelItem">
+                                                <TextBlock Text="{Binding DetailLine}" Foreground="White"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RefreshUserModelLibraryCommand}"
+                                        ToolTip.Tip="Odśwież lokalną bibliotekę modeli">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🔄" FontSize="14" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Lib" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding UseSelectedUserModelCommand}"
+                                        ToolTip.Tip="Wczytaj wybrany model z biblioteki">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="✔" FontSize="14" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Użyj" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding InferWithUserModelCommand}"
+                                        ToolTip.Tip="Inference wytrenowanym modelem na aktywnej chmurze">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▶" FontSize="14" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Infer" FontSize="10" Foreground="#81C784" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding SaveActiveUserModelToLibraryCommand}"
+                                        ToolTip.Tip="Zapisz aktywny model do biblioteki lokalnej">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="💾" FontSize="14" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Zapisz" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ExportModel_Click"
+                                        ToolTip.Tip="Eksport aktywnego modelu .geoapp-cls.json">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⬆" FontSize="14" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Export" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="LoadModel_Click"
+                                        ToolTip.Tip="Import modelu .geoapp-cls.json do biblioteki">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⬇" FontSize="14" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Import" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding DeleteSelectedUserModelCommand}"
+                                        ToolTip.Tip="Usuń wybrany model z biblioteki">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🗑" FontSize="14" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Usuń" FontSize="10" Foreground="#EF9A9A" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Trening modelu użytkownika (dane/etykiety · parametry · progress · biblioteka · export/import)" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -416,6 +532,7 @@
                         <TextBlock Text="{Binding FineTuneSummary}" Foreground="#FFB74D" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding ClassificationSummary}" Foreground="#CE93D8" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding ModelSummary}" Foreground="#B39DDB" TextWrapping="Wrap" FontSize="11"/>
+                        <TextBlock Text="{Binding UserModelLibrarySummary}" Foreground="#CE93D8" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding RemoteModelCatalogSummary}" Foreground="#81D4FA" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding SelectedRemoteModel.Description}" Foreground="#80CBC4" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding SelectedRemoteModel.DetailLine}" Foreground="#78909C" TextWrapping="Wrap" FontSize="10"/>
@@ -451,7 +568,7 @@
 
         <Border Grid.Row="2" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Foreground="DimGray" FontSize="11"
-                       Text="0.3.5: klasyfikacja Hybrid★/PMF*/SMRF*/PTD*/Eigen* · LAZ · continuousScanning · postęp (%) · CPU Parallel."/>
+                       Text="0.3.8: trening modelu użytkownika (parametry · progress · biblioteka · export/import) · OSS huby · Hybrid★/PMF*/SMRF*/PTD*/Eigen*."/>
         </Border>
     </Grid>
 </UserControl>

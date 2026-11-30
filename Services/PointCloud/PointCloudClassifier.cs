@@ -525,6 +525,14 @@ public static class PointCloudClassifier
         byte[]? existing = Snapshot(cloud);
         var dem = BuildMinZDem(cloud, cellSize);
         float medI = MedianIntensity(cloud);
+        float[]? plan = null, lin = null, scat = null;
+        if (model.UsesGeometricFeatures)
+        {
+            var eigen = ComputeEigenFeatures(cloud, Math.Max(1.0, cellSize * 0.75), ct);
+            plan = eigen.Planarity;
+            lin = eigen.Linearity;
+            scat = eigen.Scattering;
+        }
         for (int i = 0; i < cloud.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
@@ -533,10 +541,13 @@ public static class PointCloudClassifier
             double z = cloud.OriginZ + cloud.Z[i];
             TrySampleDem(dem, x, y, out double gz);
             double hag = z - gz;
-            var feat = ClassificationFeatures.FromPoint(hag, cloud.Intensity[i], medI, z);
+            var feat = ClassificationFeatures.FromPoint(
+                hag, cloud.Intensity[i], medI, z,
+                plan?[i] ?? 0.33f, lin?[i] ?? 0.33f, scat?[i] ?? 0.33f);
             cloud.Classification[i] = model.Predict(feat);
         }
-        return Finish(cloud, existing, $"Model: {model.Name}");
+        string featNote = model.UsesGeometricFeatures ? " + PCA" : "";
+        return Finish(cloud, existing, $"Model: {model.Name}{featNote}");
     }
 
     // ── shared helpers ──────────────────────────────────────────────────────
@@ -617,12 +628,17 @@ public static class PointCloudClassifier
         public required bool[] Has;
     }
 
-    private sealed class EigenFeatureSet
+    public sealed class EigenFeatureSet
     {
         public required float[] Planarity;
         public required float[] Linearity;
         public required float[] Scattering;
     }
+
+    /// <summary>Publiczny dostęp do cech PCA (trening modelu użytkownika).</summary>
+    public static EigenFeatureSet ComputeEigenFeaturesPublic(
+        PointCloudBuffer cloud, double neighborCell, CancellationToken ct = default) =>
+        ComputeEigenFeatures(cloud, neighborCell, ct);
 
     private static DemGrid BuildMinZDem(PointCloudBuffer cloud, double cell)
     {

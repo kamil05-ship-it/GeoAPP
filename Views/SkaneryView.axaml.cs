@@ -117,6 +117,13 @@ public partial class SkaneryView : UserControl
     private async void TrainModel_Click(object? sender, RoutedEventArgs e)
     {
         if (Vm is null) return;
+        bool fromFile = string.Equals(Vm.SelectedTrainDataSource, "Plik LAZ/LAS", StringComparison.OrdinalIgnoreCase);
+        if (!fromFile)
+        {
+            await Vm.TrainModelFromActiveCloudCommand.ExecuteAsync(null);
+            return;
+        }
+
         var top = TopLevel.GetTopLevel(this);
         if (top is null) return;
         var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
@@ -141,7 +148,7 @@ public partial class SkaneryView : UserControl
         if (top is null) return;
         var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Wczytaj model klasyfikacji",
+            Title = "Import modelu klasyfikacji do biblioteki",
             AllowMultiple = false,
             FileTypeFilter =
             [
@@ -152,6 +159,26 @@ public partial class SkaneryView : UserControl
         string? path = files.FirstOrDefault()?.TryGetLocalPath();
         if (!string.IsNullOrWhiteSpace(path))
             await Vm.LoadModelFileAsync(path);
+    }
+
+    private async void ExportModel_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Eksport modelu klasyfikacji",
+            SuggestedFileName = (Vm.TrainModelName ?? "user-model") + ".geoapp-cls.json",
+            FileTypeChoices =
+            [
+                new FilePickerFileType("GeoAPP model") { Patterns = ["*.geoapp-cls.json"] },
+                new FilePickerFileType("JSON") { Patterns = ["*.json"] }
+            ]
+        });
+        string? path = file?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.ExportUserModelAsync(path);
     }
 
     private async void ExportLaz_Click(object? sender, RoutedEventArgs e)
