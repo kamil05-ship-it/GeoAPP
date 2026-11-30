@@ -1,3 +1,9 @@
+Meta / dystrybucja (tor 8, bez bumpa minor):
+• CONTRIBUTING.md + .github/CODEOWNERS
+• README: LICENSE/SECURITY/CONTRIBUTING, dane sieciowe vs lokalne, brak telemetrii, build/run
+• LICENSE, SECURITY.md, Dependabot, CodeQL i pin actions w release.yml — już na main (hardening #14)
+
+
 Nowości w wersji 0.4.3:
 • QA nalotu: mapa pokrycia / GSD / overlap, residuals GCP+check, DSM↔osnowa, protokół TXT/CSV
 • Footprinty + trajektoria → warstwy Rysowania; ortofoto → raster podkładu (PNG+world)

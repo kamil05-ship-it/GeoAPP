@@ -1,13 +1,15 @@
 # GeoAPP
 Aplikacja geodezyjna do Obliczeń, Rysowania, Analiz GIS, pracy ze skanerami i dronami oraz generowania operatów
 
+Licencja: [MIT](LICENSE). Zgłaszanie luk: [SECURITY.md](SECURITY.md). Wkład: [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Pobieranie
 Gotowe buildy są na stronie [Releases](https://github.com/kamil05-ship-it/GeoAPP/releases):
 
 - **Windows x64** — `GeoAPP-win-x64.zip` → rozpakuj i uruchom `GeoAPP.exe`
 - **Linux x64** — `GeoAPP-linux-x64.tar.gz` → rozpakuj i uruchom `./GeoAPP`
 
-Pakiety są self-contained (nie trzeba instalować .NET).
+Pakiety są self-contained (nie trzeba instalować .NET). Instalator MSIX / setup poza ZIP jest kandydatem na późniejszy tor dystrybucji.
 
 ## Build from source
 
@@ -17,6 +19,17 @@ Do lokalnego builda potrzebny jest .NET SDK 10.0.
 dotnet restore
 dotnet build GeoAPP.csproj -c Release
 ```
+
+Uruchomienie UI:
+
+```bash
+dotnet run --project GeoAPP.csproj -c Release
+```
+
+## Dane sieciowe i lokalne
+
+- **Sieć (opcjonalnie):** podkład **WMS/WMTS** (np. Geoportal) oraz pobieranie katalogów modeli klasyfikacji / hubów OSS — tylko gdy użytkownik włączy funkcję lub wybierze download. Bez tych akcji aplikacja działa offline na lokalnych plikach.
+- **Lokalnie:** projekty `.prj` (archiwum ZIP), rysunek, chmury, sesje dronów i cache kafelków/modeli są zapisywane w ścieżkach wskazanych przez użytkownika lub w typowych katalogach aplikacji systemu (np. `%LocalAppData%` / XDG). GeoAPP **nie wysyła telemetrii** — brak zdalnego śledzenia użycia (świadoma decyzja produktowa; opt-in dopiero po ewentualnej decyzji później).
 
 ## Bezpieczeństwo danych
 
