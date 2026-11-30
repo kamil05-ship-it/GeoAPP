@@ -105,6 +105,7 @@ public partial class AnalizyPrzestrzenneViewModel : ViewModelBase
             CrsText = "CRS: (brak projektu)";
             StatusMessage = "Brak otwartego projektu — otwórz/zapisz projekt, aby analizować rysunek i punkty.";
             SummaryText = "Brak danych.";
+            RebuildLayerOptions();
             RequestMapInvalidate();
             return;
         }
@@ -125,6 +126,7 @@ public partial class AnalizyPrzestrzenneViewModel : ViewModelBase
             StatusMessage =
                 $"Wczytano rysunek: {Document.Entities.Count} obiektów, {Document.Parcels.Count} działek, {ProjectPoints.Count} punktów.";
             SummaryText = StatusMessage;
+            RebuildLayerOptions();
             FitToContent();
         }
         catch (Exception ex)
