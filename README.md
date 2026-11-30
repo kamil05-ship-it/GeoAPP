@@ -35,6 +35,7 @@ Moduł **Analizy przestrzenne** (od `0.2.0`) korzysta z rysunku projektu i punkt
 Od **0.2.1 / 0.2.2**: geoprocessing jak w QGIS — **bufor**, **przecięcie**, **clip**, **suma**, **różnica**.
 Od **0.2.3**: **statystyki warstw**, **warstwice**, **DEM/H** (IDW) oraz **zonal statistics**.
 Od **0.2.4**: **objętość / nasyp-wykop**, **powierzchnia 3D**, **profil H**, eksport/import DEM (GeoTIFF/ASC/XYZ), **hillshade**.
+Od **0.2.5**: **TIN** / **natural neighbor**, **isolines z rastra**, **contour polygons**, **simplify** warstwic.
 
 ## Skanery 3D / chmury punktów (0.3.x)
 

@@ -232,3 +232,27 @@ finally
 }
 
 Console.WriteLine("VOLUME/PROFILE/DEM-IO SMOKE PASSED");
+
+// --- 0.2.5 TIN / contour polygons / isolines from raster / simplify ---
+var tin = TinInterpolationService.BuildGrid(demPts, TinInterpolationService.Method.Tin, cellSizeMeters: 2.0);
+Assert(tin.Columns >= 2, "tin grid size");
+Assert(tin.TrySample(10, 10, out double tinH), "tin sample");
+Assert(tinH > 5, $"tin H={tinH}");
+var nn = TinInterpolationService.BuildGrid(demPts, TinInterpolationService.Method.NaturalNeighborLite, cellSizeMeters: 2.0);
+Assert(nn.TrySample(10, 10, out double nnH), "nn sample");
+Assert(double.IsFinite(nnH), $"nn H={nnH}");
+
+DrawingLayer isoLayer = AnalysisResultStore.EnsureResultLayer(statsDoc, "IsolinesDEM", GeoprocessingOp.Buffer);
+var iso = ContourService.GenerateFromGrid(dem, isoLayer.Id, 2.0, simplifyTolerance: 0.1);
+Assert(iso.Polylines.Count >= 1, $"isolines from dem={iso.Polylines.Count}");
+
+var cpoly = ContourPolygonService.GenerateFromGrid(dem, isoLayer.Id, 5.0);
+Assert(cpoly.Polygons.Count >= 1, $"contour polygons={cpoly.Polygons.Count}");
+
+var dense = GeometrySimplify.Densify([new MapVertex(0, 0), new MapVertex(10, 0)], 2.5);
+Assert(dense.Count >= 4, $"densify count={dense.Count}");
+var simp = GeometrySimplify.Simplify(dense, 0.5);
+Assert(simp.Count <= dense.Count && simp.Count >= 2, $"simplify {dense.Count}→{simp.Count}");
+var smoothed = ContourService.SmoothPolylines(iso.Polylines, isoLayer.Id, 0.5);
+Assert(smoothed.Polylines.Count == iso.Polylines.Count, "smooth count");
+Console.WriteLine("TIN/CONTOUR-POLY/SMOOTH SMOKE PASSED");
