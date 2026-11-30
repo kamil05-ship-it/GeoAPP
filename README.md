@@ -70,8 +70,18 @@ Moduł **Operaty** (`0.5.0`): składanie dokumentacji technicznej z wyników Obl
 
 W **Rysowaniu**: katalog wbudowanych usług Geoportal (WMS/WMTS/WFS), klient **WFS** (GetCapabilities / GetFeature → warstwy wektorowe), cache i limit zapytań, opcjonalny klucz API w ustawieniach, kontrola schematów/endpointów, eksport GML/GeoJSON. Inspiracja przeglądarki warstw QGIS — nie port 1:1.
 
-## Modelowanie 3D (0.6.0)
+## Modelowanie 3D (0.6.x)
 
 Moduł **Modelowanie 3D**: budowa **TIN** z chmury / punktów Obliczeń / DEM, opcjonalne breaklines z mapy, decimate, przekroje, objętości między powierzchniami, eksport OBJ/PLY oraz CSV/DXF przekrojów, zapis w archiwum `.prj`. Inspiracja Metashape / ODM / QGIS TIN — nie port 1:1.
+
+Od **0.6.1**: **Monitoring epok** — rejestr pomiarów w czasie, wyrównanie chmur, mapa ΔH, raport PK, przekrój różnicowy, protokół i CSV (`tools/MonitoringSmoke`).
+
+## Wymiana branżowa (0.7.0)
+
+**Rysowanie → Wymiana branżowa**: **LandXML** lite (punkty, działki, osie, TIN), **IFC-lite** (IfcSite/Building/CartesianPoint), **CityJSON** LOD0-1. Subsety zgodne z workflow drogowym/kolejowym/budowlanym — inspiracja Revit/Civil3D/QGIS, nie port 1:1. Smoke: `tools/ExchangeSmoke`.
+
+## Automatyzacja workflow (0.7.1)
+
+**Operaty → Automatyzacja**: szablony kroków na whiteliście (import punktów, TIN, przekrój, PDF operatu, tabela działek, demo epok MLS). Eksport/import JSON. CLI: `dotnet run --project tools/WorkflowSmoke -- --workflow=plik.json`.
 
 Vibecoded!

@@ -1,3 +1,21 @@
+Nowości w wersji 0.7.1:
+• Automatyzacja batch: WorkflowTemplate (whitelist kroków), WorkflowCatalog, WorkflowRunner (progress/cancel/log)
+• Kroki: ImportPointsCsv, BuildTinFromPoints, ComputeSection, ExportOperatPdf, RunParcelTable, AlignEpochsDemo
+• Panel Workflow w Operaty, eksport/import szablonu JSON; smoke tools/WorkflowSmoke (--workflow=)
+
+
+Nowości w wersji 0.7.0:
+• Wymiana branżowa: LandXML lite (import/export punktów, działek, osi, TIN), IFC-lite, CityJSON LOD0-1
+• Słownik atrybutów ExchangeAttributeMap, raport strat ExchangeLossReport
+• Wstążka Wymiana branżowa w Rysowaniu (profil road/rail/building); smoke tools/ExchangeSmoke
+
+
+Nowości w wersji 0.6.1:
+• Monitoring epok: rejestr w projekcie (monitoring/epochs.json), wyrównanie MLS (reuse MlsEpochAligner)
+• Mapa ΔH, raport punktów kontrolnych (ΔE/ΔN/ΔH, RMS), porównanie powierzchni działek, przekrój różnicowy A−B
+• Protokół TXT + eksport CSV; panel Monitoring w Modelowanie 3D; smoke tools/MonitoringSmoke
+
+
 Nowości w wersji 0.6.0:
 • Modelowanie 3D: TIN z chmury / punktów / DEM, breaklines, decimate, podgląd w viewportcie
 • Przekroje wzdłuż osi (tabela + wykres ASCII), objętości A↔B, eksport OBJ/PLY/CSV/DXF

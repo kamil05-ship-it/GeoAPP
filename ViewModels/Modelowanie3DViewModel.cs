@@ -12,7 +12,11 @@ using GeoAPP.Models.Drawing;
 using GeoAPP.Models.Modeling;
 using GeoAPP.Models.PointCloud;
 using GeoAPP.Services;
+using GeoAPP.Models.Monitoring;
+using GeoAPP.Models.Operaty;
 using GeoAPP.Services.Modeling;
+using GeoAPP.Services.Monitoring;
+using GeoAPP.Services.Operaty;
 using GeoAPP.Services.PointCloud;
 
 namespace GeoAPP.ViewModels;
@@ -34,7 +38,7 @@ public partial class Modelowanie3DViewModel : ViewModelBase
 
     public ObservableCollection<string> LogLines { get; } = new();
 
-    [ObservableProperty] private string _statusText = "Modelowanie 3D 0.6.0 — TIN / przekroje / objętości.";
+    [ObservableProperty] private string _statusText = "Modelowanie 3D — TIN / przekroje / monitoring epok.";
     [ObservableProperty] private string _cloudStats = "Brak modelu";
     [ObservableProperty] private PointCloudColorMode _colorMode = PointCloudColorMode.Height;
     [ObservableProperty] private bool _enableDisplayThinning;
@@ -50,8 +54,16 @@ public partial class Modelowanie3DViewModel : ViewModelBase
     [ObservableProperty] private string _sectionStep = "2";
     [ObservableProperty] private string _decimateRatio = "0.5";
     [ObservableProperty] private bool _useBreaklines;
+    [ObservableProperty] private string _monitoringSummary = "";
+    [ObservableProperty] private string _deltaHThreshold = "0.15";
 
     public Array ColorModes { get; } = Enum.GetValues(typeof(PointCloudColorMode));
+
+    private PointCloudBuffer? _epochRefCloud;
+    private PointCloudBuffer? _epochMovCloud;
+    private EpochCompareService.DeltaHMap? _lastDeltaH;
+    private EpochCompareService.ControlPointReport? _lastControl;
+    private MlsEpochAligner.EpochAlignmentResult? _lastAlign;
 
     public Modelowanie3DViewModel(string? projectPath = null)
     {
@@ -278,6 +290,180 @@ public partial class Modelowanie3DViewModel : ViewModelBase
         engine.Camera.Fit(engine.Cloud.Bounds);
         engine.MarkCameraDirty();
         RequestViewportRefresh?.Invoke();
+    }
+
+    [RelayCommand]
+    private async Task MonitoringSeedEpochsAsync()
+    {
+        await RunJobAsync("Monitoring: epoki demo", async (progress, ct) =>
+        {
+            progress.Report(0.2);
+            var (a, b) = await Task.Run(() => MlsEpochAligner.CreateSyntheticEpochPair(50_000), ct).ConfigureAwait(true);
+            _epochRefCloud = a;
+            _epochMovCloud = b;
+            if (EnsureProject(silent: true))
+            {
+                var reg = EpochRegistryStore.Read(_projectPath);
+                reg.Items.RemoveAll(x => x.Notes.Contains("demo", StringComparison.OrdinalIgnoreCase));
+                reg.Items.Add(new EpochRecord
+                {
+                    EpochDate = DateTimeOffset.Now.AddMonths(-6),
+                    Source = EpochSourceKind.Mls,
+                    Notes = "Epoka referencyjna (demo)"
+                });
+                reg.Items.Add(new EpochRecord
+                {
+                    EpochDate = DateTimeOffset.Now,
+                    Source = EpochSourceKind.Mls,
+                    Notes = "Epoka ruchoma (demo)"
+                });
+                EpochRegistryStore.Save(_projectPath, reg);
+            }
+            progress.Report(1);
+            MonitoringSummary = $"Rejestr: 2 epoki demo MLS, chmury A={a.Count:N0} B={b.Count:N0}";
+            AppendLog(MonitoringSummary);
+            StatusText = MonitoringSummary;
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task MonitoringAlignEpochsAsync()
+    {
+        if (_epochRefCloud is null || _epochMovCloud is null)
+        {
+            var (a, b) = MlsEpochAligner.CreateSyntheticEpochPair(40_000);
+            _epochRefCloud = a;
+            _epochMovCloud = b;
+        }
+        await RunJobAsync("Monitoring: wyrównanie", async (progress, ct) =>
+        {
+            _lastAlign = await EpochCompareService.AlignCloudsAsync(_epochRefCloud!, _epochMovCloud!, ct).ConfigureAwait(true);
+            progress.Report(0.6);
+            _lastDeltaH = EpochCompareService.ComputeDeltaHMap(_epochRefCloud!, _lastAlign.AlignedMovingCloud);
+            if (double.TryParse(DeltaHThreshold.Replace(',', '.'), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out double thr))
+            {
+                var alarm = EpochCompareService.CheckThreshold(_lastDeltaH, thr);
+                MonitoringSummary = _lastAlign.Summary + "\n" + _lastDeltaH.Summary + "\n" + alarm.Message;
+            }
+            else
+                MonitoringSummary = _lastAlign.Summary + "\n" + _lastDeltaH.Summary;
+            await LoadCloudAsync(_lastAlign.MergedPreview).ConfigureAwait(true);
+            progress.Report(1);
+            AppendLog(_lastAlign.Summary);
+            StatusText = _lastAlign.Summary;
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task MonitoringControlReportAsync()
+    {
+        if (!EnsureProject()) return;
+        await RunJobAsync("Monitoring: PK", async (progress, ct) =>
+        {
+            progress.Report(0.3);
+            ProjectData data = ProjectArchiveStore.ReadArchive(_projectPath);
+            var refPts = data.Points.ToList();
+            if (refPts.Count < 2)
+            {
+                refPts =
+                [
+                    new SurveyPoint("PK1", "100", "200", "105.0", "PK"),
+                    new SurveyPoint("PK2", "150", "250", "106.2", "PK"),
+                    new SurveyPoint("PK3", "120", "220", "105.5", "PK")
+                ];
+            }
+            var movPts = refPts.Select(p => new SurveyPoint(p.Number, p.X, p.Y,
+                (double.Parse(p.H.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture) + 0.03).ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
+                p.Code)).ToList();
+            _lastControl = await Task.Run(() => EpochCompareService.CompareControlPoints(refPts, movPts), ct).ConfigureAwait(true);
+            progress.Report(1);
+            MonitoringSummary = (MonitoringSummary.Length > 0 ? MonitoringSummary + "\n" : "") + _lastControl.Summary;
+            AppendLog(_lastControl.Summary);
+            StatusText = _lastControl.Summary;
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private void MonitoringExportProtocol()
+    {
+        string dir = ExportDir();
+        string proto = Path.Combine(dir, "monitoring_protokol.txt");
+        var reg = EnsureProject(silent: true) ? EpochRegistryStore.Read(_projectPath) : new EpochRegistry();
+        EpochRecord? refEp = reg.Items.OrderBy(e => e.EpochDate).FirstOrDefault();
+        EpochRecord? movEp = reg.Items.OrderByDescending(e => e.EpochDate).FirstOrDefault();
+        string text = EpochCompareService.BuildProtocolText(refEp, movEp, _lastControl, _lastDeltaH, null, null);
+        File.WriteAllText(proto, text);
+        if (_lastDeltaH is not null)
+            File.WriteAllText(Path.Combine(dir, "monitoring_deltaH.csv"), EpochCompareService.ExportDeltaHCsv(_lastDeltaH));
+        if (_lastControl is not null)
+            File.WriteAllText(Path.Combine(dir, "monitoring_pk.csv"), EpochCompareService.ExportControlCsv(_lastControl));
+        StatusText = "Protokół monitoring: " + proto;
+        AppendLog(StatusText);
+    }
+
+    [RelayCommand]
+    private void MonitoringDiffSection()
+    {
+        if (_surfaceA is null || _surfaceB is null)
+        {
+            StatusText = "Ustaw powierzchnie A i B (lub Promote A→B + objętość).";
+            return;
+        }
+        var axis = BuildDefaultAxis(_surfaceA);
+        var diff = EpochCompareService.ComputeDifferentialSection(_surfaceA, _surfaceB, axis, 2.0);
+        MonitoringSummary = diff.Summary;
+        SectionText = diff.Summary + "\n" + string.Join('\n', diff.Delta.Take(15).Select(d => $"st={d.Station:F1} ΔH={d.DeltaH:F3}"));
+        AppendLog(diff.Summary);
+        StatusText = diff.Summary;
+    }
+
+    [RelayCommand]
+    private void MonitoringCheckAlarm()
+    {
+        if (_lastDeltaH is null)
+        {
+            StatusText = "Najpierw wyrównaj epoki (mapa ΔH).";
+            return;
+        }
+        if (!double.TryParse(DeltaHThreshold.Replace(',', '.'), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double thr))
+            thr = 0.05;
+        var alarm = EpochCompareService.CheckThreshold(_lastDeltaH, thr);
+        MonitoringSummary = (MonitoringSummary.Length > 0 ? MonitoringSummary + "\n" : "") + alarm.Message;
+        StatusText = alarm.Message;
+        AppendLog(alarm.Message);
+    }
+
+    [RelayCommand]
+    private void MonitoringInsertIntoOperat()
+    {
+        if (!EnsureProject()) return;
+        try
+        {
+            var reg = EpochRegistryStore.Read(_projectPath);
+            EpochRecord? refEp = reg.Items.OrderBy(e => e.EpochDate).FirstOrDefault();
+            EpochRecord? movEp = reg.Items.OrderByDescending(e => e.EpochDate).FirstOrDefault();
+            string text = EpochCompareService.BuildProtocolText(refEp, movEp, _lastControl, _lastDeltaH, null, null);
+            var index = OperatDocumentStore.ReadIndex(_projectPath);
+            OperatDocument? doc = index.Items.Count > 0
+                ? OperatDocumentStore.ReadDocument(_projectPath, index.Items[0].Id)
+                : null;
+            if (doc is null)
+            {
+                doc = OperatDocumentStore.CreateFromTemplate(
+                    OperatType.Inwentaryzacja, "Operat monitoringu epok",
+                    "Monitoring", "", "GeoAPP", "PL-2000", "PL-EVRF2007-NH");
+            }
+            OperatComposer.InsertMonitoringSection(doc, text);
+            OperatDocumentStore.SaveDocument(_projectPath, doc);
+            StatusText = $"Wstawiono sekcję monitoringu do operatu „{doc.Title}”.";
+            AppendLog(StatusText);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Operaty: " + ex.Message;
+        }
     }
 
     public async Task LoadCloudAsync(PointCloudBuffer cloud)

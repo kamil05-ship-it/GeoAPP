@@ -26,7 +26,7 @@ public partial class OperatyViewModel : ViewModelBase
     public ObservableCollection<string> StatusOptions { get; } = new(
         ["Szkic", "Do podpisu", "Archiwum"]);
 
-    [ObservableProperty] private string _statusText = "Operaty 0.5.0 — dokumentacja techniczna z wyników projektu.";
+    [ObservableProperty] private string _statusText = "Operaty — dokumentacja techniczna + workflow automatyzacji (0.7.1).";
     [ObservableProperty] private string _previewText = "";
     [ObservableProperty] private string _newTitle = "Operat techniczny";
     [ObservableProperty] private string _newObjectName = "";

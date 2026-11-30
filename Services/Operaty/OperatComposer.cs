@@ -127,6 +127,16 @@ public static class OperatComposer
             replaceBody: true);
     }
 
+    /// <summary>Sekcja porównania epok (Monitoring) — jednym kliknięciem do operatu.</summary>
+    public static void InsertMonitoringSection(OperatDocument doc, string protocolText)
+    {
+        UpsertSection(doc, "Porównanie epok (monitoring)",
+            string.IsNullOrWhiteSpace(protocolText)
+                ? "(Brak protokołu — uruchom Monitoring w Modelowanie 3D.)"
+                : protocolText.Trim(),
+            replaceBody: true);
+    }
+
     public static void InsertCrsConsistencyNote(OperatDocument doc, IReadOnlyList<SurveyPoint> points)
     {
         var sb = new StringBuilder();

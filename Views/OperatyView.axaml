@@ -110,7 +110,7 @@
                         </Grid>
                     </Border>
 
-                    <Border BorderBrush="#333333" BorderThickness="0,0,0,0" Padding="0,0,0,0">
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
                                 <Button Width="96" Height="64" Background="Transparent" BorderThickness="0"
@@ -123,6 +123,36 @@
                                 </Button>
                             </StackPanel>
                             <TextBlock Grid.Row="1" Text="Szablony" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,0,0" Padding="0,0,0,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="80" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunWorkflowCommand}"
+                                        ToolTip.Tip="Uruchom workflow (whitelist kroków)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⚙" FontSize="20" HorizontalAlignment="Center" Foreground="#81D4FA"/>
+                                        <TextBlock Text="Workflow" FontSize="10" Foreground="#81D4FA" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding CancelWorkflowCommand}" IsEnabled="{Binding WorkflowBusy}">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⏹" FontSize="18" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="Stop" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ExportWorkflowTemplateCommand}">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="↓" FontSize="20" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="JSON" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Automatyzacja" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
                 </StackPanel>
@@ -217,6 +247,15 @@
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
+
+                        <TextBlock Text="Automatyzacja workflow" Foreground="White" FontWeight="Bold" Margin="0,8,0,0"/>
+                        <TextBlock Text="Szablon" Foreground="Gray" FontSize="11"/>
+                        <ComboBox ItemsSource="{Binding WorkflowTemplateNames}" SelectedItem="{Binding SelectedWorkflowName}" Width="280"/>
+                        <ProgressBar Value="{Binding WorkflowProgress}" Minimum="0" Maximum="1" Height="6"
+                                     IsVisible="{Binding WorkflowBusy}"/>
+                        <TextBox Text="{Binding WorkflowLog}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                                 MinHeight="80" MaxHeight="140" FontFamily="Consolas,Courier New,monospace" FontSize="10"
+                                 Background="#12141A" Foreground="#B2DFDB"/>
 
                         <TextBlock Text="Historia wersji" Foreground="White" FontWeight="Bold" Margin="0,12,0,0"/>
                         <ItemsControl ItemsSource="{Binding VersionLines}">
