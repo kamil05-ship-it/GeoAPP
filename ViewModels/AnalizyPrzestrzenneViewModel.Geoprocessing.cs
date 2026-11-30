@@ -35,6 +35,21 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _bufferDistanceMeters, Math.Max(0.001, value));
     }
 
+    /// <summary>0=dwustronny, 1=lewa, 2=prawa (linie); P/A zawsze dwustronny.</summary>
+    private int _bufferSideIndex;
+    public int BufferSideIndex
+    {
+        get => _bufferSideIndex;
+        set => SetProperty(ref _bufferSideIndex, Math.Clamp(value, 0, 2));
+    }
+
+    public SpatialBufferService.BufferSide CurrentBufferSide => BufferSideIndex switch
+    {
+        1 => SpatialBufferService.BufferSide.Left,
+        2 => SpatialBufferService.BufferSide.Right,
+        _ => SpatialBufferService.BufferSide.Both
+    };
+
     private string _geoprocessingLayerName = "Bufor";
     public string GeoprocessingLayerName
     {
@@ -122,7 +137,8 @@ public partial class AnalizyPrzestrzenneViewModel
                 case GeoprocessingOp.Buffer:
                 {
                     var r = SpatialBufferService.BufferLayer(
-                        Document, InputLayer.Id, BufferDistanceMeters, resultLayer.Id, points);
+                        Document, InputLayer.Id, BufferDistanceMeters, resultLayer.Id, points,
+                        side: CurrentBufferSide);
                     entities = r.Entities; rows = r.Rows; summary = r.Summary;
                     break;
                 }

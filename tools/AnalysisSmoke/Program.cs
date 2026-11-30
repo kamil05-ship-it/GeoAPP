@@ -342,3 +342,54 @@ finally
     try { Directory.Delete(qaDir, true); } catch { /* ignore */ }
 }
 Console.WriteLine("EXPRESSION/RASTER/QA SMOKE PASSED");
+
+// --- 0.2.10 sided buffer + poles + parcel topology ---
+var sideDoc = DrawingDocument.CreateDefault();
+DrawingLayer sideLine = AnalysisResultStore.EnsureResultLayer(sideDoc, "Linie_buf", GeoprocessingOp.Buffer);
+sideDoc.Entities.Add(new DrawingEntity
+{
+    Kind = DrawingEntityKind.Line,
+    LayerId = sideLine.Id,
+    Vertices = [new MapVertex(0, 0), new MapVertex(20, 0)]
+});
+DrawingLayer leftOut = AnalysisResultStore.EnsureResultLayer(sideDoc, "Buf_L", GeoprocessingOp.Buffer);
+var leftBuf = SpatialBufferService.BufferLayer(
+    sideDoc, sideLine.Id, 2.0, leftOut.Id, side: SpatialBufferService.BufferSide.Left);
+Assert(leftBuf.Entities.Count >= 1, "left buffer entities");
+double leftCy = leftBuf.Entities[0].Vertices.Average(v => v.Y);
+Assert(leftCy > 0.2, $"left buffer centroid Y={leftCy} (oczekiwane >0)");
+
+DrawingLayer rightOut = AnalysisResultStore.EnsureResultLayer(sideDoc, "Buf_R", GeoprocessingOp.Buffer);
+var rightBuf = SpatialBufferService.BufferLayer(
+    sideDoc, sideLine.Id, 2.0, rightOut.Id, side: SpatialBufferService.BufferSide.Right);
+Assert(rightBuf.Entities.Count >= 1, "right buffer entities");
+double rightCy = rightBuf.Entities[0].Vertices.Average(v => v.Y);
+Assert(rightCy < -0.2, $"right buffer centroid Y={rightCy} (oczekiwane <0)");
+
+var bufDisSide = VectorToolboxService.BufferDissolved(
+    sideDoc, sideLine.Id, 1.5, leftOut.Id, side: SpatialBufferService.BufferSide.Left);
+Assert(bufDisSide.Entities.Count >= 1, "buffer dissolve one-sided");
+
+DrawingLayer polyL = sideDoc.Layers.First(l =>
+    l.GeometryKind == DrawingGeometryKind.Area || l.Name.Contains("Dział", StringComparison.OrdinalIgnoreCase));
+sideDoc.Entities.Add(new DrawingEntity
+{
+    Kind = DrawingEntityKind.Polygon,
+    LayerId = polyL.Id,
+    Vertices = [new MapVertex(0, 0), new MapVertex(30, 0), new MapVertex(30, 20), new MapVertex(0, 20)]
+});
+DrawingLayer polesOut = AnalysisResultStore.EnsureResultLayer(sideDoc, "Poles", GeoprocessingOp.Buffer);
+var poles = VectorToolboxService.PolesOfInaccessibility(sideDoc, polyL.Id, polesOut.Id);
+Assert(poles.Entities.Count >= 1, "poles of inaccessibility");
+Assert(poles.Rows[0].NumericValue is double pr && pr > 1.0, $"pole radius={poles.Rows[0].NumericValue}");
+
+var ringA = new List<MapVertex> { new(0, 0), new(10, 0), new(10, 10), new(0, 10) };
+sideDoc.Parcels.Add(new DrawingParcel { Number = "A", LayerId = polyL.Id, Vertices = ringA });
+var near = new List<MapVertex> { new(10.05, 0.02), new(20, 0), new(20, 10), new(10.04, 10.01) };
+var snap = ParcelTopology.SnapSharedVertices(near, sideDoc.Parcels, 0.2);
+Assert(snap.SnappedCount >= 2, $"shared vertices snapped={snap.SnappedCount}");
+Assert(ParcelTopology.TryValidateParcelRing(snap.Vertices, out _), "snapped ring valid");
+Assert(!ParcelTopology.TryValidateParcelRing(
+    [new MapVertex(0, 0), new MapVertex(10, 0), new MapVertex(0, 10), new MapVertex(10, 10)], out _),
+    "bowtie rejected");
+Console.WriteLine("SIDED-BUFFER/POLES/TOPOLOGY SMOKE PASSED");

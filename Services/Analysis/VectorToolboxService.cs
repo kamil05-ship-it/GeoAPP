@@ -69,7 +69,8 @@ public static class VectorToolboxService
         double distanceMeters,
         string resultLayerId,
         IReadOnlyList<SurveyPoint>? projectPoints = null,
-        int quadrantSegments = DefaultQuadrantSegments)
+        int quadrantSegments = DefaultQuadrantSegments,
+        SpatialBufferService.BufferSide side = SpatialBufferService.BufferSide.Both)
     {
         if (distanceMeters <= 0)
             throw new ArgumentOutOfRangeException(nameof(distanceMeters), "Odległość bufora musi być > 0.");
@@ -83,32 +84,47 @@ public static class VectorToolboxService
         {
             using (geom)
             {
-                using Geometry? bufferedGeom = geom.Buffer(distanceMeters, quadrantSegments);
+                Geometry? bufferedGeom = SpatialBufferService.BufferGeometry(
+                    geom, distanceMeters, quadrantSegments, side, out _);
                 if (bufferedGeom is null || bufferedGeom.IsEmpty())
+                {
+                    bufferedGeom?.Dispose();
                     continue;
+                }
+
                 buffered++;
                 if (united is null)
-                    united = bufferedGeom.Clone();
+                    united = bufferedGeom;
                 else
                 {
                     Geometry? next = united.Union(bufferedGeom);
                     united.Dispose();
+                    bufferedGeom.Dispose();
                     united = next;
                 }
             }
         }
 
+        string sideLabel = side switch
+        {
+            SpatialBufferService.BufferSide.Left => "lewa",
+            SpatialBufferService.BufferSide.Right => "prawa",
+            _ => "dwustronny"
+        };
+
         if (united is null || united.IsEmpty())
         {
-            string empty = $"Bufor rozpuszczony ({distanceMeters:F2} m): brak geometrii na „{sourceName}”.";
+            string empty =
+                $"Bufor rozpuszczony ({distanceMeters:F2} m, {sideLabel}): brak geometrii na „{sourceName}”.";
+            united?.Dispose();
             return new ToolboxResult([], [], empty);
         }
 
         using (united)
             return FinishPolygonOp(united, resultLayerId, "BufferDissolve", sourceName,
-                $"Bufor rozpuszczony {distanceMeters:F2} m: 1 poligon z {buffered} buforów („{sourceName}”).",
+                $"Bufor rozpuszczony {distanceMeters:F2} m ({sideLabel}): 1 poligon z {buffered} buforów („{sourceName}”).",
                 "Bufor dissolve",
-                $"r={distanceMeters:F2} m; źródeł={buffered}");
+                $"r={distanceMeters:F2} m; strona={sideLabel}; źródeł={buffered}");
     }
 
     public static ToolboxResult Centroids(
@@ -149,6 +165,165 @@ public static class VectorToolboxService
             ? $"Centroidy: brak obiektów na „{sourceName}”."
             : $"Centroidy: {entities.Count} punkt(ów) z „{sourceName}”.";
         return new ToolboxResult(entities, rows, summary);
+    }
+
+    /// <summary>
+    /// Pole niedostępności (jak QGIS / Polylabel — wzorzec funkcji): punkt w poligonie
+    /// maksymalizujący min. odległość do granicy. Własna siatka + lokalne doprecyzowanie, nie port 1:1.
+    /// </summary>
+    public static ToolboxResult PolesOfInaccessibility(
+        DrawingDocument document,
+        string layerId,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null,
+        int gridResolution = 24)
+    {
+        AnalysisGeometry.EnsureGdal();
+        string sourceName = document.FindLayer(layerId)?.Name ?? layerId;
+        int res = Math.Clamp(gridResolution, 8, 64);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach ((string label, Geometry geom) in AnalysisGeometry.EnumerateLayerFeatures(document, layerId, projectPoints))
+        {
+            using (geom)
+            {
+                wkbGeometryType flat = Flatten(geom.GetGeometryType());
+                if (flat is not (wkbGeometryType.wkbPolygon or wkbGeometryType.wkbMultiPolygon))
+                    continue;
+
+                if (!TryPoleOfInaccessibility(geom, res, out double px, out double py, out double radius))
+                    continue;
+
+                var pt = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Point,
+                    Vertices = [new MapVertex(px, py)],
+                    ObjectCode = "ANALIZA_POLE",
+                    Attributes =
+                    {
+                        ["analysis"] = "PoleNiedostepnosci",
+                        ["source"] = $"{sourceName}:{label}",
+                        ["radius_m"] = radius.ToString("F3", Inv)
+                    }
+                };
+                entities.Add(pt);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "Pole niedostępności",
+                    Name = label,
+                    Value = $"({px:F3}, {py:F3})",
+                    Unit = "m",
+                    Details = $"r_max={radius:F3} m; siatka={res}",
+                    EntityId = pt.Id,
+                    NumericValue = radius
+                });
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? $"Pola niedostępności: brak poligonów na „{sourceName}”."
+            : $"Pola niedostępności: {entities.Count} punkt(ów) z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    private static bool TryPoleOfInaccessibility(
+        Geometry geom, int resolution, out double bestX, out double bestY, out double bestR)
+    {
+        bestX = bestY = bestR = 0;
+        List<List<MapVertex>> rings = AnalysisGeometry.ExtractPolygonRings(geom);
+        if (rings.Count == 0) return false;
+        double minX = rings.SelectMany(r => r).Min(v => v.X);
+        double maxX = rings.SelectMany(r => r).Max(v => v.X);
+        double minY = rings.SelectMany(r => r).Min(v => v.Y);
+        double maxY = rings.SelectMany(r => r).Max(v => v.Y);
+        double w = maxX - minX, h = maxY - minY;
+        if (w < 1e-9 || h < 1e-9) return false;
+
+        double stepX = w / resolution;
+        double stepY = h / resolution;
+        bool found = false;
+
+        for (int iy = 0; iy <= resolution; iy++)
+        for (int ix = 0; ix <= resolution; ix++)
+        {
+            double x = minX + ix * stepX;
+            double y = minY + iy * stepY;
+            using var probe = new Geometry(wkbGeometryType.wkbPoint);
+            probe.AddPoint_2D(x, y);
+            if (!geom.Contains(probe)) continue;
+
+            double dist = DistanceToBoundary(geom, x, y);
+            if (!found || dist > bestR)
+            {
+                found = true;
+                bestR = dist;
+                bestX = x;
+                bestY = y;
+            }
+        }
+
+        if (!found) return false;
+
+        // Lokalne doprecyzowanie wokół najlepszego węzła.
+        double fine = Math.Min(stepX, stepY) * 0.5;
+        for (int pass = 0; pass < 3; pass++)
+        {
+            double cx = bestX, cy = bestY;
+            for (int dy = -2; dy <= 2; dy++)
+            for (int dx = -2; dx <= 2; dx++)
+            {
+                if (dx == 0 && dy == 0) continue;
+                double x = cx + dx * fine;
+                double y = cy + dy * fine;
+                using var probe = new Geometry(wkbGeometryType.wkbPoint);
+                probe.AddPoint_2D(x, y);
+                if (!geom.Contains(probe)) continue;
+                double dist = DistanceToBoundary(geom, x, y);
+                if (dist > bestR)
+                {
+                    bestR = dist;
+                    bestX = x;
+                    bestY = y;
+                }
+            }
+
+            fine *= 0.5;
+        }
+
+        return bestR > 0;
+    }
+
+    /// <summary>Min. odległość punktu wewnętrznego do zewnętrznego pierścienia poligonu.</summary>
+    private static double DistanceToBoundary(Geometry polygon, double x, double y)
+    {
+        double best = double.PositiveInfinity;
+        wkbGeometryType flat = Flatten(polygon.GetGeometryType());
+        if (flat == wkbGeometryType.wkbMultiPolygon)
+        {
+            for (int i = 0; i < polygon.GetGeometryCount(); i++)
+                best = Math.Min(best, DistanceToBoundary(polygon.GetGeometryRef(i), x, y));
+            return double.IsInfinity(best) ? 0 : best;
+        }
+
+        if (flat != wkbGeometryType.wkbPolygon || polygon.GetGeometryCount() < 1)
+            return 0;
+
+        Geometry ring = polygon.GetGeometryRef(0);
+        int n = ring.GetPointCount();
+        if (n < 2) return 0;
+
+        var p = new MapVertex(x, y);
+        for (int i = 0; i < n - 1; i++)
+        {
+            var a = new MapVertex(ring.GetX(i), ring.GetY(i));
+            var b = new MapVertex(ring.GetX(i + 1), ring.GetY(i + 1));
+            MapVertex proj = DrawingGeometry.ProjectPointOntoSegment(p, a, b);
+            best = Math.Min(best, DrawingGeometry.Distance(p, proj));
+        }
+
+        return double.IsInfinity(best) ? 0 : best;
     }
 
     public static ToolboxResult DensifyLayer(

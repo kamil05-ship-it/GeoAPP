@@ -179,6 +179,13 @@
                                     </StackPanel>
                                 </Button>
                                 <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Poles_Click" ToolTip.Tip="Pole niedostępności (max. odległość do granicy — jak QGIS/Polylabel)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="◎●" FontSize="14" HorizontalAlignment="Center" Foreground="#F06292"/>
+                                        <TextBlock Text="Pole" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="Voronoi_Click" ToolTip.Tip="Voronoi z punktów">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="⬡" FontSize="18" HorizontalAlignment="Center" Foreground="#5C6BC0"/>
@@ -259,6 +266,15 @@
                                         <NumericUpDown Width="80" Minimum="0.01" Maximum="100000"
                                                        Increment="0.5" FormatString="0.###"
                                                        Value="{Binding BufferDistanceMeters}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="Strona" FontSize="10" Foreground="Gray" VerticalAlignment="Center"
+                                                   ToolTip.Tip="Dla linii: dwustronny / lewa / prawa (jak QGIS Buffer side)"/>
+                                        <ComboBox Width="110" SelectedIndex="{Binding BufferSideIndex}" FontSize="11">
+                                            <ComboBoxItem Content="Dwustronny"/>
+                                            <ComboBoxItem Content="Lewa"/>
+                                            <ComboBoxItem Content="Prawa"/>
+                                        </ComboBox>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <TextBlock Text="Sel d [m]" FontSize="10" Foreground="Gray" VerticalAlignment="Center"/>
