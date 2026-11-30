@@ -306,3 +306,39 @@ var sel = SpatialSelectService.SelectByLocation(
     vtDoc, va.Id, va.Id, SpatialSelectService.SelectMode.Intersect);
 Assert(sel.Rows.Count >= 1, "select intersect");
 Console.WriteLine("VECTOR-TOOLBOX/SELECT SMOKE PASSED");
+
+// --- 0.2.7–0.2.9 expression / field / join / zonal++ / raster / QA ---
+var fc = FieldCalculatorService.ComputeAndStore(vtDoc, va.Id);
+Assert(fc.UpdatedCount >= 2, $"field calc n={fc.UpdatedCount}");
+var expr = ExpressionSelectService.Select(vtDoc, va.Id, "area_m2 > 50");
+Assert(expr.Rows.Count >= 1, "expression select");
+
+vtDoc.Entities[0].Attributes["tag"] = "A";
+var join = JoinByLocationService.Join(vtDoc, va.Id, va.Id);
+Assert(join.JoinedCount >= 1, "join by location");
+
+var zadv = ZonalAdvancedService.Compute(zonalDoc, dz.Id, dem);
+Assert(zadv.Any(r => r.Name.Contains("stdev")), "zonal++ stdev");
+Assert(zadv.Any(r => r.Name.Contains("majority")), "zonal++ majority");
+
+var calc = RasterCalcService.Evaluate(dem, "A+1");
+Assert(calc.TrySample(10, 10, out double ch) && Math.Abs(ch - (hC + 1)) < 1e-6, $"raster calc={ch}");
+var re = RasterCalcService.Reclassify(dem, "0:1,10:2,15:3");
+Assert(re.TrySample(10, 10, out double rc) && rc >= 1, $"reclass={rc}");
+
+var qa = DemQaReportService.Build(dem);
+Assert(qa.Rows.Any(r => r.Name.Contains("Pokrycie")), "qa coverage");
+Assert(qa.Histogram.Count >= 1, "qa histogram");
+string qaDir = Path.Combine(Path.GetTempPath(), "geoapp-qa-" + Guid.NewGuid().ToString("N")[..8]);
+try
+{
+    DemQaReportService.ExportCsvPack(qaDir, qa, dem);
+    Assert(File.Exists(Path.Combine(qaDir, "dem-qa.csv")), "qa csv");
+    DemQaReportService.ExportProtocolPdf(Path.Combine(qaDir, "qa.pdf"), qa);
+    Assert(File.Exists(Path.Combine(qaDir, "qa.pdf")), "qa pdf");
+}
+finally
+{
+    try { Directory.Delete(qaDir, true); } catch { /* ignore */ }
+}
+Console.WriteLine("EXPRESSION/RASTER/QA SMOKE PASSED");

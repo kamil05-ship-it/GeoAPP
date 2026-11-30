@@ -1,3 +1,19 @@
+Nowości w wersji 0.2.9 (Analizy — DEM QA / raporty):
+• Raport pokrycia DEM / GSD / dziury NoData
+• Histogram H + krzywa hipsometryczna
+• Pakiet protokołu analizy (CSV + PDF + XYZ)
+
+Nowości w wersji 0.2.8 (Analizy — raster / zonal++):
+• Zonal statistics advanced: stdev / percentile / majority / variety
+• Zonal na rastrze wartości (HeightGrid)
+• Reclassify oraz clip raster to mask
+• Raster calculator lite (A±*/const)
+
+Nowości w wersji 0.2.7 (Analizy — expression / join / field calc):
+• Select by expression (area_m2 / length_m / $x / $y)
+• Join attributes by location
+• Field calculator (P, L, $x, $y → atrybuty)
+
 Nowości w wersji 0.2.6 (Analizy — vector toolbox + select by location):
 • Dissolve / aggregate poligonów; bufor + dissolve overlaps
 • Centroidy; Voronoi / Delaunay z punktów
