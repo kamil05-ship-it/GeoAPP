@@ -76,4 +76,8 @@ Moduł **Modelowanie 3D**: budowa **TIN** z chmury / punktów Obliczeń / DEM, o
 
 Od **0.6.1**: **Monitoring epok** — rejestr pomiarów w czasie, wyrównanie chmur, mapa ΔH, raport PK, przekrój różnicowy, protokół i CSV (`tools/MonitoringSmoke`).
 
+## Wymiana branżowa (0.7.0)
+
+**Rysowanie → Wymiana branżowa**: **LandXML** lite (punkty, działki, osie, TIN), **IFC-lite** (IfcSite/Building/CartesianPoint), **CityJSON** LOD0-1. Subsety zgodne z workflow drogowym/kolejowym/budowlanym — inspiracja Revit/Civil3D/QGIS, nie port 1:1. Smoke: `tools/ExchangeSmoke`.
+
 Vibecoded!

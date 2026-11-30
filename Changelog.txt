@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.0:
+• Wymiana branżowa: LandXML lite (import/export punktów, działek, osi, TIN), IFC-lite, CityJSON LOD0-1
+• Słownik atrybutów ExchangeAttributeMap, raport strat ExchangeLossReport
+• Wstążka Wymiana branżowa w Rysowaniu (profil road/rail/building); smoke tools/ExchangeSmoke
+
+
 Nowości w wersji 0.6.1:
 • Monitoring epok: rejestr w projekcie (monitoring/epochs.json), wyrównanie MLS (reuse MlsEpochAligner)
 • Mapa ΔH, raport punktów kontrolnych (ΔE/ΔN/ΔH, RMS), porównanie powierzchni działek, przekrój różnicowy A−B

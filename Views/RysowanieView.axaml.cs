@@ -332,4 +332,58 @@ public partial class RysowanieView : UserControl
     {
         if (Vm is not null) await Vm.CheckSchemaEndpointsAsync();
     }
+
+    private async void ImportLandXml_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickOpenAsync(["xml"], "LandXML");
+        if (path is null) return;
+        try { Vm.ImportLandXml(path); ShowStatus(Vm.StatusMessage); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void ExportLandXml_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickSaveAsync("wymiana_landxml.xml", ["xml"]);
+        if (path is null) return;
+        try { Vm.ExportLandXml(path); ShowStatus(Vm.StatusMessage); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void ImportIfc_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickOpenAsync(["xml", "ifc"], "IFC-lite");
+        if (path is null) return;
+        try { Vm.ImportIfcLite(path); ShowStatus(Vm.StatusMessage); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void ExportIfc_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickSaveAsync("wymiana_ifc.xml", ["xml"]);
+        if (path is null) return;
+        try { Vm.ExportIfcLite(path); ShowStatus(Vm.StatusMessage); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void ImportCityJson_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickOpenAsync(["json", "cityjson"], "CityJSON");
+        if (path is null) return;
+        try { Vm.ImportCityJson(path); ShowStatus(Vm.StatusMessage); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void ExportCityJson_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickSaveAsync("wymiana_city.json", ["json", "cityjson"]);
+        if (path is null) return;
+        try { Vm.ExportCityJson(path); ShowStatus(Vm.StatusMessage); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
 }

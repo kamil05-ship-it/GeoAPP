@@ -220,6 +220,54 @@
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ImportLandXml_Click"
+                                        ToolTip.Tip="Import LandXML lite (punkty/działki/osie/TIN)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Lx↓" FontSize="14" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="LandXML" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ExportLandXml_Click"
+                                        ToolTip.Tip="Eksport LandXML lite">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Lx↑" FontSize="14" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="LandXML" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0" Click="ImportIfc_Click"
+                                        ToolTip.Tip="Import IFC-lite XML">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="IFC↓" FontSize="13" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="IFC" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0" Click="ExportIfc_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="IFC↑" FontSize="13" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="IFC" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0" Click="ImportCityJson_Click"
+                                        ToolTip.Tip="Import CityJSON lite LOD0-1">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="CJ↓" FontSize="13" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="CityJ" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0" Click="ExportCityJson_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="CJ↑" FontSize="13" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="CityJ" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Wymiana branżowa" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="ExportPdf_Click">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="PDF" FontSize="16" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
@@ -377,6 +425,11 @@
                             <Button Content="ΔY+1" Click="NudgeY_Click"/>
                         </StackPanel>
 
+                        <Separator/>
+                        <TextBlock Text="Wymiana branżowa (0.7.0)" FontWeight="Bold" Foreground="#FFCC80"/>
+                        <TextBlock Text="Profil" Foreground="Gray" FontSize="11"/>
+                        <ComboBox ItemsSource="{Binding ExchangeProfileOptions}" SelectedItem="{Binding ExchangeProfile}"/>
+                        <TextBlock Text="{Binding ExchangeSchemaVersion, StringFormat=Schemat: {0}}" Foreground="DimGray" FontSize="10"/>
                         <Separator/>
                         <TextBlock Text="WMS / raster" FontWeight="Bold" Foreground="White"/>
                         <CheckBox Content="Włącz WMS" IsChecked="{Binding WmsEnabled}"/>
