@@ -1,28 +1,80 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using GeoAPP.Models;
+using GeoAPP.Models.Drawing;
+using GeoAPP.Models.Modeling;
 using GeoAPP.Models.PointCloud;
+using GeoAPP.Services;
+using GeoAPP.Services.Modeling;
 using GeoAPP.Services.PointCloud;
 
 namespace GeoAPP.ViewModels;
 
 /// <summary>
-/// Modelowanie 3D — podgląd przetworzonej chmury / trajektorii (ten sam silnik renderu co Skanery).
+/// Modelowanie 3D — TIN / przekroje / objętości / eksport (osobny pipeline od Skanerów).
+/// Inspiracja Metashape/ODM/QGIS — nie port 1:1.
 /// </summary>
 public partial class Modelowanie3DViewModel : ViewModelBase
 {
+    private readonly string _projectPath;
+    private CancellationTokenSource? _jobCts;
+    private SurfaceModel? _surfaceA;
+    private SurfaceModel? _surfaceB;
+    private SurfaceSectionService.SectionResult? _lastSection;
+
     public Func<PointCloudRenderEngine?>? GetEngine { get; set; }
     public Action? RequestViewportRefresh { get; set; }
 
-    [ObservableProperty] private string _statusText = "Wczytaj chmurę z demo lub przejdź do Skanery → przetwarzanie.";
+    public ObservableCollection<string> LogLines { get; } = new();
+
+    [ObservableProperty] private string _statusText = "Modelowanie 3D 0.6.0 — TIN / przekroje / objętości.";
     [ObservableProperty] private string _cloudStats = "Brak modelu";
     [ObservableProperty] private PointCloudColorMode _colorMode = PointCloudColorMode.Height;
     [ObservableProperty] private bool _enableDisplayThinning;
     [ObservableProperty] private int _displayThinningN = 1000;
     [ObservableProperty] private bool _showTrajectoryPath = true;
+    [ObservableProperty] private double _jobProgress;
+    [ObservableProperty] private string _jobProgressText = "";
+    [ObservableProperty] private bool _isBusy;
+    [ObservableProperty] private bool _canCancelWork;
+    [ObservableProperty] private string _surfaceSummary = "Brak TIN";
+    [ObservableProperty] private string _sectionText = "";
+    [ObservableProperty] private string _volumeSummary = "";
+    [ObservableProperty] private string _sectionStep = "2";
+    [ObservableProperty] private string _decimateRatio = "0.5";
+    [ObservableProperty] private bool _useBreaklines;
 
     public Array ColorModes { get; } = Enum.GetValues(typeof(PointCloudColorMode));
+
+    public Modelowanie3DViewModel(string? projectPath = null)
+    {
+        _projectPath = projectPath ?? "";
+        if (!string.IsNullOrWhiteSpace(_projectPath) && File.Exists(_projectPath))
+        {
+            try
+            {
+                SurfaceModelIndex index = SurfaceModelStore.ReadIndex(_projectPath);
+                if (index.Items.Count > 0)
+                {
+                    var latest = index.Items.OrderByDescending(i => i.UpdatedAt).First();
+                    _surfaceA = SurfaceModelStore.Read(_projectPath, latest.Id);
+                    if (_surfaceA is not null)
+                        SurfaceSummary = $"{_surfaceA.Name}: {_surfaceA.Vertices.Count} vtx / {_surfaceA.Triangles.Count} tris";
+                }
+            }
+            catch (Exception ex)
+            {
+                StatusText = "Odczyt modelu: " + ex.Message;
+            }
+        }
+    }
 
     partial void OnColorModeChanged(PointCloudColorMode value) => ApplySettings();
     partial void OnEnableDisplayThinningChanged(bool value) => ApplySettings();
@@ -42,24 +94,180 @@ public partial class Modelowanie3DViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private void CancelWork()
+    {
+        _jobCts?.Cancel();
+        CanCancelWork = false;
+        StatusText = "Anulowano…";
+    }
+
+    [RelayCommand]
     private async Task LoadDemoMeshCloudAsync()
     {
-        StatusText = "Generowanie modelu demonstracyjnego…";
-        var cloud = await Task.Run(() => PointCloudBuffer.CreateSynthetic(600_000, kind: ScannerKind.Tls)).ConfigureAwait(true);
-        var octree = new PointCloudOctree(cloud);
-        await octree.BuildAsync().ConfigureAwait(true);
-        var engine = GetEngine?.Invoke();
-        if (engine is null)
+        StatusText = "Generowanie chmury demo…";
+        var cloud = await Task.Run(() => PointCloudBuffer.CreateSynthetic(120_000, kind: ScannerKind.Tls)).ConfigureAwait(true);
+        await LoadCloudAsync(cloud).ConfigureAwait(true);
+        await BuildTinFromCloudAsync(cloud, "TIN demo TLS").ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task BuildTinFromProjectPointsAsync()
+    {
+        if (!EnsureProject()) return;
+        await RunJobAsync("TIN z punktów", async (progress, ct) =>
         {
-            StatusText = "Viewport niegotowy.";
+            ProjectData data = ProjectArchiveStore.ReadArchive(_projectPath);
+            IReadOnlyList<IReadOnlyList<MapVertex>>? breaks = UseBreaklines ? LoadBreaklines() : null;
+            var result = await Task.Run(() =>
+                TinSurfaceBuilder.FromSurveyPoints(data.Points, "TIN punkty projektu", breaks,
+                    new Progress<double>(p => progress.Report(p)), ct), ct).ConfigureAwait(true);
+            _surfaceA = result.Model;
+            SurfaceSummary = result.Summary;
+            AppendLog(result.Summary);
+            await PreviewSurfaceAsCloudAsync(_surfaceA).ConfigureAwait(true);
+            if (File.Exists(_projectPath))
+                SurfaceModelStore.Save(_projectPath, _surfaceA);
+            StatusText = result.Summary;
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task BuildTinFromLatestScanAsync()
+    {
+        if (!EnsureProject()) return;
+        await RunJobAsync("TIN z chmury skanu", async (progress, ct) =>
+        {
+            var loaded = await ProjectScanCloudStore.TryLoadLatestAsync(_projectPath, ct).ConfigureAwait(true)
+                         ?? throw new InvalidOperationException("Brak chmury w archiwum skanowania.");
+            await BuildTinFromCloudAsync(loaded.Cloud, "TIN ze skanu " + loaded.Entry.Name, progress, ct)
+                .ConfigureAwait(true);
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task DecimateAsync()
+    {
+        if (_surfaceA is null)
+        {
+            StatusText = "Brak powierzchni do decimate.";
             return;
         }
+        if (!double.TryParse(DecimateRatio.Replace(',', '.'), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double ratio))
+            ratio = 0.5;
+        await RunJobAsync("Decimate", async (progress, ct) =>
+        {
+            progress.Report(0.2);
+            _surfaceA = await Task.Run(() => TinSurfaceBuilder.Decimate(_surfaceA!, ratio), ct).ConfigureAwait(true);
+            progress.Report(1);
+            SurfaceSummary = $"{_surfaceA.Name}: {_surfaceA.Vertices.Count} vtx / {_surfaceA.Triangles.Count} tris · {_surfaceA.Notes}";
+            AppendLog(SurfaceSummary);
+            await PreviewSurfaceAsCloudAsync(_surfaceA).ConfigureAwait(true);
+            if (EnsureProject(silent: true))
+                SurfaceModelStore.Save(_projectPath, _surfaceA);
+            StatusText = SurfaceSummary;
+        }).ConfigureAwait(true);
+    }
 
-        engine.SetCloud(cloud, octree);
-        ApplySettings();
-        CloudStats = $"{cloud.Count:N0} pkt · TLS demo · nodes={octree.NodeCount}";
-        StatusText = "Model demo załadowany (LOD/frustum).";
-        RequestViewportRefresh?.Invoke();
+    [RelayCommand]
+    private async Task ComputeSectionAsync()
+    {
+        if (_surfaceA is null)
+        {
+            StatusText = "Najpierw zbuduj TIN.";
+            return;
+        }
+        await RunJobAsync("Przekrój", async (progress, ct) =>
+        {
+            progress.Report(0.2);
+            var axis = BuildDefaultAxis(_surfaceA);
+            if (!double.TryParse(SectionStep.Replace(',', '.'), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out double step))
+                step = 2;
+            _lastSection = await Task.Run(() =>
+                SurfaceSectionService.SampleAlongAxis(_surfaceA!, axis, step), ct).ConfigureAwait(true);
+            progress.Report(1);
+            SectionText = _lastSection.Summary + "\n\n" + _lastSection.ChartText + "\n\n" +
+                          string.Join('\n', _lastSection.Samples.Take(12).Select(s =>
+                              $"st={s.Station:F1} H={s.Z:F2}"));
+            AppendLog(_lastSection.Summary);
+            StatusText = _lastSection.Summary;
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task ComputeVolumeABAsync()
+    {
+        if (_surfaceA is null)
+        {
+            StatusText = "Brak powierzchni A.";
+            return;
+        }
+        // Surface B: jeśli brak — zbuduj lekko przesuniętą kopię (demo as-built)
+        _surfaceB ??= MakeOffsetSurface(_surfaceA, dz: 0.15);
+        await RunJobAsync("Objętość A↔B", async (progress, ct) =>
+        {
+            progress.Report(0.3);
+            var report = await Task.Run(() =>
+                SurfaceVolumeBetween.Compute(_surfaceA!, _surfaceB!, cellSize: 2.0), ct).ConfigureAwait(true);
+            progress.Report(1);
+            VolumeSummary = report.Summary;
+            AppendLog(report.Summary);
+            StatusText = report.Summary;
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private void PromoteAtoB()
+    {
+        if (_surfaceA is null) return;
+        _surfaceB = TinSurfaceBuilder.Decimate(_surfaceA, 1.0, _surfaceA.Name + " (B)");
+        StatusText = "Skopiowano A → B (referencja objętości).";
+        AppendLog(StatusText);
+    }
+
+    [RelayCommand]
+    private void ExportMeshObj()
+    {
+        if (_surfaceA is null) { StatusText = "Brak TIN."; return; }
+        string dir = ExportDir();
+        string path = Path.Combine(dir, Sanitize(_surfaceA.Name) + ".obj");
+        MeshExport.WriteObj(path, _surfaceA);
+        StatusText = "OBJ: " + path;
+        AppendLog(StatusText);
+    }
+
+    [RelayCommand]
+    private void ExportMeshPly()
+    {
+        if (_surfaceA is null) { StatusText = "Brak TIN."; return; }
+        string dir = ExportDir();
+        string path = Path.Combine(dir, Sanitize(_surfaceA.Name) + ".ply");
+        MeshExport.WritePly(path, _surfaceA);
+        StatusText = "PLY: " + path;
+        AppendLog(StatusText);
+    }
+
+    [RelayCommand]
+    private void ExportSectionCsvDxf()
+    {
+        if (_lastSection is null) { StatusText = "Najpierw oblicz przekrój."; return; }
+        string dir = ExportDir();
+        string csv = Path.Combine(dir, "przekroj.csv");
+        string dxf = Path.Combine(dir, "przekroj.dxf");
+        File.WriteAllText(csv, SurfaceSectionService.ToCsv(_lastSection.Samples));
+        File.WriteAllText(dxf, SurfaceSectionService.ToDxfLwPolyline(_lastSection.Samples));
+        StatusText = $"Przekrój CSV+DXF: {dir}";
+        AppendLog(StatusText);
+    }
+
+    [RelayCommand]
+    private void SaveSurface()
+    {
+        if (_surfaceA is null || !EnsureProject()) return;
+        SurfaceModelStore.Save(_projectPath, _surfaceA);
+        StatusText = "Zapisano powierzchnię w archiwum (modeling/).";
+        AppendLog(StatusText);
     }
 
     [RelayCommand]
@@ -81,7 +289,132 @@ public partial class Modelowanie3DViewModel : ViewModelBase
         engine.SetCloud(cloud, octree);
         ApplySettings();
         CloudStats = $"{cloud.Count:N0} pkt · {cloud.ScannerKind}";
-        StatusText = "Model z pipeline skanerów.";
+        StatusText = "Chmura załadowana.";
         RequestViewportRefresh?.Invoke();
     }
+
+    private async Task BuildTinFromCloudAsync(
+        PointCloudBuffer cloud,
+        string name,
+        IProgress<double>? progress = null,
+        CancellationToken ct = default)
+    {
+        IReadOnlyList<IReadOnlyList<MapVertex>>? breaks = UseBreaklines ? LoadBreaklines() : null;
+        var result = await Task.Run(() =>
+            TinSurfaceBuilder.FromPointCloud(cloud, name, 3500, breaks, progress, ct), ct).ConfigureAwait(true);
+        _surfaceA = result.Model;
+        SurfaceSummary = result.Summary;
+        AppendLog(result.Summary);
+        await PreviewSurfaceAsCloudAsync(_surfaceA).ConfigureAwait(true);
+        if (!string.IsNullOrWhiteSpace(_projectPath) && File.Exists(_projectPath))
+            SurfaceModelStore.Save(_projectPath, _surfaceA);
+        StatusText = result.Summary;
+    }
+
+    private async Task PreviewSurfaceAsCloudAsync(SurfaceModel model)
+    {
+        // Podgląd wierzchołków TIN jako chmura (reuse viewport)
+        var cloud = new PointCloudBuffer { Name = model.Name, ScannerKind = ScannerKind.Tls };
+        cloud.EnsureCapacity(model.Vertices.Count);
+        cloud.EnableClassificationChannel(2);
+        foreach (TinVertex v in model.Vertices)
+            cloud.AddWorldPoint(v.X, v.Y, v.Z, intensity: 200f, classification: 2);
+        cloud.Trim();
+        await LoadCloudAsync(cloud).ConfigureAwait(true);
+        CloudStats = $"TIN preview · {model.Vertices.Count:N0} vtx · {model.Triangles.Count:N0} tris";
+    }
+
+    private async Task RunJobAsync(string title, Func<IProgress<double>, CancellationToken, Task> work)
+    {
+        if (IsBusy)
+        {
+            StatusText = "Job już trwa.";
+            return;
+        }
+        _jobCts?.Cancel();
+        _jobCts = new CancellationTokenSource();
+        IsBusy = true;
+        CanCancelWork = true;
+        JobProgress = 0;
+        JobProgressText = title;
+        var progress = new Progress<double>(p =>
+        {
+            JobProgress = Math.Clamp(p, 0, 1);
+            JobProgressText = $"{title} · {JobProgress:P0}";
+        });
+        try
+        {
+            await work(progress, _jobCts.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = title + " anulowany.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = title + ": " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            IsBusy = false;
+            CanCancelWork = false;
+            JobProgressText = "";
+        }
+    }
+
+    private List<MapVertex> BuildDefaultAxis(SurfaceModel surface)
+    {
+        double minX = surface.Vertices.Min(v => v.X), maxX = surface.Vertices.Max(v => v.X);
+        double minY = surface.Vertices.Min(v => v.Y), maxY = surface.Vertices.Max(v => v.Y);
+        double midY = (minY + maxY) * 0.5;
+        return [new MapVertex(minX, midY), new MapVertex(maxX, midY)];
+    }
+
+    private static SurfaceModel MakeOffsetSurface(SurfaceModel src, double dz)
+    {
+        var m = TinSurfaceBuilder.Decimate(src, 1.0, src.Name + " +ΔH");
+        foreach (TinVertex v in m.Vertices) v.Z += dz;
+        m.Notes = $"Offset Z={dz:F3} m (as-built demo)";
+        return m;
+    }
+
+    private IReadOnlyList<IReadOnlyList<MapVertex>>? LoadBreaklines()
+    {
+        if (!File.Exists(_projectPath)) return null;
+        try
+        {
+            DrawingDocument drawing = ProjectArchiveStore.ReadDrawing(_projectPath);
+            var lines = new List<IReadOnlyList<MapVertex>>();
+            foreach (DrawingEntity e in drawing.Entities.Where(x =>
+                         x.Kind is DrawingEntityKind.Line or DrawingEntityKind.Polyline && x.Vertices.Count >= 2))
+                lines.Add(e.Vertices.ToList());
+            return lines.Count == 0 ? null : lines;
+        }
+        catch { return null; }
+    }
+
+    private string ExportDir()
+    {
+        string dir = !string.IsNullOrWhiteSpace(_projectPath) && File.Exists(_projectPath)
+            ? Path.GetDirectoryName(_projectPath) ?? Path.GetTempPath()
+            : Path.GetTempPath();
+        return dir;
+    }
+
+    private bool EnsureProject(bool silent = false)
+    {
+        if (!string.IsNullOrWhiteSpace(_projectPath) && File.Exists(_projectPath)) return true;
+        if (!silent) StatusText = "Otwórz projekt (.prj).";
+        return false;
+    }
+
+    private void AppendLog(string line)
+    {
+        LogLines.Insert(0, DateTime.Now.ToString("HH:mm:ss") + " · " + line);
+        while (LogLines.Count > 80) LogLines.RemoveAt(LogLines.Count - 1);
+    }
+
+    private static string Sanitize(string name) =>
+        string.Join("_", (name ?? "surface").Split(Path.GetInvalidFileNameChars()));
 }

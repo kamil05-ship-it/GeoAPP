@@ -70,4 +70,8 @@ Moduł **Operaty** (`0.5.0`): składanie dokumentacji technicznej z wyników Obl
 
 W **Rysowaniu**: katalog wbudowanych usług Geoportal (WMS/WMTS/WFS), klient **WFS** (GetCapabilities / GetFeature → warstwy wektorowe), cache i limit zapytań, opcjonalny klucz API w ustawieniach, kontrola schematów/endpointów, eksport GML/GeoJSON. Inspiracja przeglądarki warstw QGIS — nie port 1:1.
 
+## Modelowanie 3D (0.6.0)
+
+Moduł **Modelowanie 3D**: budowa **TIN** z chmury / punktów Obliczeń / DEM, opcjonalne breaklines z mapy, decimate, przekroje, objętości między powierzchniami, eksport OBJ/PLY oraz CSV/DXF przekrojów, zapis w archiwum `.prj`. Inspiracja Metashape / ODM / QGIS TIN — nie port 1:1.
+
 Vibecoded!

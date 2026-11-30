@@ -1,3 +1,9 @@
+Nowości w wersji 0.6.0:
+• Modelowanie 3D: TIN z chmury / punktów / DEM, breaklines, decimate, podgląd w viewportcie
+• Przekroje wzdłuż osi (tabela + wykres ASCII), objętości A↔B, eksport OBJ/PLY/CSV/DXF
+• Zapis powierzchni w archiwum (modeling/), UI jobów z progress/cancel, smoke ModelingSmoke
+
+
 Nowości w wersji 0.5.1:
 • Katalog usług Geoportal (WMS/WMTS/WFS) w Rysowaniu + klient WFS GetCapabilities/GetFeature
 • Warstwy wektorowe z bbox widoku / EGiB działki; cache, limit COUNT, klucz API w ustawieniach
