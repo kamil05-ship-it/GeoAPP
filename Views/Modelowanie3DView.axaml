@@ -13,10 +13,27 @@
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
-                                        Command="{Binding LoadDemoMeshCloudCommand}">
+                                        Command="{Binding LoadDemoMeshCloudCommand}"
+                                        ToolTip.Tip="Demo TLS → TIN">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="🧊" FontSize="20" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="Demo TLS" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Demo TIN" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding BuildTinFromProjectPointsCommand}"
+                                        ToolTip.Tip="TIN z punktów Obliczeń">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="∑" FontSize="20" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="Z punktów" FontSize="10" Foreground="#81C784" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding BuildTinFromLatestScanCommand}"
+                                        ToolTip.Tip="TIN z ostatniej chmury skanu w .prj">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="☁" FontSize="18" HorizontalAlignment="Center" Foreground="#64B5F6"/>
+                                        <TextBlock Text="Ze skanu" FontSize="10" Foreground="#64B5F6" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
@@ -27,7 +44,79 @@
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Model" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Wejście / TIN" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding DecimateCommand}" ToolTip.Tip="Uprość mesh (decimate)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▽" FontSize="20" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Decimate" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ComputeSectionCommand}" ToolTip.Tip="Przekrój wzdłuż osi">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⟂" FontSize="20" HorizontalAlignment="Center" Foreground="#FFB74D"/>
+                                        <TextBlock Text="Przekrój" FontSize="10" Foreground="#FFB74D" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ComputeVolumeABCommand}" ToolTip.Tip="Objętość między A i B">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="ΔV" FontSize="18" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Objętość" FontSize="10" Foreground="#CE93D8" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding CancelWorkCommand}" IsEnabled="{Binding CanCancelWork}">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⏹" FontSize="18" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="Stop" FontSize="10" Foreground="#EF9A9A" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Analiza" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ExportMeshObjCommand}" ToolTip.Tip="Eksport OBJ">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="OBJ" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Mesh" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ExportMeshPlyCommand}" ToolTip.Tip="Eksport PLY">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="PLY" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Mesh" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ExportSectionCsvDxfCommand}" ToolTip.Tip="CSV + DXF przekroju">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="CSV" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Przekrój" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding SaveSurfaceCommand}" ToolTip.Tip="Zapisz TIN w .prj">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="💾" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Zapis" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Eksport" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -41,15 +130,15 @@
                                               MinWidth="110" Height="28"
                                               Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                                 </StackPanel>
-                                <CheckBox Content="Przerzedzanie (co n-ty)"
+                                <CheckBox Content="Breaklines z mapy"
+                                          IsChecked="{Binding UseBreaklines}"
+                                          Foreground="LightGray"/>
+                                <CheckBox Content="Przerzedzanie"
                                           IsChecked="{Binding EnableDisplayThinning}"
                                           Foreground="LightGray"/>
                                 <NumericUpDown Value="{Binding DisplayThinningN}" Minimum="1" Maximum="100000"
-                                               Width="100" Height="28" FormatString="0"
+                                               Width="90" Height="28" FormatString="0"
                                                Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
-                                <CheckBox Content="Trajektoria 3D"
-                                          IsChecked="{Binding ShowTrajectoryPath}"
-                                          Foreground="#FFE082"/>
                             </StackPanel>
                             <TextBlock Grid.Row="1" Text="Wyświetlanie" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
@@ -59,23 +148,49 @@
         </Border>
 
         <Border Grid.Row="1" Background="#15180F">
-            <Grid ColumnDefinitions="*,260">
+            <Grid ColumnDefinitions="*,300">
                 <ctrl:PointCloudViewportControl x:Name="Viewport" Grid.Column="0"/>
                 <Border Grid.Column="1" Background="#18181A" Padding="12">
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="Modelowanie 3D" Foreground="White" FontSize="16" FontWeight="Bold"/>
-                        <TextBlock Text="{Binding CloudStats}" Foreground="#27C93F" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding StatusText}" Foreground="Gray" TextWrapping="Wrap" FontSize="12"/>
-                        <TextBlock Text="Ten sam silnik co Skanery: oktree LOD, frustum, soft-Z, progressive · CPU Parallel (GPU odłożone). Pełny pipeline w module Skanery."
-                                   Foreground="DimGray" TextWrapping="Wrap" FontSize="11"/>
-                    </StackPanel>
+                    <ScrollViewer>
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Modelowanie 3D" Foreground="White" FontSize="16" FontWeight="Bold"/>
+                            <TextBlock Text="{Binding CloudStats}" Foreground="#27C93F" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding SurfaceSummary}" Foreground="#81C784" TextWrapping="Wrap" FontSize="12"/>
+                            <TextBlock Text="{Binding StatusText}" Foreground="Gray" TextWrapping="Wrap" FontSize="12"/>
+                            <ProgressBar Value="{Binding JobProgress}" Minimum="0" Maximum="1" Height="8"
+                                         IsVisible="{Binding IsBusy}"/>
+                            <TextBlock Text="{Binding JobProgressText}" Foreground="#90A4AE" FontSize="11"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="Krok przekroju" Foreground="Gray" VerticalAlignment="Center" FontSize="11"/>
+                                <TextBox Text="{Binding SectionStep}" Width="60"/>
+                                <TextBlock Text="Decimate" Foreground="Gray" VerticalAlignment="Center" FontSize="11"/>
+                                <TextBox Text="{Binding DecimateRatio}" Width="60"/>
+                            </StackPanel>
+                            <Button Content="A → B (referencja objętości)" Command="{Binding PromoteAtoBCommand}" HorizontalAlignment="Left"/>
+                            <TextBlock Text="{Binding VolumeSummary}" Foreground="#CE93D8" TextWrapping="Wrap" FontSize="11"/>
+                            <TextBlock Text="Przekrój" Foreground="White" FontWeight="Bold"/>
+                            <TextBox Text="{Binding SectionText}" IsReadOnly="True" AcceptsReturn="True"
+                                     TextWrapping="Wrap" FontFamily="Consolas,Courier New,monospace" FontSize="10"
+                                     MinHeight="120" Background="#12141A" Foreground="#CFD8DC"/>
+                            <TextBlock Text="Log" Foreground="White" FontWeight="Bold"/>
+                            <ItemsControl ItemsSource="{Binding LogLines}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" Foreground="DimGray" FontSize="10" TextWrapping="Wrap"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="Inspiracja Metashape/ODM/QGIS TIN — własny pipeline, nie port 1:1."
+                                       Foreground="DimGray" TextWrapping="Wrap" FontSize="11" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </ScrollViewer>
                 </Border>
             </Grid>
         </Border>
 
         <Border Grid.Row="2" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Foreground="DimGray" FontSize="11"
-                       Text="Modelowanie 3D korzysta z udoskonalonego viewportu chmur (nie jest to surowy port zewnętrznego viewera)."/>
+                       Text="Modelowanie 3D: TIN → przekrój → ΔV → OBJ/PLY/CSV/DXF · archiwum modeling/ w .prj"/>
         </Border>
     </Grid>
 </UserControl>

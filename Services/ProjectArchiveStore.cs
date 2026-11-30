@@ -8,9 +8,11 @@ using System.Text.Json;
 using GeoAPP.Models;
 using GeoAPP.Models.Drawing;
 using GeoAPP.Models.Drone;
+using GeoAPP.Models.Modeling;
 using GeoAPP.Models.Operaty;
 using GeoAPP.Services.Drawing;
 using GeoAPP.Services.Drone;
+using GeoAPP.Services.Modeling;
 using GeoAPP.Services.Operaty;
 using SharpCompress.Archives;
 using SharpCompress.Common;
@@ -152,6 +154,74 @@ public static class ProjectArchiveStore
         }
 
         entries[OperatyIndexEntryName] = OperatDocumentStore.SerializeIndex(index);
+        WriteArchive(projectPath, entries);
+    }
+
+    public static SurfaceModelIndex ReadSurfaceModelIndex(string projectPath)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        if (!entries.TryGetValue(SurfaceModelStore.IndexEntryName, out byte[]? content) || content.Length == 0)
+            return new SurfaceModelIndex();
+        return SurfaceModelStore.DeserializeIndex(content);
+    }
+
+    public static SurfaceModel? ReadSurfaceModel(string projectPath, string id)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        SurfaceModelIndex index = SurfaceModelStore.DeserializeIndex(
+            entries.TryGetValue(SurfaceModelStore.IndexEntryName, out byte[]? idx) ? idx : null);
+        SurfaceModelIndexEntry? meta = index.Items.FirstOrDefault(i =>
+            i.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        if (meta is null || string.IsNullOrWhiteSpace(meta.EntryName))
+            return null;
+        if (!entries.TryGetValue(meta.EntryName, out byte[]? content) || content.Length == 0)
+            return null;
+        return SurfaceModelStore.Deserialize(content);
+    }
+
+    public static void SaveSurfaceModel(string projectPath, SurfaceModel model)
+    {
+        if (string.IsNullOrWhiteSpace(projectPath) || !File.Exists(projectPath))
+            throw new FileNotFoundException("Brak otwartego pliku projektu (.prj).", projectPath);
+        if (string.IsNullOrWhiteSpace(model.Id))
+            model.Id = Guid.NewGuid().ToString("N");
+
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        SurfaceModelIndex index = SurfaceModelStore.DeserializeIndex(
+            entries.TryGetValue(SurfaceModelStore.IndexEntryName, out byte[]? idx) ? idx : null);
+
+        string entryName = SurfaceModelStore.DocumentsPrefix + model.Id + ".json";
+        entries[entryName] = SurfaceModelStore.Serialize(model);
+
+        SurfaceModelIndexEntry? existing = index.Items.FirstOrDefault(i =>
+            i.Id.Equals(model.Id, StringComparison.OrdinalIgnoreCase));
+        if (existing is null)
+        {
+            index.Items.Add(new SurfaceModelIndexEntry
+            {
+                Id = model.Id,
+                Name = model.Name,
+                EntryName = entryName,
+                SourceKind = model.SourceKind,
+                VertexCount = model.Vertices.Count,
+                TriangleCount = model.Triangles.Count,
+                UpdatedAt = DateTimeOffset.Now
+            });
+        }
+        else
+        {
+            existing.Name = model.Name;
+            existing.EntryName = entryName;
+            existing.SourceKind = model.SourceKind;
+            existing.VertexCount = model.Vertices.Count;
+            existing.TriangleCount = model.Triangles.Count;
+            existing.UpdatedAt = DateTimeOffset.Now;
+        }
+
+        entries[SurfaceModelStore.IndexEntryName] = SurfaceModelStore.SerializeIndex(index);
         WriteArchive(projectPath, entries);
     }
 
