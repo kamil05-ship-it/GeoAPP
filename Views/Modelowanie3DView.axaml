@@ -158,6 +158,20 @@
                                         <TextBlock Text="Protokół" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding MonitoringCheckAlarmCommand}" ToolTip.Tip="Alarm progu |ΔH|">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⚠" FontSize="18" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="Alarm" FontSize="10" Foreground="#EF9A9A" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding MonitoringInsertIntoOperatCommand}" ToolTip.Tip="Wstaw sekcję do Operatu">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📄" FontSize="18" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="→ Operat" FontSize="10" Foreground="#90CAF9" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                             <TextBlock Grid.Row="1" Text="Monitoring" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
@@ -212,6 +226,10 @@
                             <Button Content="A → B (referencja objętości)" Command="{Binding PromoteAtoBCommand}" HorizontalAlignment="Left"/>
                             <TextBlock Text="{Binding VolumeSummary}" Foreground="#CE93D8" TextWrapping="Wrap" FontSize="11"/>
                             <TextBlock Text="Monitoring epok" Foreground="#80CBC4" FontWeight="Bold"/>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="Próg |ΔH| [m]" Foreground="Gray" VerticalAlignment="Center" FontSize="11"/>
+                                <TextBox Text="{Binding DeltaHThreshold}" Width="70"/>
+                            </StackPanel>
                             <TextBlock Text="{Binding MonitoringSummary}" Foreground="#B2DFDB" TextWrapping="Wrap" FontSize="11"/>
                             <TextBlock Text="Przekrój" Foreground="White" FontWeight="Bold"/>
                             <TextBox Text="{Binding SectionText}" IsReadOnly="True" AcceptsReturn="True"

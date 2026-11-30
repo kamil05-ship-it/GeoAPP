@@ -13,8 +13,10 @@ using GeoAPP.Models.Modeling;
 using GeoAPP.Models.PointCloud;
 using GeoAPP.Services;
 using GeoAPP.Models.Monitoring;
+using GeoAPP.Models.Operaty;
 using GeoAPP.Services.Modeling;
 using GeoAPP.Services.Monitoring;
+using GeoAPP.Services.Operaty;
 using GeoAPP.Services.PointCloud;
 
 namespace GeoAPP.ViewModels;
@@ -414,6 +416,54 @@ public partial class Modelowanie3DViewModel : ViewModelBase
         SectionText = diff.Summary + "\n" + string.Join('\n', diff.Delta.Take(15).Select(d => $"st={d.Station:F1} ΔH={d.DeltaH:F3}"));
         AppendLog(diff.Summary);
         StatusText = diff.Summary;
+    }
+
+    [RelayCommand]
+    private void MonitoringCheckAlarm()
+    {
+        if (_lastDeltaH is null)
+        {
+            StatusText = "Najpierw wyrównaj epoki (mapa ΔH).";
+            return;
+        }
+        if (!double.TryParse(DeltaHThreshold.Replace(',', '.'), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double thr))
+            thr = 0.05;
+        var alarm = EpochCompareService.CheckThreshold(_lastDeltaH, thr);
+        MonitoringSummary = (MonitoringSummary.Length > 0 ? MonitoringSummary + "\n" : "") + alarm.Message;
+        StatusText = alarm.Message;
+        AppendLog(alarm.Message);
+    }
+
+    [RelayCommand]
+    private void MonitoringInsertIntoOperat()
+    {
+        if (!EnsureProject()) return;
+        try
+        {
+            var reg = EpochRegistryStore.Read(_projectPath);
+            EpochRecord? refEp = reg.Items.OrderBy(e => e.EpochDate).FirstOrDefault();
+            EpochRecord? movEp = reg.Items.OrderByDescending(e => e.EpochDate).FirstOrDefault();
+            string text = EpochCompareService.BuildProtocolText(refEp, movEp, _lastControl, _lastDeltaH, null, null);
+            var index = OperatDocumentStore.ReadIndex(_projectPath);
+            OperatDocument? doc = index.Items.Count > 0
+                ? OperatDocumentStore.ReadDocument(_projectPath, index.Items[0].Id)
+                : null;
+            if (doc is null)
+            {
+                doc = OperatDocumentStore.CreateFromTemplate(
+                    OperatType.Inwentaryzacja, "Operat monitoringu epok",
+                    "Monitoring", "", "GeoAPP", "PL-2000", "PL-EVRF2007-NH");
+            }
+            OperatComposer.InsertMonitoringSection(doc, text);
+            OperatDocumentStore.SaveDocument(_projectPath, doc);
+            StatusText = $"Wstawiono sekcję monitoringu do operatu „{doc.Title}”.";
+            AppendLog(StatusText);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Operaty: " + ex.Message;
+        }
     }
 
     public async Task LoadCloudAsync(PointCloudBuffer cloud)
