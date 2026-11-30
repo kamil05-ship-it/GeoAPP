@@ -1,3 +1,9 @@
+Meta / dystrybucja (tor 8, bez bumpa minor):
+• CONTRIBUTING.md + .github/CODEOWNERS
+• README: LICENSE/SECURITY/CONTRIBUTING, dane sieciowe vs lokalne, brak telemetrii, build/run
+• LICENSE, SECURITY.md, Dependabot, CodeQL i pin actions w release.yml — już na main (hardening #14)
+
+
 Nowości w wersji 0.2.10 (Analizy / Rysowanie — domknięcie kandydatów 0.1–0.3):
 • Bufor jednostronny / dwustronny dla linii (Lewa / Prawa / Dwustronny — wzorzec QGIS Buffer side)
 • Bufor+dissolve respektuje stronę; dissolve overlaps już wcześniej (0.2.6) — checklista domknięta
