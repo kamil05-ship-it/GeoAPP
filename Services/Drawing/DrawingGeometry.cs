@@ -197,4 +197,72 @@ public static class DrawingGeometry
 
         return any;
     }
+
+    /// <summary>Ray casting — punkt wewnątrz poligonu (z uwzględnieniem krawędzi w tolerancji).</summary>
+    public static bool PointInPolygon(MapVertex point, IReadOnlyList<MapVertex> polygon, double edgeTolerance = 1e-9)
+    {
+        if (polygon.Count < 3) return false;
+        if (DistanceToPolyline(point, polygon, closed: true) <= edgeTolerance)
+            return true;
+
+        bool inside = false;
+        for (int i = 0, j = polygon.Count - 1; i < polygon.Count; j = i++)
+        {
+            MapVertex a = polygon[i];
+            MapVertex b = polygon[j];
+            bool intersect = ((a.Y > point.Y) != (b.Y > point.Y)) &&
+                             (point.X < (b.X - a.X) * (point.Y - a.Y) / (b.Y - a.Y + 1e-30) + a.X);
+            if (intersect) inside = !inside;
+        }
+
+        return inside;
+    }
+
+    public static double DistanceToPolyline(MapVertex point, IReadOnlyList<MapVertex> vertices, bool closed)
+    {
+        if (vertices.Count == 0) return double.PositiveInfinity;
+        if (vertices.Count == 1) return Distance(point, vertices[0]);
+
+        double best = double.PositiveInfinity;
+        for (int i = 1; i < vertices.Count; i++)
+        {
+            MapVertex proj = ProjectPointOntoSegment(point, vertices[i - 1], vertices[i]);
+            best = Math.Min(best, Distance(point, proj));
+        }
+
+        if (closed && vertices.Count >= 3)
+        {
+            MapVertex proj = ProjectPointOntoSegment(point, vertices[^1], vertices[0]);
+            best = Math.Min(best, Distance(point, proj));
+        }
+
+        return best;
+    }
+
+    public static double DistancePointToEntity(MapVertex point, DrawingEntity entity)
+    {
+        switch (entity.Kind)
+        {
+            case DrawingEntityKind.Point when entity.Vertices.Count >= 1:
+            case DrawingEntityKind.Symbol when entity.Vertices.Count >= 1:
+            case DrawingEntityKind.Text when entity.Vertices.Count >= 1:
+                return Distance(point, entity.Vertices[0]);
+            case DrawingEntityKind.Circle when entity.Vertices.Count >= 1 && entity.Radius is double r:
+                return Math.Abs(Distance(point, entity.Vertices[0]) - r);
+            case DrawingEntityKind.Line:
+            case DrawingEntityKind.Polyline:
+            case DrawingEntityKind.Dimension:
+                return DistanceToPolyline(point, entity.Vertices, closed: false);
+            case DrawingEntityKind.Polygon:
+            case DrawingEntityKind.Rectangle:
+                return DistanceToPolyline(point, entity.Vertices, closed: true);
+            case DrawingEntityKind.Arc when entity.Vertices.Count >= 1 && entity.Radius is double ar:
+                // Przybliżenie: odległość do środka ± promień (bez pełnej geometrii łuku).
+                return Math.Abs(Distance(point, entity.Vertices[0]) - ar);
+            default:
+                return entity.Vertices.Count == 0
+                    ? double.PositiveInfinity
+                    : entity.Vertices.Min(v => Distance(point, v));
+        }
+    }
 }
