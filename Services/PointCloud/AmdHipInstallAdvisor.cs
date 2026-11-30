@@ -30,11 +30,20 @@ public static class AmdHipInstallAdvisor
         var advice = Advise(label);
         if (advice.IsAmd && IsHipSdkPresent(out string? installedVer))
         {
+            string ver = string.IsNullOrEmpty(installedVer) ? "" : $" {installedVer}";
+            string keep =
+                " GeoAPP nadal używa 2 trybów: Natywny (OpenCL) i Emulacja (DX12) — HIP/ZLUDA nie jest ścieżką compute w aplikacji.";
             return advice with
             {
                 SupportLevel = "installed",
                 UserMessage =
-                    $"{advice.UserMessage} Wykryto instalację HIP/ROCm{(string.IsNullOrEmpty(installedVer) ? "" : $" ({installedVer})")}."
+                    $"Wykryto {advice.DeviceLabel} ({advice.Generation}" +
+                    (advice.GfxTarget is null ? "" : $", {advice.GfxTarget}") +
+                    $"). HIP/ROCm{ver} zainstalowane" +
+                    (advice.SupportLevel == "unofficial"
+                        ? " (dla tej karty oficjalnie nieoficjalne, ale runtime może działać)."
+                        : ".") +
+                    keep
             };
         }
 

@@ -269,13 +269,13 @@ public void SelectWindowResolution(string? value)
         {
             Id = "native",
             Label = "Natywny (OpenCL)",
-            Description = "Najszybszy na RX 6700 XT — AMD APP gfx1031. Realne GPU, nie emulator."
+            Description = "Najszybszy na RX 6700 XT (OpenCL gfx1031) — zwycięzca A/B vs CPU/DX12. Realne GPU, nie emulator."
         },
         new()
         {
             Id = "emu",
             Label = "Emulacja (DX12)",
-            Description = "ComputeSharp DX12 — najlepsza ścieżka przenośna (AMD/NVIDIA/Intel; WARP gdy brak GPU)."
+            Description = "Najlepsza ścieżka przenośna (ComputeSharp DX12; WARP gdy brak GPU). Wolniejsza od OpenCL na AMD APP."
         }
     };
 
