@@ -1,37 +1,78 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:GeoAPP.ViewModels"
+             xmlns:ctrl="using:GeoAPP.Views.Controls"
              x:Class="GeoAPP.Views.Modelowanie3DView"
              x:DataType="vm:Modelowanie3DViewModel">
-    
-    <Grid RowDefinitions="Auto, *">
-        <!-- PASEK WSTĄŻKI: MODELOWANIE 3D -->
+
+    <Grid RowDefinitions="Auto,*,Auto">
         <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                 <StackPanel Orientation="Horizontal" Spacing="10">
-
-                    <!-- GRUPA: NARZĘDZIA GŁÓWNE -->
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
-                        <Grid RowDefinitions="*, Auto">
+                        <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
-                                <Button Background="Transparent" BorderThickness="0" Width="68" Height="68" CornerRadius="4">
-                                    <StackPanel VerticalAlignment="Center" Spacing="4">
-                                        <TextBlock Text="🧊" FontSize="22" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="Wstaw&#x0a;Bryłę" FontSize="10" TextAlignment="Center" Foreground="LightGray" LineHeight="12"/>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding LoadDemoMeshCloudCommand}">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🧊" FontSize="20" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Demo TLS" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding FitViewCommand}">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⛶" FontSize="20" HorizontalAlignment="Center" Foreground="White"/>
+                                        <TextBlock Text="Fit" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Prymitywy 3D" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Model" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <StackPanel Spacing="2" Width="120">
+                                    <TextBlock Text="Kolor" Foreground="Gray" FontSize="10"/>
+                                    <ComboBox ItemsSource="{Binding ColorModes}"
+                                              SelectedItem="{Binding ColorMode}"
+                                              MinWidth="110" Height="28"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                                <CheckBox Content="Przerzedzanie (co n-ty)"
+                                          IsChecked="{Binding EnableDisplayThinning}"
+                                          Foreground="LightGray"/>
+                                <NumericUpDown Value="{Binding DisplayThinningN}" Minimum="1" Maximum="100000"
+                                               Width="100" Height="28" FormatString="0"
+                                               Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Wyświetlanie" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
                 </StackPanel>
             </ScrollViewer>
         </Border>
 
-        <!-- OBSZAR ROBOCZY -->
-        <Border Grid.Row="1" Background="#2D281E"> <!-- Oliwkowe tło -->
-            <TextBlock Text="[ Obszar roboczy MODELOWANIA 3D ]" 
-                       Foreground="DimGray" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="20"/>
+        <Border Grid.Row="1" Background="#15180F">
+            <Grid ColumnDefinitions="*,260">
+                <ctrl:PointCloudViewportControl x:Name="Viewport" Grid.Column="0"/>
+                <Border Grid.Column="1" Background="#18181A" Padding="12">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Modelowanie 3D" Foreground="White" FontSize="16" FontWeight="Bold"/>
+                        <TextBlock Text="{Binding CloudStats}" Foreground="#27C93F" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding StatusText}" Foreground="Gray" TextWrapping="Wrap" FontSize="12"/>
+                        <TextBlock Text="Ten sam silnik co Skanery: oktree LOD, frustum, soft-Z, progressive. Pełny pipeline MLS/ALS/TLS w module Skanery."
+                                   Foreground="DimGray" TextWrapping="Wrap" FontSize="11"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="2" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
+            <TextBlock Foreground="DimGray" FontSize="11"
+                       Text="Modelowanie 3D korzysta z udoskonalonego viewportu chmur (nie jest to surowy port zewnętrznego viewera)."/>
         </Border>
     </Grid>
 </UserControl>

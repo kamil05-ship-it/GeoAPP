@@ -1,3 +1,11 @@
+Nowości w wersji 0.3.0:
+• Moduł Skanery 3D / chmury punktów — nowy tor funkcjonalny (wersja 0.3; rysowanie pozostaje 0.1.x, analizy 0.2.x)
+• Wydajny viewport: SoA, oktree z LOD, culling stożkiem FOV, soft-Z, progressive stream, budżet punktów/klatkę, limit FPS z ustawień
+• Import progresywny LAS (nieskompresowany) / PLY / XYZ / PTS / TXT / CSV; demo syntetyczne 1.2M punktów
+• Przerzedzanie wyświetlania (co n-ty punkt, bazowo n=1000) — opcjonalne, po wyczerpaniu LOD/culling/budżetu
+• Pipeline przetwarzania wzorowany na HDMapping (nie port 1:1): MLS LIO-lite (scan-to-map ICP + loop closure), TLS multi-view, ALS strip matching → trajektoria CSV
+• Modelowanie 3D współdzieli ten sam udoskonalony silnik podglądu chmury
+
 Nowości w wersji 0.1.2:
 • Konwersja plików CAD w module Rysowanie (Wymiana → Konwersja): DWG↔DXF oraz DWG/DXF → GeoJSON/SHP
 • Biblioteka ACadSharp (cross-platform) — odczyt/zapis DWG bez zewnętrznego AutoCAD / ODA
