@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Threading;
@@ -28,6 +29,7 @@ public partial class SkaneryViewModel : ViewModelBase
     private ClassificationModel? _userModel;
 
     public ObservableCollection<string> LogLines { get; } = new();
+    public ObservableCollection<RemoteClassificationModelItem> RemoteClassificationModels { get; } = new();
     public Array ScannerKinds { get; } = Enum.GetValues(typeof(ScannerKind));
     public Array ColorModes { get; } = Enum.GetValues(typeof(PointCloudColorMode));
     public Array TlsRegistrationModes { get; } = Enum.GetValues(typeof(TlsRegistrationMode));
@@ -63,7 +65,7 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private bool _isFineTuneMode;
     [ObservableProperty] private string _fineTuneSummary = "";
     [ObservableProperty] private string _methodHint =
-        "★ Hybrid LIO + Pose-graph. 0.3.5: więcej algorytmów klasyfikacji (PMF*/SMRF*/PTD*/Eigen*/Hybrid★).";
+        "★ Hybrid LIO + Pose-graph. 0.3.6: gotowe modele open-weights (katalog → download → cache → inference).";
     [ObservableProperty] private string _computeBackendLabel = PointCloudCompute.BackendName;
     [ObservableProperty] private ClassificationMethodOption _selectedClassificationMethod = ClassificationMethodCatalog.Default;
     [ObservableProperty] private ClassificationPaletteItem _selectedPaintClass = AsprsClassification.Palette[1];
@@ -71,9 +73,16 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private double _paintHalfHeightMeters = 3.0;
     [ObservableProperty] private string _classificationSummary = "";
     [ObservableProperty] private string _assembleSummary = "";
-    [ObservableProperty] private string _modelSummary = "Brak modelu użytkownika";
+    [ObservableProperty] private string _modelSummary = "Brak modelu — pobierz open weights lub wczytaj/wytrenuj.";
+    [ObservableProperty] private string _remoteModelCatalogSummary = "Katalog modeli: nie załadowany";
+    [ObservableProperty] private RemoteClassificationModelItem? _selectedRemoteModel;
     [ObservableProperty] private int _assembleMaxFrames = 24;
     [ObservableProperty] private int _assembleEveryNth = 25;
+
+    public SkaneryViewModel()
+    {
+        _ = LoadRemoteModelCatalogCoreAsync(preferRemote: false);
+    }
 
     partial void OnColorModeChanged(PointCloudColorMode value) => ApplyRenderSettings();
     partial void OnEnableDisplayThinningChanged(bool value) => ApplyRenderSettings();
@@ -810,6 +819,136 @@ public partial class SkaneryViewModel : ViewModelBase
             StatusText = "Błąd modelu: " + ex.Message;
             AppendLog(StatusText);
         }
+    }
+
+    [RelayCommand]
+    private Task RefreshRemoteModelCatalogAsync() => LoadRemoteModelCatalogCoreAsync(preferRemote: true);
+
+    private async Task LoadRemoteModelCatalogCoreAsync(bool preferRemote)
+    {
+        try
+        {
+            StatusText = preferRemote ? "Pobieranie katalogu modeli…" : "Ładowanie katalogu modeli…";
+            var result = await RemoteClassificationModelService.LoadCatalogAsync(preferRemote: preferRemote)
+                .ConfigureAwait(true);
+            RemoteClassificationModels.Clear();
+            RemoteClassificationModelItem? keep = null;
+            foreach (var info in result.Models)
+            {
+                var item = new RemoteClassificationModelItem { Info = info };
+                item.RefreshStatus(RemoteClassificationModelService.IsCached(info.Id));
+                RemoteClassificationModels.Add(item);
+                if (SelectedRemoteModel?.Info.Id == info.Id)
+                    keep = item;
+            }
+            SelectedRemoteModel = keep ?? RemoteClassificationModels.FirstOrDefault();
+            string warn = result.Warnings.Count > 0 ? " | " + string.Join("; ", result.Warnings) : "";
+            RemoteModelCatalogSummary =
+                $"Katalog v{result.CatalogVersion ?? "?"} ({result.Source}): {RemoteClassificationModels.Count} modeli" + warn;
+            AppendLog(RemoteModelCatalogSummary);
+            if (!string.IsNullOrWhiteSpace(result.Notes))
+                AppendLog(result.Notes);
+            StatusText = RemoteModelCatalogSummary;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd katalogu modeli: " + ex.Message;
+            AppendLog(StatusText);
+        }
+    }
+
+    [RelayCommand]
+    private async Task DownloadSelectedRemoteModelAsync()
+    {
+        var item = SelectedRemoteModel;
+        if (item is null)
+        {
+            StatusText = "Wybierz model z listy.";
+            return;
+        }
+        if (item.IsDownloading) return;
+        item.IsDownloading = true;
+        item.StatusText = "Pobieranie…";
+        try
+        {
+            // Prefer lokalny bundled (checkout / output) — działa offline i przed merge na main.
+            if (await RemoteClassificationModelService.TrySeedFromBundledAsync(item.Info.Id).ConfigureAwait(true))
+            {
+                item.RefreshStatus(true);
+                StatusText = $"Skopiowano „{item.Info.Name}” z bundled → cache lokalny.";
+                AppendLog(StatusText);
+                return;
+            }
+            var progress = new Progress<double>(p =>
+            {
+                item.DownloadProgress = p;
+                item.StatusText = $"Pobieranie {p:P0}";
+            });
+            var status = new Progress<string>(msg =>
+            {
+                StatusText = msg;
+                AppendLog(msg);
+            });
+            await RemoteClassificationModelService.DownloadAsync(item.Info, progress, status).ConfigureAwait(true);
+            item.RefreshStatus(true);
+            StatusText = $"Pobrano „{item.Info.Name}” → cache lokalny.";
+        }
+        catch (Exception ex)
+        {
+            item.RefreshStatus(RemoteClassificationModelService.IsCached(item.Info.Id));
+            StatusText = "Błąd pobierania modelu: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            item.IsDownloading = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task UseSelectedRemoteModelAsync()
+    {
+        var item = SelectedRemoteModel;
+        if (item is null)
+        {
+            StatusText = "Wybierz model z listy.";
+            return;
+        }
+        try
+        {
+            if (!RemoteClassificationModelService.IsCached(item.Info.Id))
+            {
+                // spróbuj seed z bundled, potem download
+                if (!await RemoteClassificationModelService.TrySeedFromBundledAsync(item.Info.Id).ConfigureAwait(true))
+                    await DownloadSelectedRemoteModelAsync().ConfigureAwait(true);
+                item.RefreshStatus(RemoteClassificationModelService.IsCached(item.Info.Id));
+            }
+            if (!RemoteClassificationModelService.IsCached(item.Info.Id))
+            {
+                StatusText = "Model nie jest w cache — pobierz najpierw.";
+                return;
+            }
+            _userModel = await RemoteClassificationModelService.LoadCachedAsync(item.Info.Id).ConfigureAwait(true);
+            ModelSummary =
+                $"Open weights „{_userModel.Name}” ({item.Info.Id}): drzewa={_userModel.Trees.Count}, " +
+                $"acc≈{_userModel.TrainAccuracy:P1}, {item.Info.License}";
+            SelectedClassificationMethod = ClassificationMethodCatalog.Find(ClassificationMethodId.TrainedModel);
+            StatusText = ModelSummary;
+            AppendLog(ModelSummary);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd użycia modelu: " + ex.Message;
+            AppendLog(StatusText);
+        }
+    }
+
+    [RelayCommand]
+    private async Task DownloadAndClassifyWithRemoteModelAsync()
+    {
+        await UseSelectedRemoteModelAsync().ConfigureAwait(true);
+        if (_userModel is null) return;
+        await ClassifyAutoAsync().ConfigureAwait(true);
     }
 
     public async Task AssembleContinuousFolderAsync(string folder, bool fromHdMappingPoses = false)

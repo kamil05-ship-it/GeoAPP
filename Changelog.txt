@@ -1,3 +1,9 @@
+Nowości w wersji 0.3.6:
+• Gotowe modele klasyfikacji open-weights z internetu: katalog publiczny, download, cache lokalny, wybór i inference
+• 3 modele MIT (ALS HAG / MLS Urban / TLS Scene) w formacie .geoapp-cls.json — udoskonalone profile GeoAPP (nie port sieci DL)
+• UI Skanery: lista modeli, Odśwież katalog, Pobierz, Użyj, Inferencja; fallback bundled offline
+• Cache: %LocalAppData%/GeoAPP/ClassificationModels (+ weryfikacja SHA-256)
+
 Nowości w wersji 0.3.5:
 • Więcej algorytmów klasyfikacji chmur w Skanery (combo z opisami + ★ zalecane)
 • ★ GeoAPP Hybrid: CSF grunt + cechy własne PCA (planarity/scattering) + intensywność + morfologia

@@ -21,6 +21,40 @@ void Log(string s)
     report.AppendLine(s);
 }
 
+// Open-weights catalog / cache / inference (no F: drive needed)
+if (args.Any(a => a.Equals("--remote-cls", StringComparison.OrdinalIgnoreCase)))
+{
+    Log($"GeoAPP remote classification models smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+    var catalog = await RemoteClassificationModelService.LoadCatalogAsync(preferRemote: false);
+    Log($"catalog source={catalog.Source} count={catalog.Models.Count} v={catalog.CatalogVersion}");
+    if (catalog.Models.Count < 1) throw new Exception("empty catalog");
+
+    foreach (var m in catalog.Models)
+    {
+        Log($"model {m.Id}: {m.Name} url={m.DownloadUrl}");
+        if (!await RemoteClassificationModelService.TrySeedFromBundledAsync(m.Id))
+            await RemoteClassificationModelService.DownloadAsync(m, new Progress<double>(p => { }), new Progress<string>(Log));
+        if (!RemoteClassificationModelService.IsCached(m.Id))
+            throw new Exception("not cached: " + m.Id);
+        var model = await RemoteClassificationModelService.LoadCachedAsync(m.Id);
+        Log($"  loaded trees={model.Trees.Count} acc≈{model.TrainAccuracy:P1}");
+
+        var cloud = new PointCloudBuffer { Name = "remote-infer" };
+        var rng = new Random(99);
+        for (int i = 0; i < 4000; i++)
+            cloud.AddWorldPoint(rng.NextDouble() * 40, rng.NextDouble() * 40, rng.NextDouble() * 0.1, intensity: 120);
+        for (int i = 0; i < 2000; i++)
+            cloud.AddWorldPoint(10 + rng.NextDouble() * 8, 10 + rng.NextDouble() * 8, 1 + rng.NextDouble() * 10, intensity: 160);
+        for (int i = 0; i < 2000; i++)
+            cloud.AddWorldPoint(25 + rng.NextDouble() * 10, 20 + rng.NextDouble() * 10, 0.5 + rng.NextDouble() * 8, intensity: 50);
+        var res = PointCloudClassifier.Classify(cloud, ClassificationMethodId.TrainedModel, model);
+        Log($"  infer: {res.Summary}");
+        if (res.Counts.Count == 0) throw new Exception("empty inference for " + m.Id);
+    }
+    Log("REMOTE_CLS_OK");
+    return 0;
+}
+
 // Synthetic multi-algorithm classification (no F: drive needed)
 if (args.Any(a => a.Equals("--synthetic-cls", StringComparison.OrdinalIgnoreCase)))
 {

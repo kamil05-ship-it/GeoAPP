@@ -98,8 +98,10 @@ public static class ClassificationMethodCatalog
             Id = ClassificationMethodId.TrainedModel,
             Key = "cls-model",
             ShortLabel = "Model",
-            DisplayName = "Model użytkownika",
-            Description = "Wytrenowany / wczytany ensemble drzew (.geoapp-cls.json) na cechach HAG + intensywność."
+            DisplayName = "Model (użytkownik / open weights)",
+            Description =
+                "Wytrenowany, wczytany z pliku lub pobrany z internetu ensemble drzew (.geoapp-cls.json) " +
+                "na cechach HAG + intensywność. Katalog open-weights: ALS/MLS/TLS (MIT)."
         }
     ];
 
