@@ -123,3 +123,66 @@ var ptsResult = SpatialBufferService.BufferLayer(geoDoc, ptsLayer.Id, 1.0, ptsBu
 Assert(ptsResult.Entities.Count == 2, $"point buffers={ptsResult.Entities.Count}");
 
 Console.WriteLine("GEOPROCESSING SMOKE PASSED");
+
+// --- 0.2.3 stats + contours ---
+var statsDoc = DrawingDocument.CreateDefault();
+DrawingLayer sk = statsDoc.Layers.First(l => l.Name == "Szkic");
+statsDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = sk.Id,
+    Kind = DrawingEntityKind.Polygon,
+    Vertices = [new MapVertex(0,0), new MapVertex(10,0), new MapVertex(10,10), new MapVertex(0,10)]
+});
+statsDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = sk.Id,
+    Kind = DrawingEntityKind.Line,
+    Vertices = [new MapVertex(0,0), new MapVertex(5,0)]
+});
+var stats = LayerStatisticsService.ComputeLayerStats(statsDoc, sk.Id);
+Assert(stats.Any(r => r.Name.Contains("Poligony") && r.Value == "1"), "stats polygons");
+Assert(stats.Any(r => r.Name.Contains("Suma powierzchni")), "stats area sum");
+
+var contourPts = new[]
+{
+    new SurveyPoint("1", "0", "0", "0", ""),
+    new SurveyPoint("2", "10", "0", "0", ""),
+    new SurveyPoint("3", "10", "10", "5", ""),
+    new SurveyPoint("4", "0", "10", "5", ""),
+    new SurveyPoint("5", "5", "5", "10", "")
+};
+DrawingLayer contLayer = AnalysisResultStore.EnsureResultLayer(statsDoc, "Warstwice", GeoprocessingOp.Buffer);
+var contours = ContourService.GenerateFromProjectPoints(contourPts, contLayer.Id, 2.0);
+Assert(contours.Polylines.Count >= 1, $"contours count={contours.Polylines.Count}");
+Assert(contours.Rows.All(r => r.Category == "Warstwica"), "contour rows");
+Console.WriteLine("STATS/CONTOURS SMOKE PASSED");
+
+// --- 0.2.3 DEM + zonal ---
+var demPts = new[]
+{
+    new SurveyPoint("1", "0", "0", "0", ""),
+    new SurveyPoint("2", "20", "0", "0", ""),
+    new SurveyPoint("3", "20", "20", "10", ""),
+    new SurveyPoint("4", "0", "20", "10", ""),
+    new SurveyPoint("5", "10", "10", "20", "")
+};
+var dem = DemHeightService.BuildIdwGrid(demPts, cellSizeMeters: 2.0);
+Assert(dem.Columns >= 2 && dem.Rows >= 2, "dem grid size");
+Assert(dem.TrySample(10, 10, out double hC) && hC > 5, $"dem center H={hC}");
+var demRows = DemHeightService.GridSummary(dem);
+Assert(demRows.Any(r => r.Category == "DEM"), "dem summary rows");
+var slopeRows = DemHeightService.SlopeAspectSummary(dem);
+Assert(slopeRows.Count >= 1, "slope rows");
+
+var zonalDoc = DrawingDocument.CreateDefault();
+DrawingLayer dz = zonalDoc.Layers.First(l => l.Name.Contains("Dział", StringComparison.OrdinalIgnoreCase));
+zonalDoc.Parcels.Add(new DrawingParcel
+{
+    Number = "Z1",
+    LayerId = dz.Id,
+    Vertices = [new MapVertex(0,0), new MapVertex(20,0), new MapVertex(20,20), new MapVertex(0,20)]
+});
+var zonal = ZonalStatisticsService.ComputeForZones(zonalDoc, dz.Id, dem, demPts);
+Assert(zonal.Count == 1 && zonal[0].Category == "Zonal", "zonal row");
+Assert(zonal[0].NumericValue is double zm && zm > 0, $"zonal mean={zonal[0].NumericValue}");
+Console.WriteLine("DEM/ZONAL SMOKE PASSED");

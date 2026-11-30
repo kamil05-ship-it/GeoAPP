@@ -177,6 +177,55 @@
 
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="4">
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="LayerStats_Click" ToolTip.Tip="Statystyki wybranej warstwy (jak Basic statistics QGIS)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Σ" FontSize="20" HorizontalAlignment="Center" Foreground="#4FC3F7"/>
+                                        <TextBlock Text="Statystyki" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="AllLayerStats_Click" ToolTip.Tip="Statystyki wszystkich warstw">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Σ*" FontSize="18" HorizontalAlignment="Center" Foreground="#81D4FA"/>
+                                        <TextBlock Text="Wszystkie" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Contours_Click" ToolTip.Tip="Warstwice z punktów projektu (H) — IDW + marching squares">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="≋" FontSize="22" HorizontalAlignment="Center" Foreground="#4DB6AC"/>
+                                        <TextBlock Text="Warstwice" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Dem_Click" ToolTip.Tip="DEM/DSM lite z punktów (IDW) + sampling H + nachylenie">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⛰" FontSize="18" HorizontalAlignment="Center" Foreground="#A1887F"/>
+                                        <TextBlock Text="DEM/H" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Zonal_Click" ToolTip.Tip="Zonal statistics — H w poligonach/działkach (jak QGIS)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▦" FontSize="18" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Zonal" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2">
+                                    <TextBlock Text="Interwał H [m]" FontSize="10" Foreground="Gray"/>
+                                    <NumericUpDown Width="90" Minimum="0.01" Maximum="10000"
+                                                   Increment="0.5" FormatString="0.###"
+                                                   Value="{Binding ContourIntervalMeters}"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Statystyki / H / zonal" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="ExportCsv_Click" ToolTip.Tip="Eksport tabeli wyników do CSV">
