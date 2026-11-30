@@ -58,15 +58,66 @@ public static class PointCloudIo
 
     public static async Task SaveTrajectoryCsvAsync(IReadOnlyList<TrajectoryPose> poses, string path, CancellationToken ct = default)
     {
-        await using var writer = new StreamWriter(path, false, Encoding.UTF8);
-        await writer.WriteLineAsync("time,x,y,z,yaw,pitch,roll,label").ConfigureAwait(false);
+        await File.WriteAllTextAsync(path, SerializeTrajectoryCsv(poses), Encoding.UTF8, ct).ConfigureAwait(false);
+    }
+
+    public static string SerializeTrajectoryCsv(IReadOnlyList<TrajectoryPose> poses)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("time,x,y,z,yaw,pitch,roll,label");
         foreach (var p in poses)
         {
-            ct.ThrowIfCancellationRequested();
-            await writer.WriteLineAsync(
-                $"{Inv(p.Time)},{Inv(p.X)},{Inv(p.Y)},{Inv(p.Z)},{Inv(p.Yaw)},{Inv(p.Pitch)},{Inv(p.Roll)},{Escape(p.Label)}")
-                .ConfigureAwait(false);
+            sb.Append(Inv(p.Time)).Append(',')
+                .Append(Inv(p.X)).Append(',')
+                .Append(Inv(p.Y)).Append(',')
+                .Append(Inv(p.Z)).Append(',')
+                .Append(Inv(p.Yaw)).Append(',')
+                .Append(Inv(p.Pitch)).Append(',')
+                .Append(Inv(p.Roll)).Append(',')
+                .Append(Escape(p.Label)).AppendLine();
         }
+        return sb.ToString();
+    }
+
+    public static async Task<List<TrajectoryPose>> LoadTrajectoryCsvAsync(string path, CancellationToken ct = default)
+    {
+        string text = await File.ReadAllTextAsync(path, Encoding.UTF8, ct).ConfigureAwait(false);
+        return ParseTrajectoryCsv(text);
+    }
+
+    public static List<TrajectoryPose> ParseTrajectoryCsv(string csv)
+    {
+        var list = new List<TrajectoryPose>();
+        using var reader = new StringReader(csv);
+        string? line;
+        bool headerSkipped = false;
+        while ((line = reader.ReadLine()) is not null)
+        {
+            line = line.Trim();
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            if (!headerSkipped && line.StartsWith("time", StringComparison.OrdinalIgnoreCase))
+            {
+                headerSkipped = true;
+                continue;
+            }
+            headerSkipped = true;
+            var parts = SplitCsv(line);
+            if (parts.Length < 4) continue;
+            if (!TryD(parts[0], out double t)) t = list.Count;
+            if (!TryD(parts[1], out double x) || !TryD(parts[2], out double y) || !TryD(parts[3], out double z))
+                continue;
+            double yaw = 0, pitch = 0, roll = 0;
+            if (parts.Length >= 5) TryD(parts[4], out yaw);
+            if (parts.Length >= 6) TryD(parts[5], out pitch);
+            if (parts.Length >= 7) TryD(parts[6], out roll);
+            string label = parts.Length >= 8 ? parts[7].Trim() : "";
+            list.Add(new TrajectoryPose
+            {
+                Time = t, X = x, Y = y, Z = z,
+                Yaw = yaw, Pitch = pitch, Roll = roll, Label = label
+            });
+        }
+        return list;
     }
 
     /// <summary>

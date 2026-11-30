@@ -1,3 +1,10 @@
+Nowości w wersji 0.3.9:
+• Zapis chmury wynikowej do archiwum projektu (.prj): LAZ + opcjonalna trajektoria CSV w scanning/
+• Indeks scanning/index.json (historia zapisów, flaga IsLatest); UI Skanery: Do projektu / Z projektu
+• Podgląd trajektorii jako polilinii 3D w viewportcie (żółta linia + markery poz; toggle Trajektoria 3D)
+• Fix zapisu LAZ: poprawny number_of_point_records (bug update_inventory → npr=1) + bezpieczny odczyt do EOF
+• Round-trip LAZ/trajektoria przez archiwum; smoke `--project-scan`
+
 Nowości w wersji 0.3.8:
 • Pełny panel treningu własnego modelu klasyfikacji: źródło (aktywna chmura / LAZ), nazwa, drzewa, max próbek, holdout %, seed
 • Opcje: cechy geometryczne PCA (planarity/linearity/scattering), stratyfikacja klas, pomijanie etykiet 0/1
