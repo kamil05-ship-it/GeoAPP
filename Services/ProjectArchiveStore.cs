@@ -7,7 +7,9 @@ using System.Text;
 using System.Text.Json;
 using GeoAPP.Models;
 using GeoAPP.Models.Drawing;
+using GeoAPP.Models.Drone;
 using GeoAPP.Services.Drawing;
+using GeoAPP.Services.Drone;
 using SharpCompress.Archives;
 using SharpCompress.Common;
 using SharpCompress.Writers;
@@ -20,6 +22,7 @@ public static class ProjectArchiveStore
     private const string PointsEntryName = "points.csv";
     private const string OperationHistoryEntryName = "operation-history.json";
     private const string DrawingEntryName = DrawingDocumentStore.DrawingEntryName;
+    private const string DroneFlightEntryName = DroneFlightSessionStore.EntryName;
     private const string LegacyPointsMarker = "# GEOAPP_POINTS_V1";
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
@@ -58,6 +61,23 @@ public static class ProjectArchiveStore
         Dictionary<string, byte[]> entries = ReadEntries(projectPath);
         ReadState(entries);
         entries[DrawingEntryName] = DrawingDocumentStore.Serialize(document);
+        WriteArchive(projectPath, entries);
+    }
+
+    public static DroneFlightSession? ReadDroneFlight(string projectPath)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        if (!entries.TryGetValue(DroneFlightEntryName, out byte[]? content) || content.Length == 0)
+            return null;
+        return DroneFlightSessionStore.Deserialize(content);
+    }
+
+    public static void SaveDroneFlight(string projectPath, DroneFlightSession session)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        entries[DroneFlightEntryName] = DroneFlightSessionStore.Serialize(session);
         WriteArchive(projectPath, entries);
     }
 

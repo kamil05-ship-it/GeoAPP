@@ -35,4 +35,8 @@ Moduł **Skanery** (oraz podgląd w **Modelowanie 3D**) obsługuje duże chmury 
 
 Import: **LAZ**/LAS, PLY, XYZ/PTS/TXT/CSV. Pipeline MLS / ALS / TLS (inspiracja workflow [HDMapping](https://github.com/MapsHD/HDMapping), implementacja własna) buduje trajektorię i chmurę w wspólnym układzie. Od `0.3.4`: klasyfikacja (auto/ręczna/model użytkownika) oraz składanie `continuousScanning` (IMU+LIO, porównanie z HDMapping). Od `0.3.6`/`0.3.7`: katalog modeli open-weights + **publiczne huby OSS** (Hugging Face ONNX/FRNet) — download, cache, wybór, inference native lub jasny bridge ONNX/torch. Od `0.3.8`: pełny trening modelu użytkownika (parametry, progress, biblioteka lokalna, export/import, RF + cechy PCA).
 
+## Drony / fotogrametria (0.4.x)
+
+Moduł **Drony** (`0.4.0`): import zdjęć JPG/TIFF/PNG z **EXIF** i **GNSS** (GPS EXIF + opcjonalnie CSV/MRK), lista statusów, zapis sesji w projekcie (`drone-flight.json`), oraz **wyrównanie** ★ Hybrid (GNSS ENU + ORB-lite features → sparse cloud + kamery w viewportcie 3D). Inspiracja workflow OpenSfM/COLMAP/ODM — implementacja własna C#, nie port 1:1. GCP, dense/orto/DSM/DTM i QA → późniejsze `0.4.x`.
+
 Vibecoded!

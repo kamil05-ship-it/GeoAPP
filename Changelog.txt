@@ -1,3 +1,13 @@
+Nowości w wersji 0.4.0:
+• Moduł Drony — start toru fotogrametrii (wersja 0.4; skanowanie pozostaje 0.3.x)
+• Import katalogu / listy zdjęć JPG·TIFF·PNG z odczytem EXIF (ogniskowa, rozmiar, data, orientacja)
+• GNSS z EXIF GPS (+ XMP DJI AbsoluteAltitude) oraz zewnętrzny CSV / DJI MRK (lite)
+• Lista zdjęć w UI: status EXIF/GNSS, braki, ręczne odrzucenie outlierów przed wyrównaniem
+• ★ Hybrid wyrównanie: kamery z GNSS ENU + yaw z trajektorii + ORB-lite matching → sparse + raport
+• Fallback Relative SfM bez GNSS (łańcuch disparity); podgląd sparse/kamer we wspólnym viewportcie 3D
+• Zapis sesji nalotu w archiwum projektu (drone-flight.json); demo syntetyczne 3×4
+• Poza P0 (później): GCP, dense/orto/DSM/DTM, QA, plan lotu
+
 Nowości w wersji 0.3.8:
 • Pełny panel treningu własnego modelu klasyfikacji: źródło (aktywna chmura / LAZ), nazwa, drzewa, max próbek, holdout %, seed
 • Opcje: cechy geometryczne PCA (planarity/linearity/scattering), stratyfikacja klas, pomijanie etykiet 0/1

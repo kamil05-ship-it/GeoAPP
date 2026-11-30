@@ -1,0 +1,45 @@
+using System;
+using System.Collections.Generic;
+
+namespace GeoAPP.Models.Drone;
+
+/// <summary>Sesja nalotu zapisana w archiwum projektu (drone-flight.json).</summary>
+public sealed class DroneFlightSession
+{
+    public const int CurrentSchemaVersion = 1;
+
+    public int SchemaVersion { get; set; } = CurrentSchemaVersion;
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = "Nalot";
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.Now;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.Now;
+    public List<DronePhoto> Photos { get; set; } = new();
+    public DroneAlignmentSummary? LastAlignment { get; set; }
+    public List<DroneCameraPose> CameraPoses { get; set; } = new();
+    public List<DroneSparsePoint> SparsePoints { get; set; } = new();
+    public string Notes { get; set; } = "";
+}
+
+public sealed class DroneAlignmentSummary
+{
+    public DateTimeOffset CompletedAt { get; set; } = DateTimeOffset.Now;
+    public string Method { get; set; } = "";
+    public int PhotoCount { get; set; }
+    public int AlignedPhotoCount { get; set; }
+    public int RejectedPairCount { get; set; }
+    public int SparsePointCount { get; set; }
+    public double MeanResidualPx { get; set; }
+    public double CoverageRatio { get; set; }
+    public string ReportText { get; set; } = "";
+}
+
+public sealed class DroneSparsePoint
+{
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Z { get; set; }
+    public byte R { get; set; } = 200;
+    public byte G { get; set; } = 200;
+    public byte B { get; set; } = 220;
+    public int TrackLength { get; set; }
+}

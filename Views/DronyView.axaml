@@ -1,37 +1,191 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:GeoAPP.ViewModels"
+             xmlns:ctrl="using:GeoAPP.Views.Controls"
              x:Class="GeoAPP.Views.DronyView"
              x:DataType="vm:DronyViewModel">
-    
-    <Grid RowDefinitions="Auto, *">
-        <!-- PASEK WSTĄŻKI: DRONY -->
+
+    <Grid RowDefinitions="Auto,*,Auto">
         <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                 <StackPanel Orientation="Horizontal" Spacing="10">
 
-                    <!-- GRUPA: NARZĘDZIA GŁÓWNE -->
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
-                        <Grid RowDefinitions="*, Auto">
+                        <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
-                                <Button Background="Transparent" BorderThickness="0" Width="68" Height="68" CornerRadius="4">
-                                    <StackPanel VerticalAlignment="Center" Spacing="4">
-                                        <TextBlock Text="🛸" FontSize="22" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="Planuj&#x0a;Lot" FontSize="10" TextAlignment="Center" Foreground="LightGray" LineHeight="12"/>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ImportPhotos_Click"
+                                        ToolTip.Tip="Import katalogu / listy JPG·TIFF·PNG + EXIF/GNSS">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📷" FontSize="20" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Import" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ImportFolder_Click"
+                                        ToolTip.Tip="Import całego folderu zdjęć">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📁" FontSize="20" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Folder" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ImportGnss_Click"
+                                        ToolTip.Tip="Zewnętrzne GNSS RTK/PPK: CSV lub DJI MRK">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🛰️" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="GNSS CSV" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding LoadDemoCommand}"
+                                        ToolTip.Tip="Syntetyczny nalot 3×4 + sparse (test UI/viewport)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⚡" FontSize="20" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Demo" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Trajektoria" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Dane nalotu" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding AlignCommand}"
+                                        ToolTip.Tip="★ Hybrid GNSS+features → sparse + kamery">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="★" FontSize="20" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="Wyrównaj" FontSize="10" Foreground="#81C784" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ToggleRejectSelectedCommand}"
+                                        ToolTip.Tip="Odrzuć / przywróć zaznaczone zdjęcia (outlier)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⛔" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Odrzuć" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding CancelWorkCommand}"
+                                        IsEnabled="{Binding CanCancelWork}"
+                                        ToolTip.Tip="Anuluj bieżący job">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⏹" FontSize="18" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="Stop" FontSize="10" Foreground="#EF9A9A" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding SaveSessionCommand}"
+                                        ToolTip.Tip="Zapisz sesję w archiwum projektu (drone-flight.json)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="💾" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Sesja" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Wyrównanie SfM (P0)" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,0,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" Margin="8,0">
+                                <StackPanel Spacing="2" MinWidth="160">
+                                    <TextBlock Text="Status" Foreground="Gray" FontSize="10"/>
+                                    <TextBlock Text="{Binding StatusText}" Foreground="#CFD8DC" FontSize="11" TextWrapping="Wrap" MaxWidth="320"/>
+                                </StackPanel>
+                                <StackPanel Spacing="2" Width="140" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding JobProgressText}" Foreground="#90CAF9" FontSize="11"/>
+                                    <ProgressBar Height="8" Minimum="0" Maximum="1" Value="{Binding JobProgress}"
+                                                 Background="#2A2A2A" Foreground="#42A5F5"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Job" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
                 </StackPanel>
             </ScrollViewer>
         </Border>
 
-        <!-- OBSZAR ROBOCZY -->
-        <Border Grid.Row="1" Background="#1E282D"> <!-- Stalowe tło -->
-            <TextBlock Text="[ Obszar roboczy DRONÓW ]" 
-                       Foreground="DimGray" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="20"/>
+        <Grid Grid.Row="1" ColumnDefinitions="320,*,280">
+            <!-- Lista zdjęć -->
+            <Border Grid.Column="0" Background="#121417" BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="8">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,8">
+                        <TextBlock Text="Zdjęcia nalotu" Foreground="White" FontSize="13" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding SessionSummary}" Foreground="#90A4AE" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Foreground="Gray" FontSize="10"
+                                   Text="Klik = zaznacz · Odrzuć przełącza outlier przed kolejnym wyrównaniem"/>
+                    </StackPanel>
+                    <ListBox ItemsSource="{Binding PhotoItems}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             SelectionMode="Multiple">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:DronePhotoItem">
+                                <Border Padding="6" Margin="0,0,0,4" CornerRadius="4"
+                                        Background="#1A1F24"
+                                        PointerPressed="PhotoItem_PointerPressed">
+                                    <StackPanel Spacing="2">
+                                        <DockPanel>
+                                            <TextBlock Text="{Binding FileName}" Foreground="White" FontSize="12" FontWeight="SemiBold"
+                                                       DockPanel.Dock="Left" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding StatusLabel}" Foreground="#81C784" FontSize="10"
+                                                       HorizontalAlignment="Right"/>
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding ExifLabel}" Foreground="#90A4AE" FontSize="10"/>
+                                        <TextBlock Text="{Binding GnssLabel}" Foreground="#80CBC4" FontSize="10" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding StatusNotes}" Foreground="#78909C" FontSize="10"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- Viewport sparse -->
+            <Border Grid.Column="1" Background="#0E1114">
+                <Grid RowDefinitions="Auto,*">
+                    <Border Grid.Row="0" Background="#18181A" Padding="8,4" BorderBrush="#333333" BorderThickness="0,0,0,1">
+                        <DockPanel>
+                            <TextBlock Text="Sparse + kamery" Foreground="White" FontSize="12" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding CloudStats}" Foreground="#90A4AE" FontSize="11"
+                                       HorizontalAlignment="Right"/>
+                        </DockPanel>
+                    </Border>
+                    <ctrl:PointCloudViewportControl x:Name="Viewport" Grid.Row="1"/>
+                </Grid>
+            </Border>
+
+            <!-- Raport / log -->
+            <Border Grid.Column="2" Background="#121417" BorderBrush="#333333" BorderThickness="1,0,0,0" Padding="8">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
+                        <TextBlock Text="Raport wyrównania" Foreground="White" FontSize="13" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding AlignSummary}" Foreground="#AED581" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding MethodHint}" Foreground="#78909C" FontSize="10" TextWrapping="Wrap"/>
+                        <TextBox Text="{Binding ReportText}" AcceptsReturn="True" IsReadOnly="True"
+                                 Height="180" TextWrapping="Wrap"
+                                 Background="#1A1F24" Foreground="#ECEFF1" BorderBrush="#333333"
+                                 FontFamily="Consolas,Courier New,monospace" FontSize="11"/>
+                    </StackPanel>
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="Log" Foreground="Gray" FontSize="11" Margin="0,0,0,4"/>
+                        <ListBox ItemsSource="{Binding LogLines}" Background="Transparent" BorderThickness="0"
+                                 FontSize="11" Foreground="#B0BEC5"/>
+                    </DockPanel>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="2" Background="#18181A" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="8,4">
+            <TextBlock Foreground="#607D8B" FontSize="11"
+                       Text="Drony 0.4.0 P0 — import + EXIF/GNSS + wyrównanie (+ sparse). GCP / dense / orto / DSM → 0.4.1+"/>
         </Border>
     </Grid>
 </UserControl>
