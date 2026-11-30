@@ -1,6 +1,108 @@
+using System.Linq;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using GeoAPP.ViewModels;
+
 namespace GeoAPP.Views;
+
 public partial class DronyView : UserControl
 {
-    public DronyView() { InitializeComponent(); }
+    public DronyView()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, _) => WireVm();
+        Loaded += (_, _) => WireVm();
+    }
+
+    private DronyViewModel? Vm => DataContext as DronyViewModel;
+
+    private void WireVm()
+    {
+        if (Vm is null) return;
+        Vm.GetEngine = () => Viewport.Engine;
+        Vm.RequestViewportRefresh = () =>
+        {
+            Viewport.InvalidateCloud();
+            Viewport.InvalidateVisual();
+        };
+        Viewport.OverlayText = "Drony — sparse / kamery (orbit · pan · zoom)";
+    }
+
+    private async void ImportPhotos_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Import zdjęć nalotu",
+            AllowMultiple = true,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Zdjęcia")
+                {
+                    Patterns = ["*.jpg", "*.jpeg", "*.tif", "*.tiff", "*.png"]
+                },
+                new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }
+            ]
+        });
+
+        string[] paths = files
+            .Select(f => f.TryGetLocalPath())
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Cast<string>()
+            .ToArray();
+        if (paths.Length > 0)
+            await Vm.ImportPathsAsync(paths);
+    }
+
+    private async void ImportFolder_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+
+        var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Folder zdjęć nalotu",
+            AllowMultiple = false
+        });
+        string? path = folders.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.ImportPathsAsync([path]);
+    }
+
+    private async void ImportGnss_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "GNSS zewnętrzne (CSV / MRK)",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("CSV / MRK") { Patterns = ["*.csv", "*.txt", "*.mrk"] },
+                new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }
+            ]
+        });
+        string? path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.ImportExternalGnssAsync(path);
+    }
+
+    private void PhotoItem_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Border border || border.DataContext is not DronePhotoItem item)
+            return;
+        item.IsSelected = !item.IsSelected;
+        border.Background = item.IsSelected
+            ? Avalonia.Media.Brush.Parse("#263238")
+            : Avalonia.Media.Brush.Parse("#1A1F24");
+    }
 }

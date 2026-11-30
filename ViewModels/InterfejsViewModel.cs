@@ -325,7 +325,7 @@ public partial class InterfejsViewModel : ViewModelBase
      else if (index == 2) CurrentView = new OperatyViewModel();
      else if (index == 3) CurrentView = new AnalizyPrzestrzenneViewModel(_aktualnaSciezkaPliku);
      else if (index == 4) CurrentView = new SkaneryViewModel(_aktualnaSciezkaPliku);
-     else if (index == 5) CurrentView = new DronyViewModel();
+     else if (index == 5) CurrentView = new DronyViewModel(_aktualnaSciezkaPliku);
      else if (index == 6) CurrentView = new Modelowanie3DViewModel();
  }
 }
