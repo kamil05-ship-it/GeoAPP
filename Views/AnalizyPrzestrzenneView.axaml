@@ -405,6 +405,85 @@
 
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="3">
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="FieldCalc_Click" ToolTip.Tip="Field calculator — P, L, $x, $y">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="ƒ" FontSize="20" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Field" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Expression_Click" ToolTip.Tip="Select by expression (area_m2 > 100)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="ε" FontSize="20" HorizontalAlignment="Center" Foreground="#BA68C8"/>
+                                        <TextBlock Text="Expr" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="JoinLoc_Click" ToolTip.Tip="Join attributes by location">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⋈" FontSize="18" HorizontalAlignment="Center" Foreground="#AB47BC"/>
+                                        <TextBlock Text="Join" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ZonalAdv_Click" ToolTip.Tip="Zonal++ stdev/percentile/majority/variety">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▦+" FontSize="16" HorizontalAlignment="Center" Foreground="#FFB74D"/>
+                                        <TextBlock Text="Zonal+" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="RasterCalc_Click" ToolTip.Tip="Raster calculator lite (A*2)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="ℝ" FontSize="18" HorizontalAlignment="Center" Foreground="#4DB6AC"/>
+                                        <TextBlock Text="RCalc" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Reclass_Click" ToolTip.Tip="Reclassify DEM (0:1,5:2,10:3)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="↦" FontSize="18" HorizontalAlignment="Center" Foreground="#26A69A"/>
+                                        <TextBlock Text="Reclass" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ClipRaster_Click" ToolTip.Tip="Clip raster to polygon mask">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▣" FontSize="18" HorizontalAlignment="Center" Foreground="#00897B"/>
+                                        <TextBlock Text="RClip" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="DemQa_Click" ToolTip.Tip="DEM QA — pokrycie / GSD / histogram / hypsometry">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="QA" FontSize="16" HorizontalAlignment="Center" Foreground="#FFD54F"/>
+                                        <TextBlock Text="DEM QA" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="QaPack_Click" ToolTip.Tip="Eksport pakietu QA (CSV + PDF + XYZ)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📦" FontSize="16" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="QA pack" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="140">
+                                    <TextBlock Text="Wyrażenie" FontSize="10" Foreground="Gray"/>
+                                    <TextBox Width="140" FontSize="11" Text="{Binding ExpressionText}"/>
+                                    <TextBlock Text="Raster expr" FontSize="10" Foreground="Gray"/>
+                                    <TextBox Width="140" FontSize="11" Text="{Binding RasterExpression}"/>
+                                    <TextBlock Text="Reclass" FontSize="10" Foreground="Gray"/>
+                                    <TextBox Width="140" FontSize="11" Text="{Binding ReclassRules}"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Atrybuty / raster / QA" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="ExportCsv_Click" ToolTip.Tip="Eksport tabeli wyników do CSV">

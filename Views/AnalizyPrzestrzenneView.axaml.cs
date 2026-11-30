@@ -140,6 +140,31 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void SelectTouches_Click(object? sender, RoutedEventArgs e) => Vm?.RunSelectTouches();
     private void SelectDistance_Click(object? sender, RoutedEventArgs e) => Vm?.RunSelectWithinDistance();
 
+    private void FieldCalc_Click(object? sender, RoutedEventArgs e) => Vm?.RunFieldCalculator();
+    private void Expression_Click(object? sender, RoutedEventArgs e) => Vm?.RunSelectByExpression();
+    private void JoinLoc_Click(object? sender, RoutedEventArgs e) => Vm?.RunJoinByLocation();
+    private void ZonalAdv_Click(object? sender, RoutedEventArgs e) => Vm?.RunZonalAdvanced();
+    private void RasterCalc_Click(object? sender, RoutedEventArgs e) => Vm?.RunRasterCalc();
+    private void Reclass_Click(object? sender, RoutedEventArgs e) => Vm?.RunReclassify();
+    private void ClipRaster_Click(object? sender, RoutedEventArgs e) => Vm?.RunClipRasterToMask();
+    private void DemQa_Click(object? sender, RoutedEventArgs e) => Vm?.RunDemQa();
+
+    private async void QaPack_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        TopLevel? top = TopLevel.GetTopLevel(this);
+        if (top?.StorageProvider is null) return;
+        IReadOnlyList<IStorageFolder> folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Folder pakietu DEM QA",
+            AllowMultiple = false
+        });
+        if (folders.Count == 0) return;
+        string? path = folders[0].TryGetLocalPath();
+        if (string.IsNullOrWhiteSpace(path)) return;
+        Vm.ExportDemQaPack(path);
+    }
+
     private void ClearResults_Click(object? sender, RoutedEventArgs e) => Vm?.ClearResults();
 
     private void SaveLayer_Click(object? sender, RoutedEventArgs e) => Vm?.SaveGeoprocessingLayerToDrawing();
