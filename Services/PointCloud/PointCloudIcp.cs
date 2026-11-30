@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using GeoAPP.Models.PointCloud;
@@ -89,11 +88,32 @@ public static class PointCloudIcp
         double lastRmse = double.PositiveInfinity;
         int iters = 0;
 
+        // Cache normals once — EstimateNormal per correspondence was the ICP hotspot (cykl 2).
+        var normals = new (double nx, double ny, double nz)[dst.Count];
+        Parallel.For(0, dst.Count, j =>
+        {
+            EstimateNormal(grid, dst, cell, j, out double nx, out double ny, out double nz);
+            normals[j] = (nx, ny, nz);
+        });
+
+        // Slot array zamiast ConcurrentBag — mniej alokacji / kontencji przy Parallel.For.
+        var sxA = new double[src.Count];
+        var syA = new double[src.Count];
+        var szA = new double[src.Count];
+        var dxA = new double[src.Count];
+        var dyA = new double[src.Count];
+        var dzA = new double[src.Count];
+        var nxA = new double[src.Count];
+        var nyA = new double[src.Count];
+        var nzA = new double[src.Count];
+        var d2A = new double[src.Count];
+        var hit = new byte[src.Count];
+
         double maxDist2 = voxelSize * voxelSize * 25;
         for (int iter = 0; iter < maxIterations; iter++)
         {
             iters = iter + 1;
-            var bag = new ConcurrentBag<(double sx, double sy, double sz, double dx, double dy, double dz, double nx, double ny, double nz, double dist2)>();
+            Array.Clear(hit, 0, hit.Length);
             double curTx = tx, curTy = ty, curTz = tz, curYaw = yaw, curPitch = pitch, curRoll = roll;
 
             Parallel.For(0, src.Count, i =>
@@ -106,41 +126,47 @@ public static class PointCloudIcp
                     return;
                 if (dist2 > maxDist2) return;
 
-                double dx = dst.OriginX + dst.X[j];
-                double dy = dst.OriginY + dst.Y[j];
-                double dz = dst.OriginZ + dst.Z[j];
-                EstimateNormal(grid, dst, cell, j, out double nx, out double ny, out double nz);
-                bag.Add((sx, sy, sz, dx, dy, dz, nx, ny, nz, dist2));
+                sxA[i] = sx; syA[i] = sy; szA[i] = sz;
+                dxA[i] = dst.OriginX + dst.X[j];
+                dyA[i] = dst.OriginY + dst.Y[j];
+                dzA[i] = dst.OriginZ + dst.Z[j];
+                var n = normals[j];
+                nxA[i] = n.nx; nyA[i] = n.ny; nzA[i] = n.nz;
+                d2A[i] = dist2;
+                hit[i] = 1;
             });
 
-            var pairs = bag.ToArray();
-            int used = pairs.Length;
-            if (used < 12) break;
+            int used = 0;
             double rmseAcc = 0;
-            for (int p = 0; p < used; p++) rmseAcc += pairs[p].dist2;
+            for (int i = 0; i < hit.Length; i++)
+            {
+                if (hit[i] == 0) continue;
+                used++;
+                rmseAcc += d2A[i];
+            }
+            if (used < 12) break;
             double rmse = Math.Sqrt(rmseAcc / used);
             lastRmse = rmse;
 
             // małe kąty: 6-DOF LS
             var a = new double[6, 6];
             var b = new double[6];
-            foreach (var p in pairs)
+            for (int i = 0; i < hit.Length; i++)
             {
+                if (hit[i] == 0) continue;
                 if (pointToPlane)
                 {
-                    double rx = p.nx, ry = p.ny, rz = p.nz;
-                    double residual = (p.dx - p.sx) * p.nx + (p.dy - p.sy) * p.ny + (p.dz - p.sz) * p.nz;
-                    // jacobians for [tx ty tz yaw pitch roll] under small-angle at point p.s
+                    double rx = nxA[i], ry = nyA[i], rz = nzA[i];
+                    double residual = (dxA[i] - sxA[i]) * rx + (dyA[i] - syA[i]) * ry + (dzA[i] - szA[i]) * rz;
                     double j0 = rx, j1 = ry, j2 = rz;
-                    double j3 = ry * p.sx - rx * p.sy; // d/dyaw approx around Z
-                    double j4 = rz * p.sx - rx * p.sz; // pitch
-                    double j5 = rz * p.sy - ry * p.sz; // roll
+                    double j3 = ry * sxA[i] - rx * syA[i];
+                    double j4 = rz * sxA[i] - rx * szA[i];
+                    double j5 = rz * syA[i] - ry * szA[i];
                     Accumulate(a, b, j0, j1, j2, j3, j4, j5, residual);
                 }
                 else
                 {
-                    // point-to-point: 3 residuals
-                    AddPointToPoint(a, b, p.sx, p.sy, p.sz, p.dx - p.sx, p.dy - p.sy, p.dz - p.sz);
+                    AddPointToPoint(a, b, sxA[i], syA[i], szA[i], dxA[i] - sxA[i], dyA[i] - syA[i], dzA[i] - szA[i]);
                 }
             }
 

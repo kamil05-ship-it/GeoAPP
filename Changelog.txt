@@ -3,6 +3,10 @@ Nowości w wersji 0.7.2:
 • P0 Obliczenia: krzywizna+refrakcja k w redukcji odległości (protokół + pole UI)
 • P0 Rysowanie: wymiar kątowy (∠), SVG z geometrią warstw/działek, podkład GeoTIFF (GDAL)
 • Smoke polowy tools/CalcSmoke + tools/DrawingSmoke
+• GPU DX12 ComputeSharp (AMD RX 6700 XT / NVIDIA / Intel) — rigid transform + HAG classify; CPU Parallel fallback
+• Linux RID bez ComputeSharp (GEOAPP_GPU_DX12 off); Windows win-x64 z GPU
+• ContinuousScan: równoległy odczyt lidar*.laz + FilterRange; ICP normals cache + slot arrays (bez ConcurrentBag)
+• Klasyfikacja: równoległy BuildMinZDem + Parallel Hybrid; harness tools/Phase1Cycles (CPU/RAM/GPU metrics)
 
 
 • Operaty PODGiK: profile zakresów 1 / 2 / 4 (wymagane załączniki, kolejność, spis paczki)

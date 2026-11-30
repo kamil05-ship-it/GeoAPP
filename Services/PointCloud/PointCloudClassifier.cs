@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using GeoAPP.Models.PointCloud;
 
 namespace GeoAPP.Services.PointCloud;
@@ -165,16 +167,15 @@ public static class PointCloudClassifier
         float medI = MedianIntensity(cloud);
         var eigen = ComputeEigenFeatures(cloud, neighborCell: Math.Max(1.0, cellSize * 0.75), ct);
 
-        for (int i = 0; i < cloud.Count; i++)
+        Parallel.For(0, cloud.Count, new ParallelOptions { CancellationToken = ct }, i =>
         {
-            ct.ThrowIfCancellationRequested();
             double x = cloud.OriginX + cloud.X[i];
             double y = cloud.OriginY + cloud.Y[i];
             double z = cloud.OriginZ + cloud.Z[i];
             if (!TrySampleDem(dem, x, y, out double gz))
             {
                 cloud.Classification[i] = AsprsClassification.Unclassified;
-                continue;
+                return;
             }
             double hag = z - gz;
             float inten = cloud.Intensity[i];
@@ -206,7 +207,7 @@ public static class PointCloudClassifier
             }
             else
                 cloud.Classification[i] = AsprsClassification.HighNoise;
-        }
+        });
 
         MorphologicalCleanup(cloud, cellSize);
         return Finish(cloud, existing, "★ Hybrid CSF+Eigen+intensywność");
@@ -465,6 +466,10 @@ public static class PointCloudClassifier
     {
         byte[]? existing = Snapshot(cloud);
         var dem = BuildMinZDem(cloud, cellSize);
+#if GEOAPP_GPU_DX12
+        if (TryGpuHeightStrata(cloud, dem, ct))
+            return Finish(cloud, existing, "Warstwy wysokości (HAG, DX12 GPU)");
+#endif
         for (int i = 0; i < cloud.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
@@ -489,6 +494,34 @@ public static class PointCloudClassifier
         }
         return Finish(cloud, existing, "Warstwy wysokości (HAG)");
     }
+
+#if GEOAPP_GPU_DX12
+    private static bool TryGpuHeightStrata(PointCloudBuffer cloud, DemGrid dem, CancellationToken ct)
+    {
+        // Uproszczone progi HAG na GPU (ground / low / mid / high); noise/building dopieszczane CPU-fallbackem w Hybrid.
+        float[] demF = new float[dem.MinZ.Length];
+        for (int i = 0; i < dem.MinZ.Length; i++)
+            demF[i] = dem.Has[i] && double.IsFinite(dem.MinZ[i]) ? (float)dem.MinZ[i] : 1e30f;
+        var outCls = new byte[cloud.Count];
+        if (!Gpu.PointCloudGpuDx12.TryClassifyHeightAboveGround(
+                cloud, dem.OriginX, dem.OriginY, dem.Cell, dem.W, dem.H, demF,
+                groundMax: 0.4f, lowVegMax: 1.5f, midVegMax: 5f, outCls, ct))
+            return false;
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            byte c = outCls[i];
+            cloud.Classification[i] = c switch
+            {
+                2 => AsprsClassification.Ground,
+                3 => AsprsClassification.LowVegetation,
+                4 => AsprsClassification.MediumVegetation,
+                5 => AsprsClassification.HighVegetation,
+                _ => AsprsClassification.Unclassified
+            };
+        }
+        return true;
+    }
+#endif
 
     private static Result ClassifyIntensityHeight(PointCloudBuffer cloud, double cellSize, CancellationToken ct)
     {
@@ -654,16 +687,55 @@ public static class PointCloudClassifier
         var minZ = new double[w * h];
         var has = new bool[w * h];
         Array.Fill(minZ, double.PositiveInfinity);
-        for (int i = 0; i < cloud.Count; i++)
+        int n = cloud.Count;
+        if (n >= 20_000)
         {
-            double x = cloud.OriginX + cloud.X[i];
-            double y = cloud.OriginY + cloud.Y[i];
-            double z = cloud.OriginZ + cloud.Z[i];
-            int ix = (int)((x - b.MinX) / cell);
-            int iy = (int)((y - b.MinY) / cell);
-            if ((uint)ix >= (uint)w || (uint)iy >= (uint)h) continue;
-            int idx = iy * w + ix;
-            if (z < minZ[idx]) { minZ[idx] = z; has[idx] = true; }
+            // Thread-local DEM → merge mins (cykl klasyfikacji: szybszy BuildMinZDem).
+            var locals = new ConcurrentBag<(double[] minZ, bool[] has)>();
+            Parallel.For(0, n, () =>
+            {
+                var lz = new double[w * h];
+                Array.Fill(lz, double.PositiveInfinity);
+                return (minZ: lz, has: new bool[w * h]);
+            }, (i, _, local) =>
+            {
+                double x = cloud.OriginX + cloud.X[i];
+                double y = cloud.OriginY + cloud.Y[i];
+                double z = cloud.OriginZ + cloud.Z[i];
+                int ix = (int)((x - b.MinX) / cell);
+                int iy = (int)((y - b.MinY) / cell);
+                if ((uint)ix >= (uint)w || (uint)iy >= (uint)h) return local;
+                int idx = iy * w + ix;
+                if (z < local.minZ[idx]) { local.minZ[idx] = z; local.has[idx] = true; }
+                return local;
+            }, local => locals.Add(local));
+
+            foreach (var local in locals)
+            {
+                for (int idx = 0; idx < minZ.Length; idx++)
+                {
+                    if (!local.has[idx]) continue;
+                    if (local.minZ[idx] < minZ[idx])
+                    {
+                        minZ[idx] = local.minZ[idx];
+                        has[idx] = true;
+                    }
+                }
+            }
+        }
+        else
+        {
+            for (int i = 0; i < n; i++)
+            {
+                double x = cloud.OriginX + cloud.X[i];
+                double y = cloud.OriginY + cloud.Y[i];
+                double z = cloud.OriginZ + cloud.Z[i];
+                int ix = (int)((x - b.MinX) / cell);
+                int iy = (int)((y - b.MinY) / cell);
+                if ((uint)ix >= (uint)w || (uint)iy >= (uint)h) continue;
+                int idx = iy * w + ix;
+                if (z < minZ[idx]) { minZ[idx] = z; has[idx] = true; }
+            }
         }
         FillDemHoles(minZ, has, w, h, passes: 2);
         return new DemGrid { OriginX = b.MinX, OriginY = b.MinY, Cell = cell, W = w, H = h, MinZ = minZ, Has = has };
