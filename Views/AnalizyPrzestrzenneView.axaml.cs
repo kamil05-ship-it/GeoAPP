@@ -129,6 +129,7 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void Dissolve_Click(object? sender, RoutedEventArgs e) => Vm?.RunDissolve();
     private void BufferDissolve_Click(object? sender, RoutedEventArgs e) => Vm?.RunBufferDissolved();
     private void Centroids_Click(object? sender, RoutedEventArgs e) => Vm?.RunCentroids();
+    private void Poles_Click(object? sender, RoutedEventArgs e) => Vm?.RunPolesOfInaccessibility();
     private void Voronoi_Click(object? sender, RoutedEventArgs e) => Vm?.RunVoronoi();
     private void Delaunay_Click(object? sender, RoutedEventArgs e) => Vm?.RunDelaunay();
     private void Densify_Click(object? sender, RoutedEventArgs e) => Vm?.RunDensify();

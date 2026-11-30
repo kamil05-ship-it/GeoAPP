@@ -24,6 +24,29 @@ public partial class RysowanieViewModel : ViewModelBase
 
     public event EventHandler? MapInvalidated;
 
+    /// <summary>Host (Interfejs) przełącza na Analizy i odpala raport działek bez duplikacji logiki.</summary>
+    public Action? RequestOpenAnalizyParcelReport { get; set; }
+
+    public void OpenAnalizyParcelReport()
+    {
+        try
+        {
+            SaveDrawing();
+        }
+        catch
+        {
+            // nawet bez zapisu spróbuj przejść — Analizy wczytają drawing z archiwum jeśli jest
+        }
+
+        if (RequestOpenAnalizyParcelReport is null)
+        {
+            StatusMessage = "Raport działek: otwórz moduł Analizy przestrzenne (menu).";
+            return;
+        }
+
+        RequestOpenAnalizyParcelReport.Invoke();
+    }
+
     public MapViewport Viewport { get; } = new();
     public DrawingDocument Document { get; private set; } = DrawingDocument.CreateDefault();
     public ObservableCollection<DrawingLayerListItem> LayerItems { get; } = new();

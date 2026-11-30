@@ -25,7 +25,8 @@ public partial class AnalizyPrzestrzenneViewModel
             if (InputLayer is null) { StatusMessage = "Wybierz warstwę do bufora+dissolve."; return; }
             DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Bufor dissolve", GeoprocessingOp.Buffer);
             var r = VectorToolboxService.BufferDissolved(
-                Document, InputLayer.Id, BufferDistanceMeters, result.Id, ProjectPoints.ToList());
+                Document, InputLayer.Id, BufferDistanceMeters, result.Id, ProjectPoints.ToList(),
+                side: CurrentBufferSide);
             ApplyToolbox(result, r);
         }
         catch (Exception ex) { StatusMessage = $"Buffer dissolve: {ex.Message}"; }
@@ -42,6 +43,20 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, r);
         }
         catch (Exception ex) { StatusMessage = $"Centroidy: {ex.Message}"; }
+    }
+
+    public void RunPolesOfInaccessibility()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę poligonów (pole niedostępności)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Pola niedostępności", GeoprocessingOp.Buffer);
+            result.Name = "Pola niedostępności";
+            var r = VectorToolboxService.PolesOfInaccessibility(
+                Document, InputLayer.Id, result.Id, ProjectPoints.ToList());
+            ApplyToolbox(result, r);
+        }
+        catch (Exception ex) { StatusMessage = $"Pole niedostępności: {ex.Message}"; }
     }
 
     public void RunVoronoi()
