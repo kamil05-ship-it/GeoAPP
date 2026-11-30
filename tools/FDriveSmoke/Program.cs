@@ -21,6 +21,49 @@ void Log(string s)
     report.AppendLine(s);
 }
 
+// Synthetic multi-algorithm classification (no F: drive needed)
+if (args.Any(a => a.Equals("--synthetic-cls", StringComparison.OrdinalIgnoreCase)))
+{
+    Log($"GeoAPP synthetic classification smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+    var cloud = new PointCloudBuffer { Name = "synthetic" };
+    var rng = new Random(42);
+    // ground plane + building box + vegetation blob
+    for (int i = 0; i < 8000; i++)
+    {
+        double x = rng.NextDouble() * 40;
+        double y = rng.NextDouble() * 40;
+        cloud.AddWorldPoint(x, y, rng.NextDouble() * 0.08, intensity: 120 + (float)rng.NextDouble() * 40);
+    }
+    for (int i = 0; i < 3000; i++)
+    {
+        double x = 10 + rng.NextDouble() * 8;
+        double y = 10 + rng.NextDouble() * 8;
+        double z = 0.5 + rng.NextDouble() * 12;
+        cloud.AddWorldPoint(x, y, z, intensity: 160 + (float)rng.NextDouble() * 30);
+    }
+    for (int i = 0; i < 4000; i++)
+    {
+        double x = 25 + rng.NextDouble() * 10;
+        double y = 20 + rng.NextDouble() * 10;
+        double z = 0.3 + rng.NextDouble() * 8;
+        cloud.AddWorldPoint(x, y, z, intensity: 40 + (float)rng.NextDouble() * 50);
+    }
+
+    foreach (ClassificationMethodId alg in Enum.GetValues<ClassificationMethodId>())
+    {
+        if (alg == ClassificationMethodId.TrainedModel) continue;
+        var c = new PointCloudBuffer { Name = "copy" };
+        for (int i = 0; i < cloud.Count; i++)
+            c.AddWorldPoint(cloud.OriginX + cloud.X[i], cloud.OriginY + cloud.Y[i], cloud.OriginZ + cloud.Z[i], cloud.Intensity[i]);
+        var res = PointCloudClassifier.Classify(c, alg);
+        Log($"{alg}: {res.Summary}");
+        if (c.Count == 0 || res.Counts.Count == 0)
+            throw new Exception("empty classification for " + alg);
+    }
+    Log("SYNTHETIC_CLS_OK");
+    return 0;
+}
+
 string classifiedLaz = Arg(args, "--classified",
     @"F:\New folder (2)\CHMURY_2000\SKLASYFIKOWANE_POLITECHNIKA\CAR_POLITECHNIKA_10.12.2025_13.20_1.laz");
 string rawLaz = Arg(args, "--raw",
@@ -53,39 +96,63 @@ string modelPath = Path.Combine(outDir, "politechnika-car.geoapp-cls.json");
 await train.Model.SaveAsync(modelPath);
 Log("model=" + modelPath);
 
-// 3) Auto classify raw (or same CAR as proxy if raw huge) with CSF and with model; compare to labels if same file
-Log("\n=== 3) Klasyfikacja automatyczna ===");
+// 3) Auto classify — all built-in methods (+ model); compare to labels when source is labeled
+Log("\n=== 3) Klasyfikacja automatyczna (multi-alg) ===");
 string classifySource = File.Exists(rawLaz) ? rawLaz : classifiedLaz;
-// for agreement we also run CSF on a copy of labeled subsample
 var work = PointCloudLazIo.LoadSync(classifySource, everyNth: 40, maxPoints: 80_000);
-// wipe classes for auto test if coming from labeled
-if (Path.GetFullPath(classifySource) == Path.GetFullPath(classifiedLaz))
+bool sameAsLabeled = Path.GetFullPath(classifySource) == Path.GetFullPath(classifiedLaz);
+byte[]? referenceLabels = sameAsLabeled && work.HasClassification
+    ? (byte[])work.Classification.Clone()
+    : null;
+work.FillClassification(AsprsClassification.Unclassified);
+
+ClassificationMethodId[] algs =
+[
+    ClassificationMethodId.GeoAppHybrid,
+    ClassificationMethodId.CsfHeightIntensity,
+    ClassificationMethodId.ProgressiveMorphological,
+    ClassificationMethodId.SmrfStyle,
+    ClassificationMethodId.ProgressiveTinLite,
+    ClassificationMethodId.EigenGeometric,
+    ClassificationMethodId.HeightStrata,
+    ClassificationMethodId.IntensityHeight,
+];
+foreach (var alg in algs)
 {
-    // keep reference
-    var reference = (byte[])work.Classification.Clone();
-    work.FillClassification(AsprsClassification.Unclassified);
-    var csf = PointCloudClassifier.Classify(work, ClassificationMethodId.CsfHeightIntensity);
-    Log("CSF: " + csf.Summary);
-    // restore for model agreement vs original labels — reload
-    var work2 = PointCloudLazIo.LoadSync(classifiedLaz, everyNth: 40, maxPoints: 80_000);
-    var original = (byte[])work2.Classification.Clone();
+    var clone = PointCloudLazIo.LoadSync(classifySource, everyNth: 40, maxPoints: 80_000);
+    clone.FillClassification(AsprsClassification.Unclassified);
+    var res = PointCloudClassifier.Classify(clone, alg);
+    Log($"{alg}: {res.Summary}");
+    report.AppendLine($"cls_{alg}_ground={res.GroundFraction:F4}");
+    if (referenceLabels is not null)
+    {
+        int okAlg = 0;
+        int n = Math.Min(clone.Count, referenceLabels.Length);
+        for (int i = 0; i < n; i++)
+            if (clone.Classification[i] == referenceLabels[i]) okAlg++;
+        double a = n == 0 ? 0 : okAlg / (double)n;
+        Log($"  agree vs TerraScan: {a:P1}");
+        report.AppendLine($"cls_{alg}_agree={a:F4}");
+    }
+    if (alg == ClassificationMethodId.GeoAppHybrid)
+        work = clone; // keep hybrid result for export / paint
+}
+
+{
+    var work2 = PointCloudLazIo.LoadSync(sameAsLabeled ? classifiedLaz : classifySource, everyNth: 40, maxPoints: 80_000);
+    var original = work2.HasClassification ? (byte[])work2.Classification.Clone() : null;
     work2.FillClassification(AsprsClassification.Unclassified);
     var modelRes = PointCloudClassifier.Classify(work2, ClassificationMethodId.TrainedModel, train.Model);
     Log("Model: " + modelRes.Summary);
-    int ok = 0;
-    for (int i = 0; i < work2.Count; i++)
-        if (work2.Classification[i] == original[i]) ok++;
-    double agree = ok / (double)work2.Count;
-    Log($"Zgodność model vs TerraScan (subsample): {agree:P1}");
-    report.AppendLine($"agreement_model_vs_terrascan={agree:F4}");
-    _ = reference;
-}
-else
-{
-    var csf = PointCloudClassifier.Classify(work, ClassificationMethodId.CsfHeightIntensity);
-    Log("CSF on raw: " + csf.Summary);
-    var modelRes = PointCloudClassifier.Classify(work, ClassificationMethodId.TrainedModel, train.Model);
-    Log("Model on raw: " + modelRes.Summary);
+    if (original is not null)
+    {
+        int ok = 0;
+        for (int i = 0; i < work2.Count; i++)
+            if (work2.Classification[i] == original[i]) ok++;
+        double agree = ok / (double)work2.Count;
+        Log($"Zgodność model vs TerraScan (subsample): {agree:P1}");
+        report.AppendLine($"agreement_model_vs_terrascan={agree:F4}");
+    }
 }
 
 string outLaz = Path.Combine(outDir, "classified_smoke.laz");

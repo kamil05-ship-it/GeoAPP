@@ -187,16 +187,22 @@
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <StackPanel Spacing="2" Width="160">
+                                <StackPanel Spacing="2" Width="230">
                                     <TextBlock Text="Algorytm klasyfikacji" Foreground="Gray" FontSize="10"/>
-                                    <ComboBox ItemsSource="{Binding ClassificationMethods}"
+                                    <ComboBox ItemsSource="{Binding ClassificationMethodOptions}"
                                               SelectedItem="{Binding SelectedClassificationMethod}"
-                                              MinWidth="150" Height="28"
-                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                              MinWidth="220" Height="28"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="pc:ClassificationMethodOption">
+                                                <TextBlock Text="{Binding DisplayName}" Foreground="White"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
                                 </StackPanel>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding ClassifyAutoCommand}"
-                                        ToolTip.Tip="Automatyczna klasyfikacja (CSF-lite / HAG / model)">
+                                        ToolTip.Tip="Automatyczna klasyfikacja (Hybrid★ / PMF* / SMRF* / PTD* / Eigen* / CSF / model)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="🏷" FontSize="18" HorizontalAlignment="Center"/>
                                         <TextBlock Text="Auto klasa" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
@@ -393,7 +399,7 @@
 
         <Border Grid.Row="2" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Foreground="DimGray" FontSize="11"
-                       Text="0.3.4: klasyfikacja + LAZ + składanie continuousScanning · pasek postępu (%) + CPU Parallel (0.3.3)."/>
+                       Text="0.3.5: klasyfikacja Hybrid★/PMF*/SMRF*/PTD*/Eigen* · LAZ · continuousScanning · postęp (%) · CPU Parallel."/>
         </Border>
     </Grid>
 </UserControl>
