@@ -1,3 +1,10 @@
+Nowości w wersji 0.4.2:
+• Produkty gęste z nalotu: dense MVS-lite (siatka IDW + multi-view kolor) → chmura w viewportcie
+• DSM (max Z / komórkę) oraz DTM (klasyfikacja Hybrid★ ASPRS ground + morfologiczne min)
+• Ortofoto z mozaiki RGB dense; eksport LAZ + DSM/DTM (PNG+TFW/ASC) + orto PNG+world + cameras.csv
+• UI: Dense / Eksport; zapis LastDense w drone-flight.json; demo + smoke dense
+
+
 Nowości w wersji 0.4.1:
 • GCP / georeferencja nalotu: import CSV (id,X,Y,Z[,check]) oraz pomiary na zdjęciach (gcp_id,photo,u,v)
 • Wskazanie GCP na zdjęciach z UI (Id + u/v + zaznaczone zdjęcie) oraz przełącznik CHECK/CTRL

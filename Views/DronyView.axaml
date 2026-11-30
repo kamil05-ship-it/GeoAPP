@@ -131,6 +131,30 @@
                         </Grid>
                     </Border>
 
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding BuildDenseCommand}"
+                                        ToolTip.Tip="Dense MVS-lite → chmura + DSM + DTM + ortofoto">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▣" FontSize="18" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Dense" FontSize="10" Foreground="#CE93D8" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ExportProducts_Click"
+                                        ToolTip.Tip="Eksport LAZ / DSM / DTM / orto PNG+world / cameras.csv">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📤" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Eksport" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Produkty gęste" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
                     <Border BorderBrush="#333333" BorderThickness="0,0,0,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" Margin="8,0">
@@ -258,6 +282,7 @@
                         <TextBlock Text="Raport" Foreground="White" FontSize="13" FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding AlignSummary}" Foreground="#AED581" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding GcpSummary}" Foreground="#4FC3F7" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding DenseSummary}" Foreground="#CE93D8" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding MethodHint}" Foreground="#78909C" FontSize="10" TextWrapping="Wrap"/>
                         <TextBox Text="{Binding ReportText}" AcceptsReturn="True" IsReadOnly="True"
                                  Height="220" TextWrapping="Wrap"
@@ -275,7 +300,7 @@
 
         <Border Grid.Row="2" Background="#18181A" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="8,4">
             <TextBlock Foreground="#607D8B" FontSize="11"
-                       Text="Drony 0.4.1 — GCP / check points / Umeyama. Dense / orto / DSM / DTM → 0.4.2"/>
+                       Text="Drony 0.4.2 — dense / DSM / DTM / ortofoto. QA / footprinty / plan lotu → 0.4.3+"/>
         </Border>
     </Grid>
 </UserControl>

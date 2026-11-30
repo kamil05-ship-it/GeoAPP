@@ -6,7 +6,7 @@ using SkiaSharp;
 
 static void Log(string m) => Console.WriteLine(m);
 
-Log($"GeoAPP Drones 0.4.1 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+Log($"GeoAPP Drones 0.4.2 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
 // 1) Synthetic demo (no files)
 var demo = PhotogrammetryAligner.CreateSyntheticDemo();
@@ -123,6 +123,24 @@ var back = DroneFlightSessionStore.Deserialize(bytes);
 Log($"Session JSON: {bytes.Length} B · photos={back.Photos.Count} · sparse={back.SparsePoints.Count} · gcp={back.Gcps.Count}");
 if (back.Photos.Count != photos.Count || back.Gcps.Count != imported.Count)
     throw new Exception("Session round-trip mismatch.");
+
+// 6) Dense / DSM / DTM / orto + export
+var dense = DroneDenseReconstruction.CreateSyntheticDenseDemo();
+Log($"Dense: success={dense.Success} pts={dense.DensePointCount} ground={dense.GroundPointCount}");
+Log($"  {dense.Summary}");
+if (!dense.Success || dense.DensePointCount < 100 || dense.Dsm is null || dense.Dtm is null || dense.Ortho is null)
+    throw new Exception("Dense products failed.");
+if (dense.Dsm.Columns < 8 || dense.Ortho.Width < 8)
+    throw new Exception("DSM/orto grid too small.");
+
+string outDir = Path.Combine(dir, "products");
+var exported = await DroneProductExporter.ExportDenseAsync(dense, outDir);
+await DroneProductExporter.ExportCamerasCsvAsync(align.Cameras, Path.Combine(outDir, "cameras.csv"));
+Log($"Export: {exported.Written.Count} files → {outDir}");
+if (exported.DenseLazPath is null || !File.Exists(exported.DenseLazPath))
+    throw new Exception("dense.laz missing");
+if (exported.OrthoPath is null || !File.Exists(exported.OrthoPath))
+    throw new Exception("ortho.png missing");
 
 Log("SMOKE OK");
 return;
