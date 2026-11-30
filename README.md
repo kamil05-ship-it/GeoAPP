@@ -66,4 +66,8 @@ Moduł **Drony** (`0.4.0`): import zdjęć JPG/TIFF/PNG z **EXIF** i **GNSS** (G
 
 Moduł **Operaty** (`0.5.0`): składanie dokumentacji technicznej z wyników Obliczeń / Rysowania / Analiz — szablony (osnowa, mapa, inwentaryzacja, fotogrametria), spis treści, wstawki protokołów G-7, tabele działek, załączniki, status obiegu i historia wersji w archiwum `.prj`. Eksport **PDF / DOCX / RTF**. Inspiracja C-Geo / Geonet — nie ogólny word-processor i nie port 1:1.
 
+## Usługi sieciowe GUGiK / WFS (0.5.1+)
+
+W **Rysowaniu**: katalog wbudowanych usług Geoportal (WMS/WMTS/WFS), klient **WFS** (GetCapabilities / GetFeature → warstwy wektorowe), cache i limit zapytań, opcjonalny klucz API w ustawieniach, kontrola schematów/endpointów, eksport GML/GeoJSON. Inspiracja przeglądarki warstw QGIS — nie port 1:1.
+
 Vibecoded!

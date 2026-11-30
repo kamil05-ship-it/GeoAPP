@@ -298,4 +298,38 @@ public partial class RysowanieView : UserControl
         });
         return file?.TryGetLocalPath();
     }
+
+    private async void WfsCapabilities_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not null) await Vm.CheckWfsCapabilitiesAsync();
+    }
+
+    private async void WfsFetchView_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not null) await Vm.FetchWfsInViewAsync();
+    }
+
+    private async void WfsFetchEgib_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not null) await Vm.FetchEgibInProjectExtentAsync();
+    }
+
+    private void WfsClearCache_Click(object? sender, RoutedEventArgs e) => Vm?.ClearWfsCache();
+
+    private async void WfsExport_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickSaveAsync("wfs_warstwa", ["gml", "geojson", "json"]);
+        if (path is null) return;
+        if (path.EndsWith(".gml", StringComparison.OrdinalIgnoreCase) ||
+            path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+            Vm.ExportLastWfsGml(path);
+        else
+            Vm.ExportWfsLayerShp(path);
+    }
+
+    private async void WfsSchemaCheck_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not null) await Vm.CheckSchemaEndpointsAsync();
+    }
 }

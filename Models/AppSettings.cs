@@ -16,4 +16,7 @@ public class AppSettings
     public bool IsVSyncEnabled { get; set; } = false;
     public string LanguageCode { get; set; } = "pl-PL";
     public string DecimalSeparator { get; set; } = ",";
+
+    /// <summary>Opcjonalny klucz API do usług sieciowych (WFS/WMS) — bez hardcode w kodzie.</summary>
+    public string NetworkApiKey { get; set; } = "";
 }

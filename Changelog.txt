@@ -1,3 +1,10 @@
+Nowości w wersji 0.5.1:
+• Katalog usług Geoportal (WMS/WMTS/WFS) w Rysowaniu + klient WFS GetCapabilities/GetFeature
+• Warstwy wektorowe z bbox widoku / EGiB działki; cache, limit COUNT, klucz API w ustawieniach
+• Kontrola schematów GUGiK + probe endpointów katalogu; eksport GML/GeoJSON
+• Smoke offline tools/WfsSmoke (mock capabilities + GML)
+
+
 Nowości w wersji 0.5.0:
 • Moduł Operaty: kreator (osnowa / mapa / inwentaryzacja / fotogrametria), metadane, spis treści
 • Archiwum operatów w .prj (operaty/index.json + docs), status szkic/do podpisu/archiwum, historia wersji
