@@ -64,6 +64,8 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void LayerStats_Click(object? sender, RoutedEventArgs e) => Vm?.RunLayerStatistics();
     private void AllLayerStats_Click(object? sender, RoutedEventArgs e) => Vm?.RunAllLayerStatistics();
     private void Contours_Click(object? sender, RoutedEventArgs e) => Vm?.RunContours();
+    private void Dem_Click(object? sender, RoutedEventArgs e) => Vm?.RunBuildDem();
+    private void Zonal_Click(object? sender, RoutedEventArgs e) => Vm?.RunZonalStatistics();
 
     private void Buffer_Click(object? sender, RoutedEventArgs e) => Vm?.RunBuffer();
     private void Intersect_Click(object? sender, RoutedEventArgs e) => Vm?.RunIntersection();

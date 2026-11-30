@@ -199,6 +199,20 @@
                                         <TextBlock Text="Warstwice" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Dem_Click" ToolTip.Tip="DEM/DSM lite z punktów (IDW) + sampling H + nachylenie">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⛰" FontSize="18" HorizontalAlignment="Center" Foreground="#A1887F"/>
+                                        <TextBlock Text="DEM/H" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Zonal_Click" ToolTip.Tip="Zonal statistics — H w poligonach/działkach (jak QGIS)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▦" FontSize="18" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Zonal" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2">
                                     <TextBlock Text="Interwał H [m]" FontSize="10" Foreground="Gray"/>
                                     <NumericUpDown Width="90" Minimum="0.01" Maximum="10000"
@@ -206,7 +220,7 @@
                                                    Value="{Binding ContourIntervalMeters}"/>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Statystyki / warstwice" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Statystyki / H / zonal" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

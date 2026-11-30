@@ -116,4 +116,75 @@ public partial class AnalizyPrzestrzenneViewModel
             StatusMessage = $"Warstwice: {ex.Message}";
         }
     }
+
+    private HeightGrid? _lastDem;
+
+    public void RunBuildDem()
+    {
+        try
+        {
+            _lastDem = DemHeightService.BuildIdwGrid(ProjectPoints.ToList());
+            var rows = new List<AnalysisResultRow>();
+            rows.AddRange(DemHeightService.GridSummary(_lastDem));
+            rows.AddRange(DemHeightService.SlopeAspectSummary(_lastDem));
+            rows.AddRange(DemHeightService.SamplePointsOnGrid(_lastDem, ProjectPoints.ToList()));
+
+            Results.Clear();
+            ClearHighlights();
+            foreach (AnalysisResultRow row in rows)
+            {
+                row.IsHighlighted = true;
+                Results.Add(row);
+            }
+
+            SummaryText =
+                $"DEM IDW: {_lastDem.Columns}×{_lastDem.Rows}, cell={_lastDem.CellSize:F2} m, H {_lastDem.MinH:F2}…{_lastDem.MaxH:F2}.";
+            StatusMessage = SummaryText;
+            SelectedResult = Results.FirstOrDefault();
+            RequestMapInvalidate();
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"DEM: {ex.Message}";
+        }
+    }
+
+    public void RunZonalStatistics()
+    {
+        try
+        {
+            if (InputLayer is null)
+            {
+                StatusMessage = "Wybierz warstwę stref (poligony / działki).";
+                return;
+            }
+
+            HeightGrid? dem = _lastDem;
+            if (dem is null && ProjectPoints.Count >= 3)
+                dem = DemHeightService.BuildIdwGrid(ProjectPoints.ToList());
+
+            var rows = ZonalStatisticsService.ComputeForZones(
+                Document, InputLayer.Id, dem, ProjectPoints.ToList());
+
+            Results.Clear();
+            ClearHighlights();
+            foreach (AnalysisResultRow row in rows)
+            {
+                if (!string.IsNullOrEmpty(row.ParcelId)) HighlightedParcelIds.Add(row.ParcelId);
+                if (!string.IsNullOrEmpty(row.EntityId)) HighlightedEntityIds.Add(row.EntityId);
+                row.IsHighlighted = true;
+                Results.Add(row);
+            }
+
+            SummaryText = $"Zonal statistics: {rows.Count} stref (warstwa „{InputLayer.Name}”).";
+            StatusMessage = SummaryText;
+            SelectedResult = Results.FirstOrDefault();
+            RequestMapInvalidate();
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Zonal: {ex.Message}";
+        }
+    }
 }
+

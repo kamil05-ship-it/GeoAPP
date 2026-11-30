@@ -1,8 +1,10 @@
-Nowości w wersji 0.2.3 (Analizy — statystyki i warstwice):
-• Statystyki warstwy wektorowej (liczebność, sumy/średnie długości i powierzchni, BBox, H min/max/śr. dla punktów)
+Nowości w wersji 0.2.3 (Analizy — QGIS-parity start: stats / warstwice / DEM / zonal):
+• Statystyki warstwy wektorowej (liczebność, sumy/średnie długości i powierzchni, BBox, H min/max/śr.)
 • Statystyki wszystkich warstw zbiorczo
-• Warstwice / izoliny z punktów projektu z H (siatka IDW + marching squares), interwał wysokości
-• Warstwa wynikowa „Warstwice” + tabela wyników
+• Warstwice / izoliny z punktów z H (IDW + marching squares), interwał wysokości
+• DEM/DSM lite z punktów (siatka IDW): summary H, sampling w punktach, nachylenie %
+• Zonal statistics — min/mean/max/count H w poligonach/działkach (jak Zonal statistics QGIS)
+• Warstwa „Warstwice” + tabela wyników + smoke
 
 Nowości w wersji 0.3.9:
 • Zapis chmury wynikowej do archiwum projektu (.prj): LAZ + opcjonalna trajektoria CSV w scanning/
