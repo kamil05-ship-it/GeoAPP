@@ -365,6 +365,9 @@
                         <TextBlock Text="Tekst / działka / offset" FontWeight="Bold" Foreground="White"/>
                         <TextBox PlaceholderText="Tekst" Text="{Binding PendingText}"/>
                         <TextBox PlaceholderText="Nr działki" Text="{Binding PendingParcelNumber}"/>
+                        <Button Content="Raport działek → Analizy"
+                                Click="ParcelReportAnalizy_Click"
+                                ToolTip.Tip="Zapisuje rysunek i otwiera Analizy z raportem działek (bez duplikacji logiki)"/>
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <TextBlock Text="Offset [m]" Foreground="Gray" VerticalAlignment="Center"/>
                             <NumericUpDown Width="100" Value="{Binding OffsetDistance}"/>

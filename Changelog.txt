@@ -1,3 +1,13 @@
+Nowości w wersji 0.2.10 (Analizy / Rysowanie — domknięcie kandydatów 0.1–0.3):
+• Bufor jednostronny / dwustronny dla linii (Lewa / Prawa / Dwustronny — wzorzec QGIS Buffer side)
+• Bufor+dissolve respektuje stronę; dissolve overlaps już wcześniej (0.2.6) — checklista domknięta
+• Pole niedostępności (siatka + doprecyzowanie; wzorzec QGIS/Polylabel, nie port 1:1)
+• Topologia działek: wspólne wierzchołki w tolerancji snap + walidacja samoprzecięć/powierzchni
+• Rysowanie → „Raport działek → Analizy” (bez duplikacji silnika raportu)
+• Smoke: sided buffer, poles, snap topologii
+• Kandydaci kosztowni Skanowania (pełne LIO+IMU, pose-graph g2o) pozostają otwarte
+
+
 Nowości w wersji 0.4.3:
 • QA nalotu: mapa pokrycia / GSD / overlap, residuals GCP+check, DSM↔osnowa, protokół TXT/CSV
 • Footprinty + trajektoria → warstwy Rysowania; ortofoto → raster podkładu (PNG+world)

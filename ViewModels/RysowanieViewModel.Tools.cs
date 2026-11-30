@@ -546,19 +546,24 @@ public partial class RysowanieViewModel
 
     private void CommitParcel()
     {
-        if (DrawingGeometry.HasSelfIntersection(RubberBandVertices))
+        double snapTol = Math.Max(0.01, Document.SnapTolerancePixels * Viewport.MetersPerPixel);
+        ParcelTopology.SnapResult snapped = ParcelTopology.SnapSharedVertices(
+            RubberBandVertices, Document.Parcels, snapTol);
+        IReadOnlyList<MapVertex> ring = snapped.Vertices;
+
+        if (!ParcelTopology.TryValidateParcelRing(ring, out string error))
         {
-            StatusMessage = "Działka ma samoprzecięcia — popraw wierzchołki.";
+            StatusMessage = error;
             return;
         }
 
         DrawingLayer? parcelLayer = Document.Layers.FirstOrDefault(l =>
             l.Name.Contains("Dział", StringComparison.OrdinalIgnoreCase)) ?? Document.ActiveLayer();
         var linked = new List<string?>();
-        foreach (MapVertex v in RubberBandVertices)
+        foreach (MapVertex v in ring)
         {
             string? num = null;
-            double best = Document.SnapTolerancePixels * Viewport.MetersPerPixel;
+            double best = snapTol;
             foreach (SurveyPoint sp in ProjectPoints)
             {
                 if (!TryParsePoint(sp, out MapVertex pv)) continue;
@@ -578,11 +583,12 @@ public partial class RysowanieViewModel
         {
             Number = PendingParcelNumber,
             LayerId = parcelLayer?.Id ?? RequireActiveLayerId(),
-            Vertices = RubberBandVertices.Select(v => v.Clone()).ToList(),
+            Vertices = ring.Select(v => v.Clone()).ToList(),
             LinkedPointNumbers = linked
         });
         ClearRubber();
-        StatusMessage = $"Dodano działkę {PendingParcelNumber}.";
+        string topo = snapped.SnappedCount > 0 ? $" {snapped.Message}" : "";
+        StatusMessage = $"Dodano działkę {PendingParcelNumber}.{topo}";
     }
 
     private void CommitEntity(DrawingEntity entity)
