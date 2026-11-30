@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.1:
+• Automatyzacja batch: WorkflowTemplate (whitelist kroków), WorkflowCatalog, WorkflowRunner (progress/cancel/log)
+• Kroki: ImportPointsCsv, BuildTinFromPoints, ComputeSection, ExportOperatPdf, RunParcelTable, AlignEpochsDemo
+• Panel Workflow w Operaty, eksport/import szablonu JSON; smoke tools/WorkflowSmoke (--workflow=)
+
+
 Nowości w wersji 0.7.0:
 • Wymiana branżowa: LandXML lite (import/export punktów, działek, osi, TIN), IFC-lite, CityJSON LOD0-1
 • Słownik atrybutów ExchangeAttributeMap, raport strat ExchangeLossReport

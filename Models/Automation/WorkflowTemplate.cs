@@ -1,0 +1,62 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace GeoAPP.Models.Automation;
+
+public static class WorkflowStepIds
+{
+    public const string ImportPointsCsv = "ImportPointsCsv";
+    public const string BuildTinFromPoints = "BuildTinFromPoints";
+    public const string ComputeSection = "ComputeSection";
+    public const string ExportOperatPdf = "ExportOperatPdf";
+    public const string RunParcelTable = "RunParcelTable";
+    public const string AlignEpochsDemo = "AlignEpochsDemo";
+
+    public static readonly HashSet<string> Whitelist = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ImportPointsCsv,
+        BuildTinFromPoints,
+        ComputeSection,
+        ExportOperatPdf,
+        RunParcelTable,
+        AlignEpochsDemo
+    };
+
+    public static bool IsAllowed(string id) =>
+        !string.IsNullOrWhiteSpace(id) && Whitelist.Contains(id.Trim());
+}
+
+public sealed class WorkflowStep
+{
+    public string StepId { get; set; } = "";
+    public Dictionary<string, string> Parameters { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class WorkflowTemplate
+{
+    public int SchemaVersion { get; set; } = 1;
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = "Workflow";
+    public string Description { get; set; } = "";
+    public List<WorkflowStep> Steps { get; set; } = [];
+
+    public void Validate()
+    {
+        if (Steps.Count == 0)
+            throw new InvalidOperationException("Workflow wymaga co najmniej jednego kroku.");
+        foreach (WorkflowStep s in Steps)
+        {
+            if (!WorkflowStepIds.IsAllowed(s.StepId))
+                throw new InvalidOperationException($"Krok niedozwolony: {s.StepId}");
+        }
+    }
+
+    public static WorkflowTemplate FromSteps(string name, IEnumerable<string> stepIds) =>
+        new()
+        {
+            Name = name,
+            Steps = stepIds.Where(WorkflowStepIds.IsAllowed)
+                .Select(id => new WorkflowStep { StepId = id }).ToList()
+        };
+}

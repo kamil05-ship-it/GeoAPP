@@ -80,4 +80,8 @@ Od **0.6.1**: **Monitoring epok** — rejestr pomiarów w czasie, wyrównanie ch
 
 **Rysowanie → Wymiana branżowa**: **LandXML** lite (punkty, działki, osie, TIN), **IFC-lite** (IfcSite/Building/CartesianPoint), **CityJSON** LOD0-1. Subsety zgodne z workflow drogowym/kolejowym/budowlanym — inspiracja Revit/Civil3D/QGIS, nie port 1:1. Smoke: `tools/ExchangeSmoke`.
 
+## Automatyzacja workflow (0.7.1)
+
+**Operaty → Automatyzacja**: szablony kroków na whiteliście (import punktów, TIN, przekrój, PDF operatu, tabela działek, demo epok MLS). Eksport/import JSON. CLI: `dotnet run --project tools/WorkflowSmoke -- --workflow=plik.json`.
+
 Vibecoded!
