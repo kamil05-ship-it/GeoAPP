@@ -1,3 +1,12 @@
+Nowości w wersji 0.3.5:
+• Więcej algorytmów klasyfikacji chmur w Skanery (combo z opisami + ★ zalecane)
+• ★ GeoAPP Hybrid: CSF grunt + cechy własne PCA (planarity/scattering) + intensywność + morfologia
+• PMF* (Progressive Morphological Filter, Zhang) — rosnące okno + HAG/intensywność (nie port 1:1)
+• SMRF* (Simple Morphological Filter, Pingel) — próg od nachylenia + strata ASPRS
+• PTD* (Progressive TIN densify lite, Axelsson-style) — nasiona + zagęszczanie powierzchni
+• Eigen* — cechy geometryczne PCA w sąsiedztwie (Weinmann/Hackel-style) + HAG
+• Zachowane: CSF-lite, warstwy HAG, intensywność+HAG, model użytkownika
+
 Nowości w wersji 0.3.4:
 • Import/eksport LAZ (LASzip) z kanałem klasyfikacji ASPRS; kolorowanie widoku wg klasy
 • Klasyfikacja automatyczna: CSF-lite + HAG + intensywność, warstwy wysokości, intensywność+HAG

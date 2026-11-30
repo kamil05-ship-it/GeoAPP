@@ -31,7 +31,7 @@ public partial class SkaneryViewModel : ViewModelBase
     public Array ScannerKinds { get; } = Enum.GetValues(typeof(ScannerKind));
     public Array ColorModes { get; } = Enum.GetValues(typeof(PointCloudColorMode));
     public Array TlsRegistrationModes { get; } = Enum.GetValues(typeof(TlsRegistrationMode));
-    public Array ClassificationMethods { get; } = Enum.GetValues(typeof(ClassificationMethodId));
+    public IReadOnlyList<ClassificationMethodOption> ClassificationMethodOptions { get; } = ClassificationMethodCatalog.Methods;
     public IReadOnlyList<ClassificationPaletteItem> ClassPalette { get; } = AsprsClassification.Palette;
     public IReadOnlyList<PipelineMethodOption> LioMethodOptions { get; } = PipelineMethodCatalog.LioMethods;
     public IReadOnlyList<PipelineMethodOption> SlamMethodOptions { get; } = PipelineMethodCatalog.SlamMethods;
@@ -63,9 +63,9 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private bool _isFineTuneMode;
     [ObservableProperty] private string _fineTuneSummary = "";
     [ObservableProperty] private string _methodHint =
-        "★ Hybrid LIO + Pose-graph. 0.3.4: klasyfikacja + składanie continuousScanning (+ pasek postępu z 0.3.3).";
+        "★ Hybrid LIO + Pose-graph. 0.3.5: więcej algorytmów klasyfikacji (PMF*/SMRF*/PTD*/Eigen*/Hybrid★).";
     [ObservableProperty] private string _computeBackendLabel = PointCloudCompute.BackendName;
-    [ObservableProperty] private ClassificationMethodId _selectedClassificationMethod = ClassificationMethodId.CsfHeightIntensity;
+    [ObservableProperty] private ClassificationMethodOption _selectedClassificationMethod = ClassificationMethodCatalog.Default;
     [ObservableProperty] private ClassificationPaletteItem _selectedPaintClass = AsprsClassification.Palette[1];
     [ObservableProperty] private double _paintRadiusMeters = 2.0;
     [ObservableProperty] private double _paintHalfHeightMeters = 3.0;
@@ -82,15 +82,18 @@ public partial class SkaneryViewModel : ViewModelBase
     partial void OnShowProcessedChanged(bool value) => PushActiveCloudToViewport();
     partial void OnSelectedLioMethodChanged(PipelineMethodOption value) => RefreshMethodHint();
     partial void OnSelectedSlamMethodChanged(PipelineMethodOption value) => RefreshMethodHint();
+    partial void OnSelectedClassificationMethodChanged(ClassificationMethodOption value) => RefreshMethodHint();
 
     private void RefreshMethodHint()
     {
         string lio = SelectedLioMethod?.Description ?? "";
         string slam = SelectedSlamMethod?.Description ?? "";
+        string cls = SelectedClassificationMethod?.Description ?? "";
         bool best = (SelectedLioMethod?.IsRecommended ?? false) && (SelectedSlamMethod?.IsRecommended ?? false);
-        MethodHint = best
+        string head = best
             ? "★ Zestaw zalecany (najlepsza jakość domyślna).\n" + lio + "\n" + slam
             : lio + "\n" + slam;
+        MethodHint = string.IsNullOrWhiteSpace(cls) ? head : head + "\n\nKlasyfikacja: " + cls;
     }
 
     private void ApplyRenderSettings()
@@ -701,16 +704,16 @@ public partial class SkaneryViewModel : ViewModelBase
         IsBusy = true;
         try
         {
-            if (SelectedClassificationMethod == ClassificationMethodId.TrainedModel && _userModel is null)
+            var methodId = SelectedClassificationMethod?.Id ?? ClassificationMethodId.GeoAppHybrid;
+            if (methodId == ClassificationMethodId.TrainedModel && _userModel is null)
             {
                 StatusText = "Brak modelu — wczytaj lub wytrenuj.";
                 return;
             }
             var progress = new Progress<string>(msg => { StatusText = msg; AppendLog(msg); });
-            var method = SelectedClassificationMethod;
             var model = _userModel;
             var result = await Task.Run(() =>
-                PointCloudClassifier.Classify(cloud, method, model, progress: progress), _processCts?.Token ?? default)
+                PointCloudClassifier.Classify(cloud, methodId, model, progress: progress), _processCts?.Token ?? default)
                 .ConfigureAwait(true);
             ClassificationSummary = result.Summary;
             ColorMode = PointCloudColorMode.Classification;
@@ -798,7 +801,7 @@ public partial class SkaneryViewModel : ViewModelBase
         {
             _userModel = await ClassificationModel.LoadAsync(path).ConfigureAwait(true);
             ModelSummary = $"Model „{_userModel.Name}”: drzewa={_userModel.Trees.Count}, acc≈{_userModel.TrainAccuracy:P1}";
-            SelectedClassificationMethod = ClassificationMethodId.TrainedModel;
+            SelectedClassificationMethod = ClassificationMethodCatalog.Find(ClassificationMethodId.TrainedModel);
             StatusText = ModelSummary;
             AppendLog(ModelSummary);
         }

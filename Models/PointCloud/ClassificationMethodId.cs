@@ -2,12 +2,22 @@ namespace GeoAPP.Models.PointCloud;
 
 public enum ClassificationMethodId
 {
+    /// <summary>★ CSF grunt + cechy własności (planarity) + intensywność — zalecane.</summary>
+    GeoAppHybrid = 0,
     /// <summary>CSF-lite ground + height strata + intensity (built-in).</summary>
-    CsfHeightIntensity = 0,
+    CsfHeightIntensity = 1,
     /// <summary>Prosty podział wysokości względem lokalnego minimum Z.</summary>
-    HeightStrata = 1,
+    HeightStrata = 2,
     /// <summary>Próg intensywności + wysokość (nawierzchnia / roślinność).</summary>
-    IntensityHeight = 2,
+    IntensityHeight = 3,
+    /// <summary>PMF* — Progressive Morphological Filter (Zhang) z HAG/intensywnością.</summary>
+    ProgressiveMorphological = 4,
+    /// <summary>SMRF* — Simple Morphological Filter (Pingel) + strata GeoAPP.</summary>
+    SmrfStyle = 5,
+    /// <summary>PTD* — Progressive TIN Densification lite (Axelsson-style) + intensywność.</summary>
+    ProgressiveTinLite = 6,
+    /// <summary>Eigen* — cechy geometryczne PCA w sąsiedztwie (Weinmann/Hackel-style).</summary>
+    EigenGeometric = 7,
     /// <summary>Wczytany / wytrenowany model użytkownika (ensemble drzew).</summary>
-    TrainedModel = 3,
+    TrainedModel = 8,
 }

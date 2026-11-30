@@ -7,8 +7,8 @@ using GeoAPP.Models.PointCloud;
 namespace GeoAPP.Services.PointCloud;
 
 /// <summary>
-/// Automatyczna klasyfikacja: CSF-lite grunt + warstwy wysokości / intensywność,
-/// oraz aplikacja wytrenowanego modelu użytkownika.
+/// Automatyczna klasyfikacja chmur: CSF / PMF* / SMRF* / PTD* / Eigen* / Hybrid★
+/// oraz model użytkownika. Warianty * = inspiracja open-source z udoskonaleniami GeoAPP (nie port 1:1).
 /// </summary>
 public static class PointCloudClassifier
 {
@@ -37,8 +37,16 @@ public static class PointCloudClassifier
         {
             ClassificationMethodId.HeightStrata => ClassifyHeightStrata(cloud, cellSizeMeters, ct),
             ClassificationMethodId.IntensityHeight => ClassifyIntensityHeight(cloud, cellSizeMeters, ct),
-            ClassificationMethodId.TrainedModel => ClassifyWithModel(cloud, model ?? throw new InvalidOperationException("Brak modelu."), cellSizeMeters, ct),
-            _ => ClassifyCsfHeightIntensity(cloud, cellSizeMeters, clothResolution, rigidness, ct)
+            ClassificationMethodId.CsfHeightIntensity =>
+                ClassifyCsfHeightIntensity(cloud, cellSizeMeters, clothResolution, rigidness, ct),
+            ClassificationMethodId.ProgressiveMorphological =>
+                ClassifyProgressiveMorphological(cloud, cellSizeMeters, ct),
+            ClassificationMethodId.SmrfStyle => ClassifySmrfStyle(cloud, cellSizeMeters, ct),
+            ClassificationMethodId.ProgressiveTinLite => ClassifyProgressiveTinLite(cloud, cellSizeMeters, ct),
+            ClassificationMethodId.EigenGeometric => ClassifyEigenGeometric(cloud, cellSizeMeters, ct),
+            ClassificationMethodId.TrainedModel =>
+                ClassifyWithModel(cloud, model ?? throw new InvalidOperationException("Brak modelu."), cellSizeMeters, ct),
+            _ => ClassifyGeoAppHybrid(cloud, cellSizeMeters, clothResolution, rigidness, ct)
         };
 
         progress?.Report(result.Summary);
@@ -145,14 +153,72 @@ public static class PointCloudClassifier
         return tot == 0 ? 0 : ok / (double)tot;
     }
 
+    // ── algorithms ──────────────────────────────────────────────────────────
+
+    /// <summary>★ Hybrid: CSF ground + eigenvalue features above ground + intensity + morphology.</summary>
+    private static Result ClassifyGeoAppHybrid(
+        PointCloudBuffer cloud, double cellSize, double clothRes, double rigidness, CancellationToken ct)
+    {
+        byte[]? existing = Snapshot(cloud);
+        var dem = BuildMinZDem(cloud, Math.Max(0.5, clothRes));
+        SoftenDem(dem, iterations: (int)Math.Clamp(rigidness, 1, 5));
+        float medI = MedianIntensity(cloud);
+        var eigen = ComputeEigenFeatures(cloud, neighborCell: Math.Max(1.0, cellSize * 0.75), ct);
+
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
+            if (!TrySampleDem(dem, x, y, out double gz))
+            {
+                cloud.Classification[i] = AsprsClassification.Unclassified;
+                continue;
+            }
+            double hag = z - gz;
+            float inten = cloud.Intensity[i];
+            float plan = eigen.Planarity[i];
+            float scat = eigen.Scattering[i];
+
+            if (hag < -0.35)
+                cloud.Classification[i] = AsprsClassification.LowPointNoise;
+            else if (hag <= 0.4)
+                cloud.Classification[i] = inten >= medI * 1.12f
+                    ? AsprsClassification.RoadSurface
+                    : AsprsClassification.Ground;
+            else if (hag <= 1.2)
+                cloud.Classification[i] = scat > 0.25f || inten < medI * 0.75f
+                    ? AsprsClassification.LowVegetation
+                    : AsprsClassification.Building;
+            else if (hag <= 3.5)
+                cloud.Classification[i] = plan > 0.55f && scat < 0.2f
+                    ? AsprsClassification.Building
+                    : AsprsClassification.MediumVegetation;
+            else if (hag <= 40)
+            {
+                if (plan > 0.45f && scat < 0.22f && inten >= medI * 0.7f)
+                    cloud.Classification[i] = AsprsClassification.Building;
+                else if (inten < medI * 0.9f || scat > 0.18f)
+                    cloud.Classification[i] = AsprsClassification.HighVegetation;
+                else
+                    cloud.Classification[i] = AsprsClassification.Building;
+            }
+            else
+                cloud.Classification[i] = AsprsClassification.HighNoise;
+        }
+
+        MorphologicalCleanup(cloud, cellSize);
+        return Finish(cloud, existing, "★ Hybrid CSF+Eigen+intensywność");
+    }
+
     private static Result ClassifyCsfHeightIntensity(
         PointCloudBuffer cloud, double cellSize, double clothRes, double rigidness, CancellationToken ct)
     {
-        byte[]? existing = cloud.HasClassification ? (byte[])cloud.Classification.Clone() : null;
+        byte[]? existing = Snapshot(cloud);
         var dem = BuildMinZDem(cloud, Math.Max(0.5, clothRes));
         SoftenDem(dem, iterations: (int)Math.Clamp(rigidness, 1, 5));
 
-        // CSF-lite: punkty blisko „sukna” = grunt; reszta wg HAG + intensywność
         float medI = MedianIntensity(cloud);
         for (int i = 0; i < cloud.Count; i++)
         {
@@ -186,14 +252,218 @@ public static class PointCloudClassifier
                 cloud.Classification[i] = AsprsClassification.HighNoise;
         }
 
-        // morfologia: izolowane punkty „budynek” wśród roślinności → roślinność
         MorphologicalCleanup(cloud, cellSize);
         return Finish(cloud, existing, "CSF-lite + HAG + intensywność");
     }
 
+    /// <summary>
+    /// PMF* (Zhang): progressive morphological opening of min-Z surface with growing window + dh.
+    /// Improvements: ASPRS HAG strata, intensity→road, morphological building/veg cleanup.
+    /// </summary>
+    private static Result ClassifyProgressiveMorphological(PointCloudBuffer cloud, double cellSize, CancellationToken ct)
+    {
+        byte[]? existing = Snapshot(cloud);
+        double baseCell = Math.Max(0.75, cellSize * 0.5);
+        var dem = BuildMinZDem(cloud, baseCell);
+        // working surface starts as min-Z
+        var surface = (double[])dem.MinZ.Clone();
+        var isGround = new bool[cloud.Count];
+
+        // progressive windows (in cells) — Zhang-style growth
+        int[] windows = [1, 2, 3, 5, 7, 11, 15];
+        double dh0 = 0.25;
+        double dhMax = 2.8;
+        double s = 1.15; // height threshold growth with window
+
+        foreach (int w in windows)
+        {
+            ct.ThrowIfCancellationRequested();
+            MorphologicalOpen(surface, dem.Has, dem.W, dem.H, w);
+            double dh = Math.Min(dhMax, dh0 + s * (w * dem.Cell) * 0.08);
+
+            for (int i = 0; i < cloud.Count; i++)
+            {
+                if (isGround[i]) continue;
+                double x = cloud.OriginX + cloud.X[i];
+                double y = cloud.OriginY + cloud.Y[i];
+                double z = cloud.OriginZ + cloud.Z[i];
+                if (!TrySampleSurface(dem, surface, x, y, out double sz)) continue;
+                if (z - sz <= dh)
+                    isGround[i] = true;
+            }
+        }
+
+        // rebuild ground DEM from accepted ground points for HAG strata
+        var groundDem = BuildMaskedMinZDem(cloud, isGround, Math.Max(1.0, cellSize));
+        float medI = MedianIntensity(cloud);
+        AssignHagStrataFromGroundMask(cloud, isGround, groundDem, medI, ct);
+        MorphologicalCleanup(cloud, cellSize);
+        return Finish(cloud, existing, "PMF* + HAG + intensywność");
+    }
+
+    /// <summary>
+    /// SMRF* (Pingel): morphological open + slope-dependent elevation threshold.
+    /// Improvements: GeoAPP ASPRS classes via HAG/intensity.
+    /// </summary>
+    private static Result ClassifySmrfStyle(PointCloudBuffer cloud, double cellSize, CancellationToken ct)
+    {
+        byte[]? existing = Snapshot(cloud);
+        double baseCell = Math.Max(0.8, cellSize * 0.55);
+        var dem = BuildMinZDem(cloud, baseCell);
+        var surface = (double[])dem.MinZ.Clone();
+        int win = Math.Clamp((int)Math.Round(3.0 / dem.Cell), 2, 12);
+        MorphologicalOpen(surface, dem.Has, dem.W, dem.H, win);
+
+        double slope = 0.18; // ~10°
+        double intercept = 0.20;
+        var isGround = new bool[cloud.Count];
+
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
+            if (!TrySampleSurface(dem, surface, x, y, out double sz)) continue;
+            // local window distance proxy: half window in meters
+            double winM = win * dem.Cell * 0.5;
+            double thresh = intercept + slope * winM;
+            if (z - sz <= thresh)
+                isGround[i] = true;
+        }
+
+        var groundDem = BuildMaskedMinZDem(cloud, isGround, Math.Max(1.0, cellSize));
+        float medI = MedianIntensity(cloud);
+        AssignHagStrataFromGroundMask(cloud, isGround, groundDem, medI, ct);
+        MorphologicalCleanup(cloud, cellSize);
+        return Finish(cloud, existing, "SMRF* + HAG + intensywność");
+    }
+
+    /// <summary>
+    /// PTD* lite (Axelsson): seed low points → progressive densification against surface.
+    /// Improvements: multi-pass DEM densify + intensity road cue (no full TIN mesh).
+    /// </summary>
+    private static Result ClassifyProgressiveTinLite(PointCloudBuffer cloud, double cellSize, CancellationToken ct)
+    {
+        byte[]? existing = Snapshot(cloud);
+        // coarse seeds: lowest points in large cells
+        double seedCell = Math.Max(4.0, cellSize * 2.5);
+        var seedDem = BuildMinZDem(cloud, seedCell);
+        var isGround = new bool[cloud.Count];
+
+        // seed: points within 0.15 m of coarse min-Z
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
+            if (!TrySampleDem(seedDem, x, y, out double gz)) continue;
+            if (z - gz <= 0.15)
+                isGround[i] = true;
+        }
+
+        // progressive densify: finer cells, accept if close to current ground surface & mild slope
+        double[] densifyCells = [seedCell * 0.55, Math.Max(1.2, cellSize), Math.Max(0.8, cellSize * 0.6)];
+        double[] maxDist = [0.55, 0.35, 0.22];
+        double[] maxSlope = [0.45, 0.35, 0.28];
+
+        for (int pass = 0; pass < densifyCells.Length; pass++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var gDem = BuildMaskedMinZDem(cloud, isGround, densifyCells[pass]);
+            SoftenDem(gDem, iterations: 1);
+            for (int i = 0; i < cloud.Count; i++)
+            {
+                if (isGround[i]) continue;
+                double x = cloud.OriginX + cloud.X[i];
+                double y = cloud.OriginY + cloud.Y[i];
+                double z = cloud.OriginZ + cloud.Z[i];
+                if (!TrySampleDem(gDem, x, y, out double gz)) continue;
+                double dz = z - gz;
+                if (dz < -0.4 || dz > maxDist[pass]) continue;
+                // slope via neighbour cells
+                if (!TryLocalSlope(gDem, x, y, out double slope) || slope > maxSlope[pass]) continue;
+                isGround[i] = true;
+            }
+        }
+
+        var groundDem = BuildMaskedMinZDem(cloud, isGround, Math.Max(1.0, cellSize));
+        float medI = MedianIntensity(cloud);
+        AssignHagStrataFromGroundMask(cloud, isGround, groundDem, medI, ct);
+        MorphologicalCleanup(cloud, cellSize);
+        return Finish(cloud, existing, "PTD* densify + HAG + intensywność");
+    }
+
+    /// <summary>
+    /// Eigen*: PCA neighborhood features (planarity/scattering) + HAG for ASPRS classes.
+    /// Inspiration: Weinmann / Hackel geometric feature pipelines — not a 1:1 port.
+    /// </summary>
+    private static Result ClassifyEigenGeometric(PointCloudBuffer cloud, double cellSize, CancellationToken ct)
+    {
+        byte[]? existing = Snapshot(cloud);
+        var dem = BuildMinZDem(cloud, Math.Max(1.0, cellSize));
+        SoftenDem(dem, iterations: 2);
+        float medI = MedianIntensity(cloud);
+        var eigen = ComputeEigenFeatures(cloud, neighborCell: Math.Max(1.0, cellSize * 0.8), ct);
+
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
+            if (!TrySampleDem(dem, x, y, out double gz))
+            {
+                cloud.Classification[i] = AsprsClassification.Unclassified;
+                continue;
+            }
+            double hag = z - gz;
+            float plan = eigen.Planarity[i];
+            float scat = eigen.Scattering[i];
+            float lin = eigen.Linearity[i];
+            float inten = cloud.Intensity[i];
+
+            if (hag < -0.4)
+                cloud.Classification[i] = AsprsClassification.LowPointNoise;
+            else if (hag <= 0.45 && plan > 0.4f)
+                cloud.Classification[i] = inten >= medI * 1.1f
+                    ? AsprsClassification.RoadSurface
+                    : AsprsClassification.Ground;
+            else if (hag <= 0.45)
+                cloud.Classification[i] = AsprsClassification.Ground;
+            else if (lin > 0.78f && plan < 0.15f && scat < 0.12f && hag is > 2.5 and < 40)
+                // wąskie „przewody”: bardzo liniowe, mało płaskie — unikamy fasad budynków
+                cloud.Classification[i] = AsprsClassification.WireConductor;
+            else if (plan > 0.38f && scat < 0.25f && hag > 1.0)
+                cloud.Classification[i] = AsprsClassification.Building;
+            else if (scat > 0.28f || (hag > 1.5 && plan < 0.35f))
+            {
+                cloud.Classification[i] = hag switch
+                {
+                    <= 1.5 => AsprsClassification.LowVegetation,
+                    <= 5 => AsprsClassification.MediumVegetation,
+                    _ => AsprsClassification.HighVegetation
+                };
+            }
+            else
+            {
+                cloud.Classification[i] = hag switch
+                {
+                    <= 1.5 => AsprsClassification.LowVegetation,
+                    <= 5 => AsprsClassification.MediumVegetation,
+                    <= 30 => AsprsClassification.HighVegetation,
+                    _ => AsprsClassification.Building
+                };
+            }
+        }
+
+        MorphologicalCleanup(cloud, cellSize);
+        return Finish(cloud, existing, "Eigen* PCA + HAG");
+    }
+
     private static Result ClassifyHeightStrata(PointCloudBuffer cloud, double cellSize, CancellationToken ct)
     {
-        byte[]? existing = cloud.HasClassification ? (byte[])cloud.Classification.Clone() : null;
+        byte[]? existing = Snapshot(cloud);
         var dem = BuildMinZDem(cloud, cellSize);
         for (int i = 0; i < cloud.Count; i++)
         {
@@ -222,7 +492,7 @@ public static class PointCloudClassifier
 
     private static Result ClassifyIntensityHeight(PointCloudBuffer cloud, double cellSize, CancellationToken ct)
     {
-        byte[]? existing = cloud.HasClassification ? (byte[])cloud.Classification.Clone() : null;
+        byte[]? existing = Snapshot(cloud);
         var dem = BuildMinZDem(cloud, cellSize);
         float medI = MedianIntensity(cloud);
         for (int i = 0; i < cloud.Count; i++)
@@ -252,7 +522,7 @@ public static class PointCloudClassifier
 
     private static Result ClassifyWithModel(PointCloudBuffer cloud, ClassificationModel model, double cellSize, CancellationToken ct)
     {
-        byte[]? existing = cloud.HasClassification ? (byte[])cloud.Classification.Clone() : null;
+        byte[]? existing = Snapshot(cloud);
         var dem = BuildMinZDem(cloud, cellSize);
         float medI = MedianIntensity(cloud);
         for (int i = 0; i < cloud.Count; i++)
@@ -267,6 +537,51 @@ public static class PointCloudClassifier
             cloud.Classification[i] = model.Predict(feat);
         }
         return Finish(cloud, existing, $"Model: {model.Name}");
+    }
+
+    // ── shared helpers ──────────────────────────────────────────────────────
+
+    private static byte[]? Snapshot(PointCloudBuffer cloud) =>
+        cloud.HasClassification ? (byte[])cloud.Classification.Clone() : null;
+
+    private static void AssignHagStrataFromGroundMask(
+        PointCloudBuffer cloud, bool[] isGround, DemGrid groundDem, float medI, CancellationToken ct)
+    {
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
+            float inten = cloud.Intensity[i];
+
+            if (isGround[i])
+            {
+                cloud.Classification[i] = inten >= medI * 1.12f
+                    ? AsprsClassification.RoadSurface
+                    : AsprsClassification.Ground;
+                continue;
+            }
+
+            if (!TrySampleDem(groundDem, x, y, out double gz))
+            {
+                cloud.Classification[i] = AsprsClassification.Unclassified;
+                continue;
+            }
+            double hag = z - gz;
+            if (hag < -0.35)
+                cloud.Classification[i] = AsprsClassification.LowPointNoise;
+            else if (hag <= 1.2)
+                cloud.Classification[i] = AsprsClassification.LowVegetation;
+            else if (hag <= 3.5)
+                cloud.Classification[i] = AsprsClassification.MediumVegetation;
+            else if (hag <= 25 && inten < medI * 0.85f)
+                cloud.Classification[i] = AsprsClassification.HighVegetation;
+            else if (hag <= 40)
+                cloud.Classification[i] = AsprsClassification.Building;
+            else
+                cloud.Classification[i] = AsprsClassification.HighNoise;
+        }
     }
 
     private static Result Finish(PointCloudBuffer cloud, byte[]? existing, string label)
@@ -302,12 +617,18 @@ public static class PointCloudClassifier
         public required bool[] Has;
     }
 
+    private sealed class EigenFeatureSet
+    {
+        public required float[] Planarity;
+        public required float[] Linearity;
+        public required float[] Scattering;
+    }
+
     private static DemGrid BuildMinZDem(PointCloudBuffer cloud, double cell)
     {
         var b = cloud.Bounds;
         int w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);
         int h = Math.Max(1, (int)Math.Ceiling((b.MaxY - b.MinY) / cell) + 1);
-        // limit pamięci
         while (w * h > 4_000_000)
         {
             cell *= 1.5;
@@ -328,8 +649,43 @@ public static class PointCloudClassifier
             int idx = iy * w + ix;
             if (z < minZ[idx]) { minZ[idx] = z; has[idx] = true; }
         }
-        // fill holes from neighbours
-        for (int pass = 0; pass < 2; pass++)
+        FillDemHoles(minZ, has, w, h, passes: 2);
+        return new DemGrid { OriginX = b.MinX, OriginY = b.MinY, Cell = cell, W = w, H = h, MinZ = minZ, Has = has };
+    }
+
+    private static DemGrid BuildMaskedMinZDem(PointCloudBuffer cloud, bool[] mask, double cell)
+    {
+        var b = cloud.Bounds;
+        int w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);
+        int h = Math.Max(1, (int)Math.Ceiling((b.MaxY - b.MinY) / cell) + 1);
+        while (w * h > 4_000_000)
+        {
+            cell *= 1.5;
+            w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);
+            h = Math.Max(1, (int)Math.Ceiling((b.MaxY - b.MinY) / cell) + 1);
+        }
+        var minZ = new double[w * h];
+        var has = new bool[w * h];
+        Array.Fill(minZ, double.PositiveInfinity);
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            if (!mask[i]) continue;
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
+            int ix = (int)((x - b.MinX) / cell);
+            int iy = (int)((y - b.MinY) / cell);
+            if ((uint)ix >= (uint)w || (uint)iy >= (uint)h) continue;
+            int idx = iy * w + ix;
+            if (z < minZ[idx]) { minZ[idx] = z; has[idx] = true; }
+        }
+        FillDemHoles(minZ, has, w, h, passes: 3);
+        return new DemGrid { OriginX = b.MinX, OriginY = b.MinY, Cell = cell, W = w, H = h, MinZ = minZ, Has = has };
+    }
+
+    private static void FillDemHoles(double[] minZ, bool[] has, int w, int h, int passes)
+    {
+        for (int pass = 0; pass < passes; pass++)
         {
             for (int iy = 0; iy < h; iy++)
             for (int ix = 0; ix < w; ix++)
@@ -352,7 +708,6 @@ public static class PointCloudClassifier
                 }
             }
         }
-        return new DemGrid { OriginX = b.MinX, OriginY = b.MinY, Cell = cell, W = w, H = h, MinZ = minZ, Has = has };
     }
 
     private static void SoftenDem(DemGrid dem, int iterations)
@@ -377,12 +732,59 @@ public static class PointCloudClassifier
                     sum += src[nidx];
                     n++;
                 }
-                // cloth hangs: prefer lower surface (rigidness) — blend toward neighbourhood mean but keep below
                 double mean = n > 0 ? sum / n : src[idx];
                 dst[idx] = Math.Min(src[idx], 0.65 * src[idx] + 0.35 * mean);
             }
             Array.Copy(dst, src, src.Length);
         }
+    }
+
+    /// <summary>Morphological opening = erosion (min) then dilation (max) with square window radius <paramref name="radiusCells"/>.</summary>
+    private static void MorphologicalOpen(double[] surface, bool[] has, int w, int h, int radiusCells)
+    {
+        radiusCells = Math.Clamp(radiusCells, 1, 20);
+        var eroded = new double[surface.Length];
+        var opened = new double[surface.Length];
+        Array.Fill(eroded, double.PositiveInfinity);
+        Array.Fill(opened, double.NegativeInfinity);
+
+        for (int iy = 0; iy < h; iy++)
+        for (int ix = 0; ix < w; ix++)
+        {
+            int idx = iy * w + ix;
+            if (!has[idx]) { eroded[idx] = surface[idx]; continue; }
+            double minV = double.PositiveInfinity;
+            for (int dy = -radiusCells; dy <= radiusCells; dy++)
+            for (int dx = -radiusCells; dx <= radiusCells; dx++)
+            {
+                int nx = ix + dx, ny = iy + dy;
+                if ((uint)nx >= (uint)w || (uint)ny >= (uint)h) continue;
+                int nidx = ny * w + nx;
+                if (!has[nidx]) continue;
+                if (surface[nidx] < minV) minV = surface[nidx];
+            }
+            eroded[idx] = double.IsInfinity(minV) ? surface[idx] : minV;
+        }
+
+        for (int iy = 0; iy < h; iy++)
+        for (int ix = 0; ix < w; ix++)
+        {
+            int idx = iy * w + ix;
+            if (!has[idx]) { opened[idx] = surface[idx]; continue; }
+            double maxV = double.NegativeInfinity;
+            for (int dy = -radiusCells; dy <= radiusCells; dy++)
+            for (int dx = -radiusCells; dx <= radiusCells; dx++)
+            {
+                int nx = ix + dx, ny = iy + dy;
+                if ((uint)nx >= (uint)w || (uint)ny >= (uint)h) continue;
+                int nidx = ny * w + nx;
+                if (!has[nidx]) continue;
+                if (eroded[nidx] > maxV) maxV = eroded[nidx];
+            }
+            opened[idx] = double.IsNegativeInfinity(maxV) ? surface[idx] : maxV;
+        }
+
+        Array.Copy(opened, surface, surface.Length);
     }
 
     private static bool TrySampleDem(DemGrid dem, double x, double y, out double z)
@@ -398,6 +800,43 @@ public static class PointCloudClassifier
         return true;
     }
 
+    private static bool TrySampleSurface(DemGrid dem, double[] surface, double x, double y, out double z)
+    {
+        int ix = (int)((x - dem.OriginX) / dem.Cell);
+        int iy = (int)((y - dem.OriginY) / dem.Cell);
+        if ((uint)ix >= (uint)dem.W || (uint)iy >= (uint)dem.H || !dem.Has[iy * dem.W + ix])
+        {
+            z = 0;
+            return false;
+        }
+        z = surface[iy * dem.W + ix];
+        return true;
+    }
+
+    private static bool TryLocalSlope(DemGrid dem, double x, double y, out double slope)
+    {
+        int ix = (int)((x - dem.OriginX) / dem.Cell);
+        int iy = (int)((y - dem.OriginY) / dem.Cell);
+        slope = 0;
+        if ((uint)ix >= (uint)dem.W || (uint)iy >= (uint)dem.H || !dem.Has[iy * dem.W + ix])
+            return false;
+        double z0 = dem.MinZ[iy * dem.W + ix];
+        double maxS = 0;
+        for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            if (dx == 0 && dy == 0) continue;
+            int nx = ix + dx, ny = iy + dy;
+            if ((uint)nx >= (uint)dem.W || (uint)ny >= (uint)dem.H || !dem.Has[ny * dem.W + nx]) continue;
+            double dist = Math.Sqrt(dx * dx + dy * dy) * dem.Cell;
+            if (dist < 1e-6) continue;
+            double s = Math.Abs(dem.MinZ[ny * dem.W + nx] - z0) / dist;
+            if (s > maxS) maxS = s;
+        }
+        slope = maxS;
+        return true;
+    }
+
     private static float MedianIntensity(PointCloudBuffer cloud)
     {
         if (!cloud.HasIntensity || cloud.Count == 0) return 100f;
@@ -409,9 +848,185 @@ public static class PointCloudClassifier
         return sample[sample.Count / 2];
     }
 
+    /// <summary>
+    /// Voxel-hash neighbourhood PCA: planarity / linearity / scattering.
+    /// Subsamples dense clouds for speed; features broadcast to all points in voxel.
+    /// </summary>
+    private static EigenFeatureSet ComputeEigenFeatures(PointCloudBuffer cloud, double neighborCell, CancellationToken ct)
+    {
+        int n = cloud.Count;
+        var planarity = new float[n];
+        var linearity = new float[n];
+        var scattering = new float[n];
+        Array.Fill(planarity, 0.33f);
+        Array.Fill(linearity, 0.33f);
+        Array.Fill(scattering, 0.33f);
+        if (n < 20) return new EigenFeatureSet { Planarity = planarity, Linearity = linearity, Scattering = scattering };
+
+        var b = cloud.Bounds;
+        double cell = Math.Max(0.75, neighborCell);
+        int w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);
+        int h = Math.Max(1, (int)Math.Ceiling((b.MaxY - b.MinY) / cell) + 1);
+        while (w * h > 2_500_000)
+        {
+            cell *= 1.4;
+            w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);
+            h = Math.Max(1, (int)Math.Ceiling((b.MaxY - b.MinY) / cell) + 1);
+        }
+
+        // bucket point indices (cap per cell for speed)
+        const int cap = 48;
+        var buckets = new List<int>[w * h];
+        int stride = Math.Max(1, n / 400_000); // subsample into buckets on huge clouds
+        for (int i = 0; i < n; i += stride)
+        {
+            int ix = (int)((cloud.OriginX + cloud.X[i] - b.MinX) / cell);
+            int iy = (int)((cloud.OriginY + cloud.Y[i] - b.MinY) / cell);
+            if ((uint)ix >= (uint)w || (uint)iy >= (uint)h) continue;
+            int idx = iy * w + ix;
+            buckets[idx] ??= new List<int>(cap);
+            if (buckets[idx].Count < cap)
+                buckets[idx].Add(i);
+        }
+
+        // per-cell eigen, then assign to all points in cell
+        var cellPlan = new float[w * h];
+        var cellLin = new float[w * h];
+        var cellScat = new float[w * h];
+        Array.Fill(cellPlan, 0.33f);
+        Array.Fill(cellLin, 0.33f);
+        Array.Fill(cellScat, 0.33f);
+
+        var nbr = new List<int>(cap * 9);
+        for (int iy = 0; iy < h; iy++)
+        {
+            ct.ThrowIfCancellationRequested();
+            for (int ix = 0; ix < w; ix++)
+            {
+                int cidx = iy * w + ix;
+                nbr.Clear();
+                for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int nx = ix + dx, ny = iy + dy;
+                    if ((uint)nx >= (uint)w || (uint)ny >= (uint)h) continue;
+                    var buck = buckets[ny * w + nx];
+                    if (buck is null) continue;
+                    nbr.AddRange(buck);
+                }
+                if (nbr.Count < 8) continue;
+
+                // mean
+                double mx = 0, my = 0, mz = 0;
+                int k = nbr.Count;
+                for (int t = 0; t < k; t++)
+                {
+                    int pi = nbr[t];
+                    mx += cloud.X[pi];
+                    my += cloud.Y[pi];
+                    mz += cloud.Z[pi];
+                }
+                mx /= k; my /= k; mz /= k;
+
+                // covariance (symmetric 3×3)
+                double cxx = 0, cxy = 0, cxz = 0, cyy = 0, cyz = 0, czz = 0;
+                for (int t = 0; t < k; t++)
+                {
+                    int pi = nbr[t];
+                    double dxv = cloud.X[pi] - mx;
+                    double dyv = cloud.Y[pi] - my;
+                    double dzv = cloud.Z[pi] - mz;
+                    cxx += dxv * dxv;
+                    cxy += dxv * dyv;
+                    cxz += dxv * dzv;
+                    cyy += dyv * dyv;
+                    cyz += dyv * dzv;
+                    czz += dzv * dzv;
+                }
+                double inv = 1.0 / k;
+                cxx *= inv; cxy *= inv; cxz *= inv; cyy *= inv; cyz *= inv; czz *= inv;
+
+                if (!TryEigenvalues3x3(cxx, cxy, cxz, cyy, cyz, czz, out double l0, out double l1, out double l2))
+                    continue;
+
+                double sum = l0 + l1 + l2;
+                if (sum < 1e-12) continue;
+                // λ0 ≤ λ1 ≤ λ2
+                cellPlan[cidx] = (float)((l1 - l0) / sum);
+                cellLin[cidx] = (float)((l2 - l1) / sum);
+                cellScat[cidx] = (float)(l0 / sum);
+            }
+        }
+
+        for (int i = 0; i < n; i++)
+        {
+            int ix = (int)((cloud.OriginX + cloud.X[i] - b.MinX) / cell);
+            int iy = (int)((cloud.OriginY + cloud.Y[i] - b.MinY) / cell);
+            if ((uint)ix >= (uint)w || (uint)iy >= (uint)h) continue;
+            int cidx = iy * w + ix;
+            planarity[i] = cellPlan[cidx];
+            linearity[i] = cellLin[cidx];
+            scattering[i] = cellScat[cidx];
+        }
+
+        return new EigenFeatureSet { Planarity = planarity, Linearity = linearity, Scattering = scattering };
+    }
+
+    /// <summary>Analytical eigenvalues of symmetric 3×3 (ascending). Returns false if degenerate.</summary>
+    private static bool TryEigenvalues3x3(
+        double a00, double a01, double a02,
+        double a11, double a12, double a22,
+        out double l0, out double l1, out double l2)
+    {
+        // Characteristic polynomial of symmetric 3×3 — Cardano / trigonometric form
+        double p1 = a01 * a01 + a02 * a02 + a12 * a12;
+        if (p1 < 1e-18)
+        {
+            l0 = a00; l1 = a11; l2 = a22;
+            Sort3(ref l0, ref l1, ref l2);
+            return true;
+        }
+
+        double q = (a00 + a11 + a22) / 3.0;
+        double a00q = a00 - q, a11q = a11 - q, a22q = a22 - q;
+        double p2 = a00q * a00q + a11q * a11q + a22q * a22q + 2.0 * p1;
+        double p = Math.Sqrt(p2 / 6.0);
+        if (p < 1e-15)
+        {
+            l0 = l1 = l2 = q;
+            return true;
+        }
+
+        double invP = 1.0 / p;
+        // det(B) where B = (A - qI) / p
+        double b00 = a00q * invP, b11 = a11q * invP, b22 = a22q * invP;
+        double b01 = a01 * invP, b02 = a02 * invP, b12 = a12 * invP;
+        double r = 0.5 * (b00 * (b11 * b22 - b12 * b12)
+                          - b01 * (b01 * b22 - b12 * b02)
+                          + b02 * (b01 * b12 - b11 * b02));
+        r = Math.Clamp(r, -1.0, 1.0);
+        double phi = Math.Acos(r) / 3.0;
+        // eigenvalues of A
+        l2 = q + 2.0 * p * Math.Cos(phi);
+        l0 = q + 2.0 * p * Math.Cos(phi + 2.0 * Math.PI / 3.0);
+        l1 = 3.0 * q - l2 - l0;
+        Sort3(ref l0, ref l1, ref l2);
+        // numerical floor
+        if (l0 < 0) l0 = 0;
+        if (l1 < 0) l1 = 0;
+        if (l2 < 0) l2 = 0;
+        return true;
+    }
+
+    private static void Sort3(ref double a, ref double b, ref double c)
+    {
+        if (a > b) (a, b) = (b, a);
+        if (b > c) (b, c) = (c, b);
+        if (a > b) (a, b) = (b, a);
+    }
+
     private static void MorphologicalCleanup(PointCloudBuffer cloud, double cellSize)
     {
-        // majority vote w komórce XY dla Building vs Vegetation
         var b = cloud.Bounds;
         double cell = Math.Max(1.0, cellSize);
         int w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);

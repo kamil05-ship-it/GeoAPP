@@ -1,0 +1,110 @@
+using System.Collections.Generic;
+using System.Linq;
+
+namespace GeoAPP.Models.PointCloud;
+
+public sealed class ClassificationMethodOption
+{
+    public required ClassificationMethodId Id { get; init; }
+    public required string Key { get; init; }
+    public required string DisplayName { get; init; }
+    public required string ShortLabel { get; init; }
+    public required string Description { get; init; }
+    public bool IsRecommended { get; init; }
+}
+
+public static class ClassificationMethodCatalog
+{
+    public static IReadOnlyList<ClassificationMethodOption> Methods { get; } =
+    [
+        new ClassificationMethodOption
+        {
+            Id = ClassificationMethodId.GeoAppHybrid,
+            Key = "cls-hybrid",
+            IsRecommended = true,
+            ShortLabel = "Hybrid★",
+            DisplayName = "★ GeoAPP Hybrid (zalecane)",
+            Description =
+                "Najlepszy domyślny: CSF-lite grunt + cechy własne (planarity/scattering) nad gruntem + intensywność + morfologia. " +
+                "Łączy filtr sukna z geometrią sąsiedztwa — lepsze rozróżnienie budynków i roślinności."
+        },
+        new ClassificationMethodOption
+        {
+            Id = ClassificationMethodId.CsfHeightIntensity,
+            Key = "cls-csf",
+            ShortLabel = "CSF-lite",
+            DisplayName = "CSF-lite + HAG + intensywność",
+            Description =
+                "Cloth Simulation Filter lite: lokalne „sukno” (min-Z + wygładzenie) → grunt, potem warstwy HAG i intensywność."
+        },
+        new ClassificationMethodOption
+        {
+            Id = ClassificationMethodId.ProgressiveMorphological,
+            Key = "cls-pmf",
+            ShortLabel = "PMF*",
+            DisplayName = "PMF* (morphological)",
+            Description =
+                "Progressive Morphological Filter (Zhang): rosnące okno otwarcia morfologicznego + próg wysokości. " +
+                "Udoskonalenie GeoAPP: strata HAG + intensywność (nawierzchnia) + cleanup. *nie port 1:1."
+        },
+        new ClassificationMethodOption
+        {
+            Id = ClassificationMethodId.SmrfStyle,
+            Key = "cls-smrf",
+            ShortLabel = "SMRF*",
+            DisplayName = "SMRF* (slope morphological)",
+            Description =
+                "Simple Morphological Filter (Pingel): otwarcie + próg zależny od nachylenia. " +
+                "Udoskonalenie: klasy ASPRS z HAG/intensywnością. *nie port 1:1."
+        },
+        new ClassificationMethodOption
+        {
+            Id = ClassificationMethodId.ProgressiveTinLite,
+            Key = "cls-ptd",
+            ShortLabel = "PTD*",
+            DisplayName = "PTD* (TIN densify lite)",
+            Description =
+                "Progressive TIN densification lite (Axelsson-style): nasiona niskich punktów → zagęszczanie powierzchni. " +
+                "Udoskonalenie: aproksymacja DEM + intensywność/road. *nie port 1:1 LASTools."
+        },
+        new ClassificationMethodOption
+        {
+            Id = ClassificationMethodId.EigenGeometric,
+            Key = "cls-eigen",
+            ShortLabel = "Eigen*",
+            DisplayName = "Eigen* (PCA geometry)",
+            Description =
+                "Cechy geometryczne z wartości własnych kowariancji w sąsiedztwie (planarity / scattering). " +
+                "Inspiracja Weinmann/Hackel + HAG. *nie port 1:1."
+        },
+        new ClassificationMethodOption
+        {
+            Id = ClassificationMethodId.HeightStrata,
+            Key = "cls-hag",
+            ShortLabel = "HAG",
+            DisplayName = "Warstwy wysokości (HAG)",
+            Description = "Szybki podział względem lokalnego minimum Z — bez morfologii i bez PCA."
+        },
+        new ClassificationMethodOption
+        {
+            Id = ClassificationMethodId.IntensityHeight,
+            Key = "cls-inten",
+            ShortLabel = "Intensywność",
+            DisplayName = "Intensywność + wysokość",
+            Description = "Próg mediany intensywności + HAG: nawierzchnia / grunt / roślinność / budynek."
+        },
+        new ClassificationMethodOption
+        {
+            Id = ClassificationMethodId.TrainedModel,
+            Key = "cls-model",
+            ShortLabel = "Model",
+            DisplayName = "Model użytkownika",
+            Description = "Wytrenowany / wczytany ensemble drzew (.geoapp-cls.json) na cechach HAG + intensywność."
+        }
+    ];
+
+    public static ClassificationMethodOption Default => Methods[0];
+
+    public static ClassificationMethodOption Find(ClassificationMethodId id) =>
+        Methods.FirstOrDefault(m => m.Id == id) ?? Default;
+}
