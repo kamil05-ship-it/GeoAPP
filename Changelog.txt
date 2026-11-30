@@ -1,9 +1,16 @@
+Nowości w wersji 0.2.3 (Analizy — statystyki i warstwice):
+• Statystyki warstwy wektorowej (liczebność, sumy/średnie długości i powierzchni, BBox, H min/max/śr. dla punktów)
+• Statystyki wszystkich warstw zbiorczo
+• Warstwice / izoliny z punktów projektu z H (siatka IDW + marching squares), interwał wysokości
+• Warstwa wynikowa „Warstwice” + tabela wyników
+
 Nowości w wersji 0.3.9:
 • Zapis chmury wynikowej do archiwum projektu (.prj): LAZ + opcjonalna trajektoria CSV w scanning/
 • Indeks scanning/index.json (historia zapisów, flaga IsLatest); UI Skanery: Do projektu / Z projektu
 • Podgląd trajektorii jako polilinii 3D w viewportcie (żółta linia + markery poz; toggle Trajektoria 3D)
 • Fix zapisu LAZ: poprawny number_of_point_records (bug update_inventory → npr=1) + bezpieczny odczyt do EOF
 • Round-trip LAZ/trajektoria przez archiwum; smoke `--project-scan`
+
 
 Nowości w wersji 0.2.2 (Analizy — overlay):
 • Przecięcie warstw (intersection), clip do poligonu/zasięgu
