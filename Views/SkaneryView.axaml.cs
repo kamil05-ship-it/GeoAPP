@@ -58,8 +58,9 @@ public partial class SkaneryView : UserControl
             [
                 new FilePickerFileType("Chmury punktów")
                 {
-                    Patterns = ["*.las", "*.ply", "*.xyz", "*.pts", "*.txt", "*.csv"]
+                    Patterns = ["*.laz", "*.las", "*.ply", "*.xyz", "*.pts", "*.txt", "*.csv"]
                 },
+                new FilePickerFileType("LAZ / LAS") { Patterns = ["*.laz", "*.las"] },
                 new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }
             ]
         });
@@ -111,5 +112,94 @@ public partial class SkaneryView : UserControl
         string? path = files.FirstOrDefault()?.TryGetLocalPath();
         if (!string.IsNullOrWhiteSpace(path))
             await Vm.ImportTlsTargetsFileAsync(path);
+    }
+
+    private async void TrainModel_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Oznaczony LAZ do treningu modelu",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("LAZ/LAS") { Patterns = ["*.laz", "*.las"] },
+                new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }
+            ]
+        });
+        string? path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.TrainModelFromFileAsync(path);
+    }
+
+    private async void LoadModel_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Wczytaj model klasyfikacji",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("GeoAPP model") { Patterns = ["*.geoapp-cls.json", "*.json"] },
+                new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }
+            ]
+        });
+        string? path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.LoadModelFileAsync(path);
+    }
+
+    private async void ExportLaz_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Eksport LAZ z klasyfikacją",
+            SuggestedFileName = "classified.laz",
+            FileTypeChoices =
+            [
+                new FilePickerFileType("LAZ") { Patterns = ["*.laz"] }
+            ]
+        });
+        string? path = file?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.ExportClassifiedLazAsync(path);
+    }
+
+    private async void AssembleFolder_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Folder continuousScanning (lidar*.laz + imu)",
+            AllowMultiple = false
+        });
+        string? path = folders.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.AssembleContinuousFolderAsync(path, fromHdMappingPoses: false);
+    }
+
+    private async void AssembleHdMapping_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Folder z poses.reg + scan_lio_*.laz",
+            AllowMultiple = false
+        });
+        string? path = folders.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.AssembleContinuousFolderAsync(path, fromHdMappingPoses: true);
     }
 }

@@ -22,12 +22,15 @@ public static class PointCloudIo
         string path,
         IProgress<PointCloudLoadProgress>? progress = null,
         CancellationToken ct = default,
-        Action<PointCloudBuffer>? onChunk = null)
+        Action<PointCloudBuffer>? onChunk = null,
+        int everyNth = 1,
+        int maxPoints = 0)
     {
         string ext = Path.GetExtension(path).ToLowerInvariant();
         return ext switch
         {
-            ".las" => await LoadLasAsync(path, progress, ct, onChunk).ConfigureAwait(false),
+            ".laz" => await PointCloudLazIo.LoadAsync(path, progress, ct, onChunk, everyNth, maxPoints).ConfigureAwait(false),
+            ".las" => await LoadLasAsync(path, progress, ct, onChunk, everyNth, maxPoints).ConfigureAwait(false),
             ".ply" => await LoadPlyAsync(path, progress, ct, onChunk).ConfigureAwait(false),
             ".xyz" or ".pts" or ".txt" or ".csv" => await LoadTextAsync(path, progress, ct, onChunk).ConfigureAwait(false),
             _ => await LoadTextAsync(path, progress, ct, onChunk).ConfigureAwait(false)
@@ -423,7 +426,8 @@ public static class PointCloudIo
     }
 
     private static async Task<PointCloudBuffer> LoadLasAsync(
-        string path, IProgress<PointCloudLoadProgress>? progress, CancellationToken ct, Action<PointCloudBuffer>? onChunk)
+        string path, IProgress<PointCloudLoadProgress>? progress, CancellationToken ct, Action<PointCloudBuffer>? onChunk,
+        int everyNth = 1, int maxPoints = 0)
     {
         await using var fs = File.OpenRead(path);
         var header = new byte[375];
@@ -448,30 +452,42 @@ public static class PointCloudIo
         if (verMajor == 1 && verMinor >= 4 && headerRead >= 375)
             pointCount = BinaryPrimitives.ReadUInt64LittleEndian(header.AsSpan(247, 8));
 
-        // LAZ (skompresowany) — format  >= 128 lub VLRs; tu tylko nieskompresowany LAS
+        // Skompresowany LAS → LASzip
         if (pointFormat >= 128)
-            throw new NotSupportedException("Plik LAZ/skompresowany LAS nie jest jeszcze wspierany — użyj LAS lub XYZ/PLY.");
+            return await PointCloudLazIo.LoadAsync(path, progress, ct, onChunk, everyNth, maxPoints).ConfigureAwait(false);
 
+        everyNth = Math.Max(1, everyNth);
         var cloud = new PointCloudBuffer
         {
             Name = Path.GetFileNameWithoutExtension(path),
             SourcePath = path
         };
-        cloud.EnsureCapacity((int)Math.Min(pointCount, int.MaxValue));
+        long expect = (long)pointCount / everyNth;
+        if (maxPoints > 0) expect = Math.Min(expect, maxPoints);
+        cloud.EnsureCapacity((int)Math.Min(Math.Max(expect, 1024), int.MaxValue));
+        cloud.EnableClassificationChannel();
         fs.Seek(pointOffset, SeekOrigin.Begin);
 
         var pointBuf = new byte[pointLen];
         bool hasRgb = pointFormat is 2 or 3 or 5 or 7 or 8;
+        bool hasGps = pointFormat is 1 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 10;
+        long kept = 0;
         for (ulong i = 0; i < pointCount; i++)
         {
             ct.ThrowIfCancellationRequested();
             int got = await fs.ReadAsync(pointBuf.AsMemory(0, pointLen), ct).ConfigureAwait(false);
             if (got < pointLen) break;
+            if ((long)(i % (ulong)everyNth) != 0) continue;
 
             int xi = BinaryPrimitives.ReadInt32LittleEndian(pointBuf.AsSpan(0, 4));
             int yi = BinaryPrimitives.ReadInt32LittleEndian(pointBuf.AsSpan(4, 4));
             int zi = BinaryPrimitives.ReadInt32LittleEndian(pointBuf.AsSpan(8, 4));
             ushort inten = BinaryPrimitives.ReadUInt16LittleEndian(pointBuf.AsSpan(12, 2));
+            byte clsByte = pointBuf[15];
+            byte classification = (byte)(clsByte & 0x1F);
+            if (pointFormat >= 6 && pointLen > 16)
+                classification = pointBuf[16]; // extended classification
+
             double x = xi * xScale + xOffset;
             double y = yi * yScale + yOffset;
             double z = zi * zScale + zOffset;
@@ -490,13 +506,25 @@ public static class PointCloudIo
                 }
             }
 
-            cloud.AddWorldPoint(x, y, z, inten, r, g, b);
-            if ((i % (ulong)DefaultChunkSize) == 0)
+            double? gps = null;
+            if (hasGps && pointLen >= 28)
+            {
+                int gpsOff = pointFormat is 1 or 3 ? 20 : 22;
+                if (gpsOff + 8 <= pointLen)
+                    gps = BinaryPrimitives.ReadDoubleLittleEndian(pointBuf.AsSpan(gpsOff, 8));
+            }
+
+            cloud.AddWorldPoint(x, y, z, inten, r, g, b, gps, classification);
+            kept++;
+            if ((kept % DefaultChunkSize) == 0)
             {
                 progress?.Report(new PointCloudLoadProgress(cloud.Count, pointCount > 0 ? i / (double)pointCount : 0, path));
                 onChunk?.Invoke(cloud);
                 await Task.Yield();
             }
+
+            if (maxPoints > 0 && kept >= maxPoints)
+                break;
         }
 
         cloud.Trim();

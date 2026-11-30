@@ -25,11 +25,14 @@ public partial class SkaneryViewModel : ViewModelBase
     private ManualFineTuneTransform _fineTune = new();
     private List<GroundControlPoint> _gcps = new();
     private List<TlsSurveyTarget> _tlsTargets = new();
+    private ClassificationModel? _userModel;
 
     public ObservableCollection<string> LogLines { get; } = new();
     public Array ScannerKinds { get; } = Enum.GetValues(typeof(ScannerKind));
     public Array ColorModes { get; } = Enum.GetValues(typeof(PointCloudColorMode));
     public Array TlsRegistrationModes { get; } = Enum.GetValues(typeof(TlsRegistrationMode));
+    public Array ClassificationMethods { get; } = Enum.GetValues(typeof(ClassificationMethodId));
+    public IReadOnlyList<ClassificationPaletteItem> ClassPalette { get; } = AsprsClassification.Palette;
     public IReadOnlyList<PipelineMethodOption> LioMethodOptions { get; } = PipelineMethodCatalog.LioMethods;
     public IReadOnlyList<PipelineMethodOption> SlamMethodOptions { get; } = PipelineMethodCatalog.SlamMethods;
 
@@ -58,7 +61,16 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private bool _isFineTuneMode;
     [ObservableProperty] private string _fineTuneSummary = "";
     [ObservableProperty] private string _methodHint =
-        "★ Hybrid LIO + Pose-graph. 0.3.2: epoki MLS, tarcze TLS, georef GCP + ręczne doprecyzowanie (mysz).";
+        "★ Hybrid LIO + Pose-graph. 0.3.4: klasyfikacja (auto/ręczna/model) + składanie continuousScanning.";
+    [ObservableProperty] private ClassificationMethodId _selectedClassificationMethod = ClassificationMethodId.CsfHeightIntensity;
+    [ObservableProperty] private ClassificationPaletteItem _selectedPaintClass = AsprsClassification.Palette[1];
+    [ObservableProperty] private double _paintRadiusMeters = 2.0;
+    [ObservableProperty] private double _paintHalfHeightMeters = 3.0;
+    [ObservableProperty] private string _classificationSummary = "";
+    [ObservableProperty] private string _assembleSummary = "";
+    [ObservableProperty] private string _modelSummary = "Brak modelu użytkownika";
+    [ObservableProperty] private int _assembleMaxFrames = 24;
+    [ObservableProperty] private int _assembleEveryNth = 25;
 
     partial void OnColorModeChanged(PointCloudColorMode value) => ApplyRenderSettings();
     partial void OnEnableDisplayThinningChanged(bool value) => ApplyRenderSettings();
@@ -615,13 +627,218 @@ public partial class SkaneryViewModel : ViewModelBase
         _fineTuneMovingOctree = null;
     }
 
+    [RelayCommand]
+    private async Task ClassifyAutoAsync()
+    {
+        var cloud = GetActiveCloudForModeling();
+        if (cloud is null)
+        {
+            StatusText = "Najpierw zaimportuj chmurę.";
+            return;
+        }
+        if (IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            if (SelectedClassificationMethod == ClassificationMethodId.TrainedModel && _userModel is null)
+            {
+                StatusText = "Brak modelu — wczytaj lub wytrenuj.";
+                return;
+            }
+            var progress = new Progress<string>(msg => { StatusText = msg; AppendLog(msg); });
+            var method = SelectedClassificationMethod;
+            var model = _userModel;
+            var result = await Task.Run(() =>
+                PointCloudClassifier.Classify(cloud, method, model, progress: progress), _processCts?.Token ?? default)
+                .ConfigureAwait(true);
+            ClassificationSummary = result.Summary;
+            ColorMode = PointCloudColorMode.Classification;
+            ApplyRenderSettings();
+            RequestViewportRefresh?.Invoke();
+            StatusText = result.Summary;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd klasyfikacji: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private void PaintClassAtCloudCenter()
+    {
+        var cloud = GetActiveCloudForModeling();
+        if (cloud is null) return;
+        double cx = (cloud.Bounds.MinX + cloud.Bounds.MaxX) * 0.5;
+        double cy = (cloud.Bounds.MinY + cloud.Bounds.MaxY) * 0.5;
+        double cz = (cloud.Bounds.MinZ + cloud.Bounds.MaxZ) * 0.5;
+        int n = PointCloudClassifier.PaintCylinder(
+            cloud, cx, cy, cz, PaintRadiusMeters, PaintHalfHeightMeters, SelectedPaintClass.Code);
+        ClassificationSummary = $"Ręcznie: {AsprsClassification.NameFor(SelectedPaintClass.Code)} → {n:N0} pkt (cylinder r={PaintRadiusMeters:F1} m).";
+        ColorMode = PointCloudColorMode.Classification;
+        ApplyRenderSettings();
+        RequestViewportRefresh?.Invoke();
+        AppendLog(ClassificationSummary);
+        StatusText = ClassificationSummary;
+    }
+
+    [RelayCommand]
+    private void PaintLowHagAsGround()
+    {
+        var cloud = GetActiveCloudForModeling();
+        if (cloud is null) return;
+        int n = PointCloudClassifier.PaintHeightAboveGround(cloud, -0.2, 0.4, SelectedPaintClass.Code);
+        ClassificationSummary = $"Ręcznie HAG: {AsprsClassification.NameFor(SelectedPaintClass.Code)} → {n:N0} pkt.";
+        ColorMode = PointCloudColorMode.Classification;
+        ApplyRenderSettings();
+        RequestViewportRefresh?.Invoke();
+        AppendLog(ClassificationSummary);
+        StatusText = ClassificationSummary;
+    }
+
+    public async Task TrainModelFromFileAsync(string labeledLazPath)
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            StatusText = "Wczytywanie chmury treningowej…";
+            var labeled = await PointCloudIo.LoadAsync(labeledLazPath, everyNth: 10, maxPoints: 250_000).ConfigureAwait(true);
+            var progress = new Progress<string>(msg => { StatusText = msg; AppendLog(msg); });
+            var train = await Task.Run(() =>
+                ClassificationModelTrainer.TrainFromLabeledCloud(labeled, Path.GetFileNameWithoutExtension(labeledLazPath), progress: progress))
+                .ConfigureAwait(true);
+            _userModel = train.Model;
+            ModelSummary = train.Summary;
+            string dir = Path.GetDirectoryName(labeledLazPath) ?? Path.GetTempPath();
+            string modelPath = Path.Combine(dir, train.Model.Name + ".geoapp-cls.json");
+            await train.Model.SaveAsync(modelPath).ConfigureAwait(true);
+            AppendLog("Zapisano model: " + modelPath);
+            StatusText = train.Summary;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd treningu: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task LoadModelFileAsync(string path)
+    {
+        try
+        {
+            _userModel = await ClassificationModel.LoadAsync(path).ConfigureAwait(true);
+            ModelSummary = $"Model „{_userModel.Name}”: drzewa={_userModel.Trees.Count}, acc≈{_userModel.TrainAccuracy:P1}";
+            SelectedClassificationMethod = ClassificationMethodId.TrainedModel;
+            StatusText = ModelSummary;
+            AppendLog(ModelSummary);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd modelu: " + ex.Message;
+            AppendLog(StatusText);
+        }
+    }
+
+    public async Task AssembleContinuousFolderAsync(string folder, bool fromHdMappingPoses = false)
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            _processCts?.Cancel();
+            _processCts = new CancellationTokenSource();
+            var ct = _processCts.Token;
+            var progress = new Progress<string>(msg => { StatusText = msg; AppendLog(msg); });
+            var opts = new ContinuousScanAssembler.AssembleOptions
+            {
+                MaxFrames = Math.Clamp(AssembleMaxFrames, 2, 200),
+                EveryNthPoint = Math.Max(1, AssembleEveryNth),
+                MaxPointsPerFrame = 35_000,
+                Lio = SelectedLioMethod.LioId ?? LioMethodId.GeoAppHybrid,
+                Slam = SelectedSlamMethod.SlamId ?? SlamMethodId.PoseGraphBatch,
+                UseImuPrior = true,
+                AssembleFromHdMappingPoses = fromHdMappingPoses
+            };
+            var result = await ContinuousScanAssembler.AssembleAsync(folder, opts, progress, ct).ConfigureAwait(true);
+            _processedCloud = result.Cloud;
+            _rawCloud = result.Cloud;
+            TrajectoryPoseCount = result.Trajectory.Count;
+            AssembleSummary = result.Summary;
+            PipelineSummary = result.Summary;
+            ShowProcessed = true;
+            await BuildOctreeAndShowAsync(result.Cloud).ConfigureAwait(true);
+            try
+            {
+                string outDir = Path.Combine(folder, "geoapp_assemble");
+                Directory.CreateDirectory(outDir);
+                string trajPath = Path.Combine(outDir, "trajectory_geoapp.csv");
+                await PointCloudIo.SaveTrajectoryCsvAsync(result.Trajectory, trajPath, ct).ConfigureAwait(true);
+                string xyzPath = Path.Combine(outDir, "assembled_preview.xyz");
+                // zapis próbki do XYZ (szybki podgląd)
+                await Task.Run(() =>
+                {
+                    using var w = new StreamWriter(xyzPath);
+                    int step = Math.Max(1, result.Cloud.Count / 200_000);
+                    for (int i = 0; i < result.Cloud.Count; i += step)
+                        w.WriteLine($"{result.Cloud.OriginX + result.Cloud.X[i]:G} {result.Cloud.OriginY + result.Cloud.Y[i]:G} {result.Cloud.OriginZ + result.Cloud.Z[i]:G}");
+                }, ct).ConfigureAwait(true);
+                AppendLog("Wynik: " + outDir);
+            }
+            catch (Exception ex)
+            {
+                AppendLog("Zapis wyniku: " + ex.Message);
+            }
+            StatusText = result.Summary;
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Składanie anulowane.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd składania: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task ExportClassifiedLazAsync(string path)
+    {
+        var cloud = GetActiveCloudForModeling();
+        if (cloud is null) return;
+        try
+        {
+            await PointCloudLazIo.SaveLazAsync(cloud, path, compress: true).ConfigureAwait(true);
+            StatusText = "Zapisano LAZ: " + path;
+            AppendLog(StatusText);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd zapisu LAZ: " + ex.Message;
+            AppendLog(StatusText);
+        }
+    }
+
     private static void AppendCloudStatic(PointCloudBuffer dest, PointCloudBuffer src)
     {
         if (!dest.HasOrigin && src.HasOrigin)
             dest.SetOrigin(src.OriginX, src.OriginY, src.OriginZ);
         for (int i = 0; i < src.Count; i++)
             dest.AddWorldPoint(src.OriginX + src.X[i], src.OriginY + src.Y[i], src.OriginZ + src.Z[i],
-                src.Intensity[i], src.R[i], src.G[i], src.B[i], src.HasTime ? src.Time![i] : null);
+                src.Intensity[i], src.R[i], src.G[i], src.B[i], src.HasTime ? src.Time![i] : null,
+                src.HasClassification ? src.Classification[i] : null);
     }
 
     private async Task SetRawCloudAsync(PointCloudBuffer cloud)
@@ -685,9 +902,11 @@ public partial class SkaneryViewModel : ViewModelBase
         };
         m.SetOrigin(a.OriginX, a.OriginY, a.OriginZ);
         for (int i = 0; i < a.Count; i++)
-            m.AddWorldPoint(a.OriginX + a.X[i], a.OriginY + a.Y[i], a.OriginZ + a.Z[i], a.Intensity[i], a.R[i], a.G[i], a.B[i]);
+            m.AddWorldPoint(a.OriginX + a.X[i], a.OriginY + a.Y[i], a.OriginZ + a.Z[i], a.Intensity[i], a.R[i], a.G[i], a.B[i],
+                a.HasTime ? a.Time![i] : null, a.HasClassification ? a.Classification[i] : null);
         for (int i = 0; i < b.Count; i++)
-            m.AddWorldPoint(b.OriginX + b.X[i], b.OriginY + b.Y[i], b.OriginZ + b.Z[i], b.Intensity[i], b.R[i], b.G[i], b.B[i]);
+            m.AddWorldPoint(b.OriginX + b.X[i], b.OriginY + b.Y[i], b.OriginZ + b.Z[i], b.Intensity[i], b.R[i], b.G[i], b.B[i],
+                b.HasTime ? b.Time![i] : null, b.HasClassification ? b.Classification[i] : null);
         m.Trim();
         return m;
     }

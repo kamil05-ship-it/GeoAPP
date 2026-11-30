@@ -473,7 +473,8 @@ public static class PointCloudProcessingPipeline
             double wz = src.OriginZ + src.Z[i];
             pose.Apply(wx, wy, wz, out double ox, out double oy, out double oz);
             dest.AddWorldPoint(ox, oy, oz, src.Intensity[i], src.R[i], src.G[i], src.B[i],
-                src.HasTime ? src.Time![i] : null);
+                src.HasTime ? src.Time![i] : null,
+                src.HasClassification ? src.Classification[i] : null);
         }
     }
 

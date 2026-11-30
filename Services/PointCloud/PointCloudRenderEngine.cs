@@ -293,6 +293,12 @@ public sealed class PointCloudRenderEngine : IDisposable
             case PointCloudColorMode.Uniform:
                 r = 120; g = 200; b = 255;
                 return;
+            case PointCloudColorMode.Classification when _cloud!.HasClassification:
+            {
+                var (cr, cg, cb) = AsprsClassification.ColorFor(_cloud.Classification[i]);
+                r = cr; g = cg; b = cb;
+                return;
+            }
             default:
             {
                 float t = (float)((wz - minZ) / zRange);

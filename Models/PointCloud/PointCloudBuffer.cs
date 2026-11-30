@@ -16,6 +16,7 @@ public sealed class PointCloudBuffer
     private byte[] _r = Array.Empty<byte>();
     private byte[] _g = Array.Empty<byte>();
     private byte[] _b = Array.Empty<byte>();
+    private byte[] _classification = Array.Empty<byte>();
     private double[]? _time;
     private int _count;
     private int _capacity;
@@ -23,6 +24,7 @@ public sealed class PointCloudBuffer
     private bool _hasRgb;
     private bool _hasIntensity;
     private bool _hasTime;
+    private bool _hasClassification;
 
     public string Name { get; set; } = "cloud";
     public string SourcePath { get; set; } = "";
@@ -38,6 +40,7 @@ public sealed class PointCloudBuffer
     public bool HasRgb => _hasRgb;
     public bool HasIntensity => _hasIntensity;
     public bool HasTime => _hasTime;
+    public bool HasClassification => _hasClassification;
     public PointCloudBounds Bounds => _bounds;
     public float[] X => _x;
     public float[] Y => _y;
@@ -46,6 +49,7 @@ public sealed class PointCloudBuffer
     public byte[] R => _r;
     public byte[] G => _g;
     public byte[] B => _b;
+    public byte[] Classification => _classification;
     public double[]? Time => _time;
 
     public void EnsureCapacity(int capacity)
@@ -59,6 +63,7 @@ public sealed class PointCloudBuffer
         Array.Resize(ref _r, next);
         Array.Resize(ref _g, next);
         Array.Resize(ref _b, next);
+        Array.Resize(ref _classification, next);
         if (_time is not null)
             Array.Resize(ref _time, next);
         _capacity = next;
@@ -75,6 +80,24 @@ public sealed class PointCloudBuffer
         _hasTime = true;
     }
 
+    public void EnableClassificationChannel(byte fill = AsprsClassification.Unclassified)
+    {
+        if (_hasClassification)
+        {
+            if (_classification.Length < _capacity)
+                Array.Resize(ref _classification, _capacity);
+            return;
+        }
+        int n = Math.Max(_capacity, Math.Max(_count, 1024));
+        _classification = new byte[n];
+        if (_capacity == 0) _capacity = n;
+        else if (_classification.Length < _capacity)
+            Array.Resize(ref _classification, _capacity);
+        for (int i = 0; i < _count; i++)
+            _classification[i] = fill;
+        _hasClassification = true;
+    }
+
     public void SetOrigin(double x, double y, double z)
     {
         OriginX = x;
@@ -83,7 +106,7 @@ public sealed class PointCloudBuffer
         HasOrigin = true;
     }
 
-    public void AddWorldPoint(double wx, double wy, double wz, float intensity = 0f, byte r = 200, byte g = 200, byte b = 200, double? time = null)
+    public void AddWorldPoint(double wx, double wy, double wz, float intensity = 0f, byte r = 200, byte g = 200, byte b = 200, double? time = null, byte? classification = null)
     {
         if (!HasOrigin)
             SetOrigin(wx, wy, wz);
@@ -91,10 +114,10 @@ public sealed class PointCloudBuffer
         float lx = (float)(wx - OriginX);
         float ly = (float)(wy - OriginY);
         float lz = (float)(wz - OriginZ);
-        AddLocalPoint(lx, ly, lz, intensity, r, g, b, time);
+        AddLocalPoint(lx, ly, lz, intensity, r, g, b, time, classification);
     }
 
-    public void AddLocalPoint(float lx, float ly, float lz, float intensity = 0f, byte r = 200, byte g = 200, byte b = 200, double? time = null)
+    public void AddLocalPoint(float lx, float ly, float lz, float intensity = 0f, byte r = 200, byte g = 200, byte b = 200, double? time = null, byte? classification = null)
     {
         int i = _count;
         if (i >= _capacity)
@@ -117,6 +140,16 @@ public sealed class PointCloudBuffer
             _time![i] = 0;
         }
 
+        if (classification.HasValue)
+        {
+            EnableClassificationChannel();
+            _classification[i] = classification.Value;
+        }
+        else if (_hasClassification)
+        {
+            _classification[i] = AsprsClassification.Unclassified;
+        }
+
         if (intensity != 0f) _hasIntensity = true;
         if (r != 200 || g != 200 || b != 200) _hasRgb = true;
 
@@ -125,6 +158,20 @@ public sealed class PointCloudBuffer
         double wz = OriginZ + lz;
         _bounds = _bounds.Expand(wx, wy, wz);
         Volatile.Write(ref _count, i + 1);
+    }
+
+    public void SetClassification(int index, byte code)
+    {
+        EnableClassificationChannel();
+        if ((uint)index >= (uint)_count) return;
+        _classification[index] = code;
+    }
+
+    public void FillClassification(byte code)
+    {
+        EnableClassificationChannel();
+        for (int i = 0; i < _count; i++)
+            _classification[i] = code;
     }
 
     public void AddChunkLocal(
@@ -173,6 +220,7 @@ public sealed class PointCloudBuffer
         Array.Resize(ref _r, n);
         Array.Resize(ref _g, n);
         Array.Resize(ref _b, n);
+        Array.Resize(ref _classification, n);
         if (_time is not null)
             Array.Resize(ref _time, n);
         _capacity = n;
@@ -203,7 +251,8 @@ public sealed class PointCloudBuffer
             double wy = OriginY + _y[i];
             double wz = OriginZ + _z[i];
             var (tx, ty, tz) = transform(wx, wy, wz);
-            clone.AddWorldPoint(tx, ty, tz, _intensity[i], _r[i], _g[i], _b[i], _hasTime ? _time![i] : null);
+            clone.AddWorldPoint(tx, ty, tz, _intensity[i], _r[i], _g[i], _b[i], _hasTime ? _time![i] : null,
+                _hasClassification ? _classification[i] : null);
         }
         clone.Trim();
         return clone;

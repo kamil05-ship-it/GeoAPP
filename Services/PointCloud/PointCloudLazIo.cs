@@ -1,0 +1,183 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using GeoAPP.Models.PointCloud;
+using LASzip.Net;
+
+namespace GeoAPP.Services.PointCloud;
+
+/// <summary>
+/// Odczyt/zapis LAZ (i LAS przez LASzip) z klasą ASPRS.
+/// </summary>
+public static class PointCloudLazIo
+{
+    public static async Task<PointCloudBuffer> LoadAsync(
+        string path,
+        IProgress<PointCloudLoadProgress>? progress = null,
+        CancellationToken ct = default,
+        Action<PointCloudBuffer>? onChunk = null,
+        int everyNth = 1,
+        int maxPoints = 0)
+    {
+        return await Task.Run(() => LoadSync(path, progress, ct, onChunk, everyNth, maxPoints), ct).ConfigureAwait(false);
+    }
+
+    public static PointCloudBuffer LoadSync(
+        string path,
+        IProgress<PointCloudLoadProgress>? progress = null,
+        CancellationToken ct = default,
+        Action<PointCloudBuffer>? onChunk = null,
+        int everyNth = 1,
+        int maxPoints = 0)
+    {
+        everyNth = Math.Max(1, everyNth);
+        var zip = laszip.create();
+        int err = zip.open_reader(path, out bool compressed);
+        if (err != 0)
+            throw new InvalidDataException($"LAZ/LAS open failed: {zip.get_error()}");
+        _ = compressed;
+
+        try
+        {
+            var header = zip.get_header_pointer();
+            zip.get_number_of_point(out long npoints);
+            if (npoints <= 0)
+                npoints = header.number_of_point_records;
+            if (header.extended_number_of_point_records > 0)
+                npoints = (long)header.extended_number_of_point_records;
+
+            long expected = npoints / everyNth;
+            if (maxPoints > 0) expected = Math.Min(expected, maxPoints);
+
+            var cloud = new PointCloudBuffer
+            {
+                Name = Path.GetFileNameWithoutExtension(path),
+                SourcePath = path
+            };
+            cloud.EnsureCapacity((int)Math.Min(Math.Max(expected, 1024), int.MaxValue));
+            cloud.EnableClassificationChannel();
+
+            var coords = new double[3];
+            long kept = 0;
+            for (long i = 0; i < npoints; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                err = zip.read_point();
+                if (err != 0) break;
+                if ((i % everyNth) != 0) continue;
+
+                zip.get_coordinates(coords);
+                var pt = zip.get_point_pointer();
+                float intensity = pt.intensity;
+                byte cls = pt.classification;
+                if (pt.extended_classification != 0 && header.point_data_format >= 6)
+                    cls = pt.extended_classification;
+
+                byte r = 200, g = 200, b = 200;
+                if (pt.rgb is { Length: >= 3 })
+                {
+                    r = ToByteColor(pt.rgb[0]);
+                    g = ToByteColor(pt.rgb[1]);
+                    b = ToByteColor(pt.rgb[2]);
+                }
+
+                double? time = pt.gps_time != 0 ? pt.gps_time : null;
+                cloud.AddWorldPoint(coords[0], coords[1], coords[2], intensity, r, g, b, time, cls);
+                kept++;
+
+                if ((kept % PointCloudIo.DefaultChunkSize) == 0)
+                {
+                    double frac = npoints > 0 ? (i + 1) / (double)npoints : 0;
+                    progress?.Report(new PointCloudLoadProgress(cloud.Count, frac, path));
+                    onChunk?.Invoke(cloud);
+                }
+
+                if (maxPoints > 0 && kept >= maxPoints)
+                    break;
+            }
+
+            cloud.Trim();
+            progress?.Report(new PointCloudLoadProgress(cloud.Count, 1, path));
+            onChunk?.Invoke(cloud);
+            return cloud;
+        }
+        finally
+        {
+            zip.close_reader();
+        }
+    }
+
+    public static async Task SaveLazAsync(PointCloudBuffer cloud, string path, bool compress = true, CancellationToken ct = default)
+    {
+        await Task.Run(() => SaveLazSync(cloud, path, compress, ct), ct).ConfigureAwait(false);
+    }
+
+    public static void SaveLazSync(PointCloudBuffer cloud, string path, bool compress = true, CancellationToken ct = default)
+    {
+        var zip = laszip.create();
+        var header = zip.get_header_pointer();
+        header.setDefault();
+        header.version_major = 1;
+        header.version_minor = 2;
+        header.point_data_format = 1;
+        header.point_data_record_length = 28;
+        header.x_scale_factor = 0.001;
+        header.y_scale_factor = 0.001;
+        header.z_scale_factor = 0.001;
+
+        if (cloud.Bounds.IsValid)
+        {
+            header.x_offset = Math.Floor(cloud.Bounds.MinX);
+            header.y_offset = Math.Floor(cloud.Bounds.MinY);
+            header.z_offset = Math.Floor(cloud.Bounds.MinZ);
+            header.min_x = cloud.Bounds.MinX;
+            header.min_y = cloud.Bounds.MinY;
+            header.min_z = cloud.Bounds.MinZ;
+            header.max_x = cloud.Bounds.MaxX;
+            header.max_y = cloud.Bounds.MaxY;
+            header.max_z = cloud.Bounds.MaxZ;
+        }
+        else
+        {
+            header.x_offset = cloud.OriginX;
+            header.y_offset = cloud.OriginY;
+            header.z_offset = cloud.OriginZ;
+        }
+
+        header.number_of_point_records = (uint)Math.Min(cloud.Count, uint.MaxValue);
+
+        int err = zip.open_writer(path, compress);
+        if (err != 0)
+            throw new InvalidDataException($"LAZ write open failed: {zip.get_error()}");
+
+        try
+        {
+            var coords = new double[3];
+            for (int i = 0; i < cloud.Count; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                coords[0] = cloud.OriginX + cloud.X[i];
+                coords[1] = cloud.OriginY + cloud.Y[i];
+                coords[2] = cloud.OriginZ + cloud.Z[i];
+                zip.set_coordinates(coords);
+                var pt = zip.get_point_pointer();
+                pt.intensity = (ushort)Math.Clamp(cloud.Intensity[i], 0, 65535);
+                pt.classification = cloud.HasClassification ? cloud.Classification[i] : AsprsClassification.Unclassified;
+                if (cloud.HasTime && cloud.Time is not null)
+                    pt.gps_time = cloud.Time[i];
+                err = zip.write_point();
+                if (err != 0)
+                    throw new InvalidDataException($"LAZ write point failed: {zip.get_error()}");
+            }
+            zip.update_inventory();
+        }
+        finally
+        {
+            zip.close_writer();
+        }
+    }
+
+    private static byte ToByteColor(ushort v) => (byte)(v > 255 ? v >> 8 : v);
+}
