@@ -13,8 +13,9 @@ using GeoAPP.Models.PointCloud;
 namespace GeoAPP.Services.PointCloud;
 
 /// <summary>
-/// Katalog, pobieranie i lokalny cache gotowych modeli klasyfikacji (open weights).
-/// Format wag: .geoapp-cls.json (ensemble drzew GeoAPP) — publiczne, MIT.
+/// Katalog, pobieranie i lokalny cache modeli klasyfikacji z publicznych hubów OSS
+/// (Hugging Face, GitHub raw, bundled GeoAPP). Formaty: .geoapp-cls.json (native)
+/// oraz ONNX / torch z jasnym bridge adapterem.
 /// </summary>
 public static class RemoteClassificationModelService
 {
@@ -46,12 +47,10 @@ public static class RemoteClassificationModelService
     {
         get
         {
-            // repo checkout / next to app: models/classification
             string beside = Path.Combine(AppContext.BaseDirectory, "models", "classification");
             if (Directory.Exists(beside)) return beside;
             string cwd = Path.Combine(Directory.GetCurrentDirectory(), "models", "classification");
             if (Directory.Exists(cwd)) return cwd;
-            // walk up from BaseDirectory looking for repo root
             string? dir = AppContext.BaseDirectory;
             for (int i = 0; i < 8 && dir is not null; i++)
             {
@@ -63,14 +62,47 @@ public static class RemoteClassificationModelService
         }
     }
 
+    public static string ModelDirectory(string modelId) =>
+        Path.Combine(CacheDirectory, SanitizeId(modelId));
+
     public static string LocalPathFor(string modelId) =>
         Path.Combine(CacheDirectory, SanitizeId(modelId) + ".geoapp-cls.json");
 
-    public static bool IsCached(string modelId) => File.Exists(LocalPathFor(modelId));
+    public static string WeightsPath(RemoteClassificationModelInfo model)
+    {
+        if (model.IsNativeGeoApp)
+            return LocalPathFor(model.Id);
+        return Path.Combine(ModelDirectory(model.Id), string.IsNullOrWhiteSpace(model.FileName) ? "model.onnx" : model.FileName);
+    }
+
+    public static string? SidecarPath(RemoteClassificationModelInfo model)
+    {
+        if (string.IsNullOrWhiteSpace(model.SidecarUrl)) return null;
+        string name = GuessSidecarFileName(model.SidecarUrl);
+        return Path.Combine(ModelDirectory(model.Id), name);
+    }
+
+    public static bool IsCached(string modelId)
+    {
+        if (File.Exists(LocalPathFor(modelId))) return true;
+        string dir = ModelDirectory(modelId);
+        if (!Directory.Exists(dir)) return false;
+        // katalog z wagami lub przynajmniej sidecar+manifest (częściowy cache)
+        return Directory.EnumerateFiles(dir).Any();
+    }
+
+    public static bool IsFullyCached(RemoteClassificationModelInfo model)
+    {
+        if (model.IsNativeGeoApp)
+            return File.Exists(LocalPathFor(model.Id));
+        if (!File.Exists(WeightsPath(model))) return false;
+        string? sc = SidecarPath(model);
+        if (sc is not null && !File.Exists(sc)) return false;
+        return true;
+    }
 
     public static void EnsureCacheDirectory() => Directory.CreateDirectory(CacheDirectory);
 
-    /// <summary>Wbudowany katalog (offline + bootstrap przed pierwszym fetch).</summary>
     public static IReadOnlyList<RemoteClassificationModelInfo> BuiltInCatalog() =>
         ParseCatalog(EmbeddedCatalogJson()).Models;
 
@@ -107,7 +139,6 @@ public static class RemoteClassificationModelService
             }
         }
 
-        // lokalny cache katalogu
         string localCatalog = Path.Combine(CacheDirectory, CatalogFileName);
         if (File.Exists(localCatalog))
         {
@@ -130,7 +161,6 @@ public static class RemoteClassificationModelService
             }
         }
 
-        // bundled models/classification/catalog.json
         string bundled = Path.Combine(BundledModelsDirectory, CatalogFileName);
         if (File.Exists(bundled))
         {
@@ -138,8 +168,7 @@ public static class RemoteClassificationModelService
             {
                 string json = await File.ReadAllTextAsync(bundled, ct).ConfigureAwait(false);
                 var parsed = ParseCatalog(json);
-                // rewrite URLs to file:// when possible so download works offline from checkout
-                var rewritten = parsed.Models.Select(m => RewriteToBundledIfPresent(m)).ToList();
+                var rewritten = parsed.Models.Select(RewriteToBundledIfPresent).ToList();
                 return new CatalogLoadResult
                 {
                     Models = rewritten,
@@ -155,10 +184,9 @@ public static class RemoteClassificationModelService
             }
         }
 
-        var fallback = BuiltInCatalog();
         return new CatalogLoadResult
         {
-            Models = fallback,
+            Models = BuiltInCatalog(),
             Source = "builtin",
             CatalogVersion = "builtin",
             Notes = "Wbudowany katalog (brak sieci / pliku).",
@@ -177,47 +205,37 @@ public static class RemoteClassificationModelService
         if (string.IsNullOrWhiteSpace(model.DownloadUrl)) throw new ArgumentException("Brak DownloadUrl.");
 
         EnsureCacheDirectory();
-        string dest = LocalPathFor(model.Id);
-        string temp = dest + ".partial";
 
-        status?.Report($"Pobieranie „{model.Name}”…");
-        progress?.Report(0);
-
-        // file:// lub lokalna ścieżka (bundled / smoke)
-        if (TryResolveLocalSource(model.DownloadUrl, out string localSrc))
+        if (model.IsNativeGeoApp)
         {
-            await CopyLocalAsync(localSrc, temp, progress, ct).ConfigureAwait(false);
-        }
-        else
-        {
-            await DownloadHttpAsync(model.DownloadUrl, temp, progress, ct).ConfigureAwait(false);
+            await DownloadNativeAsync(model, progress, status, ct).ConfigureAwait(false);
+            return;
         }
 
-        await VerifySha256Async(temp, model.Sha256, ct).ConfigureAwait(false);
-        // szybka walidacja formatu
-        await using (var fs = File.OpenRead(temp))
-        {
-            var probe = await JsonSerializer.DeserializeAsync<ClassificationModelProbe>(fs, JsonOpts, ct)
-                .ConfigureAwait(false);
-            if (probe?.Trees is null || probe.Trees.Count == 0)
-                throw new InvalidDataException("Pobrany plik nie wygląda na model .geoapp-cls.json (brak drzew).");
-        }
-
-        if (File.Exists(dest)) File.Delete(dest);
-        File.Move(temp, dest);
-        progress?.Report(1);
-        status?.Report($"Zapisano w cache: {dest}");
+        await DownloadOssBundleAsync(model, progress, status, ct).ConfigureAwait(false);
     }
 
     public static Task<ClassificationModel> LoadCachedAsync(string modelId, CancellationToken ct = default)
     {
         string path = LocalPathFor(modelId);
         if (!File.Exists(path))
-            throw new FileNotFoundException($"Model „{modelId}” nie jest w cache lokalnym.", path);
+            throw new FileNotFoundException(
+                $"Model natywny „{modelId}” nie jest w cache (ONNX/torch → użyj OssClassificationBridge).", path);
         return ClassificationModel.LoadAsync(path, ct);
     }
 
-    /// <summary>Skopiuj bundled → cache bez sieci (pierwszy start / smoke).</summary>
+    public static async Task<OssClassificationBridge.BridgeContext> LoadBridgeAsync(
+        RemoteClassificationModelInfo model,
+        CancellationToken ct = default)
+    {
+        if (!IsCached(model.Id))
+            throw new FileNotFoundException($"Model „{model.Id}” nie jest w cache lokalnym.");
+        var ctx = OssClassificationBridge.Open(model);
+        await OssClassificationBridge.WriteManifestAsync(ctx, ct).ConfigureAwait(false);
+        return ctx;
+    }
+
+    /// <summary>Skopiuj bundled → cache bez sieci (pierwszy start / smoke) — tylko native.</summary>
     public static async Task<bool> TrySeedFromBundledAsync(string modelId, CancellationToken ct = default)
     {
         string bundledFile = Path.Combine(BundledModelsDirectory, SanitizeId(modelId) + ".geoapp-cls.json");
@@ -233,37 +251,142 @@ public static class RemoteClassificationModelService
     public static IReadOnlyList<string> ListCachedModelIds()
     {
         EnsureCacheDirectory();
-        return Directory.GetFiles(CacheDirectory, "*.geoapp-cls.json")
-            .Select(f => Path.GetFileNameWithoutExtension(f)!)
-            .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in Directory.GetFiles(CacheDirectory, "*.geoapp-cls.json"))
+            ids.Add(Path.GetFileNameWithoutExtension(f)!);
+        foreach (var d in Directory.GetDirectories(CacheDirectory))
+        {
+            string name = Path.GetFileName(d);
+            if (!string.IsNullOrEmpty(name) && Directory.EnumerateFiles(d).Any())
+                ids.Add(name);
+        }
+        return ids.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     public static void DeleteCached(string modelId)
     {
         string path = LocalPathFor(modelId);
         if (File.Exists(path)) File.Delete(path);
+        string dir = ModelDirectory(modelId);
+        if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+    }
+
+    private static async Task DownloadNativeAsync(
+        RemoteClassificationModelInfo model,
+        IProgress<double>? progress,
+        IProgress<string>? status,
+        CancellationToken ct)
+    {
+        string dest = LocalPathFor(model.Id);
+        string temp = dest + ".partial";
+        status?.Report($"Pobieranie „{model.Name}”…");
+        progress?.Report(0);
+
+        if (TryResolveLocalSource(model.DownloadUrl, out string localSrc))
+            await CopyLocalAsync(localSrc, temp, progress, ct).ConfigureAwait(false);
+        else
+            await DownloadHttpAsync(model.DownloadUrl, temp, progress, ct).ConfigureAwait(false);
+
+        await VerifySha256Async(temp, model.Sha256, ct).ConfigureAwait(false);
+        await using (var fs = File.OpenRead(temp))
+        {
+            var probe = await JsonSerializer.DeserializeAsync<ClassificationModelProbe>(fs, JsonOpts, ct)
+                .ConfigureAwait(false);
+            if (probe?.Trees is null || probe.Trees.Count == 0)
+                throw new InvalidDataException("Pobrany plik nie wygląda na model .geoapp-cls.json (brak drzew).");
+        }
+
+        if (File.Exists(dest)) File.Delete(dest);
+        File.Move(temp, dest);
+        progress?.Report(1);
+        status?.Report($"Zapisano w cache: {dest}");
+    }
+
+    private static async Task DownloadOssBundleAsync(
+        RemoteClassificationModelInfo model,
+        IProgress<double>? progress,
+        IProgress<string>? status,
+        CancellationToken ct)
+    {
+        string dir = ModelDirectory(model.Id);
+        Directory.CreateDirectory(dir);
+        string weightsDest = WeightsPath(model);
+        string weightsTemp = weightsDest + ".partial";
+
+        status?.Report($"Pobieranie wag OSS „{model.Name}” ({model.Hub})…");
+        progress?.Report(0);
+
+        bool hasSidecar = !string.IsNullOrWhiteSpace(model.SidecarUrl);
+        double weightShare = hasSidecar ? 0.85 : 1.0;
+
+        var weightProgress = new Progress<double>(p => progress?.Report(p * weightShare));
+        if (TryResolveLocalSource(model.DownloadUrl, out string localW))
+            await CopyLocalAsync(localW, weightsTemp, weightProgress, ct).ConfigureAwait(false);
+        else
+            await DownloadHttpAsync(model.DownloadUrl, weightsTemp, weightProgress, ct).ConfigureAwait(false);
+
+        await VerifySha256Async(weightsTemp, model.Sha256, ct).ConfigureAwait(false);
+        if (File.Exists(weightsDest)) File.Delete(weightsDest);
+        File.Move(weightsTemp, weightsDest);
+
+        if (hasSidecar)
+        {
+            string? scPath = SidecarPath(model)
+                             ?? throw new InvalidOperationException("Brak ścieżki sidecara.");
+            string scTemp = scPath + ".partial";
+            status?.Report($"Pobieranie sidecar (meta) „{model.Name}”…");
+            var scProgress = new Progress<double>(p => progress?.Report(weightShare + p * (1 - weightShare)));
+            if (TryResolveLocalSource(model.SidecarUrl!, out string localSc))
+                await CopyLocalAsync(localSc, scTemp, scProgress, ct).ConfigureAwait(false);
+            else
+                await DownloadHttpAsync(model.SidecarUrl!, scTemp, scProgress, ct).ConfigureAwait(false);
+            await VerifySha256Async(scTemp, model.SidecarSha256, ct).ConfigureAwait(false);
+            if (File.Exists(scPath)) File.Delete(scPath);
+            File.Move(scTemp, scPath);
+        }
+
+        var ctx = OssClassificationBridge.Open(model);
+        await OssClassificationBridge.WriteManifestAsync(ctx, ct).ConfigureAwait(false);
+
+        progress?.Report(1);
+        status?.Report($"OSS cache: {dir} (adapter={model.Adapter})");
     }
 
     private static RemoteClassificationModelInfo RewriteToBundledIfPresent(RemoteClassificationModelInfo m)
     {
+        if (!m.IsNativeGeoApp) return m;
         string local = Path.Combine(BundledModelsDirectory, SanitizeId(m.Id) + ".geoapp-cls.json");
         if (!File.Exists(local)) return m;
-        return new RemoteClassificationModelInfo
+        return CloneWith(m, downloadUrl: new Uri(local).AbsoluteUri,
+            sizeBytes: m.SizeBytes > 0 ? m.SizeBytes : new FileInfo(local).Length);
+    }
+
+    private static RemoteClassificationModelInfo CloneWith(
+        RemoteClassificationModelInfo m,
+        string? downloadUrl = null,
+        long? sizeBytes = null) =>
+        new()
         {
             Id = m.Id,
             Name = m.Name,
             Description = m.Description,
             License = m.License,
             Source = m.Source,
-            DownloadUrl = new Uri(local).AbsoluteUri,
+            DownloadUrl = downloadUrl ?? m.DownloadUrl,
             Sha256 = m.Sha256,
-            SizeBytes = m.SizeBytes > 0 ? m.SizeBytes : new FileInfo(local).Length,
+            SizeBytes = sizeBytes ?? m.SizeBytes,
             Format = m.Format,
             Version = m.Version,
-            Tags = m.Tags
+            Tags = m.Tags,
+            Hub = m.Hub,
+            HomepageUrl = m.HomepageUrl,
+            Adapter = m.Adapter,
+            SidecarUrl = m.SidecarUrl,
+            SidecarSha256 = m.SidecarSha256,
+            SidecarSizeBytes = m.SidecarSizeBytes,
+            FileName = m.FileName,
+            AsprsMap = m.AsprsMap
         };
-    }
 
     private static bool TryResolveLocalSource(string urlOrPath, out string localPath)
     {
@@ -279,7 +402,6 @@ public static class RemoteClassificationModelService
             localPath = urlOrPath;
             return true;
         }
-        // relative to bundled dir
         string bundled = Path.Combine(BundledModelsDirectory, urlOrPath);
         if (File.Exists(bundled))
         {
@@ -312,7 +434,7 @@ public static class RemoteClassificationModelService
         long? total = resp.Content.Headers.ContentLength;
         await using var input = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         await using var output = File.Create(dest);
-        var buffer = new byte[64 * 1024];
+        var buffer = new byte[256 * 1024];
         long copied = 0;
         int read;
         while ((read = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false)) > 0)
@@ -320,7 +442,7 @@ public static class RemoteClassificationModelService
             await output.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
             copied += read;
             if (total is > 0) progress?.Report(copied / (double)total.Value);
-            else progress?.Report(Math.Min(0.95, copied / 50_000.0));
+            else progress?.Report(Math.Min(0.95, copied / 5_000_000.0));
         }
     }
 
@@ -335,6 +457,18 @@ public static class RemoteClassificationModelService
             throw new InvalidDataException($"SHA-256 niezgodne: oczekiwano {expected}, jest {actual}.");
     }
 
+    private static string GuessSidecarFileName(string url)
+    {
+        try
+        {
+            string path = new Uri(url).AbsolutePath;
+            string name = Path.GetFileName(path);
+            if (!string.IsNullOrWhiteSpace(name)) return name;
+        }
+        catch { /* ignore */ }
+        return "sidecar.meta.json";
+    }
+
     private static (string? CatalogVersion, string? Notes, List<RemoteClassificationModelInfo> Models) ParseCatalog(string json)
     {
         var dto = JsonSerializer.Deserialize<RemoteClassificationCatalogDto>(json, JsonOpts)
@@ -344,19 +478,38 @@ public static class RemoteClassificationModelService
         {
             if (string.IsNullOrWhiteSpace(m.Id) || string.IsNullOrWhiteSpace(m.DownloadUrl))
                 continue;
+            string format = string.IsNullOrWhiteSpace(m.Format) ? "geoapp-cls-json" : m.Format!;
+            string adapter = string.IsNullOrWhiteSpace(m.Adapter)
+                ? (format.Contains("onnx", StringComparison.OrdinalIgnoreCase)
+                    ? ClassificationModelAdapters.OnnxRuntimeBridge
+                    : format.Contains("torch", StringComparison.OrdinalIgnoreCase) || format.Contains("tensorrt", StringComparison.OrdinalIgnoreCase)
+                        ? ClassificationModelAdapters.TorchBridge
+                        : ClassificationModelAdapters.NativeGeoAppCls)
+                : m.Adapter!;
+            string fileName = string.IsNullOrWhiteSpace(m.FileName)
+                ? (adapter == ClassificationModelAdapters.NativeGeoAppCls ? "model.geoapp-cls.json" : "model.onnx")
+                : m.FileName!;
             list.Add(new RemoteClassificationModelInfo
             {
                 Id = m.Id.Trim(),
                 Name = string.IsNullOrWhiteSpace(m.Name) ? m.Id : m.Name!,
                 Description = m.Description ?? "",
-                License = m.License ?? "MIT",
+                License = m.License ?? "unknown",
                 Source = m.Source ?? "open weights",
                 DownloadUrl = m.DownloadUrl!,
                 Sha256 = m.Sha256,
                 SizeBytes = m.SizeBytes,
-                Format = string.IsNullOrWhiteSpace(m.Format) ? "geoapp-cls-json" : m.Format!,
+                Format = format,
                 Version = string.IsNullOrWhiteSpace(m.Version) ? "1" : m.Version!,
-                Tags = m.Tags ?? []
+                Tags = m.Tags ?? [],
+                Hub = string.IsNullOrWhiteSpace(m.Hub) ? "geoapp" : m.Hub!,
+                HomepageUrl = m.HomepageUrl,
+                Adapter = adapter,
+                SidecarUrl = m.SidecarUrl,
+                SidecarSha256 = m.SidecarSha256,
+                SidecarSizeBytes = m.SidecarSizeBytes,
+                FileName = fileName,
+                AsprsMap = m.AsprsMap ?? new Dictionary<string, byte>()
             });
         }
         if (list.Count == 0)
@@ -379,55 +532,64 @@ public static class RemoteClassificationModelService
 
     private static HttpClient CreateHttp()
     {
-        var c = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-        c.DefaultRequestHeaders.UserAgent.ParseAdd("GeoAPP-ClassificationModelDownloader/0.3");
+        var c = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
+        c.DefaultRequestHeaders.UserAgent.ParseAdd("GeoAPP-ClassificationModelDownloader/0.3.7");
         return c;
     }
 
     private static string EmbeddedCatalogJson() => """
     {
-      "catalogVersion": "1.0",
+      "catalogVersion": "2.0",
       "updatedUtc": "2026-11-30T00:00:00Z",
-      "notes": "GeoAPP open-weights classification models (ensemble). MIT. Udoskonalone profile ALS/MLS/TLS — nie port 1:1 zewnętrznych sieci.",
+      "notes": "GeoAPP + publiczne huby OSS (Hugging Face). Native .geoapp-cls.json + ONNX/torch z bridge (nie port 1:1).",
       "models": [
         {
           "id": "geoapp-als-hag-v1",
           "name": "GeoAPP ALS HAG v1",
-          "description": "Open weights: ALS / lotnicze — warstwy HAG + intensywność (grunt, roślinność, budynek). Ensemble drzew na cechach GeoAPP.",
+          "description": "Native GeoAPP: ALS / lotnicze — HAG + intensywność.",
           "license": "MIT",
           "source": "GeoAPP synthetic ALS open weights",
+          "hub": "geoapp",
+          "adapter": "native-geoapp-cls",
           "downloadUrl": "https://raw.githubusercontent.com/kamil05-ship-it/GeoAPP/main/models/classification/geoapp-als-hag-v1.geoapp-cls.json",
           "sha256": "42697f35b694be5c18e802e43d0c34646b34022a4a3537d53d8cf1570fd800ca",
           "sizeBytes": 6360,
           "format": "geoapp-cls-json",
+          "fileName": "geoapp-als-hag-v1.geoapp-cls.json",
           "version": "1",
-          "tags": ["als", "hag", "open-weights"]
+          "tags": ["als", "hag", "native"]
         },
         {
           "id": "geoapp-mls-urban-v1",
           "name": "GeoAPP MLS Urban v1",
-          "description": "Open weights: MLS miejski — nawierzchnia / grunt / fasady / roślinność. Ensemble + cechy intensywność/HAG.",
+          "description": "Native GeoAPP: MLS miejski.",
           "license": "MIT",
           "source": "GeoAPP synthetic MLS open weights",
+          "hub": "geoapp",
+          "adapter": "native-geoapp-cls",
           "downloadUrl": "https://raw.githubusercontent.com/kamil05-ship-it/GeoAPP/main/models/classification/geoapp-mls-urban-v1.geoapp-cls.json",
           "sha256": "7e63a06d9e9557d05e57d5b2c68b4fc7334d7a93b557c8fcbedff9d13508def8",
           "sizeBytes": 6432,
           "format": "geoapp-cls-json",
+          "fileName": "geoapp-mls-urban-v1.geoapp-cls.json",
           "version": "1",
-          "tags": ["mls", "urban", "open-weights"]
+          "tags": ["mls", "urban", "native"]
         },
         {
           "id": "geoapp-tls-scene-v1",
           "name": "GeoAPP TLS Scene v1",
-          "description": "Open weights: TLS scena (teren + obiekty) — klasy ASPRS z cech HAG/intensywność. Udoskonalenie GeoAPP.",
+          "description": "Native GeoAPP: TLS scena.",
           "license": "MIT",
           "source": "GeoAPP synthetic TLS open weights",
+          "hub": "geoapp",
+          "adapter": "native-geoapp-cls",
           "downloadUrl": "https://raw.githubusercontent.com/kamil05-ship-it/GeoAPP/main/models/classification/geoapp-tls-scene-v1.geoapp-cls.json",
           "sha256": "0baf2761267c848018a86992330e5a2d2c74a8a6403e77db916f639eed1790f4",
           "sizeBytes": 6372,
           "format": "geoapp-cls-json",
+          "fileName": "geoapp-tls-scene-v1.geoapp-cls.json",
           "version": "1",
-          "tags": ["tls", "scene", "open-weights"]
+          "tags": ["tls", "scene", "native"]
         }
       ]
     }

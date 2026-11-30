@@ -259,7 +259,7 @@
                                     </StackPanel>
                                 </Button>
                                 <StackPanel Spacing="2" Width="220">
-                                    <TextBlock Text="Modele open-weights" Foreground="Gray" FontSize="10"/>
+                                    <TextBlock Text="Modele OSS / open-weights" Foreground="Gray" FontSize="10"/>
                                     <ComboBox ItemsSource="{Binding RemoteClassificationModels}"
                                               SelectedItem="{Binding SelectedRemoteModel}"
                                               MinWidth="210" Height="28"
@@ -268,6 +268,7 @@
                                             <DataTemplate x:DataType="vm:RemoteClassificationModelItem">
                                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                                     <TextBlock Text="{Binding DisplayName}" Foreground="White"/>
+                                                    <TextBlock Text="{Binding HubBadge}" Foreground="#A5D6A7" FontSize="9"/>
                                                     <TextBlock Text="{Binding StatusText}" Foreground="#90CAF9" FontSize="10"/>
                                                 </StackPanel>
                                             </DataTemplate>
@@ -292,7 +293,7 @@
                                 </Button>
                                 <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding UseSelectedRemoteModelCommand}"
-                                        ToolTip.Tip="Wczytaj model z cache i ustaw algorytm Model">
+                                        ToolTip.Tip="Wczytaj model z cache (native) lub aktywuj bridge OSS">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="✔" FontSize="16" HorizontalAlignment="Center"/>
                                         <TextBlock Text="Użyj" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
@@ -300,7 +301,7 @@
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding DownloadAndClassifyWithRemoteModelCommand}"
-                                        ToolTip.Tip="Pobierz (jeśli trzeba), wczytaj i uruchom inference">
+                                        ToolTip.Tip="Pobierz (jeśli trzeba), wczytaj i uruchom inference / bridge">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="▶" FontSize="16" HorizontalAlignment="Center"/>
                                         <TextBlock Text="Inferencja" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>

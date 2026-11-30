@@ -21,37 +21,105 @@ void Log(string s)
     report.AppendLine(s);
 }
 
+PointCloudBuffer MakeDemoCloud(string name)
+{
+    var cloud = new PointCloudBuffer { Name = name };
+    var rng = new Random(99);
+    for (int i = 0; i < 4000; i++)
+        cloud.AddWorldPoint(rng.NextDouble() * 40, rng.NextDouble() * 40, rng.NextDouble() * 0.1, intensity: 120);
+    for (int i = 0; i < 2000; i++)
+        cloud.AddWorldPoint(10 + rng.NextDouble() * 8, 10 + rng.NextDouble() * 8, 1 + rng.NextDouble() * 10, intensity: 160);
+    for (int i = 0; i < 2000; i++)
+        cloud.AddWorldPoint(25 + rng.NextDouble() * 10, 20 + rng.NextDouble() * 10, 0.5 + rng.NextDouble() * 8, intensity: 50);
+    return cloud;
+}
+
 // Open-weights catalog / cache / inference (no F: drive needed)
 if (args.Any(a => a.Equals("--remote-cls", StringComparison.OrdinalIgnoreCase)))
 {
     Log($"GeoAPP remote classification models smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+    bool downloadOssWeights = args.Any(a => a.Equals("--oss-weights", StringComparison.OrdinalIgnoreCase));
     var catalog = await RemoteClassificationModelService.LoadCatalogAsync(preferRemote: false);
     Log($"catalog source={catalog.Source} count={catalog.Models.Count} v={catalog.CatalogVersion}");
-    if (catalog.Models.Count < 1) throw new Exception("empty catalog");
+    if (catalog.Models.Count < 4)
+        throw new Exception("expected native + OSS hub entries, got " + catalog.Models.Count);
 
+    int nativeOk = 0, bridgeOk = 0;
     foreach (var m in catalog.Models)
     {
-        Log($"model {m.Id}: {m.Name} url={m.DownloadUrl}");
-        if (!await RemoteClassificationModelService.TrySeedFromBundledAsync(m.Id))
-            await RemoteClassificationModelService.DownloadAsync(m, new Progress<double>(p => { }), new Progress<string>(Log));
-        if (!RemoteClassificationModelService.IsCached(m.Id))
-            throw new Exception("not cached: " + m.Id);
-        var model = await RemoteClassificationModelService.LoadCachedAsync(m.Id);
-        Log($"  loaded trees={model.Trees.Count} acc≈{model.TrainAccuracy:P1}");
+        Log($"model {m.Id}: hub={m.Hub} adapter={m.Adapter} license={m.License} url={m.DownloadUrl}");
+        if (string.IsNullOrWhiteSpace(m.License) || string.IsNullOrWhiteSpace(m.DownloadUrl))
+            throw new Exception("missing license/url: " + m.Id);
 
-        var cloud = new PointCloudBuffer { Name = "remote-infer" };
-        var rng = new Random(99);
-        for (int i = 0; i < 4000; i++)
-            cloud.AddWorldPoint(rng.NextDouble() * 40, rng.NextDouble() * 40, rng.NextDouble() * 0.1, intensity: 120);
-        for (int i = 0; i < 2000; i++)
-            cloud.AddWorldPoint(10 + rng.NextDouble() * 8, 10 + rng.NextDouble() * 8, 1 + rng.NextDouble() * 10, intensity: 160);
-        for (int i = 0; i < 2000; i++)
-            cloud.AddWorldPoint(25 + rng.NextDouble() * 10, 20 + rng.NextDouble() * 10, 0.5 + rng.NextDouble() * 8, intensity: 50);
-        var res = PointCloudClassifier.Classify(cloud, ClassificationMethodId.TrainedModel, model);
-        Log($"  infer: {res.Summary}");
-        if (res.Counts.Count == 0) throw new Exception("empty inference for " + m.Id);
+        if (m.IsNativeGeoApp)
+        {
+            if (!await RemoteClassificationModelService.TrySeedFromBundledAsync(m.Id))
+                await RemoteClassificationModelService.DownloadAsync(m, new Progress<double>(_ => { }), new Progress<string>(Log));
+            if (!RemoteClassificationModelService.IsCached(m.Id))
+                throw new Exception("not cached: " + m.Id);
+            var model = await RemoteClassificationModelService.LoadCachedAsync(m.Id);
+            Log($"  native trees={model.Trees.Count} acc≈{model.TrainAccuracy:P1}");
+
+            var cloud = MakeDemoCloud("remote-infer");
+            var res = PointCloudClassifier.Classify(cloud, ClassificationMethodId.TrainedModel, model);
+            Log($"  infer: {res.Summary}");
+            if (res.Counts.Count == 0) throw new Exception("empty inference for " + m.Id);
+            nativeOk++;
+            continue;
+        }
+
+        // OSS hub: sidecar + bridge (pełne wagi ONNX tylko z --oss-weights)
+        bool isLarge = m.Tags.Any(t => t.Equals("large", StringComparison.OrdinalIgnoreCase));
+        if (downloadOssWeights && !isLarge)
+        {
+            await RemoteClassificationModelService.DownloadAsync(m, new Progress<double>(p =>
+            {
+                if (p is > 0 and < 1 && (int)(p * 20) != (int)((p - 0.01) * 20))
+                    Log($"  download {m.Id} {p:P0}");
+            }), new Progress<string>(Log));
+            if (!RemoteClassificationModelService.IsFullyCached(m))
+                throw new Exception("OSS not fully cached: " + m.Id);
+        }
+        else if (!string.IsNullOrWhiteSpace(m.SidecarUrl))
+        {
+            // lekki smoke: pobierz tylko sidecar do temp i zweryfikuj SHA / etykiety
+            string tmpDir = Path.Combine(Path.GetTempPath(), "geoapp-oss-smoke", m.Id);
+            Directory.CreateDirectory(tmpDir);
+            string scName = Path.GetFileName(new Uri(m.SidecarUrl).AbsolutePath);
+            string scPath = Path.Combine(tmpDir, scName);
+            using (var http = new System.Net.Http.HttpClient())
+            {
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("GeoAPP-smoke/0.3.7");
+                byte[] bytes = await http.GetByteArrayAsync(m.SidecarUrl);
+                await File.WriteAllBytesAsync(scPath, bytes);
+            }
+            if (!string.IsNullOrWhiteSpace(m.SidecarSha256))
+            {
+                await using var fs = File.OpenRead(scPath);
+                byte[] hash = await System.Security.Cryptography.SHA256.HashDataAsync(fs);
+                string actual = Convert.ToHexString(hash).ToLowerInvariant();
+                if (!string.Equals(actual, m.SidecarSha256, StringComparison.OrdinalIgnoreCase))
+                    throw new Exception($"sidecar SHA mismatch {m.Id}: {actual}");
+            }
+            // seed cache dir with sidecar only → bridge open
+            string cacheDir = RemoteClassificationModelService.ModelDirectory(m.Id);
+            Directory.CreateDirectory(cacheDir);
+            string destSc = Path.Combine(cacheDir, scName);
+            File.Copy(scPath, destSc, overwrite: true);
+        }
+
+        var bridge = await RemoteClassificationModelService.LoadBridgeAsync(m);
+        Log($"  bridge labels={bridge.LabelNames.Count} weights={bridge.WeightsPresent} note={bridge.AdapterNote[..Math.Min(80, bridge.AdapterNote.Length)]}…");
+        var cloudB = MakeDemoCloud("oss-bridge");
+        var infer = OssClassificationBridge.Infer(cloudB, bridge);
+        Log($"  bridge-infer: {infer.Classification.Summary}");
+        if (infer.Classification.Counts.Count == 0) throw new Exception("empty bridge inference for " + m.Id);
+        bridgeOk++;
     }
-    Log("REMOTE_CLS_OK");
+
+    if (nativeOk < 3) throw new Exception("expected ≥3 native models");
+    if (bridgeOk < 1) throw new Exception("expected ≥1 OSS bridge model");
+    Log($"REMOTE_CLS_OK native={nativeOk} bridge={bridgeOk} catalog={catalog.Models.Count}");
     return 0;
 }
 

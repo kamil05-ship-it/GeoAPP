@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using GeoAPP.Models.PointCloud;
+using GeoAPP.Services.PointCloud;
 
 namespace GeoAPP.ViewModels;
 
@@ -16,12 +17,20 @@ public partial class RemoteClassificationModelItem : ObservableObject
     public string DisplayName => Info.Name;
     public string DetailLine => Info.DetailLine;
     public string Description => Info.Description;
+    public string HubBadge => Info.Hub + (Info.NeedsExternalBridge ? " · bridge" : " · native");
 
     public void RefreshStatus(bool cached)
     {
         IsCached = cached;
         if (!IsDownloading)
-            StatusText = cached ? "W cache" : "Nie pobrano";
+        {
+            if (!cached)
+                StatusText = "Nie pobrano";
+            else if (Info.NeedsExternalBridge && !RemoteClassificationModelService.IsFullyCached(Info))
+                StatusText = "Cache częściowy";
+            else
+                StatusText = Info.NeedsExternalBridge ? "W cache (bridge)" : "W cache";
+        }
         if (cached && !IsDownloading)
             DownloadProgress = 1;
         else if (!cached && !IsDownloading)

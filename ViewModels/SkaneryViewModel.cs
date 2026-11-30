@@ -27,6 +27,7 @@ public partial class SkaneryViewModel : ViewModelBase
     private List<GroundControlPoint> _gcps = new();
     private List<TlsSurveyTarget> _tlsTargets = new();
     private ClassificationModel? _userModel;
+    private OssClassificationBridge.BridgeContext? _activeOssBridge;
 
     public ObservableCollection<string> LogLines { get; } = new();
     public ObservableCollection<RemoteClassificationModelItem> RemoteClassificationModels { get; } = new();
@@ -65,7 +66,7 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private bool _isFineTuneMode;
     [ObservableProperty] private string _fineTuneSummary = "";
     [ObservableProperty] private string _methodHint =
-        "★ Hybrid LIO + Pose-graph. 0.3.6: gotowe modele open-weights (katalog → download → cache → inference).";
+        "★ Hybrid LIO + Pose-graph. 0.3.7: huby OSS (HF) + native — katalog → download → cache → inference/bridge.";
     [ObservableProperty] private string _computeBackendLabel = PointCloudCompute.BackendName;
     [ObservableProperty] private ClassificationMethodOption _selectedClassificationMethod = ClassificationMethodCatalog.Default;
     [ObservableProperty] private ClassificationPaletteItem _selectedPaintClass = AsprsClassification.Palette[1];
@@ -918,7 +919,6 @@ public partial class SkaneryViewModel : ViewModelBase
         {
             if (!RemoteClassificationModelService.IsCached(item.Info.Id))
             {
-                // spróbuj seed z bundled, potem download
                 if (!await RemoteClassificationModelService.TrySeedFromBundledAsync(item.Info.Id).ConfigureAwait(true))
                     await DownloadSelectedRemoteModelAsync().ConfigureAwait(true);
                 item.RefreshStatus(RemoteClassificationModelService.IsCached(item.Info.Id));
@@ -928,11 +928,28 @@ public partial class SkaneryViewModel : ViewModelBase
                 StatusText = "Model nie jest w cache — pobierz najpierw.";
                 return;
             }
-            _userModel = await RemoteClassificationModelService.LoadCachedAsync(item.Info.Id).ConfigureAwait(true);
-            ModelSummary =
-                $"Open weights „{_userModel.Name}” ({item.Info.Id}): drzewa={_userModel.Trees.Count}, " +
-                $"acc≈{_userModel.TrainAccuracy:P1}, {item.Info.License}";
-            SelectedClassificationMethod = ClassificationMethodCatalog.Find(ClassificationMethodId.TrainedModel);
+
+            if (item.Info.NeedsExternalBridge)
+            {
+                _activeOssBridge = await RemoteClassificationModelService.LoadBridgeAsync(item.Info).ConfigureAwait(true);
+                _userModel = null;
+                ModelSummary =
+                    $"OSS bridge „{item.Info.Name}” ({item.Info.Id}): hub={item.Info.Hub}, " +
+                    $"adapter={item.Info.Adapter}, {item.Info.License}. " +
+                    $"Wagi={(_activeOssBridge.WeightsPresent ? "OK" : "brak")}, " +
+                    $"sidecar={(_activeOssBridge.SidecarPresent ? "OK" : "brak")}.";
+                SelectedClassificationMethod = ClassificationMethodCatalog.Find(ClassificationMethodId.GeoAppHybrid);
+                AppendLog(_activeOssBridge.AdapterNote);
+            }
+            else
+            {
+                _activeOssBridge = null;
+                _userModel = await RemoteClassificationModelService.LoadCachedAsync(item.Info.Id).ConfigureAwait(true);
+                ModelSummary =
+                    $"Open weights „{_userModel.Name}” ({item.Info.Id}): drzewa={_userModel.Trees.Count}, " +
+                    $"acc≈{_userModel.TrainAccuracy:P1}, {item.Info.License}";
+                SelectedClassificationMethod = ClassificationMethodCatalog.Find(ClassificationMethodId.TrainedModel);
+            }
             StatusText = ModelSummary;
             AppendLog(ModelSummary);
         }
@@ -947,6 +964,46 @@ public partial class SkaneryViewModel : ViewModelBase
     private async Task DownloadAndClassifyWithRemoteModelAsync()
     {
         await UseSelectedRemoteModelAsync().ConfigureAwait(true);
+        var item = SelectedRemoteModel;
+        if (item is null) return;
+
+        if (item.Info.NeedsExternalBridge)
+        {
+            if (_activeOssBridge is null) return;
+            var cloud = GetActiveCloudForModeling();
+            if (cloud is null)
+            {
+                StatusText = "Najpierw zaimportuj chmurę.";
+                return;
+            }
+            if (IsBusy) return;
+            IsBusy = true;
+            try
+            {
+                var progress = new Progress<string>(msg => { StatusText = msg; AppendLog(msg); });
+                var bridge = _activeOssBridge;
+                var infer = await Task.Run(() =>
+                    OssClassificationBridge.Infer(cloud, bridge, progress), _processCts?.Token ?? default)
+                    .ConfigureAwait(true);
+                ClassificationSummary = infer.BridgeSummary;
+                ColorMode = PointCloudColorMode.Classification;
+                ApplyRenderSettings();
+                RequestViewportRefresh?.Invoke();
+                StatusText = infer.BridgeSummary;
+                AppendLog(infer.BridgeSummary);
+            }
+            catch (Exception ex)
+            {
+                StatusText = "Błąd bridge inference: " + ex.Message;
+                AppendLog(StatusText);
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+            return;
+        }
+
         if (_userModel is null) return;
         await ClassifyAutoAsync().ConfigureAwait(true);
     }
