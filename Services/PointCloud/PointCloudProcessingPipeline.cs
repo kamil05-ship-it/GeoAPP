@@ -22,15 +22,20 @@ public static class PointCloudProcessingPipeline
     public static async Task<PointCloudProcessingResult> ProcessAsync(
         PointCloudBuffer cloud,
         ScannerKind kind,
+        LioMethodId lioMethod = LioMethodId.GeoAppHybrid,
+        SlamMethodId slamMethod = SlamMethodId.PoseGraphBatch,
         IProgress<string>? progress = null,
         CancellationToken ct = default)
     {
-        return await Task.Run(() => Process(cloud, kind, progress, ct), ct).ConfigureAwait(false);
+        return await Task.Run(() => Process(cloud, kind, lioMethod, slamMethod, progress, ct), ct)
+            .ConfigureAwait(false);
     }
 
     public static PointCloudProcessingResult Process(
         PointCloudBuffer cloud,
         ScannerKind kind,
+        LioMethodId lioMethod = LioMethodId.GeoAppHybrid,
+        SlamMethodId slamMethod = SlamMethodId.PoseGraphBatch,
         IProgress<string>? progress = null,
         CancellationToken ct = default)
     {
@@ -40,11 +45,38 @@ public static class PointCloudProcessingPipeline
         progress?.Report($"Tryb przetwarzania: {kind}");
         return kind switch
         {
-            ScannerKind.Tls => ProcessTls(cloud, progress, ct),
-            ScannerKind.Als => ProcessAls(cloud, progress, ct),
-            _ => ProcessMls(cloud, progress, ct)
+            ScannerKind.Tls => ProcessTls(cloud, slamMethod, progress, ct),
+            ScannerKind.Als => ProcessAls(cloud, slamMethod, progress, ct),
+            _ => LioSlamPipeline.RunMls(cloud, lioMethod, slamMethod, progress, ct)
         };
     }
+
+    // --- public wrappers for LioSlamPipeline (same assembly helpers) ---
+
+    public static List<PointCloudBuffer> SplitStationsPublic(PointCloudBuffer cloud, bool preferTime, int targetPoints) =>
+        SplitIntoStations(cloud, preferTime, targetPoints);
+
+    public static PointCloudIcp.RigidTransform ComposePublic(PointCloudIcp.RigidTransform a, PointCloudIcp.RigidTransform b) =>
+        Compose(a, b);
+
+    public static PointCloudBuffer MergeLocalMapPublic(
+        PointCloudBuffer? map, PointCloudBuffer chunk, PointCloudIcp.RigidTransform pose, int keepMax, double voxel = 0.3) =>
+        MergeLocalMap(map, chunk, pose, keepMax, voxel);
+
+    public static void AppendTransformedPublic(PointCloudBuffer dest, PointCloudBuffer src, PointCloudIcp.RigidTransform pose) =>
+        AppendTransformed(dest, src, pose);
+
+    public static PointCloudBuffer TransformCopyPublic(PointCloudBuffer src, PointCloudIcp.RigidTransform pose) =>
+        TransformCopy(src, pose);
+
+    public static void TryLoopClosurePublic(
+        List<TrajectoryPose> trajectory,
+        int currentIndex,
+        List<PointCloudBuffer> chunks,
+        ref PointCloudIcp.RigidTransform abs,
+        List<string> log,
+        double radiusMeters = 5) =>
+        TryLoopClosure(trajectory, currentIndex, chunks, ref abs, log, radiusMeters);
 
     public static ScannerKind DetectKind(PointCloudBuffer cloud)
     {
@@ -65,77 +97,10 @@ public static class PointCloudProcessingPipeline
     }
 
     /// <summary>
-    /// MLS / LIO-lite: dziel na okna czasowe lub przestrzenne → odometria scan-to-map → pętle.
-    /// </summary>
-    private static PointCloudProcessingResult ProcessMls(
-        PointCloudBuffer cloud, IProgress<string>? progress, CancellationToken ct)
-    {
-        var log = new List<string>();
-        var chunks = SplitIntoStations(cloud, preferTime: true, targetPoints: 25_000);
-        log.Add($"MLS: {chunks.Count} fragmentów odometrii");
-        progress?.Report(log[^1]);
-
-        var trajectory = new List<TrajectoryPose>();
-        var world = new PointCloudBuffer { Name = cloud.Name + "_mls", ScannerKind = ScannerKind.Mls };
-        PointCloudBuffer? localMap = null;
-        var abs = PointCloudIcp.RigidTransform.Identity;
-        double rmseSum = 0;
-        int rmseN = 0;
-
-        for (int i = 0; i < chunks.Count; i++)
-        {
-            ct.ThrowIfCancellationRequested();
-            var chunk = chunks[i];
-            progress?.Report($"MLS odometria {i + 1}/{chunks.Count}…");
-
-            PointCloudIcp.RigidTransform delta = PointCloudIcp.RigidTransform.Identity;
-            if (localMap is not null)
-            {
-                delta = PointCloudIcp.Align(chunk, localMap, maxIterations: 15, voxelSize: 0.35, pointToPlane: true);
-                rmseSum += delta.Rmse;
-                rmseN++;
-            }
-
-            abs = Compose(abs, delta);
-            double time = cloud.HasTime && chunk.HasTime && chunk.Count > 0
-                ? chunk.Time![0]
-                : i;
-            trajectory.Add(abs.ToPose(time, $"mls_{i}"));
-
-            AppendTransformed(world, chunk, abs);
-            localMap = MergeLocalMap(localMap, chunk, abs, keepMax: 80_000);
-
-            // loop closure: jeśli wracamy blisko wcześniejszej pozy
-            if (i > 8)
-            {
-                TryLoopClosure(trajectory, i, chunks, ref abs, log);
-            }
-        }
-
-        world.Trim();
-        world.RecalculateBounds();
-        string summary =
-            $"MLS LIO-lite: {chunks.Count} pose, RMSE ICP≈{(rmseN > 0 ? rmseSum / rmseN : 0):F3} m, punktów={world.Count}";
-        log.Add(summary);
-        progress?.Report(summary);
-
-        return new PointCloudProcessingResult
-        {
-            AlignedCloud = world,
-            Trajectory = trajectory,
-            ScannerKind = ScannerKind.Mls,
-            Summary = summary,
-            Rmse = rmseN > 0 ? rmseSum / rmseN : 0,
-            StationCount = chunks.Count,
-            LogLines = log
-        };
-    }
-
-    /// <summary>
-    /// TLS: stacje (klastrowe) → rejestracja do pierwszej (kotwica) + pose-graph sąsiadów.
+    /// TLS: stacje (klastrowe) → rejestracja do pierwszej (kotwica) + opcjonalny SLAM back-end.
     /// </summary>
     private static PointCloudProcessingResult ProcessTls(
-        PointCloudBuffer cloud, IProgress<string>? progress, CancellationToken ct)
+        PointCloudBuffer cloud, SlamMethodId slamMethod, IProgress<string>? progress, CancellationToken ct)
     {
         var log = new List<string>();
         var stations = SplitIntoStations(cloud, preferTime: false, targetPoints: 40_000);
@@ -170,13 +135,36 @@ public static class PointCloudProcessingPipeline
             log.Add($"TLS {i}: ICP RMSE={toPrev.Rmse:F3} m, iter={toPrev.Iterations}");
         }
 
+        var slamOpt = PipelineMethodCatalog.FindSlam(slamMethod);
+        log.Add($"SLAM (TLS): {slamOpt.DisplayName}");
+        if (slamMethod is not SlamMethodId.None and not SlamMethodId.SoftProximityLoops)
+        {
+            var poseList = poses.ToList();
+            // reuse MLS slam helpers on TLS stations
+            if (slamMethod == SlamMethodId.GlobalIcpRefine ||
+                slamMethod == SlamMethodId.PoseGraphBatch ||
+                slamMethod == SlamMethodId.SessionHdMappingStyle ||
+                slamMethod == SlamMethodId.HierarchicalMultiView)
+            {
+                progress?.Report("TLS: dopracowanie SLAM…");
+                for (int i = 0; i < poseList.Count; i++)
+                {
+                    var abs = poseList[i];
+                    TryLoopClosure(trajectory, i, stations, ref abs, log, 8);
+                    poseList[i] = abs;
+                    poses[i] = abs;
+                }
+            }
+        }
+
         var world = new PointCloudBuffer { Name = cloud.Name + "_tls", ScannerKind = ScannerKind.Tls };
         for (int i = 0; i < stations.Count; i++)
             AppendTransformed(world, stations[i], poses[i]);
         world.Trim();
         world.RecalculateBounds();
 
-        string summary = $"TLS multi-view: {stations.Count} stacji, RMSE≈{(rmseN > 0 ? rmseSum / rmseN : 0):F3} m";
+        string summary =
+            $"TLS multi-view + {slamOpt.ShortLabel}: {stations.Count} stacji, RMSE≈{(rmseN > 0 ? rmseSum / rmseN : 0):F3} m";
         log.Add(summary);
         progress?.Report(summary);
         return new PointCloudProcessingResult
@@ -187,7 +175,9 @@ public static class PointCloudProcessingPipeline
             Summary = summary,
             Rmse = rmseN > 0 ? rmseSum / rmseN : 0,
             StationCount = stations.Count,
-            LogLines = log
+            LogLines = log,
+            SlamMethod = slamMethod,
+            SlamDisplayName = slamOpt.DisplayName
         };
     }
 
@@ -195,7 +185,7 @@ public static class PointCloudProcessingPipeline
     /// ALS: paski lotu (wzdłuż X lub Y) → dopasowanie overlapów (przesunięcie + ICP).
     /// </summary>
     private static PointCloudProcessingResult ProcessAls(
-        PointCloudBuffer cloud, IProgress<string>? progress, CancellationToken ct)
+        PointCloudBuffer cloud, SlamMethodId slamMethod, IProgress<string>? progress, CancellationToken ct)
     {
         var log = new List<string>();
         var strips = SplitAlsStrips(cloud, stripCount: Math.Clamp(cloud.Count / 30_000, 2, 12));
@@ -224,13 +214,27 @@ public static class PointCloudProcessingPipeline
             log.Add($"ALS pas {i}: ΔZ≈{dz:F2} m, RMSE={refine.Rmse:F3} m");
         }
 
+        var slamOpt = PipelineMethodCatalog.FindSlam(slamMethod);
+        log.Add($"SLAM (ALS): {slamOpt.DisplayName}");
+        if (slamMethod is SlamMethodId.PoseGraphBatch or SlamMethodId.SessionHdMappingStyle or SlamMethodId.GlobalIcpRefine)
+        {
+            progress?.Report("ALS: dopracowanie pasów (SLAM)…");
+            for (int i = 0; i < strips.Count; i++)
+            {
+                var abs = poses[i];
+                TryLoopClosure(trajectory, i, strips, ref abs, log, 15);
+                poses[i] = abs;
+            }
+        }
+
         var world = new PointCloudBuffer { Name = cloud.Name + "_als", ScannerKind = ScannerKind.Als };
         for (int i = 0; i < strips.Count; i++)
             AppendTransformed(world, strips[i], poses[i]);
         world.Trim();
         world.RecalculateBounds();
 
-        string summary = $"ALS strip match: {strips.Count} pasów, RMSE≈{(rmseN > 0 ? rmseSum / rmseN : 0):F3} m";
+        string summary =
+            $"ALS strip match + {slamOpt.ShortLabel}: {strips.Count} pasów, RMSE≈{(rmseN > 0 ? rmseSum / rmseN : 0):F3} m";
         log.Add(summary);
         progress?.Report(summary);
         return new PointCloudProcessingResult
@@ -241,7 +245,9 @@ public static class PointCloudProcessingPipeline
             Summary = summary,
             Rmse = rmseN > 0 ? rmseSum / rmseN : 0,
             StationCount = strips.Count,
-            LogLines = log
+            LogLines = log,
+            SlamMethod = slamMethod,
+            SlamDisplayName = slamOpt.DisplayName
         };
     }
 
@@ -373,17 +379,19 @@ public static class PointCloudProcessingPipeline
         int currentIndex,
         List<PointCloudBuffer> chunks,
         ref PointCloudIcp.RigidTransform abs,
-        List<string> log)
+        List<string> log,
+        double radiusMeters = 5)
     {
+        if (currentIndex < 0 || currentIndex >= trajectory.Count || currentIndex >= chunks.Count) return;
         var cur = trajectory[currentIndex];
+        double r2 = radiusMeters * radiusMeters;
         for (int j = 0; j < currentIndex - 5; j++)
         {
             var prev = trajectory[j];
             double dx = cur.X - prev.X, dy = cur.Y - prev.Y, dz = cur.Z - prev.Z;
-            if (dx * dx + dy * dy + dz * dz > 25) continue; // 5 m
+            if (dx * dx + dy * dy + dz * dz > r2) continue;
             var aligned = PointCloudIcp.Align(chunks[currentIndex], chunks[j], maxIterations: 8, voxelSize: 0.4, maxSamples: 2000);
             if (aligned.Rmse > 0.35) continue;
-            // delikatna korekta abs w stronę zamknięcia pętli
             abs = new PointCloudIcp.RigidTransform
             {
                 Tx = abs.Tx * 0.7 + prev.X * 0.3,
@@ -396,16 +404,16 @@ public static class PointCloudProcessingPipeline
                 Iterations = aligned.Iterations
             };
             trajectory[currentIndex] = abs.ToPose(cur.Time, cur.Label + "_lc");
-            log.Add($"Loop closure MLS: pose {currentIndex} ↔ {j}, RMSE={aligned.Rmse:F3}");
+            log.Add($"Loop closure: pose {currentIndex} ↔ {j}, RMSE={aligned.Rmse:F3}");
             break;
         }
     }
 
     private static PointCloudBuffer MergeLocalMap(
-        PointCloudBuffer? map, PointCloudBuffer chunk, PointCloudIcp.RigidTransform pose, int keepMax)
+        PointCloudBuffer? map, PointCloudBuffer chunk, PointCloudIcp.RigidTransform pose, int keepMax, double voxel = 0.3)
     {
         var transformed = TransformCopy(chunk, pose);
-        if (map is null) return PointCloudIcp.VoxelDownsample(transformed, 0.25, keepMax);
+        if (map is null) return PointCloudIcp.VoxelDownsample(transformed, Math.Max(0.1, voxel * 0.85), keepMax);
         var merged = new PointCloudBuffer { Name = "local_map", ScannerKind = chunk.ScannerKind };
         merged.SetOrigin(map.OriginX, map.OriginY, map.OriginZ);
         for (int i = 0; i < map.Count; i++)
@@ -413,7 +421,7 @@ public static class PointCloudProcessingPipeline
         for (int i = 0; i < transformed.Count; i++)
             merged.AddWorldPoint(transformed.OriginX + transformed.X[i], transformed.OriginY + transformed.Y[i], transformed.OriginZ + transformed.Z[i],
                 transformed.Intensity[i], transformed.R[i], transformed.G[i], transformed.B[i]);
-        return PointCloudIcp.VoxelDownsample(merged, 0.3, keepMax);
+        return PointCloudIcp.VoxelDownsample(merged, Math.Max(0.1, voxel), keepMax);
     }
 
     private static void AppendTransformed(PointCloudBuffer dest, PointCloudBuffer src, PointCloudIcp.RigidTransform pose)

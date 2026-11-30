@@ -1,3 +1,8 @@
+Nowości w wersji 0.3.1:
+• Wybór wielu metod LIO (Hybrid★, Scan→Map, Scan→Scan, KISS-ICP*, FAST-LIO*, CT-ICP*, NDT-lite, GICP) oraz SLAM (Pose-graph+★, brak, soft loops, global ICP, hierarchiczny, session HDM*)
+• Domyślnie ★ GeoAPP Hybrid LIO + Pose-graph batch (jasno oznaczone jako zalecane); przycisk „Zalecane” przywraca zestaw
+• Opisy metod w panelu bocznym; pipeline MLS używa wybranego profilu; TLS/ALS korzystają z wybranego back-endu SLAM
+
 Nowości w wersji 0.3.0:
 • Moduł Skanery 3D / chmury punktów — nowy tor funkcjonalny (wersja 0.3; rysowanie pozostaje 0.1.x, analizy 0.2.x)
 • Wydajny viewport: SoA, oktree z LOD, culling stożkiem FOV, soft-Z, progressive stream, budżet punktów/klatkę, limit FPS z ustawień

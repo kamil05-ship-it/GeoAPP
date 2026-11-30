@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Threading;
@@ -22,6 +23,8 @@ public partial class SkaneryViewModel : ViewModelBase
     public ObservableCollection<string> LogLines { get; } = new();
     public Array ScannerKinds { get; } = Enum.GetValues(typeof(ScannerKind));
     public Array ColorModes { get; } = Enum.GetValues(typeof(PointCloudColorMode));
+    public IReadOnlyList<PipelineMethodOption> LioMethodOptions { get; } = PipelineMethodCatalog.LioMethods;
+    public IReadOnlyList<PipelineMethodOption> SlamMethodOptions { get; } = PipelineMethodCatalog.SlamMethods;
 
     public Action? RequestViewportRefresh { get; set; }
     public Func<PointCloudRenderEngine?>? GetEngine { get; set; }
@@ -30,6 +33,8 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private double _loadProgress;
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private ScannerKind _selectedScannerKind = ScannerKind.Auto;
+    [ObservableProperty] private PipelineMethodOption _selectedLioMethod = PipelineMethodCatalog.DefaultLio;
+    [ObservableProperty] private PipelineMethodOption _selectedSlamMethod = PipelineMethodCatalog.DefaultSlam;
     [ObservableProperty] private PointCloudColorMode _colorMode = PointCloudColorMode.Height;
     [ObservableProperty] private bool _enableDisplayThinning;
     [ObservableProperty] private int _displayThinningN = 1000;
@@ -38,12 +43,26 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private string _pipelineSummary = "";
     [ObservableProperty] private bool _showProcessed = true;
     [ObservableProperty] private int _trajectoryPoseCount;
+    [ObservableProperty] private string _methodHint =
+        "★ Domyślnie: Hybrid LIO + Pose-graph batch — najlepszy zestaw. Możesz wybrać dowolny inny LIO/SLAM.";
 
     partial void OnColorModeChanged(PointCloudColorMode value) => ApplyRenderSettings();
     partial void OnEnableDisplayThinningChanged(bool value) => ApplyRenderSettings();
     partial void OnDisplayThinningNChanged(int value) => ApplyRenderSettings();
     partial void OnMaxPointsPerFrameChanged(int value) => ApplyRenderSettings();
     partial void OnShowProcessedChanged(bool value) => PushActiveCloudToViewport();
+    partial void OnSelectedLioMethodChanged(PipelineMethodOption value) => RefreshMethodHint();
+    partial void OnSelectedSlamMethodChanged(PipelineMethodOption value) => RefreshMethodHint();
+
+    private void RefreshMethodHint()
+    {
+        string lio = SelectedLioMethod?.Description ?? "";
+        string slam = SelectedSlamMethod?.Description ?? "";
+        bool best = (SelectedLioMethod?.IsRecommended ?? false) && (SelectedSlamMethod?.IsRecommended ?? false);
+        MethodHint = best
+            ? "★ Zestaw zalecany (najlepsza jakość domyślna).\n" + lio + "\n" + slam
+            : lio + "\n" + slam;
+    }
 
     private void ApplyRenderSettings()
     {
@@ -152,15 +171,21 @@ public partial class SkaneryViewModel : ViewModelBase
         try
         {
             var kind = SelectedScannerKind;
+            var lio = SelectedLioMethod.LioId ?? LioMethodId.GeoAppHybrid;
+            var slam = SelectedSlamMethod.SlamId ?? SlamMethodId.PoseGraphBatch;
             var progress = new Progress<string>(msg =>
             {
                 StatusText = msg;
                 AppendLog(msg);
             });
-            var result = await PointCloudProcessingPipeline.ProcessAsync(_rawCloud, kind, progress, ct).ConfigureAwait(true);
+            var result = await PointCloudProcessingPipeline
+                .ProcessAsync(_rawCloud, kind, lio, slam, progress, ct)
+                .ConfigureAwait(true);
             _processedCloud = result.AlignedCloud;
             TrajectoryPoseCount = result.Trajectory.Count;
             PipelineSummary = result.Summary;
+            if (!string.IsNullOrWhiteSpace(result.LioDisplayName) || !string.IsNullOrWhiteSpace(result.SlamDisplayName))
+                AppendLog($"Użyto: {result.LioDisplayName} | {result.SlamDisplayName}");
             ShowProcessed = true;
             await BuildOctreeAndShowAsync(result.AlignedCloud).ConfigureAwait(true);
             StatusText = result.Summary;
@@ -213,6 +238,14 @@ public partial class SkaneryViewModel : ViewModelBase
     {
         _loadCts?.Cancel();
         _processCts?.Cancel();
+    }
+
+    [RelayCommand]
+    private void RestoreRecommendedMethods()
+    {
+        SelectedLioMethod = PipelineMethodCatalog.DefaultLio;
+        SelectedSlamMethod = PipelineMethodCatalog.DefaultSlam;
+        AppendLog("Przywrócono ★ zalecany zestaw: Hybrid LIO + Pose-graph batch.");
     }
 
     private async Task SetRawCloudAsync(PointCloudBuffer cloud)

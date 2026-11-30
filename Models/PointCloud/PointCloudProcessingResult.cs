@@ -11,4 +11,8 @@ public sealed class PointCloudProcessingResult
     public double Rmse { get; init; }
     public int StationCount { get; init; }
     public IReadOnlyList<string> LogLines { get; init; } = [];
+    public LioMethodId? LioMethod { get; init; }
+    public SlamMethodId? SlamMethod { get; init; }
+    public string LioDisplayName { get; init; } = "";
+    public string SlamDisplayName { get; init; } = "";
 }
