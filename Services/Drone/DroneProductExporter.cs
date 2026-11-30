@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using GeoAPP.Models.Analysis;
 using GeoAPP.Models.Drone;
 using GeoAPP.Models.PointCloud;
+using GeoAPP.Services.Analysis;
 using GeoAPP.Services.PointCloud;
 using SkiaSharp;
 
@@ -39,6 +40,7 @@ public static class DroneProductExporter
             paths.DsmPath = p + ".tif.png";
             paths.Written.Add(paths.DsmPath);
             paths.Written.Add(p + ".tfw");
+            TryWriteGeoTiff(products.Dsm, Path.Combine(outputDirectory, "dsm.tif"), paths);
         }
 
         if (products.Dtm is not null)
@@ -48,6 +50,7 @@ public static class DroneProductExporter
             paths.DtmPath = p + ".tif.png";
             paths.Written.Add(paths.DtmPath);
             paths.Written.Add(p + ".tfw");
+            TryWriteGeoTiff(products.Dtm, Path.Combine(outputDirectory, "dtm.tif"), paths);
         }
 
         if (products.Ortho is not null)
@@ -175,6 +178,19 @@ public static class DroneProductExporter
         sb.AppendLine(Inv(c0));
         sb.AppendLine(Inv(f));
         await File.WriteAllTextAsync(worldPath, sb.ToString(), ct).ConfigureAwait(false);
+    }
+
+    private static void TryWriteGeoTiff(HeightGrid grid, string path, DroneProductPaths paths)
+    {
+        try
+        {
+            DemRasterIo.ExportGeoTiff(grid, path);
+            paths.Written.Add(path);
+        }
+        catch
+        {
+            // PNG+world pozostaje fallbackiem gdy GDAL niedostępny
+        }
     }
 
     private static string Inv(double v) => v.ToString("G17", CultureInfo.InvariantCulture);

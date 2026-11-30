@@ -23,10 +23,14 @@ public partial class DronyViewModel : ViewModelBase
     private DroneAlignmentResult? _lastAlignment;
     private DroneGcpBundleResult? _lastGcp;
     private DroneDenseProductResult? _lastDense;
+    private DroneQaReport? _lastQa;
+    private DroneFlightPlan? _lastFlightPlan;
+    private DroneMeshResult? _lastMesh;
     private List<DronePhoto> _photos = new();
     private List<DroneGcp> _gcps = new();
     private List<DroneCameraPose> _cameras = new();
     private List<DroneSparsePoint> _sparsePoints = new();
+    private List<DronePhotoFootprint> _footprints = new();
 
     public ObservableCollection<DronePhotoItem> PhotoItems { get; } = new();
     public ObservableCollection<DroneGcpItem> GcpItems { get; } = new();
@@ -35,7 +39,7 @@ public partial class DronyViewModel : ViewModelBase
     public Action? RequestViewportRefresh { get; set; }
     public Func<PointCloudRenderEngine?>? GetEngine { get; set; }
 
-    [ObservableProperty] private string _statusText = "Drony 0.4.2 — import / SfM / GCP / dense·DSM·DTM·orto.";
+    [ObservableProperty] private string _statusText = "Drony 0.4.3 — QA / eksport / footprinty / plan lotu.";
     [ObservableProperty] private double _jobProgress;
     [ObservableProperty] private string _jobProgressText = "";
     [ObservableProperty] private bool _isBusy;
@@ -44,6 +48,8 @@ public partial class DronyViewModel : ViewModelBase
     [ObservableProperty] private string _alignSummary = "";
     [ObservableProperty] private string _gcpSummary = "";
     [ObservableProperty] private string _denseSummary = "";
+    [ObservableProperty] private string _qaSummary = "";
+    [ObservableProperty] private string _planSummary = "";
     [ObservableProperty] private string _reportText = "";
     [ObservableProperty] private string _sessionSummary = "Brak sesji";
     [ObservableProperty] private int _photoCount;
@@ -54,8 +60,11 @@ public partial class DronyViewModel : ViewModelBase
     [ObservableProperty] private string _obsPhotoName = "";
     [ObservableProperty] private string _obsU = "";
     [ObservableProperty] private string _obsV = "";
+    [ObservableProperty] private string _planWidth = "120";
+    [ObservableProperty] private string _planHeight = "90";
+    [ObservableProperty] private string _planAlt = "80";
     [ObservableProperty] private string _methodHint =
-        "Dense MVS-lite → DSM / DTM (klasyfikacja Hybrid★) / ortofoto; eksport LAZ + PNG+world.";
+        "QA pokrycie/GSD/overlap · orto→Rysowanie · footprinty 2D · plan lotu · mesh DSM · maski · MRK pełny.";
 
     public DronyViewModel(string? projectPath = null)
     {
@@ -437,7 +446,7 @@ public partial class DronyViewModel : ViewModelBase
         BeginJob(out var ct);
         try
         {
-            PointCloudProgress.Report(CreateProgress(), "Eksport LAZ / DSM / DTM / orto…", 0.2, "export");
+            PointCloudProgress.Report(CreateProgress(), "Eksport LAZ / GeoTIFF / orto / QA…", 0.15, "export");
             var paths = await DroneProductExporter.ExportDenseAsync(_lastDense, directory, ct)
                 .ConfigureAwait(true);
             if (_cameras.Count > 0)
@@ -446,14 +455,160 @@ public partial class DronyViewModel : ViewModelBase
                 await DroneProductExporter.ExportCamerasCsvAsync(_cameras, camCsv, ct).ConfigureAwait(true);
                 paths.Written.Add(camCsv);
             }
-            StatusText = $"Eksport: {paths.Written.Count} plików → {directory}";
+            if (_lastQa is { Success: true })
+                await DroneQaService.ExportProtocolAsync(_lastQa, directory, ct).ConfigureAwait(true);
+            if (_lastMesh is { Success: true })
+            {
+                string obj = Path.Combine(directory, "mesh.obj");
+                await DroneMeshBuilder.ExportObjAsync(_lastMesh, obj, ct).ConfigureAwait(true);
+                paths.Written.Add(obj);
+            }
+            if (_lastFlightPlan is not null)
+            {
+                string wp = Path.Combine(directory, "flight-plan.csv");
+                await File.WriteAllTextAsync(wp, DroneFlightPlanner.ExportWaypointsCsv(_lastFlightPlan), ct)
+                    .ConfigureAwait(true);
+                paths.Written.Add(wp);
+            }
+            StatusText = $"Eksport: {paths.Written.Count}+ plików → {directory}";
             AppendLog(StatusText);
-            DenseSummary = (_lastDense.Summary ?? "") + $" · eksport {paths.Written.Count} plików";
+            DenseSummary = (_lastDense.Summary ?? "") + $" · eksport OK";
             JobProgress = 1;
         }
         catch (Exception ex)
         {
             StatusText = "Błąd eksportu: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally { EndJob(); }
+    }
+
+    [RelayCommand]
+    private async Task RunQaAsync()
+    {
+        if (IsBusy) return;
+        if (_cameras.Count == 0)
+        {
+            StatusText = "Najpierw wyrównaj zdjęcia.";
+            return;
+        }
+        BeginJob(out var ct);
+        try
+        {
+            var progress = CreateProgress();
+            var qa = await DroneQaService.BuildAsync(
+                _cameras, _photos, _gcps, _lastGcp, _lastDense?.Dsm, null, progress, ct)
+                .ConfigureAwait(true);
+            ct.ThrowIfCancellationRequested();
+            _lastQa = qa;
+            _footprints = qa.Footprints;
+            QaSummary = qa.Summary;
+            if (!string.IsNullOrWhiteSpace(qa.ReportText))
+                ReportText = qa.ReportText;
+            StatusText = qa.Success ? qa.Summary : "QA nieudane.";
+            AppendLog(StatusText);
+        }
+        catch (OperationCanceledException) { StatusText = "QA anulowane."; }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd QA: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally { EndJob(); }
+    }
+
+    [RelayCommand]
+    private async Task PublishToProjectAsync()
+    {
+        if (IsBusy) return;
+        if (string.IsNullOrWhiteSpace(_projectPath) || !File.Exists(_projectPath))
+        {
+            StatusText = "Otwórz projekt .prj przed publikacją do Rysowania.";
+            return;
+        }
+        if (_lastDense?.Ortho is null && _footprints.Count == 0 && _lastQa is null)
+        {
+            StatusText = "Brak orto/footprintów — Dense + QA.";
+            return;
+        }
+        BeginJob(out var ct);
+        try
+        {
+            PointCloudProgress.Report(CreateProgress(), "Publikacja do projektu…", 0.2, "publish");
+            string? orthoPath = null;
+            if (_lastDense?.Ortho is not null)
+            {
+                // opcjonalna maska wody/ciemnych przed publikacją
+                DroneOrthoMask.ApplyColorMask(_lastDense.Ortho);
+                orthoPath = await DroneProjectIntegration.PublishOrthoToDrawingAsync(
+                    _projectPath, _lastDense.Ortho, ct: ct).ConfigureAwait(true);
+            }
+            if (_footprints.Count == 0 && _cameras.Count > 0)
+            {
+                double gz = _lastDense?.Dsm?.MinH ?? _cameras.Average(c => c.Z) - 80;
+                _footprints = DroneQaService.BuildFootprints(_cameras, _photos, gz);
+            }
+            int n = 0;
+            if (_footprints.Count > 0)
+                n = DroneProjectIntegration.PublishFootprintsAndTrajectory(_projectPath, _footprints, _cameras);
+            StatusText = $"Do projektu: orto={(orthoPath is null ? "—" : Path.GetFileName(orthoPath))} · warstwy +{n}";
+            AppendLog(StatusText);
+            JobProgress = 1;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd publikacji: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally { EndJob(); }
+    }
+
+    [RelayCommand]
+    private void PlanFlight()
+    {
+        if (!double.TryParse(PlanWidth.Replace(',', '.'), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double w) || w <= 0)
+            w = 120;
+        if (!double.TryParse(PlanHeight.Replace(',', '.'), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double h) || h <= 0)
+            h = 90;
+        if (!double.TryParse(PlanAlt.Replace(',', '.'), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double alt) || alt <= 0)
+            alt = 80;
+
+        double ox = _cameras.Count > 0 ? _cameras.Average(c => c.X) - w / 2 : 0;
+        double oy = _cameras.Count > 0 ? _cameras.Average(c => c.Y) - h / 2 : 0;
+        _lastFlightPlan = DroneFlightPlanner.PlanGrid(ox, oy, w, h, alt);
+        PlanSummary = _lastFlightPlan.Summary;
+        ReportText = _lastFlightPlan.Summary + "\n\n" + DroneFlightPlanner.ExportWaypointsCsv(_lastFlightPlan);
+        StatusText = _lastFlightPlan.Summary;
+        AppendLog(StatusText);
+    }
+
+    [RelayCommand]
+    private async Task BuildMeshAsync()
+    {
+        if (IsBusy) return;
+        if (_lastDense?.Dsm is null)
+        {
+            StatusText = "Najpierw Dense (potrzebny DSM).";
+            return;
+        }
+        BeginJob(out var ct);
+        try
+        {
+            PointCloudProgress.Report(CreateProgress(), "Mesh z DSM…", 0.3, "mesh");
+            var dsm = _lastDense.Dsm;
+            _lastMesh = await Task.Run(() => DroneMeshBuilder.FromDsm(dsm, stride: 2), ct)
+                .ConfigureAwait(true);
+            StatusText = _lastMesh.Summary;
+            AppendLog(StatusText);
+            ReportText = _lastMesh.Summary;
+            JobProgress = 1;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd mesh: " + ex.Message;
             AppendLog(StatusText);
         }
         finally { EndJob(); }
@@ -528,6 +683,22 @@ public partial class DronyViewModel : ViewModelBase
                     Summary = _lastDense.Summary,
                     ReportText = _lastDense.ReportText
                 };
+            }
+            if (_lastQa is { Success: true })
+            {
+                session.LastQa = new DroneQaSummary
+                {
+                    MeanGsdCm = _lastQa.MeanGsdCm,
+                    MedianOverlapPct = _lastQa.MedianOverlapPct,
+                    CoverageRatio = _lastQa.CoverageRatio,
+                    GcpControlRmseM = _lastQa.GcpControlRmseM,
+                    GcpCheckRmseM = _lastQa.GcpCheckRmseM,
+                    DsmControlRmseM = _lastQa.DsmControlRmseM,
+                    FootprintCount = _lastQa.FootprintCount,
+                    Summary = _lastQa.Summary,
+                    ReportText = _lastQa.ReportText
+                };
+                session.Footprints = new List<DronePhotoFootprint>(_footprints);
             }
             DroneFlightSessionStore.Save(_projectPath, session);
             SessionSummary = $"Zapisano · {session.Photos.Count} zdjęć · GCP={session.Gcps.Count} · {_projectPath}";
@@ -666,6 +837,11 @@ public partial class DronyViewModel : ViewModelBase
         }
         if (session.LastDense is not null)
             DenseSummary = session.LastDense.Summary;
+        if (session.LastQa is not null)
+        {
+            QaSummary = session.LastQa.Summary;
+            _footprints = new List<DronePhotoFootprint>(session.Footprints);
+        }
         if (session.SparsePoints.Count > 0)
         {
             var cloud = PhotogrammetryAligner.ToSparseCloud(session.SparsePoints, "session-sparse");

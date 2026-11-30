@@ -1,3 +1,12 @@
+Nowości w wersji 0.4.3:
+• QA nalotu: mapa pokrycia / GSD / overlap, residuals GCP+check, DSM↔osnowa, protokół TXT/CSV
+• Footprinty + trajektoria → warstwy Rysowania; ortofoto → raster podkładu (PNG+world)
+• Eksport GeoTIFF DSM/DTM (GDAL) obok PNG+TFW/ASC; kamery CSV + QA + mesh OBJ + plan WP
+• Planowanie lotu (siatka WP, overlap/GSD); mesh lite z DSM; maski orto (woda/ciemne)
+• Multi-nalot / epoki (Umeyama kamer); pełniejszy parser DJI MRK (hemi + H elipsoidalna)
+• UI: QA / Do mapy / Planuj lot / Mesh; smoke rozszerzony
+
+
 Nowości w wersji 0.2.9 (Analizy — DEM QA / raporty):
 • Raport pokrycia DEM / GSD / dziury NoData
 • Histogram H + krzywa hipsometryczna

@@ -20,7 +20,23 @@ public sealed class DroneFlightSession
     public List<DroneGcp> Gcps { get; set; } = new();
     public DroneGcpGeorefSummary? LastGcpGeoref { get; set; }
     public DroneDenseSummary? LastDense { get; set; }
+    public DroneQaSummary? LastQa { get; set; }
+    public List<DronePhotoFootprint> Footprints { get; set; } = new();
     public string Notes { get; set; } = "";
+}
+
+public sealed class DroneQaSummary
+{
+    public DateTimeOffset CompletedAt { get; set; } = DateTimeOffset.Now;
+    public double MeanGsdCm { get; set; }
+    public double MedianOverlapPct { get; set; }
+    public double CoverageRatio { get; set; }
+    public double GcpControlRmseM { get; set; }
+    public double GcpCheckRmseM { get; set; }
+    public double DsmControlRmseM { get; set; }
+    public int FootprintCount { get; set; }
+    public string Summary { get; set; } = "";
+    public string ReportText { get; set; } = "";
 }
 
 public sealed class DroneDenseSummary

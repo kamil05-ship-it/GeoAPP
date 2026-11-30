@@ -6,7 +6,7 @@ using SkiaSharp;
 
 static void Log(string m) => Console.WriteLine(m);
 
-Log($"GeoAPP Drones 0.4.2 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+Log($"GeoAPP Drones 0.4.3 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
 // 1) Synthetic demo (no files)
 var demo = PhotogrammetryAligner.CreateSyntheticDemo();
@@ -141,6 +141,52 @@ if (exported.DenseLazPath is null || !File.Exists(exported.DenseLazPath))
     throw new Exception("dense.laz missing");
 if (exported.OrthoPath is null || !File.Exists(exported.OrthoPath))
     throw new Exception("ortho.png missing");
+
+// 7) QA + footprints
+var qa = DroneQaService.Build(alignGcp.Cameras, photosDemo, gcps, bundle, dense.Dsm);
+Log($"QA: success={qa.Success} footprints={qa.FootprintCount} GSD={qa.MeanGsdCm:F2} cm coverage={qa.CoverageRatio:P0}");
+if (!qa.Success || qa.FootprintCount < 2)
+    throw new Exception("QA failed.");
+await DroneQaService.ExportProtocolAsync(qa, outDir);
+if (!File.Exists(Path.Combine(outDir, "qa-protocol.txt")))
+    throw new Exception("qa-protocol.txt missing");
+
+// 8) Ortho mask + mesh + flight plan
+int masked = DroneOrthoMask.ApplyColorMask(dense.Ortho);
+Log($"Ortho mask: {masked} px");
+var mesh = DroneMeshBuilder.FromDsm(dense.Dsm!, stride: 2);
+Log($"Mesh: {mesh.Summary}");
+if (!mesh.Success || mesh.TriangleCount < 10)
+    throw new Exception("Mesh failed.");
+await DroneMeshBuilder.ExportObjAsync(mesh, Path.Combine(outDir, "mesh.obj"));
+var plan = DroneFlightPlanner.PlanGrid(0, 0, 100, 80, 75);
+Log($"Plan: {plan.Summary}");
+if (plan.Waypoints.Count < 4)
+    throw new Exception("Flight plan too small.");
+
+// 9) Multi-epoch compare
+var sessA = DroneFlightSessionStore.FromAlignment("epochA", photosDemo, alignGcp);
+var sessB = DroneFlightSessionStore.FromAlignment("epochB", photosDemo, alignGcp);
+// Nudge B cameras slightly
+foreach (var c in sessB.CameraPoses)
+{
+    c.X += 0.05;
+    c.Y -= 0.03;
+}
+var epoch = DroneMultiFlight.CompareSessions(sessA, sessB);
+Log($"Epochs: {epoch.Summary}");
+if (!epoch.Success)
+    throw new Exception("Multi-flight compare failed.");
+
+// 10) Full MRK parse
+string mrkPath = Path.Combine(dir, "full.mrk");
+File.WriteAllText(mrkPath,
+    "1,100.0,52.230000,N,21.010000,E,0.01,0.01,0.03,120.5\n" +
+    "2,101.5,52.230100,N,21.010200,E,0.01,0.01,0.03,120.6\n");
+var mrk = ExternalGnssReader.Load(mrkPath);
+Log($"MRK full: {mrk.Count} samples");
+if (mrk.Count < 2)
+    throw new Exception("Full MRK parse failed.");
 
 Log("SMOKE OK");
 return;
