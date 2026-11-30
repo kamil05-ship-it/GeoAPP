@@ -6,7 +6,7 @@ using SkiaSharp;
 
 static void Log(string m) => Console.WriteLine(m);
 
-Log($"GeoAPP Drones 0.4.0 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+Log($"GeoAPP Drones 0.4.1 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
 // 1) Synthetic demo (no files)
 var demo = PhotogrammetryAligner.CreateSyntheticDemo();
@@ -14,11 +14,60 @@ Log($"Demo: success={demo.Success} cameras={demo.AlignedPhotoCount} sparse={demo
 if (!demo.Success || demo.SparsePointCount < 100)
     throw new Exception("Demo alignment failed.");
 
-// 2) Generate patterned JPEGs + GNSS CSV → import + Hybrid align
+// 2) GCP bundle demo (triangulation + Umeyama + check points)
+var (alignGcp, gcps, bundle) = DroneGcpBundle.CreateSyntheticGcpDemo();
+Log($"GCP demo: success={bundle.Success} ctrl={bundle.ControlCount} check={bundle.CheckCount}");
+Log($"  CTRL RMSE={bundle.ControlRmseM:F4} m · CHECK RMSE={bundle.CheckRmseM:F4} m · maxΔ={bundle.MaxCheckDeltaM:F4} m");
+Log($"  triangulated={bundle.TriangulatedCount}");
+if (!bundle.Success || bundle.ControlCount < 3)
+    throw new Exception("GCP bundle demo failed.");
+if (bundle.ControlRmseM > 0.05)
+    throw new Exception($"CTRL RMSE too high: {bundle.ControlRmseM}");
+if (bundle.CheckCount < 1 || bundle.CheckRmseM > 0.15)
+    throw new Exception($"CHECK RMSE unexpected: {bundle.CheckRmseM}");
+Log(bundle.Summary);
+
+// 3) GCP CSV import + observations
 string dir = Path.Combine(Path.GetTempPath(), "geoapp_drone_smoke_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
 Directory.CreateDirectory(dir);
 Log("Temp: " + dir);
 
+var gcpCsv = new StringBuilder();
+gcpCsv.AppendLine("id,X,Y,Z,check");
+foreach (var g in gcps)
+{
+    gcpCsv.AppendLine(string.Create(CultureInfo.InvariantCulture,
+        $"{g.Id},{g.GeoX:F4},{g.GeoY:F4},{g.GeoZ:F4},{(g.IsCheckPoint ? 1 : 0)}"));
+}
+string gcpPath = Path.Combine(dir, "gcp.csv");
+File.WriteAllText(gcpPath, gcpCsv.ToString());
+var imported = await DroneGcpImporter.LoadCsvAsync(gcpPath);
+Log($"GCP CSV import: {imported.Count}");
+if (imported.Count != gcps.Count)
+    throw new Exception("GCP CSV count mismatch.");
+
+var obsCsv = new StringBuilder();
+obsCsv.AppendLine("gcp_id,photo,u,v");
+foreach (var g in gcps)
+foreach (var o in g.Observations)
+{
+    obsCsv.AppendLine(string.Create(CultureInfo.InvariantCulture,
+        $"{g.Id},{o.FileName},{o.U:F2},{o.V:F2}"));
+}
+string obsPath = Path.Combine(dir, "gcp_obs.csv");
+File.WriteAllText(obsPath, obsCsv.ToString());
+var photosDemo = PhotogrammetryAligner.CreateSyntheticDemoPhotos();
+for (int i = 0; i < Math.Min(photosDemo.Count, alignGcp.Cameras.Count); i++)
+{
+    photosDemo[i].Id = alignGcp.Cameras[i].PhotoId;
+    photosDemo[i].FileName = alignGcp.Cameras[i].FileName;
+}
+int obsN = DroneGcpImporter.ApplyObservationsCsv(File.ReadAllLines(obsPath), imported, photosDemo);
+Log($"GCP observations applied: {obsN}");
+if (obsN < 6)
+    throw new Exception("Too few observations applied.");
+
+// 4) Generate patterned JPEGs + GNSS CSV → import + Hybrid align
 const double lat0 = 52.23;
 const double lon0 = 21.01;
 double mLat = 111_320.0;
@@ -52,25 +101,34 @@ if (applied < photos.Count)
     throw new Exception("GNSS CSV apply incomplete.");
 
 var align = await PhotogrammetryAligner.AlignAsync(photos);
-Log(align.ReportText);
 Log($"Align: success={align.Success} method={align.Method} sparse={align.SparsePointCount} pairs={align.MatchedPairCount}");
 if (!align.Success || align.AlignedPhotoCount < 2)
     throw new Exception("Hybrid align failed.");
 
-// 3) Session serialize round-trip
+// 5) Session serialize round-trip with GCP
 var session = DroneFlightSessionStore.FromAlignment("smoke", photos, align);
+session.Gcps = imported;
+session.LastGcpGeoref = new DroneGcpGeorefSummary
+{
+    ControlCount = bundle.ControlCount,
+    CheckCount = bundle.CheckCount,
+    ControlRmseM = bundle.ControlRmseM,
+    CheckRmseM = bundle.CheckRmseM,
+    MaxCheckDeltaM = bundle.MaxCheckDeltaM,
+    ReportText = bundle.ReportText,
+    Summary = bundle.Summary
+};
 byte[] bytes = DroneFlightSessionStore.Serialize(session);
 var back = DroneFlightSessionStore.Deserialize(bytes);
-Log($"Session JSON: {bytes.Length} B · photos={back.Photos.Count} · sparse={back.SparsePoints.Count}");
-if (back.Photos.Count != photos.Count)
-    throw new Exception("Session round-trip photo count mismatch.");
+Log($"Session JSON: {bytes.Length} B · photos={back.Photos.Count} · sparse={back.SparsePoints.Count} · gcp={back.Gcps.Count}");
+if (back.Photos.Count != photos.Count || back.Gcps.Count != imported.Count)
+    throw new Exception("Session round-trip mismatch.");
 
 Log("SMOKE OK");
 return;
 
 static void WritePatternJpeg(string path, int seed)
 {
-    // Shared ground grid projected with a small parallax shift per frame → real matches.
     const int w = 800, h = 600;
     using var bmp = new SKBitmap(w, h);
     using var canvas = new SKCanvas(bmp);
@@ -84,7 +142,6 @@ static void WritePatternJpeg(string path, int seed)
     {
         double wx = gx * 18.0 - shiftX;
         double wy = gy * 18.0 - shiftY;
-        // Simple pinhole nadir: u = f*X/Z + cx
         const double z = 80.0;
         const double f = 520.0;
         float u = (float)(w * 0.5 + f * wx / z);

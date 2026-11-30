@@ -17,7 +17,21 @@ public sealed class DroneFlightSession
     public DroneAlignmentSummary? LastAlignment { get; set; }
     public List<DroneCameraPose> CameraPoses { get; set; } = new();
     public List<DroneSparsePoint> SparsePoints { get; set; } = new();
+    public List<DroneGcp> Gcps { get; set; } = new();
+    public DroneGcpGeorefSummary? LastGcpGeoref { get; set; }
     public string Notes { get; set; } = "";
+}
+
+public sealed class DroneGcpGeorefSummary
+{
+    public DateTimeOffset CompletedAt { get; set; } = DateTimeOffset.Now;
+    public int ControlCount { get; set; }
+    public int CheckCount { get; set; }
+    public double ControlRmseM { get; set; }
+    public double CheckRmseM { get; set; }
+    public double MaxCheckDeltaM { get; set; }
+    public string ReportText { get; set; } = "";
+    public string Summary { get; set; } = "";
 }
 
 public sealed class DroneAlignmentSummary
