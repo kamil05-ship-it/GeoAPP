@@ -38,8 +38,10 @@ public partial class SkaneryViewModel : ViewModelBase
     public Action<ViewportInteractionMode, ManualFineTuneTransform?>? SetViewportInteraction { get; set; }
 
     [ObservableProperty] private string _statusText = "Gotowy — zaimportuj chmurę lub wczytaj przykład wydajnościowy.";
-    [ObservableProperty] private double _loadProgress;
+    [ObservableProperty] private double _jobProgress;
+    [ObservableProperty] private string _jobProgressText = "";
     [ObservableProperty] private bool _isBusy;
+    [ObservableProperty] private bool _canCancelWork;
     [ObservableProperty] private ScannerKind _selectedScannerKind = ScannerKind.Auto;
     [ObservableProperty] private PipelineMethodOption _selectedLioMethod = PipelineMethodCatalog.DefaultLio;
     [ObservableProperty] private PipelineMethodOption _selectedSlamMethod = PipelineMethodCatalog.DefaultSlam;
@@ -58,7 +60,8 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private bool _isFineTuneMode;
     [ObservableProperty] private string _fineTuneSummary = "";
     [ObservableProperty] private string _methodHint =
-        "★ Hybrid LIO + Pose-graph. 0.3.2: epoki MLS, tarcze TLS, georef GCP + ręczne doprecyzowanie (mysz).";
+        "★ Hybrid LIO + Pose-graph. 0.3.3: pasek postępu jobów + cancel; compute = CPU Parallel (GPU odłożone).";
+    [ObservableProperty] private string _computeBackendLabel = PointCloudCompute.BackendName;
 
     partial void OnColorModeChanged(PointCloudColorMode value) => ApplyRenderSettings();
     partial void OnEnableDisplayThinningChanged(bool value) => ApplyRenderSettings();
@@ -90,21 +93,61 @@ public partial class SkaneryViewModel : ViewModelBase
         RequestViewportRefresh?.Invoke();
     }
 
+    private void BeginJob(CancellationTokenSource ctsSlotOwner, out CancellationToken ct)
+    {
+        ct = ctsSlotOwner.Token;
+        IsBusy = true;
+        CanCancelWork = true;
+        JobProgress = 0;
+        JobProgressText = "0%";
+    }
+
+    private void EndJob()
+    {
+        IsBusy = false;
+        CanCancelWork = false;
+        JobProgress = 0;
+        JobProgressText = "";
+    }
+
+    private Progress<PointCloudJobProgress> CreateJobProgress(bool logMessages = true) =>
+        new(p =>
+        {
+            JobProgress = p.ClampedFraction;
+            JobProgressText = p.PercentLabel;
+            StatusText = string.IsNullOrWhiteSpace(p.Stage)
+                ? $"{p.Message} ({p.PercentLabel})"
+                : $"[{p.Stage}] {p.Message} ({p.PercentLabel})";
+            if (logMessages && !string.IsNullOrWhiteSpace(p.Message))
+                AppendLog($"{p.PercentLabel} · {p.Message}");
+        });
+
     [RelayCommand]
     private async Task LoadDemoAsync()
     {
         if (IsBusy) return;
-        IsBusy = true;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
         try
         {
-            StatusText = "Generowanie syntetycznej chmury MLS (1.2M pkt)…";
-            var cloud = await Task.Run(() => PointCloudBuffer.CreateSynthetic(1_200_000, kind: ScannerKind.Mls)).ConfigureAwait(true);
-            await SetRawCloudAsync(cloud).ConfigureAwait(true);
-            AppendLog($"Demo: {cloud.Count:N0} punktów (syntetyczny MLS).");
+            PointCloudProgress.Report(CreateJobProgress(false), "Generowanie syntetycznej chmury MLS (1.2M pkt)…", 0.05, "demo");
+            var cloud = await Task.Run(() => PointCloudBuffer.CreateSynthetic(1_200_000, kind: ScannerKind.Mls), ct)
+                .ConfigureAwait(true);
+            ct.ThrowIfCancellationRequested();
+            await SetRawCloudAsync(cloud, ct).ConfigureAwait(true);
+            AppendLog($"Demo: {cloud.Count:N0} punktów (syntetyczny MLS) · {PointCloudCompute.BackendName}.");
+            StatusText = "Demo 1.2M gotowe do podglądu.";
+            JobProgress = 1;
+            JobProgressText = "100%";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Demo anulowane.";
         }
         finally
         {
-            IsBusy = false;
+            EndJob();
         }
     }
 
@@ -113,21 +156,24 @@ public partial class SkaneryViewModel : ViewModelBase
         if (paths.Length == 0 || IsBusy) return;
         _loadCts?.Cancel();
         _loadCts = new CancellationTokenSource();
-        var ct = _loadCts.Token;
-        IsBusy = true;
+        BeginJob(_loadCts, out var ct);
         try
         {
             PointCloudBuffer? merged = null;
-            foreach (var path in paths)
+            for (int fi = 0; fi < paths.Length; fi++)
             {
+                var path = paths[fi];
                 StatusText = $"Wczytywanie {Path.GetFileName(path)}…";
-                var progress = new Progress<PointCloudLoadProgress>(p =>
+                var loadProgress = PointCloudProgress.AdaptLoad(new Progress<PointCloudJobProgress>(p =>
                 {
-                    LoadProgress = p.Fraction;
-                    StatusText = $"Wczytano {p.PointsLoaded:N0} pkt ({p.Fraction:P0}) — {Path.GetFileName(p.Path)}";
-                });
+                    double fileBase = fi / (double)paths.Length;
+                    double fileSpan = 1.0 / paths.Length;
+                    JobProgress = fileBase + p.ClampedFraction * fileSpan * 0.85;
+                    JobProgressText = $"{JobProgress * 100:0}%";
+                    StatusText = p.Message;
+                }));
 
-                PointCloudBuffer cloud = await PointCloudIo.LoadAsync(path, progress, ct, onChunk: partial =>
+                PointCloudBuffer cloud = await PointCloudIo.LoadAsync(path, loadProgress, ct, onChunk: partial =>
                 {
                     // progressive: pokaż częściową chmurę bez pełnego oktree (szybki podgląd)
                     Dispatcher.UIThread.Post(() =>
@@ -150,7 +196,7 @@ public partial class SkaneryViewModel : ViewModelBase
             }
 
             if (merged is not null)
-                await SetRawCloudAsync(merged).ConfigureAwait(true);
+                await SetRawCloudAsync(merged, ct).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -163,8 +209,7 @@ public partial class SkaneryViewModel : ViewModelBase
         }
         finally
         {
-            IsBusy = false;
-            LoadProgress = 0;
+            EndJob();
         }
     }
 
@@ -180,18 +225,13 @@ public partial class SkaneryViewModel : ViewModelBase
         if (IsBusy) return;
         _processCts?.Cancel();
         _processCts = new CancellationTokenSource();
-        var ct = _processCts.Token;
-        IsBusy = true;
+        BeginJob(_processCts, out var ct);
         try
         {
             var kind = SelectedScannerKind;
             var lio = SelectedLioMethod.LioId ?? LioMethodId.GeoAppHybrid;
             var slam = SelectedSlamMethod.SlamId ?? SlamMethodId.PoseGraphBatch;
-            var progress = new Progress<string>(msg =>
-            {
-                StatusText = msg;
-                AppendLog(msg);
-            });
+            var progress = CreateJobProgress();
             var result = await PointCloudProcessingPipeline
                 .ProcessAsync(_rawCloud, kind, lio, slam, SelectedTlsMode,
                     _tlsTargets.Count >= 3 ? _tlsTargets : null, progress, ct)
@@ -202,7 +242,7 @@ public partial class SkaneryViewModel : ViewModelBase
             if (!string.IsNullOrWhiteSpace(result.LioDisplayName) || !string.IsNullOrWhiteSpace(result.SlamDisplayName))
                 AppendLog($"Użyto: {result.LioDisplayName} | {result.SlamDisplayName}");
             ShowProcessed = true;
-            await BuildOctreeAndShowAsync(result.AlignedCloud).ConfigureAwait(true);
+            await BuildOctreeAndShowAsync(result.AlignedCloud, ct).ConfigureAwait(true);
             StatusText = result.Summary;
             foreach (var line in result.LogLines)
                 AppendLog(line);
@@ -233,7 +273,7 @@ public partial class SkaneryViewModel : ViewModelBase
         }
         finally
         {
-            IsBusy = false;
+            EndJob();
         }
     }
 
@@ -251,8 +291,11 @@ public partial class SkaneryViewModel : ViewModelBase
     [RelayCommand]
     private void CancelWork()
     {
+        if (!CanCancelWork && !IsBusy) return;
         _loadCts?.Cancel();
         _processCts?.Cancel();
+        StatusText = "Anulowanie…";
+        AppendLog("Anulowanie joba na żądanie użytkownika.");
     }
 
     [RelayCommand]
@@ -312,29 +355,31 @@ public partial class SkaneryViewModel : ViewModelBase
             return;
         }
         if (IsBusy) return;
-        IsBusy = true;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
         try
         {
             var kind = SelectedScannerKind == ScannerKind.Auto
                 ? PointCloudProcessingPipeline.DetectKind(cloud)
                 : SelectedScannerKind;
-            var progress = new Progress<string>(msg =>
-            {
-                StatusText = msg;
-                AppendLog(msg);
-            });
+            var progress = CreateJobProgress();
             var result = await PointCloudGeoreferencer
-                .ApplyAsync(cloud, _gcps, kind, progress: progress)
+                .ApplyAsync(cloud, _gcps, kind, progress: progress, ct: ct)
                 .ConfigureAwait(true);
             _processedCloud = result.GeoreferencedCloud;
             ShowProcessed = true;
             GeorefSummary = result.Summary;
             PipelineSummary = result.Summary;
             TrajectoryPoseCount = result.Trajectory.Count;
-            await BuildOctreeAndShowAsync(result.GeoreferencedCloud).ConfigureAwait(true);
+            await BuildOctreeAndShowAsync(result.GeoreferencedCloud, ct).ConfigureAwait(true);
             foreach (var line in result.LogLines)
                 AppendLog(line);
             StatusText = result.Summary;
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Georef anulowany.";
         }
         catch (Exception ex)
         {
@@ -343,7 +388,7 @@ public partial class SkaneryViewModel : ViewModelBase
         }
         finally
         {
-            IsBusy = false;
+            EndJob();
         }
     }
 
@@ -351,32 +396,34 @@ public partial class SkaneryViewModel : ViewModelBase
     private async Task DemoGeorefAsync()
     {
         if (IsBusy) return;
-        IsBusy = true;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
         try
         {
             var kind = SelectedScannerKind == ScannerKind.Auto ? ScannerKind.Mls : SelectedScannerKind;
-            StatusText = $"Demo georef {kind}…";
+            PointCloudProgress.Report(CreateJobProgress(false), $"Demo georef {kind}…", 0.05, "demo");
             var (local, gcps, _) = await Task.Run(() =>
-                PointCloudGeoreferencer.CreateSyntheticGeorefDemo(kind, 35_000)).ConfigureAwait(true);
+                PointCloudGeoreferencer.CreateSyntheticGeorefDemo(kind, 35_000), ct).ConfigureAwait(true);
             _rawCloud = local;
             _gcps = gcps;
             GcpCount = gcps.Count;
             SelectedScannerKind = kind;
             AppendLog($"Demo GCP: {GcpCount} punktów kontrolnych ({kind}).");
-            var progress = new Progress<string>(msg =>
-            {
-                StatusText = msg;
-                AppendLog(msg);
-            });
+            var progress = CreateJobProgress();
             var result = await PointCloudGeoreferencer
-                .ApplyAsync(local, gcps, kind, progress: progress)
+                .ApplyAsync(local, gcps, kind, progress: progress, ct: ct)
                 .ConfigureAwait(true);
             _processedCloud = result.GeoreferencedCloud;
             ShowProcessed = true;
             GeorefSummary = result.Summary;
             PipelineSummary = result.Summary;
-            await BuildOctreeAndShowAsync(result.GeoreferencedCloud).ConfigureAwait(true);
+            await BuildOctreeAndShowAsync(result.GeoreferencedCloud, ct).ConfigureAwait(true);
             StatusText = result.Summary;
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Demo georef anulowane.";
         }
         catch (Exception ex)
         {
@@ -385,7 +432,7 @@ public partial class SkaneryViewModel : ViewModelBase
         }
         finally
         {
-            IsBusy = false;
+            EndJob();
         }
     }
 
@@ -393,18 +440,16 @@ public partial class SkaneryViewModel : ViewModelBase
     private async Task DemoMlsEpochsAsync()
     {
         if (IsBusy) return;
-        IsBusy = true;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
         try
         {
-            StatusText = "Demo MLS epoki A/B…";
-            var (a, b) = await Task.Run(() => MlsEpochAligner.CreateSyntheticEpochPair(60_000))
+            PointCloudProgress.Report(CreateJobProgress(false), "Demo MLS epoki A/B…", 0.05, "demo");
+            var (a, b) = await Task.Run(() => MlsEpochAligner.CreateSyntheticEpochPair(60_000), ct)
                 .ConfigureAwait(true);
-            var progress = new Progress<string>(msg =>
-            {
-                StatusText = msg;
-                AppendLog(msg);
-            });
-            var result = await MlsEpochAligner.AlignAsync(a, b, progress).ConfigureAwait(true);
+            var progress = CreateJobProgress();
+            var result = await MlsEpochAligner.AlignAsync(a, b, progress, ct).ConfigureAwait(true);
             _rawCloud = a;
             _processedCloud = result.AlignedMovingCloud;
             ShowProcessed = true;
@@ -414,7 +459,11 @@ public partial class SkaneryViewModel : ViewModelBase
             foreach (var line in result.LogLines)
                 AppendLog(line);
             StatusText = result.Summary + " → włączono ręczne doprecyzowanie.";
-            await EnterFineTuneAsync(result.ReferenceCloud, result.AlignedMovingCloud).ConfigureAwait(true);
+            await EnterFineTuneAsync(result.ReferenceCloud, result.AlignedMovingCloud, ct).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Demo epok anulowane.";
         }
         catch (Exception ex)
         {
@@ -423,7 +472,7 @@ public partial class SkaneryViewModel : ViewModelBase
         }
         finally
         {
-            IsBusy = false;
+            EndJob();
         }
     }
 
@@ -431,22 +480,20 @@ public partial class SkaneryViewModel : ViewModelBase
     private async Task DemoTlsTargetsAsync()
     {
         if (IsBusy) return;
-        IsBusy = true;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
         try
         {
-            StatusText = "Demo TLS tarcze…";
-            var (stations, targets) = await Task.Run(TlsTargetAligner.CreateSyntheticTargetDemo)
+            PointCloudProgress.Report(CreateJobProgress(false), "Demo TLS tarcze…", 0.05, "demo");
+            var (stations, targets) = await Task.Run(TlsTargetAligner.CreateSyntheticTargetDemo, ct)
                 .ConfigureAwait(true);
             _tlsTargets = targets;
             TlsTargetCount = targets.Count;
             SelectedScannerKind = ScannerKind.Tls;
             SelectedTlsMode = TlsRegistrationMode.TargetsThenIcp;
-            var progress = new Progress<string>(msg =>
-            {
-                StatusText = msg;
-                AppendLog(msg);
-            });
-            var result = await TlsTargetAligner.AlignAsync(stations, targets, polishWithIcp: true, progress)
+            var progress = CreateJobProgress();
+            var result = await TlsTargetAligner.AlignAsync(stations, targets, polishWithIcp: true, progress, ct)
                 .ConfigureAwait(true);
             // referencja = stacja 0 w układzie kotwicy; ruchoma = reszta (aligned world minus st0 approx)
             _rawCloud = stations[0];
@@ -458,7 +505,11 @@ public partial class SkaneryViewModel : ViewModelBase
             foreach (var line in result.LogLines)
                 AppendLog(line);
             StatusText = result.Summary + " → ręczne doprecyzowanie (cała chmura vs stacja 0).";
-            await EnterFineTuneAsync(stations[0], result.AlignedCloud).ConfigureAwait(true);
+            await EnterFineTuneAsync(stations[0], result.AlignedCloud, ct).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Demo TLS anulowane.";
         }
         catch (Exception ex)
         {
@@ -467,7 +518,7 @@ public partial class SkaneryViewModel : ViewModelBase
         }
         finally
         {
-            IsBusy = false;
+            EndJob();
         }
     }
 
@@ -484,7 +535,8 @@ public partial class SkaneryViewModel : ViewModelBase
         await EnterFineTuneAsync(reference, moving).ConfigureAwait(true);
     }
 
-    private async Task EnterFineTuneAsync(PointCloudBuffer reference, PointCloudBuffer moving)
+    private async Task EnterFineTuneAsync(
+        PointCloudBuffer reference, PointCloudBuffer moving, CancellationToken ct = default)
     {
         _fineTuneReference = reference;
         _fineTuneMoving = moving;
@@ -498,10 +550,12 @@ public partial class SkaneryViewModel : ViewModelBase
         }
 
         StatusText = "Budowa oktree (referencja + ruchoma)…";
+        JobProgress = Math.Max(JobProgress, 0.9);
+        JobProgressText = $"{JobProgress * 100:0}%";
         var refOctree = new PointCloudOctree(reference);
-        await refOctree.BuildAsync().ConfigureAwait(true);
+        await refOctree.BuildAsync(ct).ConfigureAwait(true);
         var movOctree = new PointCloudOctree(moving);
-        await movOctree.BuildAsync().ConfigureAwait(true);
+        await movOctree.BuildAsync(ct).ConfigureAwait(true);
         _octree = refOctree;
         _fineTuneMovingOctree = movOctree;
 
@@ -561,16 +615,19 @@ public partial class SkaneryViewModel : ViewModelBase
         }
 
         if (IsBusy) return;
-        IsBusy = true;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
         try
         {
-            StatusText = "Aplikowanie ręcznej poprawki…";
+            var progress = CreateJobProgress(false);
+            PointCloudProgress.Report(progress, "Aplikowanie ręcznej poprawki (CPU Parallel)…", 0.1, "fine-tune");
             var ft = _fineTune;
-            var baked = await Task.Run(() => _fineTuneMoving.CloneTransformed((x, y, z) =>
+            var baked = await Task.Run(() => PointCloudCompute.TransformParallel(_fineTuneMoving, (x, y, z) =>
             {
                 ft.Apply(x, y, z, out double ox, out double oy, out double oz);
                 return (ox, oy, oz);
-            })).ConfigureAwait(true);
+            }, progress, ct), ct).ConfigureAwait(true);
             baked.Name = _fineTuneMoving.Name + "_manual";
             baked.ScannerKind = _fineTuneMoving.ScannerKind;
 
@@ -591,12 +648,16 @@ public partial class SkaneryViewModel : ViewModelBase
             AppendLog("Zastosowano ręczną poprawkę: " + ft.Summary);
 
             ExitFineTuneSession();
-            await BuildOctreeAndShowAsync(merged).ConfigureAwait(true);
+            await BuildOctreeAndShowAsync(merged, ct).ConfigureAwait(true);
             StatusText = "Ręczna poprawka włączona do wyniku.";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Fine-tune anulowany.";
         }
         finally
         {
-            IsBusy = false;
+            EndJob();
         }
     }
 
@@ -624,26 +685,30 @@ public partial class SkaneryViewModel : ViewModelBase
                 src.Intensity[i], src.R[i], src.G[i], src.B[i], src.HasTime ? src.Time![i] : null);
     }
 
-    private async Task SetRawCloudAsync(PointCloudBuffer cloud)
+    private async Task SetRawCloudAsync(PointCloudBuffer cloud, CancellationToken ct = default)
     {
         _rawCloud = cloud;
         _processedCloud = null;
         TrajectoryPoseCount = 0;
         PipelineSummary = "";
         ShowProcessed = false;
-        await BuildOctreeAndShowAsync(cloud).ConfigureAwait(true);
+        await BuildOctreeAndShowAsync(cloud, ct).ConfigureAwait(true);
     }
 
-    private async Task BuildOctreeAndShowAsync(PointCloudBuffer cloud)
+    private async Task BuildOctreeAndShowAsync(PointCloudBuffer cloud, CancellationToken ct = default)
     {
         StatusText = $"Budowa oktree/LOD ({cloud.Count:N0} pkt)…";
+        JobProgress = Math.Max(JobProgress, 0.92);
+        JobProgressText = $"{JobProgress * 100:0}%";
         var octree = new PointCloudOctree(cloud);
-        await octree.BuildAsync().ConfigureAwait(true);
+        await octree.BuildAsync(ct).ConfigureAwait(true);
         _octree = octree;
         CloudStats =
-            $"{cloud.Count:N0} pkt · {cloud.ScannerKind} · bbox diag={cloud.Bounds.Diagonal:F1} m · nodes={octree.NodeCount}";
+            $"{cloud.Count:N0} pkt · {cloud.ScannerKind} · bbox diag={cloud.Bounds.Diagonal:F1} m · nodes={octree.NodeCount} · {PointCloudCompute.BackendName}";
         PushCloud(cloud, octree);
         StatusText = "Chmura gotowa do podglądu (LOD + frustum + progressive).";
+        JobProgress = 1;
+        JobProgressText = "100%";
         AppendLog(CloudStats);
     }
 
@@ -664,6 +729,16 @@ public partial class SkaneryViewModel : ViewModelBase
         var cloud = ShowProcessed && _processedCloud is not null ? _processedCloud : _rawCloud;
         if (cloud is null) return;
         await BuildOctreeAndShowAsync(cloud).ConfigureAwait(true);
+    }
+
+    /// <summary>Eksport klatki podglądu (demo / dowód) — używa tego samego silnika co viewport.</summary>
+    public async Task<string?> ExportPreviewPngAsync(string outputPath, int width = 1280, int height = 720)
+    {
+        var engine = GetEngine?.Invoke();
+        if (engine?.Cloud is null || engine.Octree is null)
+            return null;
+        return await Task.Run(() =>
+            PointCloudPreviewExporter.ExportPng(engine, outputPath, width, height)).ConfigureAwait(true);
     }
 
     private void PushCloud(PointCloudBuffer cloud, PointCloudOctree octree)

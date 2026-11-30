@@ -26,6 +26,9 @@ public sealed class PointCloudViewportControl : Control
     private bool _fineRotating;
     private bool _fineTranslating;
     private DateTime _lastFrameUtc = DateTime.MinValue;
+    private DateTime _hudFpsStamp = DateTime.UtcNow;
+    private int _hudFrames;
+    private double _hudFps;
     private string _overlay = "Brak chmury — zaimportuj LAS/PLY/XYZ lub wczytaj przykład.";
     private ViewportInteractionMode _interactionMode = ViewportInteractionMode.Navigate;
     private ManualFineTuneTransform? _fineTune;
@@ -108,6 +111,15 @@ public sealed class PointCloudViewportControl : Control
         _engine.EnsureSize(w, h);
         if (_engine.RenderFrame(forceClear: false))
             InvalidateVisual();
+
+        _hudFrames++;
+        double elapsed = (now - _hudFpsStamp).TotalSeconds;
+        if (elapsed >= 0.75)
+        {
+            _hudFps = _hudFrames / Math.Max(1e-6, elapsed);
+            _hudFrames = 0;
+            _hudFpsStamp = now;
+        }
     }
 
     public override void Render(DrawingContext context)
@@ -125,9 +137,9 @@ public sealed class PointCloudViewportControl : Control
             : "\nLPM orbit · Shift/PPM pan · scroll zoom";
 
         var overlay = new FormattedText(
-            $"{_overlay}\nFPS budget · pts/frame={_engine.LastFramePoints} · progressive={_engine.ProgressiveDrawn}" +
+            $"{_overlay}\n≈{_hudFps:0} FPS · pts/frame={_engine.LastFramePoints} · progressive={_engine.ProgressiveDrawn}" +
             (_engine.EnableDisplayThinning ? $" · thin n={_engine.DisplayThinningN}" : " · thin OFF") +
-            $" · LOD/frustum ON" + modeHint,
+            $" · LOD/frustum ON · {PointCloudCompute.BackendName}" + modeHint,
             System.Globalization.CultureInfo.CurrentUICulture,
             FlowDirection.LeftToRight,
             new Typeface("Inter", FontStyle.Normal, FontWeight.Normal),

@@ -63,7 +63,7 @@
                         <TextBlock Text="Modelowanie 3D" Foreground="White" FontSize="16" FontWeight="Bold"/>
                         <TextBlock Text="{Binding CloudStats}" Foreground="#27C93F" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding StatusText}" Foreground="Gray" TextWrapping="Wrap" FontSize="12"/>
-                        <TextBlock Text="Ten sam silnik co Skanery: oktree LOD, frustum, soft-Z, progressive. Pełny pipeline MLS/ALS/TLS w module Skanery."
+                        <TextBlock Text="Ten sam silnik co Skanery: oktree LOD, frustum, soft-Z, progressive · CPU Parallel (GPU odłożone). Pełny pipeline w module Skanery."
                                    Foreground="DimGray" TextWrapping="Wrap" FontSize="11"/>
                     </StackPanel>
                 </Border>
