@@ -16,27 +16,70 @@ static string Arg(string[] args, string name, string fallback)
 static bool Has(string[] args, string name) =>
     args.Any(a => a.Equals(name, StringComparison.OrdinalIgnoreCase));
 
-if (Has(args, "--gpu-smoke"))
+if (Has(args, "--gpu-smoke") || Has(args, "--gpu-ab"))
 {
-    Console.WriteLine($"Phase1 GPU smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    bool ab = Has(args, "--gpu-ab");
+    Console.WriteLine($"Phase1 GPU {(ab ? "A/B" : "smoke")} — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
     Console.WriteLine(PointCloudCompute.ProbeGpu());
-    Console.WriteLine($"BackendName={PointCloudCompute.BackendName}");
-    Console.WriteLine($"GpuAvailable={PointCloudCompute.GpuAvailable} device={PointCloudCompute.GpuDeviceName}");
+    bool hipPresent = Directory.Exists(@"C:\Program Files\AMD\ROCm");
+    string zludaRepo = @"C:\Users\mokry\Desktop\New Folder\GEO_APP\GEO_APP_V0.04\GeoAPP\artifacts\zluda\unpack\zluda\zluda_with.exe";
+    Console.WriteLine($"HIP_SDK={(hipPresent ? "present" : "MISSING")} ZLUDA_bin={(File.Exists(zludaRepo) ? "downloaded" : "absent")}");
+    if (!hipPresent)
+        Console.WriteLine("ZLUDA/CUDA: blocked — install AMD HIP SDK 6.2+ to run CUDA translation on RX 6700 XT.");
+    else if (File.Exists(zludaRepo))
+        Console.WriteLine("ZLUDA ready at " + zludaRepo);
 
-    var cloud = new PointCloudBuffer { Name = "gpu-smoke" };
-    var rng = new Random(1);
-    for (int i = 0; i < 200_000; i++)
-        cloud.AddWorldPoint(rng.NextDouble() * 80, rng.NextDouble() * 80, rng.NextDouble() * 12, intensity: 100);
-
-    var destGpu = new PointCloudBuffer { Name = "gpu-out" };
-    destGpu.SetOrigin(cloud.OriginX, cloud.OriginY, cloud.OriginZ);
     var pose = PointCloudIcp.RigidTransform.FromYawPitchRoll(0.15, 0.02, -0.01, 1.5, -2.0, 0.25);
-    var gpuSw = Stopwatch.StartNew();
-    PointCloudCompute.AppendTransformedParallel(destGpu, cloud, pose);
-    gpuSw.Stop();
-    Console.WriteLine($"rigid_transform pts={cloud.Count:N0} wall_ms={gpuSw.Elapsed.TotalMilliseconds:F1} out={destGpu.Count:N0} backend={PointCloudCompute.BackendName}");
-    if (destGpu.Count != cloud.Count) throw new Exception("point count mismatch");
-    Console.WriteLine("GPU_SMOKE_OK");
+    int[] sizes = ab ? [50_000, 200_000, 500_000, 1_000_000] : [200_000];
+    bool anyGpuWin = false;
+    foreach (int n in sizes)
+    {
+        var cloud = new PointCloudBuffer { Name = "bench" };
+        var rng = new Random(1);
+        for (int i = 0; i < n; i++)
+            cloud.AddWorldPoint(rng.NextDouble() * 80, rng.NextDouble() * 80, rng.NextDouble() * 12, intensity: 100);
+
+        double Bench(PointCloudCompute.GpuBackendKind kind, bool forceCpu)
+        {
+            PointCloudCompute.ResetCalibration();
+            PointCloudCompute.ForceCpu = forceCpu;
+            PointCloudCompute.PreferredBackend = kind;
+            var dest = new PointCloudBuffer();
+            dest.SetOrigin(cloud.OriginX, cloud.OriginY, cloud.OriginZ);
+            // warmup
+            PointCloudCompute.AppendTransformedParallel(dest, cloud, pose);
+            dest = new PointCloudBuffer();
+            dest.SetOrigin(cloud.OriginX, cloud.OriginY, cloud.OriginZ);
+            var sw = Stopwatch.StartNew();
+            PointCloudCompute.AppendTransformedParallel(dest, cloud, pose);
+            sw.Stop();
+            if (dest.Count != n) throw new Exception("count mismatch " + kind);
+            return sw.Elapsed.TotalMilliseconds;
+        }
+
+        double cpuMs = Bench(PointCloudCompute.GpuBackendKind.Cpu, forceCpu: true);
+        double oclMs = Bench(PointCloudCompute.GpuBackendKind.OpenCl, forceCpu: false);
+        double dxMs = Bench(PointCloudCompute.GpuBackendKind.Dx12, forceCpu: false);
+        double bestGpu = Math.Min(oclMs, dxMs);
+        bool gpuWins = bestGpu < cpuMs * 0.95;
+        if (gpuWins) anyGpuWin = true;
+        Console.WriteLine(
+            $"n={n:N0} cpu_ms={cpuMs:F1} opencl_ms={oclMs:F1} dx12_ms={dxMs:F1} best={(gpuWins ? "GPU" : "CPU")} (oclx={cpuMs / Math.Max(0.01, oclMs):F2} dxx={cpuMs / Math.Max(0.01, dxMs):F2})");
+    }
+
+    PointCloudCompute.ResetCalibration();
+    PointCloudCompute.ForceCpu = false;
+    PointCloudCompute.PreferredBackend = PointCloudCompute.GpuBackendKind.Auto;
+    Console.WriteLine("auto_backend=" + PointCloudCompute.BackendName);
+
+    if (ab)
+    {
+        if (anyGpuWin)
+            Console.WriteLine("VERDICT: GPU wins on some sizes — auto picks OpenCL/DX12 when faster.");
+        else
+            Console.WriteLine("VERDICT: CPU Parallel fastest for rigid xform (PCIe upload). Auto keeps CPU. ZLUDA needs HIP SDK (not installed). DX12 HAG classify still available.");
+    }
+    Console.WriteLine(ab ? "GPU_AB_OK" : "GPU_SMOKE_OK");
     return 0;
 }
 

@@ -7,6 +7,10 @@ Nowości w wersji 0.7.2:
 • Linux RID bez ComputeSharp (GEOAPP_GPU_DX12 off); Windows win-x64 z GPU
 • ContinuousScan: równoległy odczyt lidar*.laz + FilterRange; ICP normals cache + slot arrays (bez ConcurrentBag)
 • Klasyfikacja: równoległy BuildMinZDem + Parallel Hybrid; harness tools/Phase1Cycles (CPU/RAM/GPU metrics)
+• GPU multi-backend: OpenCL (AMD APP gfx1031 / vendor GPU) + DX12 ComputeSharp; auto-kalibracja vs CPU
+• GEOAPP_GPU=auto|opencl|dx12|cpu; ZLUDA opcjonalnie (wymaga HIP SDK — nie bundlowane)
+• ContinuousScan: równoległy odczyt lidar*.laz + FilterRange; ICP normals cache + slot arrays
+• Klasyfikacja: równoległy BuildMinZDem + Parallel Hybrid + HAG DX12; harness tools/Phase1Cycles
 
 
 • Operaty PODGiK: profile zakresów 1 / 2 / 4 (wymagane załączniki, kolejność, spis paczki)
