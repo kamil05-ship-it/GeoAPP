@@ -159,4 +159,20 @@ public partial class DronyView : UserControl
         if (Vm is not null)
             Vm.ObsGcpId = item.Id;
     }
+
+    private async void ExportProducts_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+
+        var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Folder eksportu produktów (LAZ / DSM / DTM / orto)",
+            AllowMultiple = false
+        });
+        string? path = folders.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.ExportProductsAsync(path);
+    }
 }

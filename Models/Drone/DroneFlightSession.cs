@@ -19,7 +19,20 @@ public sealed class DroneFlightSession
     public List<DroneSparsePoint> SparsePoints { get; set; } = new();
     public List<DroneGcp> Gcps { get; set; } = new();
     public DroneGcpGeorefSummary? LastGcpGeoref { get; set; }
+    public DroneDenseSummary? LastDense { get; set; }
     public string Notes { get; set; } = "";
+}
+
+public sealed class DroneDenseSummary
+{
+    public DateTimeOffset CompletedAt { get; set; } = DateTimeOffset.Now;
+    public int DensePointCount { get; set; }
+    public int GroundPointCount { get; set; }
+    public double CellSizeM { get; set; }
+    public string Summary { get; set; } = "";
+    public string ReportText { get; set; } = "";
+    public string? DenseLazRelativePath { get; set; }
+    public string? OrthoRelativePath { get; set; }
 }
 
 public sealed class DroneGcpGeorefSummary

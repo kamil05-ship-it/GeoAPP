@@ -22,6 +22,7 @@ public partial class DronyViewModel : ViewModelBase
     private PointCloudBuffer? _sparseCloud;
     private DroneAlignmentResult? _lastAlignment;
     private DroneGcpBundleResult? _lastGcp;
+    private DroneDenseProductResult? _lastDense;
     private List<DronePhoto> _photos = new();
     private List<DroneGcp> _gcps = new();
     private List<DroneCameraPose> _cameras = new();
@@ -34,7 +35,7 @@ public partial class DronyViewModel : ViewModelBase
     public Action? RequestViewportRefresh { get; set; }
     public Func<PointCloudRenderEngine?>? GetEngine { get; set; }
 
-    [ObservableProperty] private string _statusText = "Drony 0.4.1 — import / wyrównanie / GCP.";
+    [ObservableProperty] private string _statusText = "Drony 0.4.2 — import / SfM / GCP / dense·DSM·DTM·orto.";
     [ObservableProperty] private double _jobProgress;
     [ObservableProperty] private string _jobProgressText = "";
     [ObservableProperty] private bool _isBusy;
@@ -42,6 +43,7 @@ public partial class DronyViewModel : ViewModelBase
     [ObservableProperty] private string _cloudStats = "Brak sparse";
     [ObservableProperty] private string _alignSummary = "";
     [ObservableProperty] private string _gcpSummary = "";
+    [ObservableProperty] private string _denseSummary = "";
     [ObservableProperty] private string _reportText = "";
     [ObservableProperty] private string _sessionSummary = "Brak sesji";
     [ObservableProperty] private int _photoCount;
@@ -53,7 +55,7 @@ public partial class DronyViewModel : ViewModelBase
     [ObservableProperty] private string _obsU = "";
     [ObservableProperty] private string _obsV = "";
     [ObservableProperty] private string _methodHint =
-        "★ Hybrid + GCP: import punktów kontrolnych, pomiary na zdjęciach, Umeyama → układ projektu, check points → Δ.";
+        "Dense MVS-lite → DSM / DTM (klasyfikacja Hybrid★) / ortofoto; eksport LAZ + PNG+world.";
 
     public DronyViewModel(string? projectPath = null)
     {
@@ -362,7 +364,7 @@ public partial class DronyViewModel : ViewModelBase
         BeginJob(out var ct);
         try
         {
-            PointCloudProgress.Report(CreateProgress(false), "Demo nalotu + GCP…", 0.2, "demo");
+            PointCloudProgress.Report(CreateProgress(false), "Demo nalotu + GCP + dense…", 0.15, "demo");
             var (align, gcps, bundle) = await Task.Run(DroneGcpBundle.CreateSyntheticGcpDemo, ct)
                 .ConfigureAwait(true);
             var photos = PhotogrammetryAligner.CreateSyntheticDemoPhotos();
@@ -375,15 +377,83 @@ public partial class DronyViewModel : ViewModelBase
             ApplyAlignment(align);
             SetGcps(gcps);
             ApplyGcpResult(bundle);
+            var dense = await Task.Run(DroneDenseReconstruction.CreateSyntheticDenseDemo, ct)
+                .ConfigureAwait(true);
+            ApplyDenseResult(dense);
             StatusText =
-                $"Demo GCP: {align.PhotoCount} zdjęć, GCP={gcps.Count}, " +
-                $"CTRL RMSE={bundle.ControlRmseM:F3} m, CHECK RMSE={bundle.CheckRmseM:F3} m.";
+                $"Demo: {align.PhotoCount} zdjęć · GCP CTRL RMSE={bundle.ControlRmseM:F3} m · {dense.Summary}";
             AppendLog(StatusText);
             JobProgress = 1;
         }
         catch (Exception ex)
         {
             StatusText = "Błąd demo: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally { EndJob(); }
+    }
+
+    [RelayCommand]
+    private async Task BuildDenseAsync()
+    {
+        if (IsBusy) return;
+        if (_sparsePoints.Count < 20 || _cameras.Count < 2)
+        {
+            StatusText = "Najpierw wyrównaj (sparse + kamery).";
+            return;
+        }
+        BeginJob(out var ct);
+        try
+        {
+            var progress = CreateProgress();
+            var result = await DroneDenseReconstruction.BuildAsync(
+                _cameras, _sparsePoints, _photos, cellSizeMeters: null, progress, ct)
+                .ConfigureAwait(true);
+            ct.ThrowIfCancellationRequested();
+            ApplyDenseResult(result);
+            StatusText = result.Success ? result.Summary : "Dense nieudane — zobacz raport.";
+            AppendLog(StatusText);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Dense anulowane.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd dense: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally { EndJob(); }
+    }
+
+    public async Task ExportProductsAsync(string directory)
+    {
+        if (IsBusy) return;
+        if (_lastDense is null || !_lastDense.Success)
+        {
+            StatusText = "Brak produktów dense — uruchom Dense.";
+            return;
+        }
+        BeginJob(out var ct);
+        try
+        {
+            PointCloudProgress.Report(CreateProgress(), "Eksport LAZ / DSM / DTM / orto…", 0.2, "export");
+            var paths = await DroneProductExporter.ExportDenseAsync(_lastDense, directory, ct)
+                .ConfigureAwait(true);
+            if (_cameras.Count > 0)
+            {
+                string camCsv = Path.Combine(directory, "cameras.csv");
+                await DroneProductExporter.ExportCamerasCsvAsync(_cameras, camCsv, ct).ConfigureAwait(true);
+                paths.Written.Add(camCsv);
+            }
+            StatusText = $"Eksport: {paths.Written.Count} plików → {directory}";
+            AppendLog(StatusText);
+            DenseSummary = (_lastDense.Summary ?? "") + $" · eksport {paths.Written.Count} plików";
+            JobProgress = 1;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd eksportu: " + ex.Message;
             AppendLog(StatusText);
         }
         finally { EndJob(); }
@@ -447,6 +517,17 @@ public partial class DronyViewModel : ViewModelBase
                     session.CameraPoses = new List<DroneCameraPose>(_lastGcp.TransformedCameras);
                 if (_lastGcp.TransformedSparse.Count > 0)
                     session.SparsePoints = new List<DroneSparsePoint>(_lastGcp.TransformedSparse);
+            }
+            if (_lastDense is not null && _lastDense.Success)
+            {
+                session.LastDense = new DroneDenseSummary
+                {
+                    DensePointCount = _lastDense.DensePointCount,
+                    GroundPointCount = _lastDense.GroundPointCount,
+                    CellSizeM = _lastDense.CellSizeM,
+                    Summary = _lastDense.Summary,
+                    ReportText = _lastDense.ReportText
+                };
             }
             DroneFlightSessionStore.Save(_projectPath, session);
             SessionSummary = $"Zapisano · {session.Photos.Count} zdjęć · GCP={session.Gcps.Count} · {_projectPath}";
@@ -554,6 +635,16 @@ public partial class DronyViewModel : ViewModelBase
         }
     }
 
+    private void ApplyDenseResult(DroneDenseProductResult result)
+    {
+        _lastDense = result;
+        DenseSummary = result.Summary;
+        if (!string.IsNullOrWhiteSpace(result.ReportText))
+            ReportText = result.ReportText;
+        if (result.Success && result.DenseCloud is not null)
+            _ = ShowSparseAsync(result.DenseCloud);
+    }
+
     private void ApplySession(DroneFlightSession session)
     {
         SetPhotos(session.Photos);
@@ -573,6 +664,8 @@ public partial class DronyViewModel : ViewModelBase
             if (!string.IsNullOrWhiteSpace(session.LastGcpGeoref.ReportText))
                 ReportText = session.LastGcpGeoref.ReportText;
         }
+        if (session.LastDense is not null)
+            DenseSummary = session.LastDense.Summary;
         if (session.SparsePoints.Count > 0)
         {
             var cloud = PhotogrammetryAligner.ToSparseCloud(session.SparsePoints, "session-sparse");

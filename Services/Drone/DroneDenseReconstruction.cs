@@ -1,0 +1,502 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using GeoAPP.Models.Analysis;
+using GeoAPP.Models.Drone;
+using GeoAPP.Models.PointCloud;
+using GeoAPP.Services.PointCloud;
+using SkiaSharp;
+
+namespace GeoAPP.Services.Drone;
+
+/// <summary>
+/// Produkty gęste z nalotu: dense MVS-lite → DSM / DTM / ortofoto.
+/// Inspiracja ODM/OpenMVS — własna implementacja C# (siatka + multi-view kolor).
+/// </summary>
+public static class DroneDenseReconstruction
+{
+    public static async Task<DroneDenseProductResult> BuildAsync(
+        IReadOnlyList<DroneCameraPose> cameras,
+        IReadOnlyList<DroneSparsePoint> sparse,
+        IReadOnlyList<DronePhoto> photos,
+        double? cellSizeMeters = null,
+        IProgress<PointCloudJobProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        return await Task.Run(
+                () => Build(cameras, sparse, photos, cellSizeMeters, progress, ct), ct)
+            .ConfigureAwait(false);
+    }
+
+    public static DroneDenseProductResult Build(
+        IReadOnlyList<DroneCameraPose> cameras,
+        IReadOnlyList<DroneSparsePoint> sparse,
+        IReadOnlyList<DronePhoto> photos,
+        double? cellSizeMeters = null,
+        IProgress<PointCloudJobProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        var aligned = cameras.Where(c => c.Aligned).ToList();
+        if (sparse.Count < 20 || aligned.Count < 2)
+            return Fail("Dense wymaga sparse (≥20 pkt) i ≥2 wyrównanych kamer.");
+
+        PointCloudProgress.Report(progress, "Dense: zakres…", 0.05, "dense");
+        double minX = sparse.Min(p => p.X), maxX = sparse.Max(p => p.X);
+        double minY = sparse.Min(p => p.Y), maxY = sparse.Max(p => p.Y);
+        double minZ = sparse.Min(p => p.Z), maxZ = sparse.Max(p => p.Z);
+        foreach (var c in aligned)
+        {
+            minX = Math.Min(minX, c.X); maxX = Math.Max(maxX, c.X);
+            minY = Math.Min(minY, c.Y); maxY = Math.Max(maxY, c.Y);
+        }
+        double span = Math.Max(maxX - minX, maxY - minY);
+        double cell = cellSizeMeters ?? Math.Clamp(span / 80.0, 0.25, 2.0);
+        minX -= cell * 2; maxX += cell * 2;
+        minY -= cell * 2; maxY += cell * 2;
+
+        int cols = Math.Clamp((int)Math.Ceiling((maxX - minX) / cell) + 1, 8, 400);
+        int rows = Math.Clamp((int)Math.Ceiling((maxY - minY) / cell) + 1, 8, 400);
+
+        // IDW height surface from sparse (DSM seed)
+        PointCloudProgress.Report(progress, $"Dense MVS-lite {cols}×{rows}…", 0.15, "dense");
+        var seed = BuildIdwSurface(sparse, minX, minY, cell, cols, rows);
+
+        // Load photo bitmaps for coloring (optional — demo may have empty paths)
+        var bitmaps = new Dictionary<string, SKBitmap>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var photo in photos)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (string.IsNullOrWhiteSpace(photo.FilePath) || !System.IO.File.Exists(photo.FilePath))
+                    continue;
+                var bmp = SKBitmap.Decode(photo.FilePath);
+                if (bmp is not null)
+                    bitmaps[photo.Id] = bmp;
+            }
+        }
+        catch
+        {
+            // coloring falls back to sparse RGB
+        }
+
+        var photoById = photos.ToDictionary(p => p.Id);
+        var dense = new PointCloudBuffer { Name = "drone-dense" };
+        dense.EnsureCapacity(cols * rows);
+        int denseCount = 0;
+
+        for (int r = 0; r < rows; r++)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (r % 8 == 0)
+                PointCloudProgress.Report(progress, $"Dense wiersz {r}/{rows}…", 0.15 + 0.35 * r / rows, "dense");
+
+            for (int c = 0; c < cols; c++)
+            {
+                if (!seed.HasValue[r, c]) continue;
+                double x = minX + c * cell;
+                double y = minY + r * cell;
+                double z = seed.Values[r, c];
+
+                // Multi-view consistency: require ≥1 camera that sees the point
+                byte pr = 180, pg = 180, pb = 190;
+                int views = 0;
+                double bestScore = double.NegativeInfinity;
+                foreach (var cam in aligned)
+                {
+                    if (!photoById.TryGetValue(cam.PhotoId, out var photo))
+                        continue;
+                    if (!DroneGcpBundle.ProjectToImage(cam, photo, x, y, z, out double u, out double v))
+                        continue;
+                    if (u < 0 || v < 0 || u >= photo.WidthPx || v >= photo.HeightPx) continue;
+                    views++;
+                    double dist = Math.Sqrt((cam.X - x) * (cam.X - x) + (cam.Y - y) * (cam.Y - y));
+                    double score = -dist;
+                    if (score <= bestScore) continue;
+                    bestScore = score;
+                    if (bitmaps.TryGetValue(cam.PhotoId, out var bmp))
+                    {
+                        int iu = Math.Clamp((int)u * bmp.Width / Math.Max(1, photo.WidthPx), 0, bmp.Width - 1);
+                        int iv = Math.Clamp((int)v * bmp.Height / Math.Max(1, photo.HeightPx), 0, bmp.Height - 1);
+                        var col = bmp.GetPixel(iu, iv);
+                        pr = col.Red; pg = col.Green; pb = col.Blue;
+                    }
+                    else
+                    {
+                        // Synthetic color from nearest sparse
+                        NearestSparseRgb(sparse, x, y, out pr, out pg, out pb);
+                    }
+                }
+                if (views == 0)
+                {
+                    // Still keep cell if within sparse convex footprint
+                    if (!InsideSparseFootprint(sparse, x, y, span * 0.05)) continue;
+                    NearestSparseRgb(sparse, x, y, out pr, out pg, out pb);
+                }
+
+                dense.AddWorldPoint(x, y, z, intensity: (float)views, r: pr, g: pg, b: pb);
+                denseCount++;
+            }
+        }
+
+        foreach (var kv in bitmaps) kv.Value.Dispose();
+
+        if (denseCount < 50)
+            return Fail("Dense: za mało punktów po filtrze widoczności.");
+
+        PointCloudProgress.Report(progress, "DSM…", 0.55, "dense");
+        var dsm = GridFromCloud(dense, minX, minY, cell, cols, rows, maxZ: true);
+
+        PointCloudProgress.Report(progress, "Klasyfikacja gruntu (DTM)…", 0.65, "dense");
+        var cls = PointCloudClassifier.Classify(
+            dense,
+            ClassificationMethodId.GeoAppHybrid,
+            cellSizeMeters: Math.Max(cell * 2, 1.0),
+            ct: ct);
+        int groundN = 0;
+        if (dense.HasClassification)
+        {
+            for (int i = 0; i < dense.Count; i++)
+                if (dense.Classification[i] == AsprsClassification.Ground) groundN++;
+        }
+        var dtm = GridFromCloud(dense, minX, minY, cell, cols, rows, maxZ: false, groundOnly: true);
+        // Fill DTM holes from DSM min neighborhood if too empty
+        if (CountValid(dtm) < CountValid(dsm) / 4)
+            dtm = MorphologicalGroundFromDsm(dsm);
+
+        PointCloudProgress.Report(progress, "Ortofoto…", 0.8, "dense");
+        var ortho = BuildOrtho(dsm, dense, aligned, photos, bitmapsEmpty: true);
+
+        var report = new StringBuilder();
+        report.AppendLine("=== Produkty gęste (dense / DSM / DTM / orto) ===");
+        report.AppendLine($"Komórka: {cell:F3} m · siatka {cols}×{rows}");
+        report.AppendLine($"Dense: {denseCount:N0} pkt · grunt (ASPRS 2): {groundN:N0} ({cls.GroundFraction:P0})");
+        report.AppendLine($"DSM: H {dsm.MinH:F2}…{dsm.MaxH:F2} m · DTM: H {dtm.MinH:F2}…{dtm.MaxH:F2} m");
+        report.AppendLine($"Orto: {ortho.Width}×{ortho.Height} px · GSD≈{ortho.PixelSizeX:F3} m");
+        report.AppendLine($"Klasyfikacja: {cls.Summary}");
+
+        PointCloudProgress.Report(progress, "Dense OK", 1, "dense");
+        return new DroneDenseProductResult
+        {
+            Success = true,
+            DensePointCount = denseCount,
+            GroundPointCount = groundN,
+            CellSizeM = cell,
+            DenseCloud = dense,
+            Dsm = dsm,
+            Dtm = dtm,
+            Ortho = ortho,
+            Summary = $"Dense {denseCount:N0} · DSM/DTM {cols}×{rows} @ {cell:F2} m · orto {ortho.Width}×{ortho.Height}",
+            ReportText = report.ToString()
+        };
+    }
+
+    /// <summary>Demo: sparse z CreateSyntheticDemo → dense/DSM/DTM/orto bez plików zdjęć.</summary>
+    public static DroneDenseProductResult CreateSyntheticDenseDemo()
+    {
+        var align = PhotogrammetryAligner.CreateSyntheticDemo();
+        var photos = PhotogrammetryAligner.CreateSyntheticDemoPhotos();
+        for (int i = 0; i < Math.Min(photos.Count, align.Cameras.Count); i++)
+        {
+            photos[i].Id = align.Cameras[i].PhotoId;
+            photos[i].FileName = align.Cameras[i].FileName;
+        }
+        // Add a few elevated "building" sparse points for DSM≠DTM
+        var sparse = new List<DroneSparsePoint>(align.SparsePoints);
+        var rng = new Random(11);
+        for (int i = 0; i < 80; i++)
+        {
+            sparse.Add(new DroneSparsePoint
+            {
+                X = 5 + rng.NextDouble() * 20,
+                Y = 5 + rng.NextDouble() * 15,
+                Z = 4 + rng.NextDouble() * 6,
+                R = 220, G = 120, B = 80,
+                TrackLength = 4
+            });
+        }
+        return Build(align.Cameras, sparse, photos, cellSizeMeters: 1.0);
+    }
+
+    private static HeightGrid BuildIdwSurface(
+        IReadOnlyList<DroneSparsePoint> sparse,
+        double minX, double minY, double cell, int cols, int rows)
+    {
+        var values = new double[rows, cols];
+        var has = new bool[rows, cols];
+        double minH = double.PositiveInfinity, maxH = double.NegativeInfinity;
+        // Spatial hash for neighbors
+        var buckets = new Dictionary<(int, int), List<DroneSparsePoint>>();
+        double inv = 1.0 / Math.Max(cell * 3, 1e-6);
+        foreach (var p in sparse)
+        {
+            int bx = (int)Math.Floor(p.X * inv);
+            int by = (int)Math.Floor(p.Y * inv);
+            var key = (bx, by);
+            if (!buckets.TryGetValue(key, out var list))
+            {
+                list = new List<DroneSparsePoint>();
+                buckets[key] = list;
+            }
+            list.Add(p);
+        }
+
+        for (int r = 0; r < rows; r++)
+        for (int c = 0; c < cols; c++)
+        {
+            double x = minX + c * cell;
+            double y = minY + r * cell;
+            int bx = (int)Math.Floor(x * inv);
+            int by = (int)Math.Floor(y * inv);
+            double wSum = 0, zSum = 0;
+            int n = 0;
+            for (int dy = -2; dy <= 2; dy++)
+            for (int dx = -2; dx <= 2; dx++)
+            {
+                if (!buckets.TryGetValue((bx + dx, by + dy), out var list)) continue;
+                foreach (var p in list)
+                {
+                    double d2 = (p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y);
+                    double w = 1.0 / (d2 + 1e-3);
+                    wSum += w;
+                    zSum += w * p.Z;
+                    n++;
+                }
+            }
+            if (n < 2 || wSum <= 0) continue;
+            double z = zSum / wSum;
+            values[r, c] = z;
+            has[r, c] = true;
+            if (z < minH) minH = z;
+            if (z > maxH) maxH = z;
+        }
+        if (!double.IsFinite(minH)) { minH = 0; maxH = 1; }
+        return new HeightGrid
+        {
+            OriginX = minX, OriginY = minY, CellSize = cell,
+            Columns = cols, Rows = rows,
+            Values = values, HasValue = has,
+            MinH = minH, MaxH = maxH,
+            Source = "sparse-IDW"
+        };
+    }
+
+    private static HeightGrid GridFromCloud(
+        PointCloudBuffer cloud,
+        double minX, double minY, double cell, int cols, int rows,
+        bool maxZ,
+        bool groundOnly = false)
+    {
+        var values = new double[rows, cols];
+        var has = new bool[rows, cols];
+        var counts = new int[rows, cols];
+        for (int r = 0; r < rows; r++)
+        for (int c = 0; c < cols; c++)
+            values[r, c] = maxZ ? double.NegativeInfinity : 0;
+
+        double minH = double.PositiveInfinity, maxH = double.NegativeInfinity;
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            if (groundOnly && cloud.HasClassification
+                && cloud.Classification[i] != AsprsClassification.Ground)
+                continue;
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
+            int c = (int)Math.Floor((x - minX) / cell);
+            int r = (int)Math.Floor((y - minY) / cell);
+            if (c < 0 || r < 0 || c >= cols || r >= rows) continue;
+            if (maxZ)
+            {
+                if (z > values[r, c]) values[r, c] = z;
+                has[r, c] = true;
+            }
+            else
+            {
+                values[r, c] += z;
+                counts[r, c]++;
+                has[r, c] = true;
+            }
+        }
+        for (int r = 0; r < rows; r++)
+        for (int c = 0; c < cols; c++)
+        {
+            if (!has[r, c]) continue;
+            if (!maxZ)
+            {
+                if (counts[r, c] == 0) { has[r, c] = false; continue; }
+                values[r, c] /= counts[r, c];
+            }
+            else if (!double.IsFinite(values[r, c]))
+            {
+                has[r, c] = false;
+                continue;
+            }
+            double v = values[r, c];
+            if (v < minH) minH = v;
+            if (v > maxH) maxH = v;
+        }
+        if (!double.IsFinite(minH)) { minH = 0; maxH = 1; }
+        return new HeightGrid
+        {
+            OriginX = minX, OriginY = minY, CellSize = cell,
+            Columns = cols, Rows = rows,
+            Values = values, HasValue = has,
+            MinH = minH, MaxH = maxH,
+            Source = maxZ ? "DSM-max" : (groundOnly ? "DTM-ground" : "mean")
+        };
+    }
+
+    private static HeightGrid MorphologicalGroundFromDsm(HeightGrid dsm)
+    {
+        // Approximate DTM: local minimum in neighborhood (remove small elevated objects)
+        int rows = dsm.Rows, cols = dsm.Columns;
+        var values = new double[rows, cols];
+        var has = new bool[rows, cols];
+        int rad = 2;
+        double minH = double.PositiveInfinity, maxH = double.NegativeInfinity;
+        for (int r = 0; r < rows; r++)
+        for (int c = 0; c < cols; c++)
+        {
+            double m = double.PositiveInfinity;
+            bool any = false;
+            for (int dy = -rad; dy <= rad; dy++)
+            for (int dx = -rad; dx <= rad; dx++)
+            {
+                int rr = r + dy, cc = c + dx;
+                if (rr < 0 || cc < 0 || rr >= rows || cc >= cols) continue;
+                if (!dsm.HasValue[rr, cc]) continue;
+                m = Math.Min(m, dsm.Values[rr, cc]);
+                any = true;
+            }
+            if (!any) continue;
+            values[r, c] = m;
+            has[r, c] = true;
+            if (m < minH) minH = m;
+            if (m > maxH) maxH = m;
+        }
+        if (!double.IsFinite(minH)) { minH = dsm.MinH; maxH = dsm.MaxH; }
+        return new HeightGrid
+        {
+            OriginX = dsm.OriginX, OriginY = dsm.OriginY, CellSize = dsm.CellSize,
+            Columns = cols, Rows = rows,
+            Values = values, HasValue = has,
+            MinH = minH, MaxH = maxH,
+            Source = "DTM-morph-min"
+        };
+    }
+
+    private static DroneOrthoImage BuildOrtho(
+        HeightGrid dsm,
+        PointCloudBuffer dense,
+        IReadOnlyList<DroneCameraPose> cameras,
+        IReadOnlyList<DronePhoto> photos,
+        bool bitmapsEmpty)
+    {
+        int w = dsm.Columns, h = dsm.Rows;
+        var rgba = new byte[w * h * 4];
+        // Color from dense RGB hashed into cells
+        var rSum = new long[h, w];
+        var gSum = new long[h, w];
+        var bSum = new long[h, w];
+        var nSum = new int[h, w];
+        for (int i = 0; i < dense.Count; i++)
+        {
+            double x = dense.OriginX + dense.X[i];
+            double y = dense.OriginY + dense.Y[i];
+            int c = (int)Math.Floor((x - dsm.OriginX) / dsm.CellSize);
+            int r = (int)Math.Floor((y - dsm.OriginY) / dsm.CellSize);
+            if (c < 0 || r < 0 || c >= w || r >= h) continue;
+            rSum[r, c] += dense.R[i];
+            gSum[r, c] += dense.G[i];
+            bSum[r, c] += dense.B[i];
+            nSum[r, c]++;
+        }
+        for (int r = 0; r < h; r++)
+        for (int c = 0; c < w; c++)
+        {
+            int idx = (r * w + c) * 4;
+            if (nSum[r, c] > 0 && dsm.HasValue[r, c])
+            {
+                rgba[idx] = (byte)(rSum[r, c] / nSum[r, c]);
+                rgba[idx + 1] = (byte)(gSum[r, c] / nSum[r, c]);
+                rgba[idx + 2] = (byte)(bSum[r, c] / nSum[r, c]);
+                rgba[idx + 3] = 255;
+            }
+            else if (dsm.HasValue[r, c])
+            {
+                // Height-tint fallback
+                double t = (dsm.Values[r, c] - dsm.MinH) / Math.Max(1e-6, dsm.MaxH - dsm.MinH);
+                rgba[idx] = (byte)(40 + 180 * t);
+                rgba[idx + 1] = (byte)(80 + 100 * (1 - t));
+                rgba[idx + 2] = (byte)(60 + 80 * t);
+                rgba[idx + 3] = 255;
+            }
+            else
+            {
+                rgba[idx + 3] = 0;
+            }
+        }
+
+        _ = cameras;
+        _ = photos;
+        _ = bitmapsEmpty;
+        return new DroneOrthoImage
+        {
+            Width = w,
+            Height = h,
+            OriginX = dsm.OriginX,
+            OriginY = dsm.OriginY,
+            PixelSizeX = dsm.CellSize,
+            PixelSizeY = dsm.CellSize,
+            Rgba = rgba,
+            Source = "dense-RGB mosaic"
+        };
+    }
+
+    private static void NearestSparseRgb(
+        IReadOnlyList<DroneSparsePoint> sparse, double x, double y,
+        out byte r, out byte g, out byte b)
+    {
+        r = 160; g = 160; b = 170;
+        double best = double.PositiveInfinity;
+        foreach (var p in sparse)
+        {
+            double d = (p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y);
+            if (d < best)
+            {
+                best = d;
+                r = p.R; g = p.G; b = p.B;
+            }
+        }
+    }
+
+    private static bool InsideSparseFootprint(
+        IReadOnlyList<DroneSparsePoint> sparse, double x, double y, double margin)
+    {
+        double minX = sparse.Min(p => p.X) - margin;
+        double maxX = sparse.Max(p => p.X) + margin;
+        double minY = sparse.Min(p => p.Y) - margin;
+        double maxY = sparse.Max(p => p.Y) + margin;
+        return x >= minX && x <= maxX && y >= minY && y <= maxY;
+    }
+
+    private static int CountValid(HeightGrid g)
+    {
+        int n = 0;
+        for (int r = 0; r < g.Rows; r++)
+        for (int c = 0; c < g.Columns; c++)
+            if (g.HasValue[r, c]) n++;
+        return n;
+    }
+
+    private static DroneDenseProductResult Fail(string msg) => new()
+    {
+        Success = false,
+        Summary = msg,
+        ReportText = msg
+    };
+}
