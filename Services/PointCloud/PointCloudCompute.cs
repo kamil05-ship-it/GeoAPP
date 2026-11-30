@@ -111,7 +111,8 @@ public static class PointCloudCompute
         for (int i = 0; i < n; i++)
         {
             dest.AddWorldPoint(wx[i], wy[i], wz[i], src.Intensity[i], src.R[i], src.G[i], src.B[i],
-                src.HasTime ? src.Time![i] : null);
+                src.HasTime ? src.Time![i] : null,
+                src.HasClassification ? src.Classification[i] : null);
         }
     }
 }

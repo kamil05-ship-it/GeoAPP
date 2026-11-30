@@ -30,6 +30,31 @@ public static class PointCloudIcp
 
         public static RigidTransform Identity => new();
 
+        public static RigidTransform FromYawPitchRoll(double yaw, double pitch, double roll, double tx, double ty, double tz) =>
+            new() { Yaw = yaw, Pitch = pitch, Roll = roll, Tx = tx, Ty = ty, Tz = tz };
+
+        /// <summary>Wiersze macierzy 3×4 [R|t] jak w poses.reg HDMapping.</summary>
+        public static RigidTransform FromMatrixRows(double[] r0, double[] r1, double[] r2)
+        {
+            // R = [[r00 r01 r02],[r10 r11 r12],[r20 r21 r22]], t = (r03,r13,r23)
+            double r00 = r0[0], r01 = r0[1], r02 = r0[2], tx = r0[3];
+            double r10 = r1[0], r11 = r1[1], r12 = r1[2], ty = r1[3];
+            double r20 = r2[0], r21 = r2[1], r22 = r2[2], tz = r2[3];
+            double pitch = Math.Asin(Math.Clamp(-r20, -1, 1));
+            double yaw, roll;
+            if (Math.Abs(Math.Cos(pitch)) < 1e-6)
+            {
+                yaw = Math.Atan2(-r01, r11);
+                roll = 0;
+            }
+            else
+            {
+                yaw = Math.Atan2(r10, r00);
+                roll = Math.Atan2(r21, r22);
+            }
+            return new RigidTransform { Tx = tx, Ty = ty, Tz = tz, Yaw = yaw, Pitch = pitch, Roll = roll };
+        }
+
         public void Apply(double x, double y, double z, out double ox, out double oy, out double oz)
         {
             var pose = new TrajectoryPose

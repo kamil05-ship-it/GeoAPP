@@ -1,3 +1,11 @@
+Nowości w wersji 0.3.4:
+• Import/eksport LAZ (LASzip) z kanałem klasyfikacji ASPRS; kolorowanie widoku wg klasy
+• Klasyfikacja automatyczna: CSF-lite + HAG + intensywność, warstwy wysokości, intensywność+HAG
+• Narzędzia ręczne: malowanie klasy (cylinder / niski HAG) z paletą ASPRS
+• Trening własnego modelu użytkownika (ensemble drzew) na oznaczonym LAZ + zapis/odczyt .geoapp-cls.json
+• Składanie continuousScanning: lidar*.laz + IMU → okna + LIO GeoAPP (IMU prior + scan-to-map); porównanie z HDMapping poses.reg / lio_result_1
+• Referencyjne składanie scan_lio wg poses.reg (HDMapping) do weryfikacji
+
 Nowości w wersji 0.3.3:
 • Pasek postępu jobów chmury (status + %): import, pipeline MLS/ALS/TLS, georef, dema, fine-tune; Stop anuluje przez CancellationToken
 • Compute: Parallel.For na warpach/ICP correspondence (CPU Parallel) — GPU (ComputeSharp/Silk.NET/OpenCL) odłożone z uzasadnieniem (Windows-only / natywne runtime / duży rewrite viewportu)

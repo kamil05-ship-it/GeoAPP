@@ -186,6 +186,115 @@
 
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <StackPanel Spacing="2" Width="160">
+                                    <TextBlock Text="Algorytm klasyfikacji" Foreground="Gray" FontSize="10"/>
+                                    <ComboBox ItemsSource="{Binding ClassificationMethods}"
+                                              SelectedItem="{Binding SelectedClassificationMethod}"
+                                              MinWidth="150" Height="28"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ClassifyAutoCommand}"
+                                        ToolTip.Tip="Automatyczna klasyfikacja (CSF-lite / HAG / model)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🏷" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Auto klasa" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel Spacing="2" Width="130">
+                                    <TextBlock Text="Klasa ręczna" Foreground="Gray" FontSize="10"/>
+                                    <ComboBox ItemsSource="{Binding ClassPalette}"
+                                              SelectedItem="{Binding SelectedPaintClass}"
+                                              MinWidth="120" Height="28"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="pc:ClassificationPaletteItem">
+                                                <TextBlock Text="{Binding Name}" Foreground="White"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding PaintClassAtCloudCenterCommand}"
+                                        ToolTip.Tip="Maluj klasę w cylindrze wokół środka chmury">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🖌" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Maluj śr." FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding PaintLowHagAsGroundCommand}"
+                                        ToolTip.Tip="Przypisz wybraną klasę do niskiego HAG (ok. grunt)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⬇" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="HAG niski" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="TrainModel_Click" ToolTip.Tip="Trenuj model na oznaczonym LAZ">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🧠" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Trenuj" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="LoadModel_Click" ToolTip.Tip="Wczytaj model .geoapp-cls.json">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📦" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Model" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ExportLaz_Click" ToolTip.Tip="Eksport LAZ z klasyfikacją">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="💾" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Export LAZ" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Klasyfikacja (auto / ręczna / model użytkownika)" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <StackPanel Spacing="2" Width="90">
+                                    <TextBlock Text="Max klatek" Foreground="Gray" FontSize="10"/>
+                                    <NumericUpDown Value="{Binding AssembleMaxFrames}" Minimum="2" Maximum="200"
+                                                   Increment="2" FormatString="0" Height="28"
+                                                   Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                                <StackPanel Spacing="2" Width="90">
+                                    <TextBlock Text="Co n-ty pkt" Foreground="Gray" FontSize="10"/>
+                                    <NumericUpDown Value="{Binding AssembleEveryNth}" Minimum="1" Maximum="500"
+                                                   Increment="5" FormatString="0" Height="28"
+                                                   Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="AssembleFolder_Click"
+                                        ToolTip.Tip="Składaj continuousScanning (lidar+IMU → LIO GeoAPP)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🧩" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Składaj raw" FontSize="10" Foreground="#81C784" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="AssembleHdMapping_Click"
+                                        ToolTip.Tip="Referencja: złóż scan_lio wg poses.reg (HDMapping)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📐" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="HDM poses" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Składanie continuousScanning (vs HDMapping)" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                 <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding FitViewCommand}">
@@ -250,6 +359,9 @@
                         <TextBlock Text="{Binding PipelineSummary}" Foreground="#FFBD2E" TextWrapping="Wrap" FontSize="12"/>
                         <TextBlock Text="{Binding GeorefSummary}" Foreground="#64B5F6" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding FineTuneSummary}" Foreground="#FFB74D" TextWrapping="Wrap" FontSize="11"/>
+                        <TextBlock Text="{Binding ClassificationSummary}" Foreground="#CE93D8" TextWrapping="Wrap" FontSize="11"/>
+                        <TextBlock Text="{Binding ModelSummary}" Foreground="#B39DDB" TextWrapping="Wrap" FontSize="11"/>
+                        <TextBlock Text="{Binding AssembleSummary}" Foreground="#80CBC4" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding TrajectoryPoseCount, StringFormat=Pose trajektorii: {0}}" Foreground="LightGray" FontSize="12"/>
                         <TextBlock Text="{Binding GcpCount, StringFormat=GCP: {0}}" Foreground="LightGray" FontSize="11"/>
                         <TextBlock Text="{Binding TlsTargetCount, StringFormat=Tarcze TLS: {0}}" Foreground="LightGray" FontSize="11"/>
@@ -281,7 +393,7 @@
 
         <Border Grid.Row="2" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Foreground="DimGray" FontSize="11"
-                       Text="0.3.3: pasek postępu jobów (%) + Stop · compute CPU Parallel (GPU odłożone) · viewport SoA + LOD + frustum + soft-Z."/>
+                       Text="0.3.4: klasyfikacja + LAZ + składanie continuousScanning · pasek postępu (%) + CPU Parallel (0.3.3)."/>
         </Border>
     </Grid>
 </UserControl>

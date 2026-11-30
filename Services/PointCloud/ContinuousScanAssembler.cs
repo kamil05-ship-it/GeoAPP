@@ -1,0 +1,477 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using GeoAPP.Models.PointCloud;
+
+namespace GeoAPP.Services.PointCloud;
+
+/// <summary>
+/// Składanie chmury z continuousScanning (lidar*.laz + imu*.csv) — wzorowane na HDMapping LIO,
+/// ale własne: IMU prior → scan-to-map ICP → soft loop → porównanie z poses.reg / lio_result_1.
+/// </summary>
+public static class ContinuousScanAssembler
+{
+    public sealed class AssembleOptions
+    {
+        public int MaxFrames { get; set; } = 40;
+        public int EveryNthPoint { get; set; } = 20;
+        public int MaxPointsPerFrame { get; set; } = 40_000;
+        public double MaxRangeMeters { get; set; } = 70;
+        public double MinRangeMeters { get; set; } = 0.4;
+        public LioMethodId Lio { get; set; } = LioMethodId.GeoAppHybrid;
+        public SlamMethodId Slam { get; set; } = SlamMethodId.PoseGraphBatch;
+        public bool UseImuPrior { get; set; } = true;
+        /// <summary>Składaj z scan_lio_*.laz + poses.reg (referencja HDMapping).</summary>
+        public bool AssembleFromHdMappingPoses { get; set; }
+    }
+
+    public sealed class AssembleResult
+    {
+        public required PointCloudBuffer Cloud { get; init; }
+        public required IReadOnlyList<TrajectoryPose> Trajectory { get; init; }
+        public required string Summary { get; init; }
+        public required IReadOnlyList<string> Log { get; init; }
+        public double TrajectoryLengthMeters { get; init; }
+        public double? ReferenceLengthMeters { get; init; }
+        public double? PoseRmseVsReferenceMeters { get; init; }
+        public int FramesUsed { get; init; }
+    }
+
+    public static Task<AssembleResult> AssembleAsync(
+        string continuousScanFolder,
+        AssembleOptions? options = null,
+        IProgress<string>? progress = null,
+        CancellationToken ct = default)
+    {
+        options ??= new AssembleOptions();
+        return Task.Run(() => AssembleSync(continuousScanFolder, options, progress, ct), ct);
+    }
+
+    public static AssembleResult AssembleSync(
+        string folder,
+        AssembleOptions options,
+        IProgress<string>? progress,
+        CancellationToken ct)
+    {
+        if (!Directory.Exists(folder))
+            throw new DirectoryNotFoundException(folder);
+
+        var log = new List<string>();
+        void Msg(string m) { log.Add(m); progress?.Report(m); }
+
+        if (options.AssembleFromHdMappingPoses)
+            return AssembleFromPosesReg(folder, options, Msg, ct);
+
+        var lidarFiles = Directory.GetFiles(folder, "lidar*.laz")
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (lidarFiles.Count == 0)
+        {
+            lidarFiles = Directory.GetFiles(folder, "scan_lio_*.laz")
+                .OrderBy(NumericSuffix, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        if (lidarFiles.Count == 0)
+            throw new InvalidOperationException("Brak lidar*.laz / scan_lio_*.laz w folderze continuousScanning.");
+
+        int take = Math.Min(options.MaxFrames, lidarFiles.Count);
+        Msg($"ContinuousScan: {lidarFiles.Count} plików, biorę {take} (co {options.EveryNthPoint}-ty pkt, max {options.MaxPointsPerFrame}/klatkę).");
+
+        var imuByIndex = LoadImuIndex(folder);
+        var frames = new List<PointCloudBuffer>(take);
+        var imuDeltas = new List<PointCloudIcp.RigidTransform>(take);
+
+        for (int i = 0; i < take; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            string path = lidarFiles[i];
+            Msg($"Wczytuję klatkę {i + 1}/{take}: {Path.GetFileName(path)}");
+            var cloud = PointCloudLazIo.LoadSync(path, everyNth: options.EveryNthPoint, maxPoints: options.MaxPointsPerFrame, ct: ct);
+            cloud = FilterRange(cloud, options.MinRangeMeters, options.MaxRangeMeters);
+            cloud.ScannerKind = ScannerKind.Mls;
+            if (!cloud.HasTime)
+            {
+                cloud.EnableTimeChannel();
+                for (int p = 0; p < cloud.Count; p++)
+                    cloud.Time![p] = i + p / (double)Math.Max(1, cloud.Count);
+            }
+            frames.Add(cloud);
+
+            var prior = options.UseImuPrior && imuByIndex.TryGetValue(ExtractIndex(path), out var imu)
+                ? EstimateImuDelta(imu)
+                : PointCloudIcp.RigidTransform.Identity;
+            // fallback indeksu sekwencji gdy nazwa nie ma numeru
+            if (options.UseImuPrior && prior.Tx == 0 && prior.Ty == 0 && imuByIndex.TryGetValue(i, out var imu2))
+                prior = EstimateImuDelta(imu2);
+            imuDeltas.Add(prior);
+        }
+
+        Msg("LIO GeoAPP (IMU prior + podział okien + scan-to-map)…");
+        var profile = LioOdometryProfile.For(options.Lio);
+
+        // Udoskonalenie vs 1:1 HDMapping: każde lidar*.laz dzielimy na okna (~TargetChunkPoints),
+        // a prior IMU rozkładamy proporcjonalnie na podokna — gęstsza odometria jak scan_lio_*.
+        var windows = new List<PointCloudBuffer>();
+        var windowSeeds = new List<PointCloudIcp.RigidTransform>();
+        for (int i = 0; i < frames.Count; i++)
+        {
+            var parts = PointCloudProcessingPipeline.SplitStationsPublic(frames[i], preferTime: true, profile.TargetChunkPoints);
+            if (parts.Count == 0) parts.Add(frames[i]);
+            var seed = imuDeltas[i];
+            for (int p = 0; p < parts.Count; p++)
+            {
+                windows.Add(parts[p]);
+                double f = parts.Count <= 1 ? 1.0 : 1.0 / parts.Count;
+                windowSeeds.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                    seed.Yaw * f, seed.Pitch * f, seed.Roll * f,
+                    seed.Tx * f, seed.Ty * f, seed.Tz * f));
+            }
+        }
+        Msg($"Okna odometrii: {windows.Count} (z {frames.Count} plików lidar).");
+
+        var trajectory = new List<TrajectoryPose>(windows.Count);
+        var poseList = new List<PointCloudIcp.RigidTransform>(windows.Count);
+        PointCloudBuffer? localMap = null;
+        PointCloudBuffer? prev = null;
+        var abs = PointCloudIcp.RigidTransform.Identity;
+        double rmseSum = 0;
+        int rmseN = 0;
+
+        for (int i = 0; i < windows.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            if ((i % 5) == 0 || i + 1 == windows.Count)
+                Msg($"Odometria {i + 1}/{windows.Count}…");
+            var chunk = windows[i];
+            PointCloudIcp.RigidTransform delta;
+
+            if (i == 0)
+            {
+                delta = PointCloudIcp.RigidTransform.Identity;
+            }
+            else
+            {
+                var seed = windowSeeds[i];
+                var seeded = PointCloudProcessingPipeline.TransformCopyPublic(chunk, seed);
+                PointCloudBuffer refCloud = profile.ScanToMap && localMap is not null
+                    ? localMap
+                    : prev!;
+                var refine = PointCloudIcp.Align(
+                    seeded, refCloud,
+                    profile.MaxIterations, profile.VoxelSize, profile.PointToPlane, profile.MaxSamples);
+                delta = PointCloudProcessingPipeline.ComposePublic(seed, refine);
+                rmseSum += refine.Rmse;
+                rmseN++;
+            }
+
+            abs = PointCloudProcessingPipeline.ComposePublic(abs, delta);
+            poseList.Add(abs);
+            trajectory.Add(abs.ToPose(i, $"cs_{i}"));
+
+            if (profile.ScanToMap || localMap is null)
+                localMap = PointCloudProcessingPipeline.MergeLocalMapPublic(localMap, chunk, abs, profile.LocalMapMaxPoints, profile.LocalMapVoxel);
+            prev = chunk;
+
+            if (i > 8 && options.Slam is SlamMethodId.SoftProximityLoops or SlamMethodId.PoseGraphBatch or SlamMethodId.SessionHdMappingStyle)
+            {
+                PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, windows, ref abs, log, radiusMeters: 8);
+                poseList[^1] = abs;
+            }
+        }
+
+        LioSlamPipeline.ApplySlamPublic(options.Slam, windows, poseList, trajectory, log, progress, ct);
+
+        var world = new PointCloudBuffer
+        {
+            Name = Path.GetFileName(folder.TrimEnd('\\', '/')) + "_assembled",
+            ScannerKind = ScannerKind.Mls
+        };
+        for (int i = 0; i < windows.Count; i++)
+            PointCloudProcessingPipeline.AppendTransformedPublic(world, windows[i], poseList[i]);
+        world.Trim();
+        world.RecalculateBounds();
+
+        for (int i = 0; i < poseList.Count; i++)
+            trajectory[i] = poseList[i].ToPose(trajectory[i].Time, trajectory[i].Label);
+
+        double length = TrajectoryLength(trajectory);
+        TryCompareToHdMapping(folder, trajectory, out double? refLen, out double? poseRmse, log);
+
+        double avgRmse = rmseN > 0 ? rmseSum / rmseN : 0;
+        string summary =
+            $"GeoAPP assemble: pliki={frames.Count}, okna={windows.Count}, pkt={world.Count:N0}, L≈{length:F1} m, ICP RMSE≈{avgRmse:F3} m" +
+            (refLen is double rl ? $", HDMapping L≈{rl:F1} m" : "") +
+            (poseRmse is double pr ? $", ΔL-step RMSE≈{pr:F3} m" : "");
+        Msg(summary);
+
+        return new AssembleResult
+        {
+            Cloud = world,
+            Trajectory = trajectory,
+            Summary = summary,
+            Log = log,
+            TrajectoryLengthMeters = length,
+            ReferenceLengthMeters = refLen,
+            PoseRmseVsReferenceMeters = poseRmse,
+            FramesUsed = windows.Count
+        };
+    }
+
+    private static AssembleResult AssembleFromPosesReg(
+        string folder, AssembleOptions options, Action<string> msg, CancellationToken ct)
+    {
+        string posesPath = Path.Combine(folder, "poses.reg");
+        if (!File.Exists(posesPath))
+            throw new FileNotFoundException("Brak poses.reg (HDMapping).", posesPath);
+
+        var poses = LoadPosesReg(posesPath);
+        msg($"HDMapping poses.reg: {poses.Count} skanów — składanie referencyjne.");
+
+        int take = Math.Min(options.MaxFrames, poses.Count);
+        var world = new PointCloudBuffer { Name = "hdm_poses_assembled", ScannerKind = ScannerKind.Mls };
+        var traj = new List<TrajectoryPose>();
+        for (int i = 0; i < take; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var (file, T) = poses[i];
+            string path = Path.IsPathRooted(file) ? file : Path.Combine(folder, Path.GetFileName(file));
+            if (!File.Exists(path))
+            {
+                msg($"Pominięto brakujący {file}");
+                continue;
+            }
+            msg($"Pose-assemble {i + 1}/{take}: {Path.GetFileName(path)}");
+            var cloud = PointCloudLazIo.LoadSync(path, everyNth: options.EveryNthPoint, maxPoints: options.MaxPointsPerFrame, ct: ct);
+            cloud = FilterRange(cloud, options.MinRangeMeters, options.MaxRangeMeters);
+            PointCloudProcessingPipeline.AppendTransformedPublic(world, cloud, T);
+            traj.Add(T.ToPose(i, Path.GetFileNameWithoutExtension(path)));
+        }
+        world.Trim();
+        world.RecalculateBounds();
+        double length = TrajectoryLength(traj);
+        string summary = $"HDMapping poses.reg assemble: klatki={traj.Count}, pkt={world.Count:N0}, L≈{length:F1} m";
+        msg(summary);
+        return new AssembleResult
+        {
+            Cloud = world,
+            Trajectory = traj,
+            Summary = summary,
+            Log = new List<string> { summary },
+            TrajectoryLengthMeters = length,
+            ReferenceLengthMeters = length,
+            FramesUsed = traj.Count
+        };
+    }
+
+    public static List<(string File, PointCloudIcp.RigidTransform T)> LoadPosesReg(string path)
+    {
+        var lines = File.ReadAllLines(path);
+        if (lines.Length == 0) return new();
+        int.TryParse(lines[0].Trim(), out int count);
+        var list = new List<(string, PointCloudIcp.RigidTransform)>();
+        int i = 1;
+        while (i < lines.Length && list.Count < Math.Max(count, 1))
+        {
+            string file = lines[i++].Trim();
+            if (string.IsNullOrWhiteSpace(file)) continue;
+            if (i + 2 >= lines.Length) break;
+            double[] r0 = ParseRow(lines[i++]);
+            double[] r1 = ParseRow(lines[i++]);
+            double[] r2 = ParseRow(lines[i++]);
+            if (i < lines.Length && lines[i].Trim().StartsWith("0 ", StringComparison.Ordinal))
+                i++;
+            list.Add((file, PointCloudIcp.RigidTransform.FromMatrixRows(r0, r1, r2)));
+        }
+        return list;
+    }
+
+    private static double[] ParseRow(string line)
+    {
+        var p = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var a = new double[4];
+        for (int k = 0; k < 4 && k < p.Length; k++)
+            double.TryParse(p[k], NumberStyles.Float, CultureInfo.InvariantCulture, out a[k]);
+        return a;
+    }
+
+    private static void TryCompareToHdMapping(
+        string folder,
+        List<TrajectoryPose> trajectory,
+        out double? refLen,
+        out double? poseRmse,
+        List<string> log)
+    {
+        refLen = null;
+        poseRmse = null;
+        string lioDir = Path.Combine(folder, "lio_result_1");
+        if (Directory.Exists(lioDir))
+        {
+            string? resultsJson = Directory.GetFiles(lioDir, "HDMapping_results*.json").FirstOrDefault();
+            if (resultsJson is not null)
+            {
+                try
+                {
+                    string txt = File.ReadAllText(resultsJson);
+                    const string key = "\"total_length_calculated\"";
+                    int idx = txt.IndexOf(key, StringComparison.Ordinal);
+                    if (idx >= 0)
+                    {
+                        int colon = txt.IndexOf(':', idx);
+                        int end = txt.IndexOfAny([',', '}'], colon + 1);
+                        if (colon > 0 && end > colon &&
+                            double.TryParse(txt.AsSpan(colon + 1, end - colon - 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double L))
+                        {
+                            refLen = L;
+                            log.Add($"HDMapping results: L={L:F2} m ({Path.GetFileName(resultsJson)})");
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    log.Add("Nie odczytano HDMapping_results: " + ex.Message);
+                }
+            }
+        }
+
+        string posesPath = Path.Combine(folder, "poses.reg");
+        if (!File.Exists(posesPath)) return;
+        try
+        {
+            var refPoses = LoadPosesReg(posesPath);
+            int n = Math.Min(trajectory.Count, refPoses.Count);
+            if (n < 2) return;
+            // porównanie przyrostów długości (układy lokalne mogą się różnić początkiem)
+            double sum = 0;
+            int pairs = 0;
+            for (int i = 1; i < n; i++)
+            {
+                double ax = trajectory[i].X - trajectory[i - 1].X;
+                double ay = trajectory[i].Y - trajectory[i - 1].Y;
+                double az = trajectory[i].Z - trajectory[i - 1].Z;
+                double bx = refPoses[i].T.Tx - refPoses[i - 1].T.Tx;
+                double by = refPoses[i].T.Ty - refPoses[i - 1].T.Ty;
+                double bz = refPoses[i].T.Tz - refPoses[i - 1].T.Tz;
+                double da = Math.Sqrt(ax * ax + ay * ay + az * az);
+                double db = Math.Sqrt(bx * bx + by * by + bz * bz);
+                double d = da - db;
+                sum += d * d;
+                pairs++;
+            }
+            poseRmse = pairs > 0 ? Math.Sqrt(sum / pairs) : null;
+            log.Add($"Porównanie kroków z poses.reg: n={pairs}, RMSE ΔL≈{poseRmse:F3} m.");
+        }
+        catch (Exception ex)
+        {
+            log.Add("Porównanie poses.reg nieudane: " + ex.Message);
+        }
+    }
+
+    private static Dictionary<int, List<ImuSample>> LoadImuIndex(string folder)
+    {
+        var map = new Dictionary<int, List<ImuSample>>();
+        foreach (var path in Directory.GetFiles(folder, "imu*.csv"))
+        {
+            int idx = ExtractIndex(path);
+            if (idx < 0) continue;
+            var list = new List<ImuSample>();
+            foreach (var line in File.ReadLines(path).Take(2000))
+            {
+                var p = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                if (p.Length < 7) continue;
+                if (!long.TryParse(p[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out long t)) continue;
+                if (!TryD(p[1], out double ax) || !TryD(p[2], out double ay) || !TryD(p[3], out double az)) continue;
+                if (!TryD(p[4], out double gx) || !TryD(p[5], out double gy) || !TryD(p[6], out double gz)) continue;
+                list.Add(new ImuSample(t, ax, ay, az, gx, gy, gz));
+            }
+            map[idx] = list;
+        }
+        return map;
+    }
+
+    private static PointCloudIcp.RigidTransform EstimateImuDelta(List<ImuSample> samples)
+    {
+        if (samples.Count < 2) return PointCloudIcp.RigidTransform.Identity;
+        double yaw = 0;
+        double vx = 0, vy = 0;
+        double x = 0, y = 0, z = 0;
+        for (int i = 1; i < samples.Count; i++)
+        {
+            double dt = (samples[i].T - samples[i - 1].T) * 1e-9;
+            if (dt <= 0 || dt > 0.05) dt = 0.01;
+            yaw += samples[i].Gz * dt;
+            vx += samples[i].Ax * dt;
+            vy += samples[i].Ay * dt;
+            x += vx * dt;
+            y += vy * dt;
+            z += samples[i].Az * dt * dt * 0.5;
+        }
+        double len = Math.Sqrt(x * x + y * y);
+        double scale = len > 5 ? 5 / len : 1.0;
+        return PointCloudIcp.RigidTransform.FromYawPitchRoll(yaw, 0, 0, x * scale, y * scale, Math.Clamp(z, -0.5, 0.5));
+    }
+
+    private static PointCloudBuffer FilterRange(PointCloudBuffer cloud, double minR, double maxR)
+    {
+        if (cloud.Count == 0) return cloud;
+        double cx = 0, cy = 0, cz = 0;
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            cx += cloud.X[i]; cy += cloud.Y[i]; cz += cloud.Z[i];
+        }
+        cx /= cloud.Count; cy /= cloud.Count; cz /= cloud.Count;
+        var filtered = new PointCloudBuffer
+        {
+            Name = cloud.Name,
+            SourcePath = cloud.SourcePath,
+            ScannerKind = cloud.ScannerKind
+        };
+        filtered.SetOrigin(cloud.OriginX, cloud.OriginY, cloud.OriginZ);
+        filtered.EnsureCapacity(cloud.Count);
+        if (cloud.HasClassification) filtered.EnableClassificationChannel();
+        if (cloud.HasTime) filtered.EnableTimeChannel();
+        double min2 = minR * minR, max2 = maxR * maxR;
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            double dx = cloud.X[i] - cx, dy = cloud.Y[i] - cy, dz = cloud.Z[i] - cz;
+            double r2 = dx * dx + dy * dy + dz * dz;
+            if (r2 < min2 || r2 > max2) continue;
+            filtered.AddLocalPoint(cloud.X[i], cloud.Y[i], cloud.Z[i], cloud.Intensity[i], cloud.R[i], cloud.G[i], cloud.B[i],
+                cloud.HasTime ? cloud.Time![i] : null,
+                cloud.HasClassification ? cloud.Classification[i] : null);
+        }
+        filtered.Trim();
+        return filtered.Count > 100 ? filtered : cloud;
+    }
+
+    private static double TrajectoryLength(IReadOnlyList<TrajectoryPose> traj)
+    {
+        double L = 0;
+        for (int i = 1; i < traj.Count; i++)
+        {
+            double dx = traj[i].X - traj[i - 1].X;
+            double dy = traj[i].Y - traj[i - 1].Y;
+            double dz = traj[i].Z - traj[i - 1].Z;
+            L += Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+        return L;
+    }
+
+    private static int ExtractIndex(string path)
+    {
+        string n = Path.GetFileNameWithoutExtension(path);
+        int i = n.Length - 1;
+        while (i >= 0 && char.IsDigit(n[i])) i--;
+        return int.TryParse(n[(i + 1)..], out int v) ? v : -1;
+    }
+
+    private static string NumericSuffix(string path) => ExtractIndex(path).ToString("D8");
+
+    private static bool TryD(string s, out double v) =>
+        double.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out v);
+
+    private readonly record struct ImuSample(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz);
+}

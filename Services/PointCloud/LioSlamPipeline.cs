@@ -175,6 +175,21 @@ public static class LioSlamPipeline
         return (a, b);
     }
 
+    public static void ApplySlamPublic(
+        SlamMethodId slamId,
+        List<PointCloudBuffer> chunks,
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        List<string> log,
+        IProgress<string>? progress,
+        CancellationToken ct)
+    {
+        IProgress<PointCloudJobProgress>? adapted = progress is null
+            ? null
+            : new Progress<PointCloudJobProgress>(p => progress.Report(p.Message));
+        ApplySlam(slamId, chunks, poses, trajectory, log, adapted, ct);
+    }
+
     private static void ApplySlam(
         SlamMethodId slamId,
         List<PointCloudBuffer> chunks,

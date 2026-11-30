@@ -470,7 +470,7 @@ public static class PointCloudProcessingPipeline
     private static void AppendTransformed(
         PointCloudBuffer dest, PointCloudBuffer src, PointCloudIcp.RigidTransform pose, CancellationToken ct = default)
     {
-        // CPU Parallel — patrz PointCloudCompute (GPU odłożone celowo).
+        // CPU Parallel — patrz PointCloudCompute (GPU odłożone celowo); zachowuje klasyfikację.
         PointCloudCompute.AppendTransformedParallel(dest, src, pose, ct);
     }
 
