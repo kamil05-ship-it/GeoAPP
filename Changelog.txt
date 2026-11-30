@@ -1,3 +1,11 @@
+Nowości w wersji 0.2.4 (Analizy — volume / profil / DEM I/O):
+• Objętość / nasyp-wykop z DEM względem H₀ (jak Raster Surface Volume QGIS)
+• Powierzchnia 3D / skośna z DEM (√(1+(∂z/∂x)²+(∂z/∂y)²)×ΔA)
+• Profil podłużny H wzdłuż linii / polilinii warstwy (krok próbkowania)
+• Eksport DEM: GeoTIFF / ESRI ASC / XYZ; import rastra H jako DEM projektu
+• Hillshade / cieniowanie DEM (Horn, az 315° / alt 45°)
+• Smoke: volume + profile + ASC/XYZ/GeoTIFF round-trip
+
 Nowości w wersji 0.4.0:
 • Moduł Drony — start toru fotogrametrii (wersja 0.4; skanowanie pozostaje 0.3.x)
 • Import katalogu / listy zdjęć JPG·TIFF·PNG z odczytem EXIF (ogniskowa, rozmiar, data, orientacja)

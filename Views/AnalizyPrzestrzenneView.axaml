@@ -213,14 +213,57 @@
                                         <TextBlock Text="Zonal" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Volume_Click" ToolTip.Tip="Objętość / nasyp-wykop + powierzchnia 3D z DEM (Raster Surface Volume)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="∰" FontSize="18" HorizontalAlignment="Center" Foreground="#FF8A65"/>
+                                        <TextBlock Text="Volume" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Profile_Click" ToolTip.Tip="Profil podłużny H wzdłuż linii warstwy wejściowej">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⌒" FontSize="18" HorizontalAlignment="Center" Foreground="#64B5F6"/>
+                                        <TextBlock Text="Profil" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Hillshade_Click" ToolTip.Tip="Hillshade / cieniowanie DEM (Horn)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="☀" FontSize="18" HorizontalAlignment="Center" Foreground="#FFD54F"/>
+                                        <TextBlock Text="Shade" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ExportDem_Click" ToolTip.Tip="Eksport DEM → GeoTIFF / ASC / XYZ">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⇩" FontSize="18" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="DEM out" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ImportDem_Click" ToolTip.Tip="Import rastra wysokości (GeoTIFF / ASC / XYZ)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⇧" FontSize="18" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="DEM in" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2">
                                     <TextBlock Text="Interwał H [m]" FontSize="10" Foreground="Gray"/>
                                     <NumericUpDown Width="90" Minimum="0.01" Maximum="10000"
                                                    Increment="0.5" FormatString="0.###"
                                                    Value="{Binding ContourIntervalMeters}"/>
+                                    <TextBlock Text="H₀ volume [m]" FontSize="10" Foreground="Gray"/>
+                                    <NumericUpDown Width="90" Minimum="-10000" Maximum="10000"
+                                                   Increment="0.1" FormatString="0.###"
+                                                   Value="{Binding VolumeBaseHeightMeters}"/>
+                                    <TextBlock Text="Krok profilu [m]" FontSize="10" Foreground="Gray"/>
+                                    <NumericUpDown Width="90" Minimum="0.01" Maximum="10000"
+                                                   Increment="0.5" FormatString="0.###"
+                                                   Value="{Binding ProfileStepMeters}"/>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Statystyki / H / zonal" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Statystyki / H / volume" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
