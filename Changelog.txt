@@ -1,3 +1,11 @@
+Nowości w wersji 0.3.8:
+• Pełny panel treningu własnego modelu klasyfikacji: źródło (aktywna chmura / LAZ), nazwa, drzewa, max próbek, holdout %, seed
+• Opcje: cechy geometryczne PCA (planarity/linearity/scattering), stratyfikacja klas, pomijanie etykiet 0/1
+• Pipeline RF z wyborem progu Gini + walidacja holdout; progress % + cancel; zapis do biblioteki lokalnej
+• Biblioteka użytkownika (%LocalAppData%/GeoAPP/UserClassificationModels): lista, użyj, inferencja, zapisz, usuń
+• Export / import .geoapp-cls.json (v2: FeatureCount, ValidationAccuracy, histogram klas) — kompatybilne wstecz z modelami v1
+• Inference modelu z cechami PCA gdy FeatureCount>4; smoke `--train-cls`
+
 Nowości w wersji 0.3.7:
 • Publiczne huby OSS modeli klasyfikacji: Hugging Face (dronc/onnx-semseg-models MIT, Autoware lidar_frnet Apache-2.0)
 • Katalog v2 z metadanymi: hub, licencja, homepage, URL, SHA-256, sidecar meta, mapa etykiet→ASPRS, adapter

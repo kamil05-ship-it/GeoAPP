@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -120,6 +121,87 @@ if (args.Any(a => a.Equals("--remote-cls", StringComparison.OrdinalIgnoreCase)))
     if (nativeOk < 3) throw new Exception("expected ≥3 native models");
     if (bridgeOk < 1) throw new Exception("expected ≥1 OSS bridge model");
     Log($"REMOTE_CLS_OK native={nativeOk} bridge={bridgeOk} catalog={catalog.Models.Count}");
+    return 0;
+}
+
+// Custom model training pipeline (no F: drive needed)
+if (args.Any(a => a.Equals("--train-cls", StringComparison.OrdinalIgnoreCase)))
+{
+    Log($"GeoAPP custom classification training smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+    var trainCloud = MakeDemoCloud("train-demo");
+    // pseudo-labels: ground / building / vegetation by height
+    trainCloud.FillClassification(AsprsClassification.Unclassified);
+    for (int i = 0; i < trainCloud.Count; i++)
+    {
+        double z = trainCloud.OriginZ + trainCloud.Z[i];
+        trainCloud.SetClassification(i, z < 0.25
+            ? AsprsClassification.Ground
+            : z < 6
+                ? AsprsClassification.Building
+                : AsprsClassification.HighVegetation);
+    }
+
+    var trainOpts = new ClassificationTrainOptions
+    {
+        ModelName = "smoke-user-rf",
+        TreeCount = 32,
+        MaxSamples = 8_000,
+        Seed = 7,
+        ValidationHoldout = 0.25,
+        UseGeometricFeatures = true,
+        StratifyByClass = true,
+        SkipUnlabeled = true
+    };
+    var fractions = new List<double>();
+    var trainProgress = new Progress<PointCloudJobProgress>(p => fractions.Add(p.ClampedFraction));
+    var trainRes = ClassificationModelTrainer.TrainFromLabeledCloud(trainCloud, trainOpts, trainProgress);
+    Log(trainRes.Summary);
+    if (trainRes.Model.Trees.Count != 32) throw new Exception("tree count mismatch");
+    if (trainRes.Model.FeatureCount != 7) throw new Exception("expected geometric FeatureCount=7");
+    if (trainRes.Model.TrainAccuracy < 0.5) throw new Exception("train accuracy too low: " + trainRes.Model.TrainAccuracy);
+    if (fractions.Count == 0 || fractions.Max() < 0.99) throw new Exception("progress did not reach ~100%");
+
+    string libPath = await UserClassificationModelLibrary.SaveAsync(trainRes.Model, trainRes.Model.Name);
+    Log("library=" + libPath);
+    var listed = await UserClassificationModelLibrary.ListAsync();
+    if (listed.All(e => e.Id != UserClassificationModelLibrary.SanitizeId(trainRes.Model.Name)))
+        throw new Exception("model missing from library list");
+
+    var loadedUser = await UserClassificationModelLibrary.LoadAsync(trainRes.Model.Name);
+    if (loadedUser.Trees.Count != trainRes.Model.Trees.Count) throw new Exception("reload tree mismatch");
+
+    string exportPath = Path.Combine(Path.GetTempPath(), "geoapp_train_cls_export.geoapp-cls.json");
+    await UserClassificationModelLibrary.ExportAsync(loadedUser, exportPath);
+    var imported = await UserClassificationModelLibrary.ImportAsync(exportPath, alsoSaveToLibrary: true);
+    Log($"export/import ok feat={imported.Model.FeatureCount} val={imported.Model.ValidationAccuracy:P1}");
+
+    var inferCloud = MakeDemoCloud("infer-demo");
+    var infer = PointCloudClassifier.Classify(inferCloud, ClassificationMethodId.TrainedModel, imported.Model);
+    Log(infer.Summary);
+    if (!inferCloud.HasClassification || infer.Counts.Count == 0)
+        throw new Exception("inference produced no classes");
+
+    // classic (no PCA) still works + backward-compatible save
+    var classic = ClassificationModelTrainer.TrainFromLabeledCloud(
+        trainCloud, "smoke-classic", treeCount: 16, maxSamples: 4_000);
+    if (classic.Model.FeatureCount != 4 && classic.Model.FeatureCount != 7)
+        throw new Exception("unexpected classic feature count");
+    // force classic via options
+    var classic2 = ClassificationModelTrainer.TrainFromLabeledCloud(trainCloud, new ClassificationTrainOptions
+    {
+        ModelName = "smoke-classic-4",
+        TreeCount = 16,
+        MaxSamples = 4_000,
+        UseGeometricFeatures = false,
+        ValidationHoldout = 0.15
+    });
+    if (classic2.Model.FeatureCount != 4) throw new Exception("expected FeatureCount=4");
+    var inferClassic = MakeDemoCloud("infer-classic");
+    PointCloudClassifier.Classify(inferClassic, ClassificationMethodId.TrainedModel, classic2.Model);
+
+    Log("TRAIN_CLS_OK " +
+        $"acc={trainRes.Model.TrainAccuracy:P1} val={trainRes.Model.ValidationAccuracy:P1} " +
+        $"feat={trainRes.Model.FeatureCount} lib={listed.Count}");
     return 0;
 }
 
