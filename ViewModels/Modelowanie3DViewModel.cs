@@ -27,6 +27,7 @@ public partial class Modelowanie3DViewModel : ViewModelBase
     partial void OnColorModeChanged(PointCloudColorMode value) => ApplySettings();
     partial void OnEnableDisplayThinningChanged(bool value) => ApplySettings();
     partial void OnDisplayThinningNChanged(int value) => ApplySettings();
+    partial void OnShowTrajectoryPathChanged(bool value) => ApplySettings();
 
     private void ApplySettings()
     {
@@ -35,6 +36,7 @@ public partial class Modelowanie3DViewModel : ViewModelBase
         engine.ColorMode = ColorMode;
         engine.EnableDisplayThinning = EnableDisplayThinning;
         engine.DisplayThinningN = Math.Max(1, DisplayThinningN);
+        engine.ShowTrajectory = ShowTrajectoryPath;
         engine.MarkCameraDirty();
         RequestViewportRefresh?.Invoke();
     }

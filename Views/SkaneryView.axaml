@@ -28,8 +28,24 @@
                                         <TextBlock Text="Demo 1.2M" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="80" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding SaveResultToProjectCommand}"
+                                        ToolTip.Tip="Zapisz chmurę wynikową (+ trajektorię) do archiwum projektu .prj">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="💾" FontSize="20" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Do projektu" FontSize="10" Foreground="#81C784" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="80" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding LoadLatestFromProjectCommand}"
+                                        ToolTip.Tip="Wczytaj ostatnią chmurę wynikową z archiwum projektu">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📦" FontSize="20" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Z projektu" FontSize="10" Foreground="#64B5F6" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Dane" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Dane / archiwum projektu" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -507,8 +523,12 @@
                                 <CheckBox Content="Pokaż wynik pipeline"
                                           IsChecked="{Binding ShowProcessed}"
                                           Foreground="LightGray" VerticalAlignment="Center"/>
+                                <CheckBox Content="Trajektoria 3D"
+                                          IsChecked="{Binding ShowTrajectoryPath}"
+                                          Foreground="#FFE082" VerticalAlignment="Center"
+                                          ToolTip.Tip="Podgląd trajektorii MLS/ALS/TLS jako polilinia 3D w viewportcie"/>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Ostateczne przerzedzanie" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Ostateczne przerzedzanie · trajektoria" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
                 </StackPanel>
@@ -537,7 +557,8 @@
                         <TextBlock Text="{Binding SelectedRemoteModel.Description}" Foreground="#80CBC4" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding SelectedRemoteModel.DetailLine}" Foreground="#78909C" TextWrapping="Wrap" FontSize="10"/>
                         <TextBlock Text="{Binding AssembleSummary}" Foreground="#80CBC4" TextWrapping="Wrap" FontSize="11"/>
-                        <TextBlock Text="{Binding TrajectoryPoseCount, StringFormat=Pose trajektorii: {0}}" Foreground="LightGray" FontSize="12"/>
+                        <TextBlock Text="{Binding TrajectoryPoseCount, StringFormat=Pose trajektorii: {0}}" Foreground="#FFE082" FontSize="12"/>
+                        <TextBlock Text="{Binding ProjectScanSummary}" Foreground="#A5D6A7" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding GcpCount, StringFormat=GCP: {0}}" Foreground="LightGray" FontSize="11"/>
                         <TextBlock Text="{Binding TlsTargetCount, StringFormat=Tarcze TLS: {0}}" Foreground="LightGray" FontSize="11"/>
                         <TextBlock Text="Fine-tune aktywny (cyjan=ref, pomarańcz=ruchoma)"
@@ -568,7 +589,7 @@
 
         <Border Grid.Row="2" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Foreground="DimGray" FontSize="11"
-                       Text="0.3.8: trening modelu użytkownika (parametry · progress · biblioteka · export/import) · OSS huby · Hybrid★/PMF*/SMRF*/PTD*/Eigen*."/>
+                       Text="0.3.9: zapis chmury wynikowej do .prj + podgląd trajektorii jako polilinii 3D · trening modelu · OSS huby."/>
         </Border>
     </Grid>
 </UserControl>

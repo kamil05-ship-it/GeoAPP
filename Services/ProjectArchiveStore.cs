@@ -23,6 +23,8 @@ public static class ProjectArchiveStore
     private const string OperationHistoryEntryName = "operation-history.json";
     private const string DrawingEntryName = DrawingDocumentStore.DrawingEntryName;
     private const string DroneFlightEntryName = DroneFlightSessionStore.EntryName;
+    public const string ScanningIndexEntryName = "scanning/index.json";
+    public const string ScanningCloudsPrefix = "scanning/clouds/";
     private const string LegacyPointsMarker = "# GEOAPP_POINTS_V1";
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
@@ -79,6 +81,115 @@ public static class ProjectArchiveStore
         ReadState(entries);
         entries[DroneFlightEntryName] = DroneFlightSessionStore.Serialize(session);
         WriteArchive(projectPath, entries);
+    }
+
+    public static ProjectScanIndex ReadScanIndex(string projectPath)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        return ReadScanIndex(entries);
+    }
+
+    /// <summary>
+    /// Zapisuje chmurę wynikową (LAZ) + opcjonalną trajektorię CSV do archiwum .prj.
+    /// </summary>
+    public static ProjectScanCloudEntry SaveScanCloud(
+        string projectPath,
+        byte[] lazBytes,
+        byte[]? trajectoryCsvUtf8,
+        string name,
+        int pointCount,
+        string scannerKind,
+        string? summary = null)
+    {
+        if (string.IsNullOrWhiteSpace(projectPath) || !File.Exists(projectPath))
+            throw new FileNotFoundException("Brak otwartego pliku projektu (.prj).", projectPath);
+        if (lazBytes is null || lazBytes.Length == 0)
+            throw new ArgumentException("Pusta chmura LAZ.", nameof(lazBytes));
+
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        ProjectScanIndex index = ReadScanIndex(entries);
+
+        string id = DateTime.UtcNow.ToString("yyyyMMddHHmmss") + "-" + Guid.NewGuid().ToString("N")[..8];
+        string lazEntry = ScanningCloudsPrefix + id + ".laz";
+        string? trajEntry = trajectoryCsvUtf8 is { Length: > 0 }
+            ? ScanningCloudsPrefix + id + "_trajectory.csv"
+            : null;
+
+        foreach (ProjectScanCloudEntry existing in index.Clouds)
+            existing.IsLatest = false;
+
+        var entry = new ProjectScanCloudEntry
+        {
+            Id = id,
+            Name = string.IsNullOrWhiteSpace(name) ? "cloud" : name.Trim(),
+            LazEntry = lazEntry,
+            TrajectoryEntry = trajEntry,
+            PointCount = pointCount,
+            ScannerKind = string.IsNullOrWhiteSpace(scannerKind) ? "Auto" : scannerKind,
+            Summary = summary,
+            SavedAtUtc = DateTime.UtcNow,
+            IsLatest = true
+        };
+        index.Clouds.Add(entry);
+        entries[lazEntry] = lazBytes;
+        if (trajEntry is not null && trajectoryCsvUtf8 is not null)
+            entries[trajEntry] = trajectoryCsvUtf8;
+        entries[ScanningIndexEntryName] = JsonSerializer.SerializeToUtf8Bytes(index, JsonOptions);
+        WriteArchive(projectPath, entries);
+        return entry;
+    }
+
+    public static byte[] ReadScanCloudBytes(string projectPath, string cloudId)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        ProjectScanCloudEntry meta = FindScanEntry(ReadScanIndex(entries), cloudId);
+        if (!entries.TryGetValue(meta.LazEntry, out byte[]? bytes) || bytes.Length == 0)
+            throw new InvalidDataException($"Brak pliku chmury w archiwum: {meta.LazEntry}");
+        return bytes;
+    }
+
+    public static byte[]? ReadScanTrajectoryBytes(string projectPath, string cloudId)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        ProjectScanCloudEntry meta = FindScanEntry(ReadScanIndex(entries), cloudId);
+        if (string.IsNullOrWhiteSpace(meta.TrajectoryEntry))
+            return null;
+        return entries.TryGetValue(meta.TrajectoryEntry, out byte[]? bytes) ? bytes : null;
+    }
+
+    public static ProjectScanCloudEntry? TryGetLatestScanCloud(string projectPath)
+    {
+        if (string.IsNullOrWhiteSpace(projectPath) || !File.Exists(projectPath))
+            return null;
+        ProjectScanIndex index = ReadScanIndex(projectPath);
+        return index.Clouds.LastOrDefault(c => c.IsLatest) ?? index.Clouds.LastOrDefault();
+    }
+
+    private static ProjectScanIndex ReadScanIndex(IReadOnlyDictionary<string, byte[]> entries)
+    {
+        if (!entries.TryGetValue(ScanningIndexEntryName, out byte[]? content) || content.Length == 0)
+            return new ProjectScanIndex();
+        try
+        {
+            return JsonSerializer.Deserialize<ProjectScanIndex>(content) ?? new ProjectScanIndex();
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException("Indeks skanowania (scanning/index.json) jest uszkodzony.", ex);
+        }
+    }
+
+    private static ProjectScanCloudEntry FindScanEntry(ProjectScanIndex index, string cloudId)
+    {
+        ProjectScanCloudEntry? meta = index.Clouds.FirstOrDefault(c =>
+            c.Id.Equals(cloudId, StringComparison.OrdinalIgnoreCase));
+        if (meta is null || string.IsNullOrWhiteSpace(meta.LazEntry))
+            throw new InvalidDataException($"Nie znaleziono chmury w archiwum projektu: {cloudId}");
+        return meta;
     }
 
     public static ProjectData Open(string projectPath)

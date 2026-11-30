@@ -47,8 +47,10 @@ public static class PointCloudLazIo
                 npoints = header.number_of_point_records;
             if (header.extended_number_of_point_records > 0)
                 npoints = (long)header.extended_number_of_point_records;
+            // Nagłówek bywa uszkodzony (npr=1 przy pełnym pliku z bugiem update_inventory) — czytaj do EOF.
+            bool readUntilEof = npoints <= 1;
 
-            long expected = npoints / everyNth;
+            long expected = readUntilEof ? 1024 : npoints / everyNth;
             if (maxPoints > 0) expected = Math.Min(expected, maxPoints);
 
             var cloud = new PointCloudBuffer
@@ -61,41 +63,45 @@ public static class PointCloudLazIo
 
             var coords = new double[3];
             long kept = 0;
-            for (long i = 0; i < npoints; i++)
+            long i = 0;
+            while (readUntilEof || i < npoints)
             {
                 ct.ThrowIfCancellationRequested();
                 err = zip.read_point();
                 if (err != 0) break;
-                if ((i % everyNth) != 0) continue;
-
-                zip.get_coordinates(coords);
-                var pt = zip.get_point_pointer();
-                float intensity = pt.intensity;
-                byte cls = pt.classification;
-                if (pt.extended_classification != 0 && header.point_data_format >= 6)
-                    cls = pt.extended_classification;
-
-                byte r = 200, g = 200, b = 200;
-                if (pt.rgb is { Length: >= 3 })
+                if ((i % everyNth) == 0)
                 {
-                    r = ToByteColor(pt.rgb[0]);
-                    g = ToByteColor(pt.rgb[1]);
-                    b = ToByteColor(pt.rgb[2]);
+                    zip.get_coordinates(coords);
+                    var pt = zip.get_point_pointer();
+                    float intensity = pt.intensity;
+                    byte cls = pt.classification;
+                    if (pt.extended_classification != 0 && header.point_data_format >= 6)
+                        cls = pt.extended_classification;
+
+                    byte r = 200, g = 200, b = 200;
+                    if (pt.rgb is { Length: >= 3 })
+                    {
+                        r = ToByteColor(pt.rgb[0]);
+                        g = ToByteColor(pt.rgb[1]);
+                        b = ToByteColor(pt.rgb[2]);
+                    }
+
+                    double? time = pt.gps_time != 0 ? pt.gps_time : null;
+                    cloud.AddWorldPoint(coords[0], coords[1], coords[2], intensity, r, g, b, time, cls);
+                    kept++;
+
+                    if ((kept % PointCloudIo.DefaultChunkSize) == 0)
+                    {
+                        double frac = !readUntilEof && npoints > 0 ? (i + 1) / (double)npoints : 0;
+                        progress?.Report(new PointCloudLoadProgress(cloud.Count, frac, path));
+                        onChunk?.Invoke(cloud);
+                    }
+
+                    if (maxPoints > 0 && kept >= maxPoints)
+                        break;
                 }
-
-                double? time = pt.gps_time != 0 ? pt.gps_time : null;
-                cloud.AddWorldPoint(coords[0], coords[1], coords[2], intensity, r, g, b, time, cls);
-                kept++;
-
-                if ((kept % PointCloudIo.DefaultChunkSize) == 0)
-                {
-                    double frac = npoints > 0 ? (i + 1) / (double)npoints : 0;
-                    progress?.Report(new PointCloudLoadProgress(cloud.Count, frac, path));
-                    onChunk?.Invoke(cloud);
-                }
-
-                if (maxPoints > 0 && kept >= maxPoints)
-                    break;
+                i++;
+                if (i > 500_000_000) break;
             }
 
             cloud.Trim();
@@ -171,7 +177,20 @@ public static class PointCloudLazIo
                 if (err != 0)
                     throw new InvalidDataException($"LAZ write point failed: {zip.get_error()}");
             }
-            zip.update_inventory();
+            // Unofficial.laszip: update_inventory() potrafi zepsuć number_of_point_records (=1).
+            // Ustawiamy licznik i bbox ręcznie; bez update_inventory.
+            uint n = (uint)Math.Min(Math.Max(cloud.Count, 0), uint.MaxValue);
+            header.number_of_point_records = n;
+            header.extended_number_of_point_records = 0; // LAS 1.2 → legacy field
+            if (cloud.Bounds.IsValid)
+            {
+                header.min_x = cloud.Bounds.MinX;
+                header.min_y = cloud.Bounds.MinY;
+                header.min_z = cloud.Bounds.MinZ;
+                header.max_x = cloud.Bounds.MaxX;
+                header.max_y = cloud.Bounds.MaxY;
+                header.max_z = cloud.Bounds.MaxZ;
+            }
         }
         finally
         {

@@ -32,12 +32,14 @@ Przy eksporcie / konwersji DXF/DWG wybierz wersję AutoCAD (panel boczny lub dia
 ## Analizy przestrzenne (0.2.x)
 
 Moduł **Analizy przestrzenne** (od `0.2.0`) korzysta z rysunku projektu i punktów Obliczeń: pomiary długości/powierzchni/obwodu, **raport działek**, zapytania (najbliższy punkt, obiekty w poligonie / w zasięgu), tabela wyników z eksportem CSV/XLSX oraz zapis warstwy wynikowej na mapę.
+Od **0.2.1 / 0.2.2**: geoprocessing jak w QGIS — **bufor**, **przecięcie**, **clip**, **suma**, **różnica**.
+Od **0.2.3**: **statystyki warstw**, **warstwice**, **DEM/H** (IDW) oraz **zonal statistics**.
 
 ## Skanery 3D / chmury punktów (0.3.x)
 
 Moduł **Skanery** (oraz podgląd w **Modelowanie 3D**) obsługuje duże chmury z naciskiem na płynność: oktree LOD, culling widoku, soft-Z, progressive stream i budżet punktów na klatkę. Opcjonalne przerzedzanie wyświetlania (co *n*-ty punkt, bazowo `n=1000`) jest dostępne dopiero jako dodatkowy filtr.
 
-Import: **LAZ**/LAS, PLY, XYZ/PTS/TXT/CSV. Pipeline MLS / ALS / TLS (inspiracja workflow [HDMapping](https://github.com/MapsHD/HDMapping), implementacja własna) buduje trajektorię i chmurę w wspólnym układzie. Od `0.3.4`: klasyfikacja (auto/ręczna/model użytkownika) oraz składanie `continuousScanning` (IMU+LIO, porównanie z HDMapping). Od `0.3.6`/`0.3.7`: katalog modeli open-weights + **publiczne huby OSS** (Hugging Face ONNX/FRNet) — download, cache, wybór, inference native lub jasny bridge ONNX/torch. Od `0.3.8`: pełny trening modelu użytkownika (parametry, progress, biblioteka lokalna, export/import, RF + cechy PCA).
+Import: **LAZ**/LAS, PLY, XYZ/PTS/TXT/CSV. Pipeline MLS / ALS / TLS (inspiracja workflow [HDMapping](https://github.com/MapsHD/HDMapping), implementacja własna) buduje trajektorię i chmurę w wspólnym układzie. Od `0.3.4`: klasyfikacja (auto/ręczna/model użytkownika) oraz składanie `continuousScanning` (IMU+LIO, porównanie z HDMapping). Od `0.3.6`/`0.3.7`: katalog modeli open-weights + **publiczne huby OSS** (Hugging Face ONNX/FRNet) — download, cache, wybór, inference native lub jasny bridge ONNX/torch. Od `0.3.8`: pełny trening modelu użytkownika (parametry, progress, biblioteka lokalna, export/import, RF + cechy PCA). Od `0.3.9`: zapis chmury wynikowej do archiwum `.prj` oraz podgląd trajektorii jako polilinii 3D.
 
 ## Drony / fotogrametria (0.4.x)
 
