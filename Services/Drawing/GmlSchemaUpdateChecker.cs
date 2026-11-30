@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -155,6 +156,55 @@ public static class GmlSchemaUpdateChecker
         {
             // cache best-effort
         }
+    }
+
+    /// <summary>Kontrola dostępności endpointów z katalogu usług (HEAD/GET krótki).</summary>
+    public static async Task<string> CheckCatalogEndpointsAsync(CancellationToken cancellationToken = default)
+    {
+        int ok = 0, fail = 0;
+        var notes = new List<string>();
+        foreach (NetworkServiceEntry entry in NetworkServiceCatalog.BuiltIn.Where(e => e.Kind != NetworkServiceKind.Wcs))
+        {
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Head, entry.Endpoint);
+                using HttpResponseMessage resp = await Http.SendAsync(req, cancellationToken).ConfigureAwait(false);
+                if ((int)resp.StatusCode >= 200 && (int)resp.StatusCode < 500)
+                {
+                    ok++;
+                }
+                else
+                {
+                    fail++;
+                    notes.Add($"{entry.Id}:{resp.StatusCode}");
+                }
+            }
+            catch
+            {
+                // HEAD często blokowany — spróbuj GET capabilities lite
+                try
+                {
+                    string probe = entry.Kind == NetworkServiceKind.Wfs
+                        ? entry.Endpoint + (entry.Endpoint.Contains('?') ? '&' : '?') + "SERVICE=WFS&REQUEST=GetCapabilities"
+                        : entry.Endpoint;
+                    using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    cts.CancelAfter(TimeSpan.FromSeconds(8));
+                    using HttpResponseMessage resp = await Http.GetAsync(probe, cts.Token).ConfigureAwait(false);
+                    if (resp.IsSuccessStatusCode) ok++;
+                    else { fail++; notes.Add($"{entry.Id}:{resp.StatusCode}"); }
+                }
+                catch (Exception ex)
+                {
+                    fail++;
+                    notes.Add($"{entry.Id}: {ex.GetType().Name}");
+                }
+            }
+        }
+
+        return fail == 0
+            ? $"Endpointy katalogu: OK ({ok})."
+            : $"Endpointy katalogu: OK={ok}, problemy={fail}" +
+              (notes.Count > 0 ? " (" + string.Join("; ", notes.Take(4)) + ")" : "") + ".";
     }
 
     private sealed class SchemaCache

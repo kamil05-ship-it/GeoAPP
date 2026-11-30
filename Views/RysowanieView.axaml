@@ -390,6 +390,34 @@
                         <Button Content="Podkład rastra (PNG/JPG + world)" Click="LoadRaster_Click"/>
 
                         <Separator/>
+                        <TextBlock Text="Usługi sieciowe / WFS" FontWeight="Bold" Foreground="White"/>
+                        <TextBlock Text="{Binding WfsStatus}" Foreground="#90A4AE" FontSize="11" TextWrapping="Wrap"/>
+                        <ComboBox ItemsSource="{Binding NetworkCatalogEntries}"
+                                  SelectedItem="{Binding SelectedCatalogEntry}"
+                                  PlaceholderText="Katalog Geoportal…">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}" FontSize="11"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBox PlaceholderText="Endpoint WFS" Text="{Binding WfsEndpoint}"/>
+                        <TextBox PlaceholderText="TypeNames" Text="{Binding WfsTypeNames}"/>
+                        <TextBox PlaceholderText="CRS (EPSG:2180)" Text="{Binding WfsCrs}"/>
+                        <TextBox PlaceholderText="Filtr atrybutowy (opcjonalnie)" Text="{Binding WfsAttributeFilter}"/>
+                        <TextBox PlaceholderText="Klucz API (ustawienia)" Text="{Binding WfsApiKey}" PasswordChar="•"/>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="Max" Foreground="Gray" VerticalAlignment="Center"/>
+                            <NumericUpDown Width="90" Minimum="1" Maximum="5000" Value="{Binding WfsMaxFeatures}"/>
+                        </StackPanel>
+                        <Button Content="GetCapabilities" Click="WfsCapabilities_Click"/>
+                        <Button Content="Pobierz WFS (widok)" Click="WfsFetchView_Click"/>
+                        <Button Content="EGiB / działki (bbox projektu)" Click="WfsFetchEgib_Click"/>
+                        <Button Content="Wyczyść cache WFS" Click="WfsClearCache_Click"/>
+                        <Button Content="Eksport GML/GeoJSON…" Click="WfsExport_Click"/>
+                        <Button Content="Kontrola schematów/endpointów" Click="WfsSchemaCheck_Click"/>
+
+                        <Separator/>
                         <TextBlock Text="Plot / szablon" FontWeight="Bold" Foreground="White"/>
                         <TextBox PlaceholderText="Tytuł wydruku" Text="{Binding PlotTitle}"/>
                         <TextBlock Foreground="Gray" Text="Papier: A4/A3, orientacja w PDF (domyślnie A4 pion)."/>

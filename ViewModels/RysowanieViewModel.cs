@@ -286,6 +286,7 @@ public partial class RysowanieViewModel : ViewModelBase
         FitToContent();
         ToolMode = MapToolMode.Select;
         InitGmlUi();
+        LoadNetworkApiKeyFromSettings();
         if (Document.PreviewPointsOnly)
             StatusMessage = "Tryb podglądu punktów projektu (MVP) — włącz pełny CAD, aby rysować.";
     }
