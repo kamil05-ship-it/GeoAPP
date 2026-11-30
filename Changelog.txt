@@ -71,6 +71,14 @@ Nowości w wersji 0.3.0:
 • Pipeline przetwarzania wzorowany na HDMapping (nie port 1:1): MLS LIO-lite (scan-to-map ICP + loop closure), TLS multi-view, ALS strip matching → trajektoria CSV
 • Modelowanie 3D współdzieli ten sam udoskonalony silnik podglądu chmury
 
+Nowości w wersji 0.2.0:
+• Moduł Analizy przestrzenne — start toru 0.2 (szkielet + pomiary + zapytania MVP)
+• Podpięcie rysunku projektu i punktów z Obliczeń; spójny CRS / jednostki; odświeżanie z archiwum
+• Pomiary: długość linii/polilinii, powierzchnia i obwód poligonów (klik lub zbiorczo)
+• Raport działek (nr, P [m²], obwód, ha) → tabela wyników + eksport CSV/XLSX
+• Zapytania: najbliższy punkt projektu; selektor „w poligonie” / „w zasięgu”
+• Podgląd mapy z wyróżnieniem wyników; zapis warstwy „Wyniki analiz” do rysunku projektu
+
 Nowości w wersji 0.1.2:
 • Konwersja plików CAD w module Rysowanie (Wymiana → Konwersja): DWG↔DXF oraz DWG/DXF → GeoJSON/SHP
 • Biblioteka ACadSharp (cross-platform) — odczyt/zapis DWG bez zewnętrznego AutoCAD / ODA
