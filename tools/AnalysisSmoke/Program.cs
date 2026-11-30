@@ -186,3 +186,49 @@ var zonal = ZonalStatisticsService.ComputeForZones(zonalDoc, dz.Id, dem, demPts)
 Assert(zonal.Count == 1 && zonal[0].Category == "Zonal", "zonal row");
 Assert(zonal[0].NumericValue is double zm && zm > 0, $"zonal mean={zonal[0].NumericValue}");
 Console.WriteLine("DEM/ZONAL SMOKE PASSED");
+
+// --- 0.2.4 volume / profile / DEM I/O ---
+var vol = SurfaceVolumeService.Compute(dem, baseLevel: 5.0);
+Assert(vol.CellCount > 0, "volume cells");
+Assert(vol.VolumeAboveM3 >= 0 && vol.VolumeBelowM3 >= 0, "cut/fill non-negative");
+Assert(vol.SurfaceArea3dM2 >= vol.PlanarAreaM2 - 1e-6, "3D area ≥ planar");
+var volRows = SurfaceVolumeService.ToResultRows(vol);
+Assert(volRows.Any(r => r.Name.Contains("Nasyp")), "volume rows");
+
+var profile = ElevationProfileService.SamplePolyline(
+    [new MapVertex(0, 10), new MapVertex(20, 10)], dem, stepMeters: 2.0);
+Assert(profile.Samples.Count >= 3, $"profile samples={profile.Samples.Count}");
+Assert(profile.Rows.Any(r => r.Category == "Profil"), "profile rows");
+
+var shade = SurfaceVolumeService.ComputeHillshade(dem);
+Assert(shade.Columns == dem.Columns && shade.HasValue[1, 1], "hillshade grid");
+
+string tmpDir = Path.Combine(Path.GetTempPath(), "geoapp-dem-smoke-" + Guid.NewGuid().ToString("N")[..8]);
+Directory.CreateDirectory(tmpDir);
+try
+{
+    string asc = Path.Combine(tmpDir, "dem.asc");
+    string xyz = Path.Combine(tmpDir, "dem.xyz");
+    string tif = Path.Combine(tmpDir, "dem.tif");
+    DemRasterIo.ExportAsc(dem, asc);
+    DemRasterIo.ExportXyz(dem, xyz);
+    DemRasterIo.ExportGeoTiff(dem, tif);
+    Assert(File.Exists(asc) && new FileInfo(asc).Length > 50, "asc written");
+    Assert(File.Exists(xyz) && new FileInfo(xyz).Length > 50, "xyz written");
+    Assert(File.Exists(tif) && new FileInfo(tif).Length > 50, "tif written");
+
+    HeightGrid ascIn = DemRasterIo.ImportAsc(asc);
+    Assert(ascIn.Columns == dem.Columns && ascIn.Rows == dem.Rows, "asc round-trip size");
+    Assert(Math.Abs(ascIn.Values[ascIn.Rows / 2, ascIn.Columns / 2] -
+                    dem.Values[dem.Rows / 2, dem.Columns / 2]) < 1e-3, "asc values");
+
+    HeightGrid tifIn = DemRasterIo.ImportGeoTiff(tif);
+    Assert(tifIn.Columns == dem.Columns && tifIn.Rows == dem.Rows, "tif round-trip size");
+    Assert(Math.Abs(tifIn.CellSize - dem.CellSize) < 1e-6, "tif cell");
+}
+finally
+{
+    try { Directory.Delete(tmpDir, recursive: true); } catch { /* ignore */ }
+}
+
+Console.WriteLine("VOLUME/PROFILE/DEM-IO SMOKE PASSED");

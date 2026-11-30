@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -66,6 +67,54 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void Contours_Click(object? sender, RoutedEventArgs e) => Vm?.RunContours();
     private void Dem_Click(object? sender, RoutedEventArgs e) => Vm?.RunBuildDem();
     private void Zonal_Click(object? sender, RoutedEventArgs e) => Vm?.RunZonalStatistics();
+    private void Volume_Click(object? sender, RoutedEventArgs e) => Vm?.RunSurfaceVolume();
+    private void Profile_Click(object? sender, RoutedEventArgs e) => Vm?.RunElevationProfile();
+    private void Hillshade_Click(object? sender, RoutedEventArgs e) => Vm?.RunHillshade();
+
+    private async void ExportDem_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        TopLevel? top = TopLevel.GetTopLevel(this);
+        if (top?.StorageProvider is null) return;
+
+        IStorageFile? file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Eksport DEM",
+            SuggestedFileName = "dem.tif",
+            DefaultExtension = "tif",
+            FileTypeChoices =
+            [
+                new FilePickerFileType("GeoTIFF") { Patterns = ["*.tif", "*.tiff"] },
+                new FilePickerFileType("ESRI ASCII") { Patterns = ["*.asc"] },
+                new FilePickerFileType("XYZ") { Patterns = ["*.xyz", "*.txt"] }
+            ]
+        });
+        if (file is null) return;
+        string? path = file.TryGetLocalPath();
+        if (string.IsNullOrWhiteSpace(path)) return;
+        Vm.ExportDemRaster(path);
+    }
+
+    private async void ImportDem_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        TopLevel? top = TopLevel.GetTopLevel(this);
+        if (top?.StorageProvider is null) return;
+
+        IReadOnlyList<IStorageFile> files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Import DEM / raster H",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Raster H") { Patterns = ["*.tif", "*.tiff", "*.asc", "*.xyz", "*.txt", "*.csv"] }
+            ]
+        });
+        if (files.Count == 0) return;
+        string? path = files[0].TryGetLocalPath();
+        if (string.IsNullOrWhiteSpace(path)) return;
+        Vm.ImportDemRaster(path);
+    }
 
     private void Buffer_Click(object? sender, RoutedEventArgs e) => Vm?.RunBuffer();
     private void Intersect_Click(object? sender, RoutedEventArgs e) => Vm?.RunIntersection();
