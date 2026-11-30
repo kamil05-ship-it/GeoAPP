@@ -1,0 +1,402 @@
+using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using GeoAPP.Models.PointCloud;
+
+namespace GeoAPP.Services.PointCloud;
+
+/// <summary>
+/// Asynchroniczny, progresywny loader chmur (XYZ/PTS/TXT, PLY, LAS nieskompresowany).
+/// Ulepszenie: chunked callback — UI może streamować punkty zanim plik się domknie.
+/// </summary>
+public static class PointCloudIo
+{
+    public const int DefaultChunkSize = 50_000;
+
+    public static async Task<PointCloudBuffer> LoadAsync(
+        string path,
+        IProgress<PointCloudLoadProgress>? progress = null,
+        CancellationToken ct = default,
+        Action<PointCloudBuffer>? onChunk = null)
+    {
+        string ext = Path.GetExtension(path).ToLowerInvariant();
+        return ext switch
+        {
+            ".las" => await LoadLasAsync(path, progress, ct, onChunk).ConfigureAwait(false),
+            ".ply" => await LoadPlyAsync(path, progress, ct, onChunk).ConfigureAwait(false),
+            ".xyz" or ".pts" or ".txt" or ".csv" => await LoadTextAsync(path, progress, ct, onChunk).ConfigureAwait(false),
+            _ => await LoadTextAsync(path, progress, ct, onChunk).ConfigureAwait(false)
+        };
+    }
+
+    public static async Task SaveXyzAsync(PointCloudBuffer cloud, string path, CancellationToken ct = default)
+    {
+        await using var writer = new StreamWriter(path, false, Encoding.UTF8);
+        int n = cloud.Count;
+        for (int i = 0; i < n; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
+            if (cloud.HasIntensity)
+                await writer.WriteLineAsync($"{Inv(x)} {Inv(y)} {Inv(z)} {Inv(cloud.Intensity[i])}").ConfigureAwait(false);
+            else
+                await writer.WriteLineAsync($"{Inv(x)} {Inv(y)} {Inv(z)}").ConfigureAwait(false);
+            if ((i & 0xFFFF) == 0)
+                await Task.Yield();
+        }
+    }
+
+    public static async Task SaveTrajectoryCsvAsync(IReadOnlyList<TrajectoryPose> poses, string path, CancellationToken ct = default)
+    {
+        await using var writer = new StreamWriter(path, false, Encoding.UTF8);
+        await writer.WriteLineAsync("time,x,y,z,yaw,pitch,roll,label").ConfigureAwait(false);
+        foreach (var p in poses)
+        {
+            ct.ThrowIfCancellationRequested();
+            await writer.WriteLineAsync(
+                $"{Inv(p.Time)},{Inv(p.X)},{Inv(p.Y)},{Inv(p.Z)},{Inv(p.Yaw)},{Inv(p.Pitch)},{Inv(p.Roll)},{Escape(p.Label)}")
+                .ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<PointCloudBuffer> LoadTextAsync(
+        string path, IProgress<PointCloudLoadProgress>? progress, CancellationToken ct, Action<PointCloudBuffer>? onChunk)
+    {
+        var cloud = new PointCloudBuffer
+        {
+            Name = Path.GetFileNameWithoutExtension(path),
+            SourcePath = path
+        };
+
+        long fileLen = new FileInfo(path).Length;
+        await using var fs = File.OpenRead(path);
+        using var reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 1 << 16);
+        string? line;
+        long readBytes = 0;
+        int lineNo = 0;
+        int sinceChunk = 0;
+
+        while ((line = await reader.ReadLineAsync(ct).ConfigureAwait(false)) is not null)
+        {
+            lineNo++;
+            readBytes += line.Length + 1;
+            if (string.IsNullOrWhiteSpace(line) || line[0] == '#' || line.StartsWith("//", StringComparison.Ordinal))
+                continue;
+
+            if (!TryParseTextPoint(line, out double x, out double y, out double z, out float intensity, out byte r, out byte g, out byte b))
+                continue;
+
+            cloud.AddWorldPoint(x, y, z, intensity, r, g, b);
+            sinceChunk++;
+            if (sinceChunk >= DefaultChunkSize)
+            {
+                sinceChunk = 0;
+                progress?.Report(new PointCloudLoadProgress(cloud.Count, fileLen > 0 ? readBytes / (double)fileLen : 0, path));
+                onChunk?.Invoke(cloud);
+                await Task.Yield();
+            }
+        }
+
+        cloud.Trim();
+        progress?.Report(new PointCloudLoadProgress(cloud.Count, 1, path));
+        onChunk?.Invoke(cloud);
+        return cloud;
+    }
+
+    private static bool TryParseTextPoint(string line, out double x, out double y, out double z, out float intensity, out byte r, out byte g, out byte b)
+    {
+        x = y = z = 0;
+        intensity = 0;
+        r = g = b = 200;
+        var parts = line.Split(new[] { ' ', '\t', ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 3) return false;
+        if (!double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out x)) return false;
+        if (!double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out y)) return false;
+        if (!double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out z)) return false;
+        if (parts.Length >= 4 && float.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float inten))
+            intensity = inten;
+        if (parts.Length >= 6 &&
+            byte.TryParse(parts[^3], NumberStyles.Integer, CultureInfo.InvariantCulture, out r) &&
+            byte.TryParse(parts[^2], NumberStyles.Integer, CultureInfo.InvariantCulture, out g) &&
+            byte.TryParse(parts[^1], NumberStyles.Integer, CultureInfo.InvariantCulture, out b))
+        {
+            // ok
+        }
+        return true;
+    }
+
+    private static async Task<PointCloudBuffer> LoadPlyAsync(
+        string path, IProgress<PointCloudLoadProgress>? progress, CancellationToken ct, Action<PointCloudBuffer>? onChunk)
+    {
+        // Uproszczony PLY: ASCII lub binary_little_endian z x y z [intensity|red green blue]
+        await using var fs = File.OpenRead(path);
+        using var headerReader = new StreamReader(fs, Encoding.ASCII, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
+        string? line;
+        int vertexCount = 0;
+        bool binary = false;
+        bool little = true;
+        var props = new List<string>();
+        while ((line = await headerReader.ReadLineAsync(ct).ConfigureAwait(false)) is not null)
+        {
+            if (line.StartsWith("format binary_little_endian", StringComparison.OrdinalIgnoreCase))
+            {
+                binary = true;
+                little = true;
+            }
+            else if (line.StartsWith("format binary_big_endian", StringComparison.OrdinalIgnoreCase))
+            {
+                binary = true;
+                little = false;
+            }
+            else if (line.StartsWith("element vertex", StringComparison.OrdinalIgnoreCase))
+            {
+                var p = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (p.Length >= 3) int.TryParse(p[2], out vertexCount);
+            }
+            else if (line.StartsWith("property", StringComparison.OrdinalIgnoreCase))
+            {
+                var p = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (p.Length >= 3) props.Add(p[^1].ToLowerInvariant());
+            }
+            else if (line.StartsWith("end_header", StringComparison.OrdinalIgnoreCase))
+                break;
+        }
+
+        long headerEnd = fs.Position;
+        // StreamReader may have buffered past header — re-open from known approach:
+        // For ASCII, continue with StreamReader; for binary, seek carefully.
+        var cloud = new PointCloudBuffer
+        {
+            Name = Path.GetFileNameWithoutExtension(path),
+            SourcePath = path
+        };
+        cloud.EnsureCapacity(Math.Max(vertexCount, 1024));
+
+        if (!binary)
+        {
+            fs.Seek(0, SeekOrigin.Begin);
+            using var full = new StreamReader(fs, Encoding.ASCII);
+            while ((line = await full.ReadLineAsync(ct).ConfigureAwait(false)) is not null)
+            {
+                if (line.StartsWith("end_header", StringComparison.OrdinalIgnoreCase))
+                    break;
+            }
+
+            int loaded = 0;
+            while (loaded < vertexCount && (line = await full.ReadLineAsync(ct).ConfigureAwait(false)) is not null)
+            {
+                if (!TryParseTextPoint(line, out double x, out double y, out double z, out float intensity, out byte r, out byte g, out byte b))
+                    continue;
+                cloud.AddWorldPoint(x, y, z, intensity, r, g, b);
+                loaded++;
+                if ((loaded % DefaultChunkSize) == 0)
+                {
+                    progress?.Report(new PointCloudLoadProgress(loaded, vertexCount > 0 ? loaded / (double)vertexCount : 0, path));
+                    onChunk?.Invoke(cloud);
+                    await Task.Yield();
+                }
+            }
+        }
+        else
+        {
+            // Re-read header bytes to find end_header exactly
+            fs.Seek(0, SeekOrigin.Begin);
+            var buf = new byte[Math.Min(fs.Length, 1_000_000)];
+            int nread = await fs.ReadAsync(buf.AsMemory(0, buf.Length), ct).ConfigureAwait(false);
+            string headerText = Encoding.ASCII.GetString(buf, 0, nread);
+            int endIdx = headerText.IndexOf("end_header", StringComparison.OrdinalIgnoreCase);
+            if (endIdx < 0) throw new InvalidDataException("PLY: brak end_header.");
+            int dataStart = headerText.IndexOf('\n', endIdx);
+            if (dataStart < 0) throw new InvalidDataException("PLY: uszkodzony nagłówek.");
+            dataStart++;
+            fs.Seek(dataStart, SeekOrigin.Begin);
+
+            int stride = 0;
+            var sizes = new List<int>();
+            foreach (var propLine in headerText.Split('\n'))
+            {
+                if (!propLine.StartsWith("property", StringComparison.OrdinalIgnoreCase)) continue;
+                var p = propLine.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (p.Length < 3) continue;
+                int sz = PlyTypeSize(p[1]);
+                sizes.Add(sz);
+                stride += sz;
+            }
+
+            int ix = props.IndexOf("x");
+            int iy = props.IndexOf("y");
+            int iz = props.IndexOf("z");
+            int ii = props.FindIndex(p => p is "intensity" or "scalar_intensity");
+            int ir = props.IndexOf("red");
+            int ig = props.IndexOf("green");
+            int ib = props.IndexOf("blue");
+            if (ix < 0 || iy < 0 || iz < 0)
+                throw new InvalidDataException("PLY: brak właściwości x/y/z.");
+
+            var pointBuf = new byte[stride];
+            for (int i = 0; i < vertexCount; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                int got = await fs.ReadAsync(pointBuf.AsMemory(0, stride), ct).ConfigureAwait(false);
+                if (got < stride) break;
+                double x = ReadFloatProp(pointBuf, sizes, ix, little);
+                double y = ReadFloatProp(pointBuf, sizes, iy, little);
+                double z = ReadFloatProp(pointBuf, sizes, iz, little);
+                float intensity = ii >= 0 ? (float)ReadFloatProp(pointBuf, sizes, ii, little) : 0f;
+                byte r = ir >= 0 ? (byte)Math.Clamp(ReadIntProp(pointBuf, sizes, ir, little), 0, 255) : (byte)200;
+                byte g = ig >= 0 ? (byte)Math.Clamp(ReadIntProp(pointBuf, sizes, ig, little), 0, 255) : (byte)200;
+                byte b = ib >= 0 ? (byte)Math.Clamp(ReadIntProp(pointBuf, sizes, ib, little), 0, 255) : (byte)200;
+                cloud.AddWorldPoint(x, y, z, intensity, r, g, b);
+                if ((i % DefaultChunkSize) == 0)
+                {
+                    progress?.Report(new PointCloudLoadProgress(i + 1, vertexCount > 0 ? (i + 1) / (double)vertexCount : 0, path));
+                    onChunk?.Invoke(cloud);
+                    await Task.Yield();
+                }
+            }
+
+            _ = headerEnd;
+        }
+
+        cloud.Trim();
+        progress?.Report(new PointCloudLoadProgress(cloud.Count, 1, path));
+        onChunk?.Invoke(cloud);
+        return cloud;
+    }
+
+    private static int PlyTypeSize(string type) => type.ToLowerInvariant() switch
+    {
+        "char" or "int8" => 1,
+        "uchar" or "uint8" => 1,
+        "short" or "int16" => 2,
+        "ushort" or "uint16" => 2,
+        "int" or "int32" => 4,
+        "uint" or "uint32" => 4,
+        "float" or "float32" => 4,
+        "double" or "float64" => 8,
+        _ => 4
+    };
+
+    private static double ReadFloatProp(byte[] buf, List<int> sizes, int propIndex, bool little)
+    {
+        int offset = 0;
+        for (int i = 0; i < propIndex; i++) offset += sizes[i];
+        int sz = sizes[propIndex];
+        ReadOnlySpan<byte> s = buf.AsSpan(offset, sz);
+        if (sz == 4)
+            return little ? BinaryPrimitives.ReadSingleLittleEndian(s) : BinaryPrimitives.ReadSingleBigEndian(s);
+        if (sz == 8)
+            return little ? BinaryPrimitives.ReadDoubleLittleEndian(s) : BinaryPrimitives.ReadDoubleBigEndian(s);
+        return ReadIntProp(buf, sizes, propIndex, little);
+    }
+
+    private static int ReadIntProp(byte[] buf, List<int> sizes, int propIndex, bool little)
+    {
+        int offset = 0;
+        for (int i = 0; i < propIndex; i++) offset += sizes[i];
+        int sz = sizes[propIndex];
+        ReadOnlySpan<byte> s = buf.AsSpan(offset, sz);
+        return sz switch
+        {
+            1 => s[0],
+            2 => little ? BinaryPrimitives.ReadUInt16LittleEndian(s) : BinaryPrimitives.ReadUInt16BigEndian(s),
+            4 => (int)(little ? BinaryPrimitives.ReadUInt32LittleEndian(s) : BinaryPrimitives.ReadUInt32BigEndian(s)),
+            _ => 0
+        };
+    }
+
+    private static async Task<PointCloudBuffer> LoadLasAsync(
+        string path, IProgress<PointCloudLoadProgress>? progress, CancellationToken ct, Action<PointCloudBuffer>? onChunk)
+    {
+        await using var fs = File.OpenRead(path);
+        var header = new byte[375];
+        int headerRead = await fs.ReadAsync(header.AsMemory(0, 375), ct).ConfigureAwait(false);
+        if (headerRead < 227 || header[0] != (byte)'L' || header[1] != (byte)'A' || header[2] != (byte)'S' || header[3] != (byte)'F')
+            throw new InvalidDataException("Nieprawidłowy nagłówek LAS.");
+
+        ushort pointOffset = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(96, 2));
+        byte pointFormat = header[104];
+        ushort pointLen = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(105, 2));
+        uint legacyCount = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(107, 4));
+        double xScale = BinaryPrimitives.ReadDoubleLittleEndian(header.AsSpan(131, 8));
+        double yScale = BinaryPrimitives.ReadDoubleLittleEndian(header.AsSpan(139, 8));
+        double zScale = BinaryPrimitives.ReadDoubleLittleEndian(header.AsSpan(147, 8));
+        double xOffset = BinaryPrimitives.ReadDoubleLittleEndian(header.AsSpan(155, 8));
+        double yOffset = BinaryPrimitives.ReadDoubleLittleEndian(header.AsSpan(163, 8));
+        double zOffset = BinaryPrimitives.ReadDoubleLittleEndian(header.AsSpan(171, 8));
+
+        ulong pointCount = legacyCount;
+        byte verMajor = header[24];
+        byte verMinor = header[25];
+        if (verMajor == 1 && verMinor >= 4 && headerRead >= 375)
+            pointCount = BinaryPrimitives.ReadUInt64LittleEndian(header.AsSpan(247, 8));
+
+        // LAZ (skompresowany) — format  >= 128 lub VLRs; tu tylko nieskompresowany LAS
+        if (pointFormat >= 128)
+            throw new NotSupportedException("Plik LAZ/skompresowany LAS nie jest jeszcze wspierany — użyj LAS lub XYZ/PLY.");
+
+        var cloud = new PointCloudBuffer
+        {
+            Name = Path.GetFileNameWithoutExtension(path),
+            SourcePath = path
+        };
+        cloud.EnsureCapacity((int)Math.Min(pointCount, int.MaxValue));
+        fs.Seek(pointOffset, SeekOrigin.Begin);
+
+        var pointBuf = new byte[pointLen];
+        bool hasRgb = pointFormat is 2 or 3 or 5 or 7 or 8;
+        for (ulong i = 0; i < pointCount; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            int got = await fs.ReadAsync(pointBuf.AsMemory(0, pointLen), ct).ConfigureAwait(false);
+            if (got < pointLen) break;
+
+            int xi = BinaryPrimitives.ReadInt32LittleEndian(pointBuf.AsSpan(0, 4));
+            int yi = BinaryPrimitives.ReadInt32LittleEndian(pointBuf.AsSpan(4, 4));
+            int zi = BinaryPrimitives.ReadInt32LittleEndian(pointBuf.AsSpan(8, 4));
+            ushort inten = BinaryPrimitives.ReadUInt16LittleEndian(pointBuf.AsSpan(12, 2));
+            double x = xi * xScale + xOffset;
+            double y = yi * yScale + yOffset;
+            double z = zi * zScale + zOffset;
+            byte r = 200, g = 200, b = 200;
+            if (hasRgb)
+            {
+                int rgbOff = pointFormat is 2 or 3 ? 20 : 30;
+                if (rgbOff + 6 <= pointLen)
+                {
+                    ushort rr = BinaryPrimitives.ReadUInt16LittleEndian(pointBuf.AsSpan(rgbOff, 2));
+                    ushort gg = BinaryPrimitives.ReadUInt16LittleEndian(pointBuf.AsSpan(rgbOff + 2, 2));
+                    ushort bb = BinaryPrimitives.ReadUInt16LittleEndian(pointBuf.AsSpan(rgbOff + 4, 2));
+                    r = (byte)(rr > 255 ? rr >> 8 : rr);
+                    g = (byte)(gg > 255 ? gg >> 8 : gg);
+                    b = (byte)(bb > 255 ? bb >> 8 : bb);
+                }
+            }
+
+            cloud.AddWorldPoint(x, y, z, inten, r, g, b);
+            if ((i % (ulong)DefaultChunkSize) == 0)
+            {
+                progress?.Report(new PointCloudLoadProgress(cloud.Count, pointCount > 0 ? i / (double)pointCount : 0, path));
+                onChunk?.Invoke(cloud);
+                await Task.Yield();
+            }
+        }
+
+        cloud.Trim();
+        progress?.Report(new PointCloudLoadProgress(cloud.Count, 1, path));
+        onChunk?.Invoke(cloud);
+        return cloud;
+    }
+
+    private static string Inv(double v) => v.ToString("G17", CultureInfo.InvariantCulture);
+    private static string Escape(string s) => s.Replace(',', '_');
+}
+
+public readonly record struct PointCloudLoadProgress(int PointsLoaded, double Fraction, string Path);
