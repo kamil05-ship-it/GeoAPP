@@ -5,6 +5,15 @@ Nowości w wersji 0.3.9:
 • Fix zapisu LAZ: poprawny number_of_point_records (bug update_inventory → npr=1) + bezpieczny odczyt do EOF
 • Round-trip LAZ/trajektoria przez archiwum; smoke `--project-scan`
 
+Nowości w wersji 0.2.0:
+• Moduł Analizy przestrzenne — start toru 0.2 (szkielet + pomiary + zapytania MVP)
+• Podpięcie rysunku projektu i punktów z Obliczeń; spójny CRS / jednostki; odświeżanie z archiwum
+• Pomiary: długość linii/polilinii, powierzchnia i obwód poligonów (klik lub zbiorczo)
+• Raport działek (nr, P [m²], obwód, ha) → tabela wyników + eksport CSV/XLSX
+• Zapytania: najbliższy punkt projektu; selektor „w poligonie” / „w zasięgu”
+• Podgląd mapy z wyróżnieniem wyników; zapis warstwy „Wyniki analiz” do rysunku projektu
+
+
 Nowości w wersji 0.3.8:
 • Pełny panel treningu własnego modelu klasyfikacji: źródło (aktywna chmura / LAZ), nazwa, drzewa, max próbek, holdout %, seed
 • Opcje: cechy geometryczne PCA (planarity/linearity/scattering), stratyfikacja klas, pomijanie etykiet 0/1

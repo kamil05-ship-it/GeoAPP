@@ -1,37 +1,204 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:GeoAPP.ViewModels"
+             xmlns:ctrl="using:GeoAPP.Views.Controls"
+             xmlns:analysis="using:GeoAPP.Models.Analysis"
              x:Class="GeoAPP.Views.AnalizyPrzestrzenneView"
              x:DataType="vm:AnalizyPrzestrzenneViewModel">
-    
-    <Grid RowDefinitions="Auto, *">
-        <!-- PASEK WSTĄŻKI: ANALIZY PRZESTRZENNE -->
+
+    <Grid RowDefinitions="Auto,*,Auto">
+        <!-- Wstążka -->
         <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                 <StackPanel Orientation="Horizontal" Spacing="10">
 
-                    <!-- GRUPA: NARZĘDZIA GŁÓWNE -->
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
-                        <Grid RowDefinitions="*, Auto">
+                        <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
-                                <Button Background="Transparent" BorderThickness="0" Width="68" Height="68" CornerRadius="4">
-                                    <StackPanel VerticalAlignment="Center" Spacing="4">
-                                        <TextBlock Text="🗺️" FontSize="22" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="Utwórz&#x0a;Mapę" FontSize="10" TextAlignment="Center" Foreground="LightGray" LineHeight="12"/>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ToolPan_Click" ToolTip.Tip="Pan / przesuwanie">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="✋" FontSize="20" HorizontalAlignment="Center" Foreground="White"/>
+                                        <TextBlock Text="Pan" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Fit_Click" ToolTip.Tip="Dopasuj do zasięgu">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⛶" FontSize="20" HorizontalAlignment="Center" Foreground="White"/>
+                                        <TextBlock Text="Fit" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Reload_Click" ToolTip.Tip="Przeładuj rysunek i punkty z projektu">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⟳" FontSize="20" HorizontalAlignment="Center" Foreground="#FFEB3B"/>
+                                        <TextBlock Text="Odśwież" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Widok Mapy" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Widok" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="MeasurePick_Click" ToolTip.Tip="Kliknij obiekt na mapie — długość / powierzchnia / obwód">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📏" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Zmierz" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="MeasureLengths_Click" ToolTip.Tip="Długości wszystkich linii / polilinii">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⎯" FontSize="20" HorizontalAlignment="Center" Foreground="#4FC3F7"/>
+                                        <TextBlock Text="Długości" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="MeasureAreas_Click" ToolTip.Tip="Powierzchnie i obwody poligonów">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⬠" FontSize="20" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="Pow./obw." FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ParcelReport_Click" ToolTip.Tip="Raport działek: nr, powierzchnia, obwód">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⬚" FontSize="20" HorizontalAlignment="Center" Foreground="#EF5350"/>
+                                        <TextBlock Text="Działki" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="MeasureAll_Click" ToolTip.Tip="Wszystkie pomiary zbiorczo">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="∑" FontSize="20" HorizontalAlignment="Center" Foreground="#FFD54F"/>
+                                        <TextBlock Text="Wszystko" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Pomiary" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="80" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Nearest_Click" ToolTip.Tip="Najbliższy punkt projektu do klikniętego miejsca">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⌖" FontSize="20" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Najbliższy" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="80" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SelectInPolygon_Click" ToolTip.Tip="Obiekty w poligonie / działce">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⊂" FontSize="20" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="W poligonie" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="80" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SelectRange_Click" ToolTip.Tip="Obiekty w zasięgu od klikniętego punktu">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="◎" FontSize="20" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="W zasięgu" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel VerticalAlignment="Center" Margin="6,0,0,0" Spacing="2">
+                                    <TextBlock Text="Zasięg [m]" FontSize="10" Foreground="Gray"/>
+                                    <NumericUpDown Width="90" Minimum="0.1" Maximum="100000"
+                                                   Increment="1" FormatString="0.###"
+                                                   Value="{Binding RangeDistanceMeters}"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Zapytania" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ExportCsv_Click" ToolTip.Tip="Eksport tabeli wyników do CSV">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="CSV" FontSize="16" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Eksport" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ExportXlsx_Click" ToolTip.Tip="Eksport tabeli wyników do XLSX">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="XLSX" FontSize="16" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="Eksport" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SaveLayer_Click" ToolTip.Tip="Zapisz wyróżnione wyniki jako warstwę w rysunku projektu">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="💾" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Warstwa" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ClearResults_Click">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⌫" FontSize="18" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="Wyczyść" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Wyniki" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
                 </StackPanel>
             </ScrollViewer>
         </Border>
 
-        <!-- OBSZAR ROBOCZY -->
-        <Border Grid.Row="1" Background="#241E2D"> <!-- Fioletowe tło -->
-            <TextBlock Text="[ Obszar roboczy ANALIZ PRZESTRZENNYCH ]" 
-                       Foreground="DimGray" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="20"/>
+        <Grid Grid.Row="1" ColumnDefinitions="*,340">
+            <Border Grid.Column="0" Background="#1A2430">
+                <ctrl:AnalysisMapCanvasControl x:Name="MapCanvas"/>
+            </Border>
+
+            <Border Grid.Column="1" Background="#141416" BorderBrush="#333" BorderThickness="1,0,0,0" Padding="10">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
+                        <TextBlock Text="Wyniki analiz" FontWeight="Bold" Foreground="White"/>
+                        <TextBlock Text="{Binding CrsText}" Foreground="Gray" FontSize="11"/>
+                        <TextBlock Text="{Binding ScaleText}" Foreground="Gray" FontSize="11"/>
+                        <TextBlock Text="{Binding SummaryText}" TextWrapping="Wrap" Foreground="#FFD54F" FontSize="12"/>
+                    </StackPanel>
+                    <ListBox ItemsSource="{Binding Results}"
+                             SelectedItem="{Binding SelectedResult}"
+                             Background="Transparent">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="analysis:AnalysisResultRow">
+                                <Border Padding="6,4" Margin="0,1"
+                                        BorderBrush="#333" BorderThickness="0,0,0,1">
+                                    <StackPanel Spacing="2">
+                                        <Grid ColumnDefinitions="Auto,*">
+                                            <TextBlock Text="{Binding Category}" Foreground="#90CAF9" FontSize="11" Margin="0,0,8,0"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Name}" Foreground="White" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                        </Grid>
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="{Binding Value}" Foreground="#FFD54F" FontSize="13"/>
+                                            <TextBlock Text="{Binding Unit}" Foreground="Gray" FontSize="12" VerticalAlignment="Bottom"/>
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding Details}" Foreground="#78909C" FontSize="10" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="2" Background="#121214" BorderBrush="#333" BorderThickness="0,1,0,0" Padding="10,6">
+            <TextBlock Text="{Binding StatusMessage}" Foreground="#B0BEC5" FontSize="12"/>
         </Border>
     </Grid>
 </UserControl>

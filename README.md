@@ -29,6 +29,10 @@ Używamy biblioteki [ACadSharp](https://github.com/DomCR/ACadSharp) (cross-platf
 
 Przy eksporcie / konwersji DXF/DWG wybierz wersję AutoCAD (panel boczny lub dialog eksportu punktów): m.in. **2015** (AC1027), **2018** / **2020** (AC1032). Zapis DWG w wersji 2007 (AC1021) nie jest wspierany przez ACadSharp — wtedy wybierz DXF albo inną wersję.
 
+## Analizy przestrzenne (0.2.x)
+
+Moduł **Analizy przestrzenne** (od `0.2.0`) korzysta z rysunku projektu i punktów Obliczeń: pomiary długości/powierzchni/obwodu, **raport działek**, zapytania (najbliższy punkt, obiekty w poligonie / w zasięgu), tabela wyników z eksportem CSV/XLSX oraz zapis warstwy wynikowej na mapę.
+
 ## Skanery 3D / chmury punktów (0.3.x)
 
 Moduł **Skanery** (oraz podgląd w **Modelowanie 3D**) obsługuje duże chmury z naciskiem na płynność: oktree LOD, culling widoku, soft-Z, progressive stream i budżet punktów na klatkę. Opcjonalne przerzedzanie wyświetlania (co *n*-ty punkt, bazowo `n=1000`) jest dostępne dopiero jako dodatkowy filtr.
