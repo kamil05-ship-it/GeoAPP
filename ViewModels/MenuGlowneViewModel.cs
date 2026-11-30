@@ -263,26 +263,44 @@ public void SelectWindowResolution(string? value)
                 ? LocalizationService.Translate("Bez limitu")
                 : $"{GpuComputeLimitPercent}%";
 
-    public System.Collections.ObjectModel.ObservableCollection<string> ComputeBackendOptions { get; } = new()
+    public ObservableCollection<ComputeModeOption> ComputeBackendOptions { get; } = new()
     {
-        "auto", "opencl", "dx12", "cpu"
+        new()
+        {
+            Id = "native",
+            Label = "Natywny (OpenCL)",
+            Description = "Najszybszy na RX 6700 XT — AMD APP gfx1031. Realne GPU, nie emulator."
+        },
+        new()
+        {
+            Id = "emu",
+            Label = "Emulacja (DX12)",
+            Description = "ComputeSharp DX12 — najlepsza ścieżka przenośna (AMD/NVIDIA/Intel; WARP gdy brak GPU)."
+        }
     };
 
-    public string SelectedComputeBackend
+    public ComputeModeOption? SelectedComputeBackend
     {
-        get => string.IsNullOrWhiteSpace(_settings.ComputeBackend) ? "auto" : _settings.ComputeBackend;
+        get
+        {
+            string id = GeoAPP.Services.PointCloud.ComputeResourceBudget.NormalizeMode(_settings.ComputeBackend);
+            return ComputeBackendOptions.FirstOrDefault(o => o.Id == id) ?? ComputeBackendOptions[0];
+        }
         set
         {
-            string v = string.IsNullOrWhiteSpace(value) ? "auto" : value.Trim().ToLowerInvariant();
-            if (_settings.ComputeBackend == v) return;
-            _settings.ComputeBackend = v;
+            if (value is null) return;
+            string id = GeoAPP.Services.PointCloud.ComputeResourceBudget.NormalizeMode(value.Id);
+            if (_settings.ComputeBackend == id) return;
+            _settings.ComputeBackend = id;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(ComputeBackendHint));
             QueueSettingsSave();
         }
     }
 
     public string ComputeBackendHint =>
-        "auto = kalibracja OpenCL/DX12 vs CPU na starcie joba. opencl = AMD APP (RX 6700 XT gfx1031). dx12 = ComputeSharp. cpu = tylko Parallel.";
+        SelectedComputeBackend?.Description
+        ?? "Wybierz Natywny (OpenCL) lub Emulację (DX12).";
 
     public int GpuMaxFps
     {
@@ -539,10 +557,11 @@ public void SelectWindowResolution(string? value)
         _settings.CpuLimitPercent = Math.Clamp(_settings.CpuLimitPercent, 1, 100);
         _settings.RamLimitGb = Math.Clamp(_settings.RamLimitGb, 0, RamLimitMaxGb);
         _settings.GpuComputeLimitPercent = Math.Clamp(_settings.GpuComputeLimitPercent, 0, 100);
-        if (string.IsNullOrWhiteSpace(_settings.ComputeBackend))
-            _settings.ComputeBackend = "auto";
+        _settings.ComputeBackend = GeoAPP.Services.PointCloud.ComputeResourceBudget.NormalizeMode(_settings.ComputeBackend);
         _settings.GpuMaxFps = Math.Clamp(_settings.GpuMaxFps, 1, 500);
         try { GeoAPP.Services.PointCloud.ComputeResourceBudget.ApplyFromSettings(_settings); } catch { /* ignore */ }
+        OnPropertyChanged(nameof(SelectedComputeBackend));
+        OnPropertyChanged(nameof(ComputeBackendHint));
         _windowResolution = $"{_settings.WindowWidth:0} x {_settings.WindowHeight:0}";
         if (!WindowResolutionPresets.Contains(_windowResolution))
         {

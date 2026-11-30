@@ -13,8 +13,11 @@ public class AppSettings
     public int RamLimitGb { get; set; } = 0;        // 0 = Max dostępny (soft budget punktów)
     /// <summary>0 = wyłącz GPU compute (CPU only); 100 = pełny OpenCL/DX12.</summary>
     public int GpuComputeLimitPercent { get; set; } = 100;
-    /// <summary>auto | opencl | dx12 | cpu</summary>
-    public string ComputeBackend { get; set; } = "auto";
+    /// <summary>
+    /// Tryb compute: <c>native</c> (OpenCL — najlepszy na AMD) lub <c>emu</c> (DX12 ComputeSharp).
+    /// Legacy: auto/opencl → native, dx12 → emu, cpu → cpu.
+    /// </summary>
+    public string ComputeBackend { get; set; } = "native";
     public int GpuMaxFps { get; set; } = 60;
     public bool IsGpuFpsLimitEnabled { get; set; } = true;
     public bool IsVSyncEnabled { get; set; } = false;

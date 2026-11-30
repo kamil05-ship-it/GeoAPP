@@ -124,10 +124,16 @@
                                                 Value="{Binding GpuComputeLimitPercent, Mode=TwoWay}"/>
                                     </Grid>
 
-                                    <TextBlock Foreground="LightGray" Text="Backend compute"/>
+                                    <TextBlock Foreground="LightGray" Text="Tryb GPU compute (2 opcje)"/>
                                     <ComboBox ItemsSource="{Binding ComputeBackendOptions}"
                                               SelectedItem="{Binding SelectedComputeBackend, Mode=TwoWay}"
-                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Label}"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
                                     <TextBlock FontSize="12" Foreground="DimGray" TextWrapping="Wrap"
                                                Text="{Binding ComputeBackendHint}"/>
 
@@ -142,7 +148,7 @@
                                               Foreground="LightGray"/>
 
                                     <TextBlock FontSize="12" Foreground="DimGray" TextWrapping="Wrap"
-                                               Text="CPU % ogranicza MaxDegreeOfParallelism. RAM GB to soft budget punktów w jobach. GPU compute 0% = tylko CPU; 100% = pełny OpenCL (AMD APP) / DX12. Viewport FPS/V-Sync osobno."/>
+                                               Text="Natywny = OpenCL (zwycięzca A/B na tym PC). Emulacja = DX12 ComputeSharp (najlepszy przenośny / WARP). CPU/RAM suwaki jak wyżej; GPU 0% wyłącza compute."/>
                                 </StackPanel>
                             </Border>
 

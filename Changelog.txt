@@ -13,6 +13,8 @@ Nowości w wersji 0.7.2:
 • Klasyfikacja: równoległy BuildMinZDem + Parallel Hybrid + HAG DX12; harness tools/Phase1Cycles
 • GPU multi-backend: OpenCL (AMD APP gfx1031) + DX12; auto-kalibracja; limity CPU/RAM/GPU compute w Ustawieniach
 • ComputeResourceBudget egzekwuje suwaki; backend auto|opencl|dx12|cpu; HIP/ZLUDA opcjonalnie (installer lokalny)
+• GPU: 2 tryby w Ustawieniach — Natywny (OpenCL) vs Emulacja (DX12); limity CPU/RAM/GPU
+• ComputeResourceBudget; domyślnie Natywny (zwycięzca A/B na RX 6700 XT); HIP/ZLUDA opcjonalnie
 • ContinuousScan: równoległy LAZ + FilterRange; ICP normals cache; Phase1Cycles --resource-ab / --gpu-ab
 • Klasyfikacja: równoległy DEM + Hybrid + HAG DX12
 

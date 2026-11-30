@@ -12,11 +12,10 @@ namespace GeoAPP.Services.PointCloud;
 /// <summary>
 /// Backend obliczeń na chmurze (transformacje / warpy).
 ///
-/// GPU (0.7.2+):
-/// - Windows: OpenCL (AMD APP / NVIDIA / Intel) + DX12 ComputeSharp.
-/// - Auto-kalibracja: jeśli GPU &lt; CPU na rigid transform → zostaje CPU Parallel.
-/// - ZLUDA/CUDA wymagają HIP SDK + kerneli CUDA — na tym PC HIP nieobecny; OpenCL jest natywne.
-/// - Linux RID: CPU Parallel.
+/// GPU (0.7.2+): dwa tryby użytkownika —
+/// - <b>native</b> = OpenCL (AMD APP gfx1031 itd.) — zwycięzca A/B na RX 6700 XT;
+/// - <b>emu</b> = DX12 ComputeSharp (przenośny; WARP gdy brak GPU).
+/// Linux RID: CPU Parallel.
 /// </summary>
 public static class PointCloudCompute
 {
@@ -93,14 +92,28 @@ public static class PointCloudCompute
         {
             if (_calibrated) return;
 #if GEOAPP_GPU_DX12
-            if (PreferredBackend == GpuBackendKind.OpenCl && PointCloudGpuOpenCl.IsAvailable)
-                _chosen = GpuBackendKind.OpenCl;
-            else if (PreferredBackend == GpuBackendKind.Dx12 && PointCloudGpuDx12.IsAvailable)
-                _chosen = GpuBackendKind.Dx12;
-            else if (PreferredBackend == GpuBackendKind.Cpu || ForceCpu)
+            if (ForceCpu || PreferredBackend == GpuBackendKind.Cpu)
                 _chosen = GpuBackendKind.Cpu;
+            else if (PreferredBackend == GpuBackendKind.OpenCl)
+            {
+                // Natywny: OpenCL → ewentualnie DX12 → CPU
+                if (PointCloudGpuOpenCl.IsAvailable) _chosen = GpuBackendKind.OpenCl;
+                else if (PointCloudGpuDx12.IsAvailable) _chosen = GpuBackendKind.Dx12;
+                else _chosen = GpuBackendKind.Cpu;
+            }
+            else if (PreferredBackend == GpuBackendKind.Dx12)
+            {
+                // Emulacja/przenośny: DX12 (WARP gdy brak GPU) → CPU
+                if (PointCloudGpuDx12.IsAvailable) _chosen = GpuBackendKind.Dx12;
+                else _chosen = GpuBackendKind.Cpu;
+            }
             else
-                _chosen = CalibrateAuto();
+            {
+                // legacy Auto → native OpenCL first
+                if (PointCloudGpuOpenCl.IsAvailable) _chosen = GpuBackendKind.OpenCl;
+                else if (PointCloudGpuDx12.IsAvailable) _chosen = GpuBackendKind.Dx12;
+                else _chosen = GpuBackendKind.Cpu;
+            }
 #else
             _chosen = GpuBackendKind.Cpu;
 #endif
@@ -108,69 +121,6 @@ public static class PointCloudCompute
             _calibrated = true;
         }
     }
-
-#if GEOAPP_GPU_DX12
-    /// <summary>Krótki microbench 200k pkt — wybór OpenCL / DX12 / CPU.</summary>
-    static GpuBackendKind CalibrateAuto()
-    {
-        var cloud = new PointCloudBuffer { Name = "calib" };
-        var rng = new Random(3);
-        for (int i = 0; i < 200_000; i++)
-            cloud.AddWorldPoint(rng.NextDouble() * 40, rng.NextDouble() * 40, rng.NextDouble() * 5);
-        var pose = PointCloudIcp.RigidTransform.FromYawPitchRoll(0.1, 0.02, -0.01, 1, -1, 0.2);
-
-        double cpuMs = TimeCpu(cloud, pose);
-        double oclMs = PointCloudGpuOpenCl.IsAvailable ? TimeOpenCl(cloud, pose) : double.PositiveInfinity;
-        double dxMs = PointCloudGpuDx12.IsAvailable ? TimeDx12(cloud, pose) : double.PositiveInfinity;
-
-        // GPU musi wygrać o ≥5% — inaczej CPU (upload overhead).
-        double bestGpu = Math.Min(oclMs, dxMs);
-        if (bestGpu < cpuMs * 0.95)
-            return oclMs <= dxMs ? GpuBackendKind.OpenCl : GpuBackendKind.Dx12;
-        return GpuBackendKind.Cpu;
-    }
-
-    static double TimeCpu(PointCloudBuffer cloud, PointCloudIcp.RigidTransform pose)
-    {
-        var wx = new double[cloud.Count];
-        var wy = new double[cloud.Count];
-        var wz = new double[cloud.Count];
-        var sw = Stopwatch.StartNew();
-        Parallel.For(0, cloud.Count, i =>
-        {
-            double x = cloud.OriginX + cloud.X[i];
-            double y = cloud.OriginY + cloud.Y[i];
-            double z = cloud.OriginZ + cloud.Z[i];
-            pose.Apply(x, y, z, out wx[i], out wy[i], out wz[i]);
-        });
-        sw.Stop();
-        return sw.Elapsed.TotalMilliseconds;
-    }
-
-    static double TimeOpenCl(PointCloudBuffer cloud, PointCloudIcp.RigidTransform pose)
-    {
-        var wx = new double[cloud.Count];
-        var wy = new double[cloud.Count];
-        var wz = new double[cloud.Count];
-        PointCloudGpuOpenCl.TryRigidTransform(cloud, pose.Yaw, pose.Pitch, pose.Roll, pose.Tx, pose.Ty, pose.Tz, wx, wy, wz);
-        var sw = Stopwatch.StartNew();
-        bool ok = PointCloudGpuOpenCl.TryRigidTransform(cloud, pose.Yaw, pose.Pitch, pose.Roll, pose.Tx, pose.Ty, pose.Tz, wx, wy, wz);
-        sw.Stop();
-        return ok ? sw.Elapsed.TotalMilliseconds : double.PositiveInfinity;
-    }
-
-    static double TimeDx12(PointCloudBuffer cloud, PointCloudIcp.RigidTransform pose)
-    {
-        var wx = new double[cloud.Count];
-        var wy = new double[cloud.Count];
-        var wz = new double[cloud.Count];
-        PointCloudGpuDx12.TryRigidTransform(cloud, pose.Yaw, pose.Pitch, pose.Roll, pose.Tx, pose.Ty, pose.Tz, wx, wy, wz);
-        var sw = Stopwatch.StartNew();
-        bool ok = PointCloudGpuDx12.TryRigidTransform(cloud, pose.Yaw, pose.Pitch, pose.Roll, pose.Tx, pose.Ty, pose.Tz, wx, wy, wz);
-        sw.Stop();
-        return ok ? sw.Elapsed.TotalMilliseconds : double.PositiveInfinity;
-    }
-#endif
 
     public static PointCloudBuffer TransformParallel(
         PointCloudBuffer source,
@@ -249,21 +199,20 @@ public static class PointCloudCompute
         if (!ForceCpu && PreferredBackend != GpuBackendKind.Cpu && ComputeResourceBudget.AllowGpuCompute)
         {
             EnsureCalibrated();
-            usedGpu = _chosen switch
+            if (_chosen == GpuBackendKind.OpenCl || PreferredBackend == GpuBackendKind.OpenCl)
             {
-                GpuBackendKind.OpenCl => PointCloudGpuOpenCl.TryRigidTransform(
-                    src, pose.Yaw, pose.Pitch, pose.Roll, pose.Tx, pose.Ty, pose.Tz, wx, wy, wz, ct),
-                GpuBackendKind.Dx12 => PointCloudGpuDx12.TryRigidTransform(
-                    src, pose.Yaw, pose.Pitch, pose.Roll, pose.Tx, pose.Ty, pose.Tz, wx, wy, wz, ct),
-                _ => false
-            };
-            // Explicit preference still tries even if auto chose CPU
-            if (!usedGpu && PreferredBackend == GpuBackendKind.OpenCl)
                 usedGpu = PointCloudGpuOpenCl.TryRigidTransform(
                     src, pose.Yaw, pose.Pitch, pose.Roll, pose.Tx, pose.Ty, pose.Tz, wx, wy, wz, ct);
-            if (!usedGpu && PreferredBackend == GpuBackendKind.Dx12)
+                // native fallback → DX12 emu gdy OpenCL padnie
+                if (!usedGpu)
+                    usedGpu = PointCloudGpuDx12.TryRigidTransform(
+                        src, pose.Yaw, pose.Pitch, pose.Roll, pose.Tx, pose.Ty, pose.Tz, wx, wy, wz, ct);
+            }
+            else if (_chosen == GpuBackendKind.Dx12 || PreferredBackend == GpuBackendKind.Dx12)
+            {
                 usedGpu = PointCloudGpuDx12.TryRigidTransform(
                     src, pose.Yaw, pose.Pitch, pose.Roll, pose.Tx, pose.Ty, pose.Tz, wx, wy, wz, ct);
+            }
         }
 #endif
         if (!usedGpu)
