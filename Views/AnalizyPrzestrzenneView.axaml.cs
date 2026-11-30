@@ -59,9 +59,16 @@ public partial class AnalizyPrzestrzenneView : UserControl
         Vm.ToolMode = AnalysisToolMode.SelectWithinRange;
     }
 
+
+    private void Buffer_Click(object? sender, RoutedEventArgs e) => Vm?.RunBuffer();
+    private void Intersect_Click(object? sender, RoutedEventArgs e) => Vm?.RunIntersection();
+    private void Clip_Click(object? sender, RoutedEventArgs e) => Vm?.RunClip();
+    private void Union_Click(object? sender, RoutedEventArgs e) => Vm?.RunUnion();
+    private void Difference_Click(object? sender, RoutedEventArgs e) => Vm?.RunDifference();
+
     private void ClearResults_Click(object? sender, RoutedEventArgs e) => Vm?.ClearResults();
 
-    private void SaveLayer_Click(object? sender, RoutedEventArgs e) => Vm?.SaveResultLayerToDrawing();
+    private void SaveLayer_Click(object? sender, RoutedEventArgs e) => Vm?.SaveGeoprocessingLayerToDrawing();
 
     private async void ExportCsv_Click(object? sender, RoutedEventArgs e)
     {

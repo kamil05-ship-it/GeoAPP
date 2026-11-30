@@ -1,3 +1,15 @@
+Nowości w wersji 0.2.2 (Analizy — overlay):
+• Przecięcie warstw (intersection), clip do poligonu/zasięgu
+• Suma (union) i różnica (difference / erase) — Vector → Geoprocessing jak QGIS
+• Warstwa wynikowa w grupie „Wyniki analiz” + wyróżnienie na mapie
+• Smoke: przecięcie/clip/suma/różnica na poligonach testowych
+
+Nowości w wersji 0.2.1 (Analizy — bufory):
+• Bufory wokół punktu / linii / poligonu — jedna odległość (MVP QGIS Buffer)
+• Wejście: warstwy rysunku lub punkty projektu z Obliczeń; CRS z drawing.json
+• Panel Geoprocessing w Analizach (warstwa wejściowa / overlay, odległość)
+• Zapis warstwy wynikowej do projektu; tabela wyników + eksport CSV/XLSX (reuse 0.2.0)
+
 Nowości w wersji 0.2.0:
 • Moduł Analizy przestrzenne — start toru 0.2 (szkielet + pomiary + zapytania MVP)
 • Podpięcie rysunku projektu i punktów z Obliczeń; spójny CRS / jednostki; odświeżanie z archiwum
