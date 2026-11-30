@@ -134,7 +134,7 @@
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
-                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding BuildDenseCommand}"
                                         ToolTip.Tip="Dense MVS-lite → chmura + DSM + DTM + ortofoto">
                                     <StackPanel Spacing="2">
@@ -142,16 +142,64 @@
                                         <TextBlock Text="Dense" FontSize="10" Foreground="#CE93D8" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunQaCommand}"
+                                        ToolTip.Tip="QA: pokrycie / GSD / overlap / GCP / DSM↔osnowa">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="QA" FontSize="16" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Kontrola" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding PublishToProjectCommand}"
+                                        ToolTip.Tip="Orto → raster Rysowania; footprinty + trajektoria na mapie 2D">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🗺" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Do mapy" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="ExportProducts_Click"
-                                        ToolTip.Tip="Eksport LAZ / DSM / DTM / orto PNG+world / cameras.csv">
+                                        ToolTip.Tip="Eksport LAZ / GeoTIFF / orto / cameras / QA / mesh / plan">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="📤" FontSize="18" HorizontalAlignment="Center"/>
                                         <TextBlock Text="Eksport" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Produkty gęste" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Dense / QA / eksport" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding PlanFlightCommand}"
+                                        ToolTip.Tip="Planuj lot — siatka WP (szer.×wys.×H)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="✈️" FontSize="18" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="Planuj lot" FontSize="10" Foreground="#FFE082" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding BuildMeshCommand}"
+                                        ToolTip.Tip="Mesh lite z DSM → OBJ przy eksporcie">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="△" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Mesh" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel VerticalAlignment="Center" Spacing="2" Margin="4,0" MinWidth="70">
+                                    <TextBox Text="{Binding PlanWidth}" Height="22" FontSize="10"
+                                             ToolTip.Tip="Szerokość [m]" Background="#1A1F24" Foreground="White" BorderBrush="#333"/>
+                                    <TextBox Text="{Binding PlanHeight}" Height="22" FontSize="10"
+                                             ToolTip.Tip="Wysokość [m]" Background="#1A1F24" Foreground="White" BorderBrush="#333"/>
+                                    <TextBox Text="{Binding PlanAlt}" Height="22" FontSize="10"
+                                             ToolTip.Tip="H AGL [m]" Background="#1A1F24" Foreground="White" BorderBrush="#333"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Plan / mesh" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -283,6 +331,8 @@
                         <TextBlock Text="{Binding AlignSummary}" Foreground="#AED581" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding GcpSummary}" Foreground="#4FC3F7" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding DenseSummary}" Foreground="#CE93D8" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding QaSummary}" Foreground="#80CBC4" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding PlanSummary}" Foreground="#FFE082" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding MethodHint}" Foreground="#78909C" FontSize="10" TextWrapping="Wrap"/>
                         <TextBox Text="{Binding ReportText}" AcceptsReturn="True" IsReadOnly="True"
                                  Height="220" TextWrapping="Wrap"
@@ -300,7 +350,7 @@
 
         <Border Grid.Row="2" Background="#18181A" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="8,4">
             <TextBlock Foreground="#607D8B" FontSize="11"
-                       Text="Drony 0.4.2 — dense / DSM / DTM / ortofoto. QA / footprinty / plan lotu → 0.4.3+"/>
+                       Text="Drony 0.4.3 — QA / GeoTIFF / orto→mapa / footprinty / plan lotu / mesh / maski / MRK pełny"/>
         </Border>
     </Grid>
 </UserControl>

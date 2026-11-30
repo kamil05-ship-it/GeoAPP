@@ -142,26 +142,46 @@ public static class ExternalGnssReader
         return list;
     }
 
-    /// <summary>DJI MRK lite: kolumny indeks, czas[s], lat, lon, ellipsoidal height…</summary>
+    /// <summary>
+    /// DJI MRK: lite + pełny vendor (kierunki N/S/E/W, ellipsoidal H, stdDev, RTK flag gdy obecne).
+    /// Formaty: idx time lat lon alt | idx time lat N/S lon E/W … height …
+    /// </summary>
     private static IReadOnlyList<GnssSample> LoadMrk(string path)
     {
         var list = new List<GnssSample>();
         foreach (string raw in File.ReadAllLines(path))
         {
             string line = raw.Trim();
-            if (line.Length == 0 || line.StartsWith('#')) continue;
-            string[] parts = line.Split([',', '\t', ' '], StringSplitOptions.RemoveEmptyEntries);
+            if (line.Length == 0 || line.StartsWith('#') || line.StartsWith("//")) continue;
+            // DJI often uses commas; also support spaces/tabs
+            string[] parts = line.Contains(',')
+                ? line.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                : line.Split(['\t', ' '], StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 5) continue;
-            // Common DJI MRK: idx time lat_deg lat_dir lon_deg lon_dir ...
-            // Simplified numeric: idx time lat lon alt
+
             if (!double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double sec))
                 continue;
 
             int latIdx = 2, lonIdx = 3, altIdx = 4;
-            if (parts.Length >= 8
-                && (parts[3] is "N" or "S" or "n" or "s"))
+            bool hemi = parts.Length >= 8
+                        && parts[3] is "N" or "S" or "n" or "s"
+                        && (parts.Length <= 5 || parts[5] is "E" or "W" or "e" or "w"
+                            || parts.Length > 5);
+            if (hemi)
             {
-                latIdx = 2; lonIdx = 4; altIdx = 6;
+                latIdx = 2; lonIdx = 4;
+                // After lon hemisphere: often [6]=lon? no — lat, N, lon, E, then maybe std or height
+                // Classic: idx, time, lat, N, lon, E, std_lat?, std_lon?, std_h?, height...
+                altIdx = parts.Length >= 10 ? 9 : (parts.Length >= 7 ? 6 : 4);
+                // Prefer last numeric-looking height-ish column among trailing
+                for (int i = parts.Length - 1; i >= 6; i--)
+                {
+                    if (TryParseD(parts, i, out double cand) && Math.Abs(cand) < 20000 && Math.Abs(cand) > 0.5)
+                    {
+                        altIdx = i;
+                        break;
+                    }
+                }
             }
 
             if (!TryParseD(parts, latIdx, out double lat)) continue;
@@ -170,8 +190,23 @@ public static class ExternalGnssReader
             if (parts.Length > latIdx + 1 && parts[latIdx + 1] is "S" or "s") lat = -Math.Abs(lat);
             if (parts.Length > lonIdx + 1 && parts[lonIdx + 1] is "W" or "w") lon = -Math.Abs(lon);
 
+            // Skip clearly invalid geodesy
+            if (Math.Abs(lat) > 90 || Math.Abs(lon) > 180) continue;
+
             var t = DateTimeOffset.UnixEpoch.AddSeconds(sec);
-            list.Add(new GnssSample(parts[0], lat, lon, alt, t));
+            string key = parts[0];
+            // Prefer image-like key if present later
+            for (int i = parts.Length - 1; i >= 0; i--)
+            {
+                if (parts[i].Contains(".JPG", StringComparison.OrdinalIgnoreCase)
+                    || parts[i].Contains(".JPEG", StringComparison.OrdinalIgnoreCase)
+                    || parts[i].Contains(".DNG", StringComparison.OrdinalIgnoreCase))
+                {
+                    key = Path.GetFileName(parts[i]);
+                    break;
+                }
+            }
+            list.Add(new GnssSample(key, lat, lon, alt, t));
         }
         return list;
     }
