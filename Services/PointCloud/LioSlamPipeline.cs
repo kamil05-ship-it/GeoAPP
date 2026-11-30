@@ -16,7 +16,7 @@ public static class LioSlamPipeline
         PointCloudBuffer cloud,
         LioMethodId lioId,
         SlamMethodId slamId,
-        IProgress<string>? progress,
+        IProgress<PointCloudJobProgress>? progress,
         CancellationToken ct)
     {
         var lioOpt = PipelineMethodCatalog.FindLio(lioId);
@@ -27,12 +27,12 @@ public static class LioSlamPipeline
             $"LIO: {lioOpt.DisplayName}",
             $"SLAM: {slamOpt.DisplayName}"
         };
-        progress?.Report(log[0]);
-        progress?.Report(log[1]);
+        PointCloudProgress.Report(progress, log[0], 0.03, "mls");
+        PointCloudProgress.Report(progress, log[1], 0.04, "mls");
 
         var chunks = PointCloudProcessingPipeline.SplitStationsPublic(cloud, preferTime: true, profile.TargetChunkPoints);
         log.Add($"Okna odometrii: {chunks.Count}");
-        progress?.Report(log[^1]);
+        PointCloudProgress.Report(progress, log[^1], 0.06, "mls");
 
         var trajectory = new List<TrajectoryPose>(chunks.Count);
         var world = new PointCloudBuffer { Name = cloud.Name + "_mls", ScannerKind = ScannerKind.Mls };
@@ -46,7 +46,8 @@ public static class LioSlamPipeline
         for (int i = 0; i < chunks.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            progress?.Report($"LIO {lioOpt.ShortLabel}: okno {i + 1}/{chunks.Count}…");
+            double frac = 0.08 + 0.62 * ((i + 1) / (double)Math.Max(1, chunks.Count));
+            PointCloudProgress.Report(progress, $"LIO {lioOpt.ShortLabel}: okno {i + 1}/{chunks.Count}…", frac, "mls");
 
             var chunk = chunks[i];
             var delta = EstimateDelta(chunk, prevChunk, localMap, profile, abs, i);
@@ -78,9 +79,10 @@ public static class LioSlamPipeline
         // back-end SLAM
         ApplySlam(slamId, chunks, poseList, trajectory, log, progress, ct);
 
+        PointCloudProgress.Report(progress, "MLS: składanie chmury (CPU Parallel)…", 0.92, "mls");
         world = new PointCloudBuffer { Name = cloud.Name + "_mls", ScannerKind = ScannerKind.Mls };
         for (int i = 0; i < chunks.Count; i++)
-            PointCloudProcessingPipeline.AppendTransformedPublic(world, chunks[i], poseList[i]);
+            PointCloudProcessingPipeline.AppendTransformedPublic(world, chunks[i], poseList[i], ct);
         world.Trim();
         world.RecalculateBounds();
 
@@ -96,7 +98,7 @@ public static class LioSlamPipeline
             $"MLS · {lioOpt.ShortLabel} + {slamOpt.ShortLabel}: {chunks.Count} pose, RMSE≈{rmse:F3} m, pkt={world.Count}" +
             (lioOpt.IsRecommended && slamOpt.IsRecommended ? " · ★ zestaw zalecany" : "");
         log.Add(summary);
-        progress?.Report(summary);
+        PointCloudProgress.Report(progress, summary, 1, "mls");
 
         return new PointCloudProcessingResult
         {
@@ -180,8 +182,13 @@ public static class LioSlamPipeline
         List<TrajectoryPose> trajectory,
         List<string> log,
         IProgress<string>? progress,
-        CancellationToken ct) =>
-        ApplySlam(slamId, chunks, poses, trajectory, log, progress, ct);
+        CancellationToken ct)
+    {
+        IProgress<PointCloudJobProgress>? adapted = progress is null
+            ? null
+            : new Progress<PointCloudJobProgress>(p => progress.Report(p.Message));
+        ApplySlam(slamId, chunks, poses, trajectory, log, adapted, ct);
+    }
 
     private static void ApplySlam(
         SlamMethodId slamId,
@@ -189,7 +196,7 @@ public static class LioSlamPipeline
         List<PointCloudIcp.RigidTransform> poses,
         List<TrajectoryPose> trajectory,
         List<string> log,
-        IProgress<string>? progress,
+        IProgress<PointCloudJobProgress>? progress,
         CancellationToken ct)
     {
         switch (slamId)
@@ -204,17 +211,17 @@ public static class LioSlamPipeline
                 return;
 
             case SlamMethodId.GlobalIcpRefine:
-                progress?.Report("SLAM: global ICP refine…");
+                PointCloudProgress.Report(progress, "SLAM: global ICP refine…", 0.78, "slam");
                 GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: true);
                 break;
 
             case SlamMethodId.HierarchicalMultiView:
-                progress?.Report("SLAM: hierarchiczny multi-view…");
+                PointCloudProgress.Report(progress, "SLAM: hierarchiczny multi-view…", 0.78, "slam");
                 HierarchicalRefine(chunks, poses, trajectory, log, ct);
                 break;
 
             case SlamMethodId.SessionHdMappingStyle:
-                progress?.Report("SLAM: session HDMapping-style…");
+                PointCloudProgress.Report(progress, "SLAM: session HDMapping-style…", 0.78, "slam");
                 for (int i = 0; i < poses.Count; i++)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -226,7 +233,7 @@ public static class LioSlamPipeline
                 break;
 
             default: // PoseGraphBatch ★
-                progress?.Report("SLAM: pose-graph + batch…");
+                PointCloudProgress.Report(progress, "SLAM: pose-graph + batch…", 0.78, "slam");
                 for (int i = 0; i < poses.Count; i++)
                 {
                     ct.ThrowIfCancellationRequested();

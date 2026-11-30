@@ -30,7 +30,7 @@ public static class TlsTargetAligner
         IReadOnlyList<PointCloudBuffer> stations,
         IReadOnlyList<TlsSurveyTarget> targets,
         bool polishWithIcp = true,
-        IProgress<string>? progress = null,
+        IProgress<PointCloudJobProgress>? progress = null,
         CancellationToken ct = default)
     {
         return await Task.Run(() => Align(stations, targets, polishWithIcp, progress, ct), ct)
@@ -41,7 +41,7 @@ public static class TlsTargetAligner
         IReadOnlyList<PointCloudBuffer> stations,
         IReadOnlyList<TlsSurveyTarget> targets,
         bool polishWithIcp = true,
-        IProgress<string>? progress = null,
+        IProgress<PointCloudJobProgress>? progress = null,
         CancellationToken ct = default)
     {
         if (stations.Count == 0)
@@ -52,7 +52,7 @@ public static class TlsTargetAligner
         var log = new List<string>();
         var byStation = targets.GroupBy(t => t.StationIndex).ToDictionary(g => g.Key, g => g.ToList());
         log.Add($"TLS tarcze: {targets.Count} pomiarów na {byStation.Count} stanowiskach");
-        progress?.Report(log[^1]);
+        PointCloudProgress.Report(progress, log[^1], 0.05, "tls-targets");
 
         var poses = new SimilarityTransform3D[stations.Count];
         poses[0] = SimilarityTransform3D.Identity;
@@ -64,7 +64,7 @@ public static class TlsTargetAligner
         for (int i = 1; i < stations.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            progress?.Report($"TLS tarcze: stanowisko {i + 1}/{stations.Count}…");
+            PointCloudProgress.Report(progress, $"TLS tarcze: stanowisko {i + 1}/{stations.Count}…", 0.1 + 0.7 * ((i + 1) / (double)Math.Max(1, stations.Count)), "tls-targets");
 
             if (!byStation.TryGetValue(0, out var anchorTargets) || !byStation.TryGetValue(i, out var stTargets))
             {
@@ -125,7 +125,7 @@ public static class TlsTargetAligner
 
         if (polishWithIcp && stations.Count >= 2)
         {
-            progress?.Report("TLS tarcze: ICP polish względem kotwicy…");
+            PointCloudProgress.Report(progress, "TLS tarcze: ICP polish względem kotwicy…", 0.85, "tls-targets");
             for (int i = 1; i < stations.Count; i++)
             {
                 var moved = TransformStation(stations[i], poses[i]);
@@ -184,7 +184,7 @@ public static class TlsTargetAligner
             $"TLS tarcze: {stations.Count} stacji, {targets.Count} pomiarów, RMSE≈{meanRmse:F4} m" +
             (absolute.HasValue ? $", georef s={absolute.Value.Scale:F8}" : "");
         log.Add(summary);
-        progress?.Report(summary);
+        PointCloudProgress.Report(progress, summary, 1, "tls-targets");
 
         return new Result
         {

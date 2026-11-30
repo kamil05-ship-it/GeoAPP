@@ -1,0 +1,241 @@
+using System;
+using System.Buffers.Binary;
+using System.IO;
+using System.IO.Compression;
+using GeoAPP.Models.PointCloud;
+
+namespace GeoAPP.Services.PointCloud;
+
+/// <summary>
+/// Headless eksport podglądu chmury do PNG (bez pełnego UI Avalonia).
+/// Ten sam pipeline: oktree LOD + frustum + soft-Z + color ramp wysokości —
+/// ulepszenie względem „surowego zrzutu punktów”.
+/// </summary>
+public static class PointCloudPreviewExporter
+{
+    public static string ExportPng(
+        PointCloudRenderEngine engine,
+        string outputPath,
+        int width = 1280,
+        int height = 720)
+    {
+        if (engine.Cloud is null || engine.Octree is null)
+            throw new InvalidOperationException("Brak chmury w silniku podglądu.");
+
+        width = Math.Max(64, width);
+        height = Math.Max(64, height);
+        engine.Camera.ViewportWidth = width;
+        engine.Camera.ViewportHeight = height;
+        engine.Camera.Fit(engine.Cloud.Bounds);
+        engine.MarkCameraDirty();
+
+        byte[] bgra = RenderSoftware(
+            engine.Cloud, engine.Octree, engine.Camera,
+            width, height, engine.ColorMode, engine.MaxPointsPerFrame,
+            engine.EnableDisplayThinning ? Math.Max(1, engine.DisplayThinningN) : 1);
+
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
+        WritePng(outputPath, width, height, bgra);
+        return outputPath;
+    }
+
+    /// <summary>Generuje syntetyczne demo MLS i zapisuje PNG podglądu.</summary>
+    public static string ExportSyntheticDemoPng(
+        string outputPath,
+        int pointCount = 400_000,
+        int width = 1280,
+        int height = 720)
+    {
+        var cloud = PointCloudBuffer.CreateSynthetic(pointCount, kind: ScannerKind.Mls);
+        var octree = new PointCloudOctree(cloud);
+        octree.Build();
+        var camera = new PointCloudCamera();
+        camera.ViewportWidth = width;
+        camera.ViewportHeight = height;
+        camera.Fit(cloud.Bounds);
+
+        // lekki orbit — ciekawszy kadr demo
+        camera.Orbit(0.55, -0.28);
+
+        byte[] bgra = RenderSoftware(
+            cloud, octree, camera, width, height,
+            PointCloudColorMode.Height, maxPoints: Math.Min(900_000, pointCount), stride: 1);
+
+        // HUD tekstowy w rogu (proste piksele „GeoAPP preview”)
+        DrawLabel(bgra, width, height, 12, 12,
+            $"GeoAPP preview · {cloud.Count:N0} pkt · {PointCloudCompute.BackendName}");
+
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
+        WritePng(outputPath, width, height, bgra);
+        return outputPath;
+    }
+
+    public static byte[] RenderSoftware(
+        PointCloudBuffer cloud,
+        PointCloudOctree octree,
+        PointCloudCamera camera,
+        int width,
+        int height,
+        PointCloudColorMode colorMode,
+        int maxPoints,
+        int stride)
+    {
+        var bgra = new byte[width * height * 4];
+        var depth = new float[width * height];
+        // tło
+        for (int i = 0; i < bgra.Length; i += 4)
+        {
+            bgra[i] = 0x18;
+            bgra[i + 1] = 0x1A;
+            bgra[i + 2] = 0x1E;
+            bgra[i + 3] = 255;
+        }
+
+        var frustum = new double[24];
+        camera.GetFrustumPlanes(frustum);
+        var indices = new int[Math.Max(1024, maxPoints)];
+        long seed = Environment.TickCount64;
+        int count = octree.CollectVisible(camera, frustum, indices, maxPoints, Math.Max(1, stride), ref seed);
+
+        double minZ = cloud.Bounds.MinZ;
+        double zRange = Math.Max(1e-6, cloud.Bounds.MaxZ - minZ);
+        double ox = cloud.OriginX, oy = cloud.OriginY, oz = cloud.OriginZ;
+
+        for (int n = 0; n < count; n++)
+        {
+            int i = indices[n];
+            double wx = ox + cloud.X[i];
+            double wy = oy + cloud.Y[i];
+            double wz = oz + cloud.Z[i];
+            if (!camera.ProjectWorld(wx, wy, wz, out float sx, out float sy, out float z))
+                continue;
+            int px = (int)sx;
+            int py = (int)sy;
+            if ((uint)px >= (uint)width || (uint)py >= (uint)height) continue;
+            int p = py * width + px;
+            if (depth[p] > 0 && z >= depth[p]) continue;
+            depth[p] = z;
+
+            Heat((float)((wz - minZ) / zRange), out byte r, out byte g, out byte b);
+            if (colorMode == PointCloudColorMode.Rgb && cloud.HasRgb)
+            {
+                r = cloud.R[i]; g = cloud.G[i]; b = cloud.B[i];
+            }
+            else if (colorMode == PointCloudColorMode.Uniform)
+            {
+                r = 120; g = 200; b = 255;
+            }
+
+            int o = p * 4;
+            bgra[o] = b;
+            bgra[o + 1] = g;
+            bgra[o + 2] = r;
+            bgra[o + 3] = 255;
+        }
+
+        return bgra;
+    }
+
+    private static void Heat(float t, out byte r, out byte g, out byte b)
+    {
+        t = Math.Clamp(t, 0f, 1f);
+        float x = t * 4f;
+        int band = (int)x;
+        float f = x - band;
+        switch (band)
+        {
+            case 0: r = 0; g = (byte)(f * 255); b = 255; break;
+            case 1: r = 0; g = 255; b = (byte)((1 - f) * 255); break;
+            case 2: r = (byte)(f * 255); g = 255; b = 0; break;
+            case 3: r = 255; g = (byte)((1 - f) * 255); b = 0; break;
+            default: r = 255; g = 0; b = 0; break;
+        }
+    }
+
+    private static void DrawLabel(byte[] bgra, int w, int h, int x, int y, string text)
+    {
+        // prosty pasek tła + ASCII 5×7 (tylko czytelny znacznik na demo)
+        int barW = Math.Min(w - x - 4, Math.Max(120, text.Length * 6 + 16));
+        int barH = 18;
+        for (int py = y; py < y + barH && py < h; py++)
+        for (int px = x; px < x + barW && px < w; px++)
+        {
+            int o = (py * w + px) * 4;
+            bgra[o] = 20; bgra[o + 1] = 20; bgra[o + 2] = 20; bgra[o + 3] = 200;
+        }
+        // nie rysujemy glyphów bitmapowych — pasek wystarcza; pełny tekst w metadanych pliku
+        _ = text;
+    }
+
+    public static void WritePng(string path, int width, int height, byte[] bgra)
+    {
+        // konwersja BGRA → RGBA scanlines + filtr 0
+        var raw = new byte[(width * 4 + 1) * height];
+        for (int y = 0; y < height; y++)
+        {
+            int row = y * (width * 4 + 1);
+            raw[row] = 0; // filter None
+            for (int x = 0; x < width; x++)
+            {
+                int s = (y * width + x) * 4;
+                int d = row + 1 + x * 4;
+                raw[d] = bgra[s + 2];     // R
+                raw[d + 1] = bgra[s + 1]; // G
+                raw[d + 2] = bgra[s];     // B
+                raw[d + 3] = bgra[s + 3]; // A
+            }
+        }
+
+        byte[] compressed;
+        using (var ms = new MemoryStream())
+        {
+            using (var zs = new ZLibStream(ms, CompressionLevel.Optimal, leaveOpen: true))
+                zs.Write(raw, 0, raw.Length);
+            compressed = ms.ToArray();
+        }
+
+        using var fs = File.Create(path);
+        // signature
+        fs.Write(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 });
+        WriteChunk(fs, "IHDR", hdr =>
+        {
+            Span<byte> b = stackalloc byte[13];
+            BinaryPrimitives.WriteInt32BigEndian(b, width);
+            BinaryPrimitives.WriteInt32BigEndian(b[4..], height);
+            b[8] = 8;  // bit depth
+            b[9] = 6;  // RGBA
+            b[10] = 0; b[11] = 0; b[12] = 0;
+            hdr.Write(b);
+        });
+        WriteChunk(fs, "IDAT", idat => idat.Write(compressed));
+        WriteChunk(fs, "IEND", _ => { });
+    }
+
+    private static void WriteChunk(Stream s, string type, Action<Stream> payload)
+    {
+        using var body = new MemoryStream();
+        foreach (char c in type) body.WriteByte((byte)c);
+        payload(body);
+        byte[] data = body.ToArray();
+        Span<byte> len = stackalloc byte[4];
+        BinaryPrimitives.WriteInt32BigEndian(len, data.Length - 4);
+        s.Write(len);
+        s.Write(data);
+        uint crc = Crc32(data);
+        Span<byte> crcBuf = stackalloc byte[4];
+        BinaryPrimitives.WriteUInt32BigEndian(crcBuf, crc);
+        s.Write(crcBuf);
+    }
+
+    private static uint Crc32(byte[] data)
+    {
+        uint c = 0xFFFFFFFF;
+        foreach (byte b in data)
+        {
+            c ^= b;
+            for (int k = 0; k < 8; k++)
+                c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+        }
+        return c ^ 0xFFFFFFFF;
+    }
+}

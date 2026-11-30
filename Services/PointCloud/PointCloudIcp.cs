@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using GeoAPP.Models.PointCloud;
 using GeoAPP.Services;
 
@@ -9,6 +11,9 @@ namespace GeoAPP.Services.PointCloud;
 /// Lekki ICP point-to-point + point-to-plane (normals z PCA lokalnego).
 /// Wzorowany na metrykach HDMapping (wybór metryki ma największy wpływ),
 /// uproszczony do C# / DenseLinearAlgebra bez Eigen.
+///
+/// Correspondence search: Parallel.For (CPU). Pełne GPU kernels (ComputeSharp/OpenCL)
+/// celowo nie — patrz <see cref="PointCloudCompute"/>.
 /// </summary>
 public static class PointCloudIcp
 {
@@ -84,33 +89,35 @@ public static class PointCloudIcp
         double lastRmse = double.PositiveInfinity;
         int iters = 0;
 
+        double maxDist2 = voxelSize * voxelSize * 25;
         for (int iter = 0; iter < maxIterations; iter++)
         {
             iters = iter + 1;
-            var pairs = new List<(double sx, double sy, double sz, double dx, double dy, double dz, double nx, double ny, double nz)>(src.Count);
-            double rmseAcc = 0;
-            int used = 0;
+            var bag = new ConcurrentBag<(double sx, double sy, double sz, double dx, double dy, double dz, double nx, double ny, double nz, double dist2)>();
+            double curTx = tx, curTy = ty, curTz = tz, curYaw = yaw, curPitch = pitch, curRoll = roll;
 
-            for (int i = 0; i < src.Count; i++)
+            Parallel.For(0, src.Count, i =>
             {
                 double wx = src.OriginX + src.X[i];
                 double wy = src.OriginY + src.Y[i];
                 double wz = src.OriginZ + src.Z[i];
-                ApplyEuler(wx, wy, wz, tx, ty, tz, yaw, pitch, roll, out double sx, out double sy, out double sz);
+                ApplyEuler(wx, wy, wz, curTx, curTy, curTz, curYaw, curPitch, curRoll, out double sx, out double sy, out double sz);
                 if (!FindNearest(grid, dst, cell, sx, sy, sz, out int j, out double dist2))
-                    continue;
-                if (dist2 > voxelSize * voxelSize * 25) continue;
+                    return;
+                if (dist2 > maxDist2) return;
 
                 double dx = dst.OriginX + dst.X[j];
                 double dy = dst.OriginY + dst.Y[j];
                 double dz = dst.OriginZ + dst.Z[j];
                 EstimateNormal(grid, dst, cell, j, out double nx, out double ny, out double nz);
-                pairs.Add((sx, sy, sz, dx, dy, dz, nx, ny, nz));
-                rmseAcc += dist2;
-                used++;
-            }
+                bag.Add((sx, sy, sz, dx, dy, dz, nx, ny, nz, dist2));
+            });
 
+            var pairs = bag.ToArray();
+            int used = pairs.Length;
             if (used < 12) break;
+            double rmseAcc = 0;
+            for (int p = 0; p < used; p++) rmseAcc += pairs[p].dist2;
             double rmse = Math.Sqrt(rmseAcc / used);
             lastRmse = rmse;
 
@@ -119,11 +126,10 @@ public static class PointCloudIcp
             var b = new double[6];
             foreach (var p in pairs)
             {
-                double rx, ry, rz, residual;
                 if (pointToPlane)
                 {
-                    rx = p.nx; ry = p.ny; rz = p.nz;
-                    residual = (p.dx - p.sx) * p.nx + (p.dy - p.sy) * p.ny + (p.dz - p.sz) * p.nz;
+                    double rx = p.nx, ry = p.ny, rz = p.nz;
+                    double residual = (p.dx - p.sx) * p.nx + (p.dy - p.sy) * p.ny + (p.dz - p.sz) * p.nz;
                     // jacobians for [tx ty tz yaw pitch roll] under small-angle at point p.s
                     double j0 = rx, j1 = ry, j2 = rz;
                     double j3 = ry * p.sx - rx * p.sy; // d/dyaw approx around Z

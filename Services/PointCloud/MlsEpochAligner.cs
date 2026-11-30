@@ -29,7 +29,7 @@ public static class MlsEpochAligner
     public static async Task<EpochAlignmentResult> AlignAsync(
         PointCloudBuffer reference,
         PointCloudBuffer moving,
-        IProgress<string>? progress = null,
+        IProgress<PointCloudJobProgress>? progress = null,
         CancellationToken ct = default)
     {
         return await Task.Run(() => Align(reference, moving, progress, ct), ct).ConfigureAwait(false);
@@ -38,14 +38,14 @@ public static class MlsEpochAligner
     public static EpochAlignmentResult Align(
         PointCloudBuffer reference,
         PointCloudBuffer moving,
-        IProgress<string>? progress = null,
+        IProgress<PointCloudJobProgress>? progress = null,
         CancellationToken ct = default)
     {
         if (reference.Count < 100 || moving.Count < 100)
             throw new ArgumentException("Epoki MLS wymagają ≥ 100 punktów każda.");
 
         var log = new List<string>();
-        progress?.Report("MLS epoki: grube wyrównanie (centroid + PCA yaw)…");
+        PointCloudProgress.Report(progress, "MLS epoki: grube wyrównanie (centroid + PCA yaw)…", 0.1, "epochs");
 
         var refSamples = SampleWorld(reference, 4000);
         var movSamples = SampleWorld(moving, 4000);
@@ -85,18 +85,18 @@ public static class MlsEpochAligner
             Rmse = Math.Sqrt(Math.Max(0, bestScore))
         };
         log.Add($"Grube: yaw={bestYaw * 180 / Math.PI:F2}°, score={coarse.Rmse:F3} m");
-        progress?.Report(log[^1]);
+        PointCloudProgress.Report(progress, log[^1], 0.35, "epochs");
 
         ct.ThrowIfCancellationRequested();
-        var preAligned = moving.CloneTransformed((x, y, z) =>
+        var preAligned = PointCloudCompute.TransformParallel(moving, (x, y, z) =>
         {
             coarse.Apply(x, y, z, out double ox, out double oy, out double oz);
             return (ox, oy, oz);
-        });
+        }, progress, ct);
         preAligned.Name = moving.Name + "_epoch_pre";
         preAligned.ScannerKind = ScannerKind.Mls;
 
-        progress?.Report("MLS epoki: ICP dopracowanie…");
+        PointCloudProgress.Report(progress, "MLS epoki: ICP dopracowanie…", 0.55, "epochs");
         // dobór voxela — zbyt duży bywa niestabilny na gęstych epokach
         var fine = PointCloudIcp.Align(preAligned, reference, maxIterations: 30, voxelSize: 0.3, pointToPlane: true, maxSamples: 6000);
         foreach (double vox in new[] { 0.22, 0.28, 0.35 })
@@ -137,7 +137,7 @@ public static class MlsEpochAligner
         string summary =
             $"MLS epoki: Δ≈{meanDisp:F3} m, ICP RMSE={fine.Rmse:F4} m, yaw₀={bestYaw * 180 / Math.PI:F2}°";
         log.Add(summary);
-        progress?.Report(summary);
+        PointCloudProgress.Report(progress, summary, 1, "epochs");
 
         return new EpochAlignmentResult
         {
@@ -155,7 +155,7 @@ public static class MlsEpochAligner
     /// <summary>Łańcuch: epoki[0] = referencja, pozostałe wyrównaj do niej.</summary>
     public static EpochAlignmentResult AlignChain(
         IReadOnlyList<PointCloudBuffer> epochs,
-        IProgress<string>? progress = null,
+        IProgress<PointCloudJobProgress>? progress = null,
         CancellationToken ct = default)
     {
         if (epochs.Count < 2)
@@ -165,7 +165,7 @@ public static class MlsEpochAligner
         for (int i = 2; i < epochs.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
-            progress?.Report($"MLS epoki: wyrównanie epoki {i + 1}/{epochs.Count}…");
+            PointCloudProgress.Report(progress, $"MLS epoki: wyrównanie epoki {i + 1}/{epochs.Count}…", (i + 1) / (double)epochs.Count, "epochs");
             current = Align(epochs[0], epochs[i], progress, ct);
             AppendCloud(merged, current.AlignedMovingCloud);
         }

@@ -33,7 +33,7 @@ public static class PointCloudGeoreferencer
         ScannerKind kind = ScannerKind.Auto,
         IReadOnlyList<GroundControlPoint>? gnssAnchors = null,
         bool allowScale = true,
-        IProgress<string>? progress = null,
+        IProgress<PointCloudJobProgress>? progress = null,
         CancellationToken ct = default)
     {
         return await Task.Run(() => Apply(cloud, gcps, kind, gnssAnchors, allowScale, progress, ct), ct)
@@ -46,7 +46,7 @@ public static class PointCloudGeoreferencer
         ScannerKind kind = ScannerKind.Auto,
         IReadOnlyList<GroundControlPoint>? gnssAnchors = null,
         bool allowScale = true,
-        IProgress<string>? progress = null,
+        IProgress<PointCloudJobProgress>? progress = null,
         CancellationToken ct = default)
     {
         if (cloud.Count == 0)
@@ -59,7 +59,7 @@ public static class PointCloudGeoreferencer
             kind = PointCloudProcessingPipeline.DetectKind(cloud);
 
         var log = new List<string>();
-        progress?.Report($"Georef {kind}: przygotowanie…");
+        PointCloudProgress.Report(progress, $"Georef {kind}: przygotowanie…", 0.05, "georef");
 
         // strategiczne domyślne skalowanie
         bool scale = kind switch
@@ -104,7 +104,7 @@ public static class PointCloudGeoreferencer
         ct.ThrowIfCancellationRequested();
         var xf = UmeyamaSimilarity3D.Fit(pairs, allowScale: scale);
         log.Add(xf.Summary);
-        progress?.Report(xf.Summary);
+        PointCloudProgress.Report(progress, xf.Summary, 0.25, "georef");
 
         // residua per GCP
         var residuals = new List<(string Id, double ResidualMeters)>();
@@ -119,12 +119,12 @@ public static class PointCloudGeoreferencer
             log.Add($"GCP {g.Id}: residual={d:F4} m");
         }
 
-        progress?.Report($"Georef {kind}: transformacja {cloud.Count:N0} pkt…");
-        var geoCloud = cloud.CloneTransformed((x, y, z) =>
+        PointCloudProgress.Report(progress, $"Georef {kind}: transformacja {cloud.Count:N0} pkt…", 0.3, "georef");
+        var geoCloud = PointCloudCompute.TransformParallel(cloud, (x, y, z) =>
         {
             xf.Apply(x, y, z, out double ox, out double oy, out double oz);
             return (ox, oy, oz);
-        });
+        }, progress, ct);
         geoCloud.Name = cloud.Name + "_georef";
         geoCloud.ScannerKind = kind;
 
@@ -132,7 +132,7 @@ public static class PointCloudGeoreferencer
         string summary =
             $"Georef {kind}: {gcps.Count} GCP, RMSE={xf.Rmse:F4} m, s={xf.Scale:F8}";
         log.Add(summary);
-        progress?.Report(summary);
+        PointCloudProgress.Report(progress, summary, 1, "georef");
 
         return new Result
         {
