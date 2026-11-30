@@ -256,3 +256,53 @@ Assert(simp.Count <= dense.Count && simp.Count >= 2, $"simplify {dense.Count}→
 var smoothed = ContourService.SmoothPolylines(iso.Polylines, isoLayer.Id, 0.5);
 Assert(smoothed.Polylines.Count == iso.Polylines.Count, "smooth count");
 Console.WriteLine("TIN/CONTOUR-POLY/SMOOTH SMOKE PASSED");
+
+// --- 0.2.6 vector toolbox + select by location ---
+var vtDoc = DrawingDocument.CreateDefault();
+DrawingLayer va = vtDoc.Layers.First(l => l.GeometryKind == DrawingGeometryKind.Area || l.Name.Contains("Dział", StringComparison.OrdinalIgnoreCase));
+vtDoc.Entities.Add(new DrawingEntity
+{
+    Kind = DrawingEntityKind.Polygon, LayerId = va.Id,
+    Vertices = [new MapVertex(0, 0), new MapVertex(10, 0), new MapVertex(10, 10), new MapVertex(0, 10)]
+});
+vtDoc.Entities.Add(new DrawingEntity
+{
+    Kind = DrawingEntityKind.Polygon, LayerId = va.Id,
+    Vertices = [new MapVertex(8, 8), new MapVertex(18, 8), new MapVertex(18, 18), new MapVertex(8, 18)]
+});
+DrawingLayer outL = AnalysisResultStore.EnsureResultLayer(vtDoc, "DissolveOut", GeoprocessingOp.Union);
+var dissolved = VectorToolboxService.DissolveLayer(vtDoc, va.Id, outL.Id);
+Assert(dissolved.Entities.Count >= 1, "dissolve entities");
+var cents = VectorToolboxService.Centroids(vtDoc, va.Id, outL.Id);
+Assert(cents.Entities.Count == 2, $"centroids={cents.Entities.Count}");
+var bufDis = VectorToolboxService.BufferDissolved(vtDoc, va.Id, 1.0, outL.Id);
+Assert(bufDis.Entities.Count >= 1, "buffer dissolved");
+
+var ptDoc = DrawingDocument.CreateDefault();
+DrawingLayer ptLayer = ptDoc.Layers.First(l => l.GeometryKind == DrawingGeometryKind.Point || l.Name.Contains("Punkt", StringComparison.OrdinalIgnoreCase));
+foreach (var (x, y) in new[] { (0.0, 0.0), (10.0, 0.0), (5.0, 8.0), (2.0, 4.0) })
+{
+    ptDoc.Entities.Add(new DrawingEntity
+    {
+        Kind = DrawingEntityKind.Point, LayerId = ptLayer.Id,
+        Vertices = [new MapVertex(x, y)]
+    });
+}
+DrawingLayer meshL = AnalysisResultStore.EnsureResultLayer(ptDoc, "Mesh", GeoprocessingOp.Buffer);
+var del = VoronoiDelaunayService.DelaunayEdges(ptDoc, ptLayer.Id, meshL.Id);
+Assert(del.Entities.Count >= 3, $"delaunay edges={del.Entities.Count}");
+var vor = VoronoiDelaunayService.VoronoiCells(ptDoc, ptLayer.Id, meshL.Id);
+Assert(vor.Entities.Count >= 3, $"voronoi cells={vor.Entities.Count}");
+
+DrawingLayer lineL = AnalysisResultStore.EnsureResultLayer(vtDoc, "Lines", GeoprocessingOp.Buffer);
+vtDoc.Entities.Add(new DrawingEntity
+{
+    Kind = DrawingEntityKind.Polyline, LayerId = lineL.Id,
+    Vertices = [new MapVertex(0, 0), new MapVertex(10, 0), new MapVertex(10, 10)]
+});
+var dens = VectorToolboxService.DensifyLayer(vtDoc, lineL.Id, 2.0, outL.Id);
+Assert(dens.Entities.Count == 1 && dens.Entities[0].Vertices.Count > 3, "densify");
+var sel = SpatialSelectService.SelectByLocation(
+    vtDoc, va.Id, va.Id, SpatialSelectService.SelectMode.Intersect);
+Assert(sel.Rows.Count >= 1, "select intersect");
+Console.WriteLine("VECTOR-TOOLBOX/SELECT SMOKE PASSED");
