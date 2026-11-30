@@ -3,41 +3,240 @@
              xmlns:vm="using:GeoAPP.ViewModels"
              x:Class="GeoAPP.Views.OperatyView"
              x:DataType="vm:OperatyViewModel">
-    
-    <Grid RowDefinitions="Auto, *">
-        <!-- PASEK WSTĄŻKI: OPERATY -->
+
+    <Grid RowDefinitions="Auto,*,Auto">
+        <!-- WSTĄŻKA -->
         <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
             <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                 <StackPanel Orientation="Horizontal" Spacing="10">
 
-                    <!-- GRUPA: NARZĘDZIA GŁÓWNE -->
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
-                        <Grid RowDefinitions="*, Auto">
+                        <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
-                                <Button Background="Transparent" BorderThickness="0" Width="68" Height="68" CornerRadius="4">
-                                    <StackPanel VerticalAlignment="Center" Spacing="4">
-                                        <TextBlock Text="📄" FontSize="22" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="Nowy&#x0a;Operat" FontSize="10" TextAlignment="Center" Foreground="LightGray" LineHeight="12"/>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding CreateOperatCommand}"
+                                        ToolTip.Tip="Nowy operat z szablonu (osnowa / mapa / inwentaryzacja / fotogrametria)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📄" FontSize="20" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Nowy" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button Background="Transparent" BorderThickness="0" Width="68" Height="68" CornerRadius="4">
-                                    <StackPanel VerticalAlignment="Center" Spacing="4">
-                                        <TextBlock Text="🖨️" FontSize="22" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="Drukuj&#x0a;Raport" FontSize="10" TextAlignment="Center" Foreground="LightGray" LineHeight="12"/>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding SaveCurrentCommand}"
+                                        ToolTip.Tip="Zapisz operat w archiwum projektu (+ wersja)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="💾" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Zapisz" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding SetStatusCommand}"
+                                        ToolTip.Tip="Ustaw status: szkic / do podpisu / archiwum">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📌" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Status" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Dokumentacja" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Dokument" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding InsertFromCalculationsCommand}"
+                                        ToolTip.Tip="Wstaw protokół G-7 + wykaz punktów z Obliczeń">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="∑" FontSize="20" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="Z Obliczeń" FontSize="10" Foreground="#81C784" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding InsertFromDrawingCommand}"
+                                        ToolTip.Tip="Wstaw kompozycję mapy + tabelę działek z Rysowania">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🗺" FontSize="18" HorizontalAlignment="Center" Foreground="#64B5F6"/>
+                                        <TextBlock Text="Z Mapy" FontSize="10" Foreground="#64B5F6" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding InsertAnalysisTablesCommand}"
+                                        ToolTip.Tip="Wstaw tabele Analiz (działki + punkty)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📊" FontSize="18" HorizontalAlignment="Center" Foreground="#FFB74D"/>
+                                        <TextBlock Text="Z Analiz" FontSize="10" Foreground="#FFB74D" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Wstawki" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ExportPdfCommand}" ToolTip.Tip="Eksport PDF (MVP)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="PDF" FontSize="16" HorizontalAlignment="Center" FontWeight="Bold" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="Eksport" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ExportDocxCommand}" ToolTip.Tip="Eksport DOCX">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="DOCX" FontSize="14" HorizontalAlignment="Center" FontWeight="Bold" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Eksport" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ExportRtfCommand}" ToolTip.Tip="Eksport RTF">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="RTF" FontSize="14" HorizontalAlignment="Center" FontWeight="Bold"/>
+                                        <TextBlock Text="Eksport" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RefreshPreviewCommand}" ToolTip.Tip="Odśwież podgląd">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="👁" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Podgląd" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Eksport" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,0,0" Padding="0,0,0,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="96" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding SaveAsCustomTemplateCommand}"
+                                        ToolTip.Tip="Zapisz bieżący operat jako własny szablon">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📑" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Szablon" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Szablony" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
                 </StackPanel>
             </ScrollViewer>
         </Border>
 
-        <!-- OBSZAR ROBOCZY -->
-        <Border Grid.Row="1" Background="#1E222D"> <!-- Ciemno-granatowe tło -->
-            <TextBlock Text="[ Obszar roboczy OPERATÓW ]" 
-                       Foreground="DimGray" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="20"/>
+        <!-- TREŚĆ -->
+        <Grid Grid.Row="1" ColumnDefinitions="280,*,320" Background="#1E222D">
+            <!-- Lista operatów + kreator -->
+            <Border Grid.Column="0" BorderBrush="#333" BorderThickness="0,0,1,0" Padding="8">
+                <ScrollViewer>
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Archiwum operatów" Foreground="White" FontWeight="Bold"/>
+                        <TextBlock Text="{Binding ListSummary}" Foreground="Gray" FontSize="11"/>
+                        <ListBox ItemsSource="{Binding OperatItems}"
+                                 SelectedItem="{Binding SelectedOperat}"
+                                 MinHeight="120" MaxHeight="220"
+                                 Background="#16181E" Foreground="LightGray">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Display}" TextWrapping="Wrap" FontSize="11" Margin="2"/>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <TextBlock Text="Nowy operat" Foreground="White" FontWeight="Bold" Margin="0,8,0,0"/>
+                        <TextBlock Text="Typ" Foreground="Gray" FontSize="11"/>
+                        <ComboBox ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding SelectedType}" Width="240"/>
+                        <TextBlock Text="Tytuł" Foreground="Gray" FontSize="11"/>
+                        <TextBox Text="{Binding NewTitle}" Width="240"/>
+                        <TextBlock Text="Obiekt" Foreground="Gray" FontSize="11"/>
+                        <TextBox Text="{Binding NewObjectName}" Width="240"/>
+                        <TextBlock Text="Zleceniodawca" Foreground="Gray" FontSize="11"/>
+                        <TextBox Text="{Binding NewClient}" Width="240"/>
+                        <TextBlock Text="Wykonawca" Foreground="Gray" FontSize="11"/>
+                        <TextBox Text="{Binding NewContractor}" Width="240"/>
+                        <TextBlock Text="Data pomiaru" Foreground="Gray" FontSize="11"/>
+                        <TextBox Text="{Binding MetaSurveyDate}" Width="240"/>
+                        <TextBlock Text="CRS / H / skala" Foreground="Gray" FontSize="11"/>
+                        <TextBox Text="{Binding MetaCrs}" Width="240" PlaceholderText="CRS"/>
+                        <TextBox Text="{Binding MetaHeight}" Width="240" PlaceholderText="Układ wysokościowy"/>
+                        <TextBox Text="{Binding MetaScale}" Width="240" PlaceholderText="Skala mapy"/>
+                        <TextBlock Text="Status" Foreground="Gray" FontSize="11"/>
+                        <ComboBox ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding SelectedStatus}" Width="240"/>
+                        <TextBlock Text="Nazwa własnego szablonu" Foreground="Gray" FontSize="11" Margin="0,8,0,0"/>
+                        <TextBox Text="{Binding CustomTemplateName}" Width="240" PlaceholderText="np. Osnowa firmowa"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- Podgląd + edycja sekcji -->
+            <Grid Grid.Column="1" RowDefinitions="Auto,*,*" Margin="8">
+                <TextBlock Grid.Row="0" Text="Podgląd / sekcje" Foreground="White" FontWeight="Bold" Margin="0,0,0,6"/>
+                <Grid Grid.Row="1" ColumnDefinitions="200,*" Margin="0,0,0,8">
+                    <ListBox Grid.Column="0" ItemsSource="{Binding SectionItems}"
+                             SelectedItem="{Binding SelectedSection}"
+                             Background="#16181E" Foreground="LightGray" Margin="0,0,8,0">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Title}" TextWrapping="Wrap" FontSize="11" Margin="2"/>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel Grid.Column="1" Spacing="4">
+                        <TextBox Text="{Binding SelectedSectionTitle}" PlaceholderText="Tytuł sekcji"/>
+                        <TextBox Text="{Binding SelectedSectionBody}" AcceptsReturn="True" TextWrapping="Wrap"
+                                 MinHeight="100" Height="140"/>
+                        <Button Content="Zastosuj sekcję" Command="{Binding ApplySectionEditCommand}"
+                                HorizontalAlignment="Left" Padding="10,4"/>
+                    </StackPanel>
+                </Grid>
+                <TextBox Grid.Row="2" Text="{Binding PreviewText}" IsReadOnly="True"
+                         AcceptsReturn="True" TextWrapping="Wrap"
+                         FontFamily="Consolas,Courier New,monospace" FontSize="11"
+                         Background="#12141A" Foreground="#CFD8DC"/>
+            </Grid>
+
+            <!-- Załączniki + historia -->
+            <Border Grid.Column="2" BorderBrush="#333" BorderThickness="1,0,0,0" Padding="8">
+                <ScrollViewer>
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Załączniki" Foreground="White" FontWeight="Bold"/>
+                        <TextBox Text="{Binding AttachmentPath}" PlaceholderText="Ścieżka pliku"/>
+                        <TextBox Text="{Binding AttachmentCaption}" PlaceholderText="Opis / podpis"/>
+                        <Button Content="Dodaj załącznik" Command="{Binding AddAttachmentCommand}"
+                                HorizontalAlignment="Left" Padding="10,4"/>
+                        <ListBox ItemsSource="{Binding AttachmentItems}" MinHeight="80" MaxHeight="160"
+                                 Background="#16181E" Foreground="LightGray">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Display}" FontSize="11" Margin="2"/>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <TextBlock Text="Historia wersji" Foreground="White" FontWeight="Bold" Margin="0,12,0,0"/>
+                        <ItemsControl ItemsSource="{Binding VersionLines}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" Foreground="Gray" FontSize="11" Margin="0,2" TextWrapping="Wrap"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Foreground="#90A4AE" FontSize="11" Margin="0,16,0,0" TextWrapping="Wrap"
+                                   Text="Wskazówka: inspiracja C-Geo/Geonet — nie word-processor. Wstawki biorą dane z .prj (Obliczenia / Rysowanie / Analizy)."/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <!-- STATUS -->
+        <Border Grid.Row="2" Background="#14161C" Padding="10,6" BorderBrush="#333" BorderThickness="0,1,0,0">
+            <TextBlock Text="{Binding StatusText}" Foreground="#B0BEC5" FontSize="12" TextWrapping="Wrap"/>
         </Border>
     </Grid>
 </UserControl>

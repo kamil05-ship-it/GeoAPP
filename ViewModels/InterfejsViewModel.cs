@@ -255,6 +255,8 @@ public partial class InterfejsViewModel : ViewModelBase
                 ProjectArchiveStore.SaveModuleIndex(_aktualnaSciezkaPliku, SelectedModuleIndex);
                 if (CurrentView is RysowanieViewModel rysowanie)
                     rysowanie.SaveDrawing();
+                if (CurrentView is OperatyViewModel operaty)
+                    operaty.SaveToProject();
                 ProjectStatus = "";
                 Console.WriteLine($"Projekt zapisany pomyślnie w: {_aktualnaSciezkaPliku}");
                 IsSaveConfirmationVisible = true;
@@ -327,7 +329,7 @@ public partial class InterfejsViewModel : ViewModelBase
          rysowanie.RequestOpenAnalizyParcelReport = OpenAnalizyParcelReportFromDrawing;
          CurrentView = rysowanie;
      }
-     else if (index == 2) CurrentView = new OperatyViewModel();
+     else if (index == 2) CurrentView = new OperatyViewModel(_aktualnaSciezkaPliku);
      else if (index == 3) CurrentView = new AnalizyPrzestrzenneViewModel(_aktualnaSciezkaPliku);
      else if (index == 4) CurrentView = new SkaneryViewModel(_aktualnaSciezkaPliku);
      else if (index == 5) CurrentView = new DronyViewModel(_aktualnaSciezkaPliku);

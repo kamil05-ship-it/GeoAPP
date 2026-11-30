@@ -8,8 +8,10 @@ using System.Text.Json;
 using GeoAPP.Models;
 using GeoAPP.Models.Drawing;
 using GeoAPP.Models.Drone;
+using GeoAPP.Models.Operaty;
 using GeoAPP.Services.Drawing;
 using GeoAPP.Services.Drone;
+using GeoAPP.Services.Operaty;
 using SharpCompress.Archives;
 using SharpCompress.Common;
 using SharpCompress.Writers;
@@ -25,6 +27,8 @@ public static class ProjectArchiveStore
     private const string DroneFlightEntryName = DroneFlightSessionStore.EntryName;
     public const string ScanningIndexEntryName = "scanning/index.json";
     public const string ScanningCloudsPrefix = "scanning/clouds/";
+    public const string OperatyIndexEntryName = OperatDocumentStore.IndexEntryName;
+    public const string OperatyDocumentsPrefix = OperatDocumentStore.DocumentsPrefix;
     private const string LegacyPointsMarker = "# GEOAPP_POINTS_V1";
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
@@ -80,6 +84,74 @@ public static class ProjectArchiveStore
         Dictionary<string, byte[]> entries = ReadEntries(projectPath);
         ReadState(entries);
         entries[DroneFlightEntryName] = DroneFlightSessionStore.Serialize(session);
+        WriteArchive(projectPath, entries);
+    }
+
+    public static OperatIndex ReadOperatIndex(string projectPath)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        if (!entries.TryGetValue(OperatyIndexEntryName, out byte[]? content) || content.Length == 0)
+            return new OperatIndex();
+        return OperatDocumentStore.DeserializeIndex(content);
+    }
+
+    public static OperatDocument? ReadOperatDocument(string projectPath, string id)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        OperatIndex index = OperatDocumentStore.DeserializeIndex(
+            entries.TryGetValue(OperatyIndexEntryName, out byte[]? idx) ? idx : null);
+        OperatIndexEntry? meta = index.Items.FirstOrDefault(i =>
+            i.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        if (meta is null || string.IsNullOrWhiteSpace(meta.EntryName))
+            return null;
+        if (!entries.TryGetValue(meta.EntryName, out byte[]? content) || content.Length == 0)
+            return null;
+        return OperatDocumentStore.Deserialize(content);
+    }
+
+    public static void SaveOperatDocument(string projectPath, OperatDocument doc)
+    {
+        if (string.IsNullOrWhiteSpace(projectPath) || !File.Exists(projectPath))
+            throw new FileNotFoundException("Brak otwartego pliku projektu (.prj).", projectPath);
+        if (string.IsNullOrWhiteSpace(doc.Id))
+            doc.Id = Guid.NewGuid().ToString("N");
+
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        OperatIndex index = OperatDocumentStore.DeserializeIndex(
+            entries.TryGetValue(OperatyIndexEntryName, out byte[]? idx) ? idx : null);
+
+        string entryName = OperatyDocumentsPrefix + doc.Id + ".json";
+        entries[entryName] = OperatDocumentStore.Serialize(doc);
+
+        OperatIndexEntry? existing = index.Items.FirstOrDefault(i =>
+            i.Id.Equals(doc.Id, StringComparison.OrdinalIgnoreCase));
+        if (existing is null)
+        {
+            index.Items.Add(new OperatIndexEntry
+            {
+                Id = doc.Id,
+                Title = doc.Title,
+                Type = doc.Type,
+                Status = doc.Status,
+                EntryName = entryName,
+                UpdatedAt = doc.UpdatedAt,
+                Version = doc.Version
+            });
+        }
+        else
+        {
+            existing.Title = doc.Title;
+            existing.Type = doc.Type;
+            existing.Status = doc.Status;
+            existing.EntryName = entryName;
+            existing.UpdatedAt = doc.UpdatedAt;
+            existing.Version = doc.Version;
+        }
+
+        entries[OperatyIndexEntryName] = OperatDocumentStore.SerializeIndex(index);
         WriteArchive(projectPath, entries);
     }
 

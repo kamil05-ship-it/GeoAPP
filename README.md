@@ -62,4 +62,8 @@ Import: **LAZ**/LAS, PLY, XYZ/PTS/TXT/CSV. Pipeline MLS / ALS / TLS (inspiracja 
 
 Moduł **Drony** (`0.4.0`): import zdjęć JPG/TIFF/PNG z **EXIF** i **GNSS** (GPS EXIF + opcjonalnie CSV/MRK), lista statusów, zapis sesji w projekcie (`drone-flight.json`), oraz **wyrównanie** ★ Hybrid (GNSS ENU + ORB-lite features → sparse cloud + kamery w viewportcie 3D). Inspiracja workflow OpenSfM/COLMAP/ODM — implementacja własna C#, nie port 1:1. GCP, dense/orto/DSM/DTM i QA → późniejsze `0.4.x`.
 
+## Operaty techniczne (0.5.x)
+
+Moduł **Operaty** (`0.5.0`): składanie dokumentacji technicznej z wyników Obliczeń / Rysowania / Analiz — szablony (osnowa, mapa, inwentaryzacja, fotogrametria), spis treści, wstawki protokołów G-7, tabele działek, załączniki, status obiegu i historia wersji w archiwum `.prj`. Eksport **PDF / DOCX / RTF**. Inspiracja C-Geo / Geonet — nie ogólny word-processor i nie port 1:1.
+
 Vibecoded!
