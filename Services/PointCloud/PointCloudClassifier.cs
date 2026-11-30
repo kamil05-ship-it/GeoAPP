@@ -167,7 +167,7 @@ public static class PointCloudClassifier
         float medI = MedianIntensity(cloud);
         var eigen = ComputeEigenFeatures(cloud, neighborCell: Math.Max(1.0, cellSize * 0.75), ct);
 
-        Parallel.For(0, cloud.Count, new ParallelOptions { CancellationToken = ct }, i =>
+        Parallel.For(0, cloud.Count, ComputeResourceBudget.ParallelOptions(ct), i =>
         {
             double x = cloud.OriginX + cloud.X[i];
             double y = cloud.OriginY + cloud.Y[i];
@@ -692,7 +692,7 @@ public static class PointCloudClassifier
         {
             // Thread-local DEM → merge mins (cykl klasyfikacji: szybszy BuildMinZDem).
             var locals = new ConcurrentBag<(double[] minZ, bool[] has)>();
-            Parallel.For(0, n, () =>
+            Parallel.For(0, n, ComputeResourceBudget.ParallelOptions(), () =>
             {
                 var lz = new double[w * h];
                 Array.Fill(lz, double.PositiveInfinity);

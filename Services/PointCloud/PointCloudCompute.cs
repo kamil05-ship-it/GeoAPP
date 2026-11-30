@@ -192,7 +192,7 @@ public static class PointCloudCompute
         var wz = new double[n];
         int reportEvery = Math.Max(1, n / 40);
 
-        Parallel.For(0, n, new ParallelOptions { CancellationToken = ct }, i =>
+        Parallel.For(0, n, ComputeResourceBudget.ParallelOptions(ct), i =>
         {
             double x = source.OriginX + source.X[i];
             double y = source.OriginY + source.Y[i];
@@ -246,7 +246,7 @@ public static class PointCloudCompute
 
         bool usedGpu = false;
 #if GEOAPP_GPU_DX12
-        if (!ForceCpu && PreferredBackend != GpuBackendKind.Cpu)
+        if (!ForceCpu && PreferredBackend != GpuBackendKind.Cpu && ComputeResourceBudget.AllowGpuCompute)
         {
             EnsureCalibrated();
             usedGpu = _chosen switch
@@ -268,7 +268,7 @@ public static class PointCloudCompute
 #endif
         if (!usedGpu)
         {
-            Parallel.For(0, n, new ParallelOptions { CancellationToken = ct }, i =>
+            Parallel.For(0, n, ComputeResourceBudget.ParallelOptions(ct), i =>
             {
                 double x = src.OriginX + src.X[i];
                 double y = src.OriginY + src.Y[i];

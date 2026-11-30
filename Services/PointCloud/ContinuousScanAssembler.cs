@@ -88,11 +88,9 @@ public static class ContinuousScanAssembler
         var loadLog = new ConcurrentQueue<string>();
 
         // Równoległy I/O + FilterRange — hotspot cyklu 1 (sekwencyjne LAZ zajmowało większość wall).
-        Parallel.For(0, take, new ParallelOptions
-        {
-            CancellationToken = ct,
-            MaxDegreeOfParallelism = Math.Max(2, Math.Min(Environment.ProcessorCount, 8))
-        }, i =>
+        var loadOpts = ComputeResourceBudget.ParallelOptions(ct);
+        loadOpts.MaxDegreeOfParallelism = Math.Max(1, Math.Min(loadOpts.MaxDegreeOfParallelism, 8));
+        Parallel.For(0, take, loadOpts, i =>
         {
             ct.ThrowIfCancellationRequested();
             string path = lidarFiles[i];
@@ -436,7 +434,7 @@ public static class ContinuousScanAssembler
         var keep = new bool[n];
         if (n >= 8_000)
         {
-            Parallel.For(0, n, i =>
+            Parallel.For(0, n, ComputeResourceBudget.ParallelOptions(), i =>
             {
                 double dx = cloud.X[i] - cx, dy = cloud.Y[i] - cy, dz = cloud.Z[i] - cz;
                 double r2 = dx * dx + dy * dy + dz * dz;

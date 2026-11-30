@@ -118,7 +118,21 @@
                                     </Grid>
 
                                     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
-                                        <TextBlock Foreground="LightGray" Text="Maksymalna liczba klatek GPU" Grid.Row="0"/>
+                                        <TextBlock Foreground="LightGray" Text="Limit GPU compute (OpenCL/DX12)" Grid.Row="0"/>
+                                        <TextBlock Foreground="#27C93F" Grid.Column="1" Text="{Binding GpuComputeLimitDescription}"/>
+                                        <Slider Grid.Row="1" Grid.ColumnSpan="2" Minimum="0" Maximum="100"
+                                                Value="{Binding GpuComputeLimitPercent, Mode=TwoWay}"/>
+                                    </Grid>
+
+                                    <TextBlock Foreground="LightGray" Text="Backend compute"/>
+                                    <ComboBox ItemsSource="{Binding ComputeBackendOptions}"
+                                              SelectedItem="{Binding SelectedComputeBackend, Mode=TwoWay}"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                    <TextBlock FontSize="12" Foreground="DimGray" TextWrapping="Wrap"
+                                               Text="{Binding ComputeBackendHint}"/>
+
+                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                                        <TextBlock Foreground="LightGray" Text="Maksymalna liczba klatek GPU (viewport)" Grid.Row="0"/>
                                         <TextBlock Foreground="#27C93F" Grid.Column="1" Text="{Binding GpuFpsLimitDescription}"/>
                                         <Slider Grid.Row="1" Grid.ColumnSpan="2" Minimum="1" Maximum="500"
                                                 IsEnabled="{Binding IsGpuFpsLimitEnabled}"
@@ -128,7 +142,7 @@
                                               Foreground="LightGray"/>
 
                                     <TextBlock FontSize="12" Foreground="DimGray" TextWrapping="Wrap"
-                                               Text="Limity CPU i RAM są zapisywane, ale obecnie nie egzekwują ograniczeń systemowych. Limit FPS i V-Sync zostaną wykorzystane przez widoki renderujące klatki."/>
+                                               Text="CPU % ogranicza MaxDegreeOfParallelism. RAM GB to soft budget punktów w jobach. GPU compute 0% = tylko CPU; 100% = pełny OpenCL (AMD APP) / DX12. Viewport FPS/V-Sync osobno."/>
                                 </StackPanel>
                             </Border>
 

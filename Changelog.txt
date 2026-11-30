@@ -11,6 +11,10 @@ Nowości w wersji 0.7.2:
 • GEOAPP_GPU=auto|opencl|dx12|cpu; ZLUDA opcjonalnie (wymaga HIP SDK — nie bundlowane)
 • ContinuousScan: równoległy odczyt lidar*.laz + FilterRange; ICP normals cache + slot arrays
 • Klasyfikacja: równoległy BuildMinZDem + Parallel Hybrid + HAG DX12; harness tools/Phase1Cycles
+• GPU multi-backend: OpenCL (AMD APP gfx1031) + DX12; auto-kalibracja; limity CPU/RAM/GPU compute w Ustawieniach
+• ComputeResourceBudget egzekwuje suwaki; backend auto|opencl|dx12|cpu; HIP/ZLUDA opcjonalnie (installer lokalny)
+• ContinuousScan: równoległy LAZ + FilterRange; ICP normals cache; Phase1Cycles --resource-ab / --gpu-ab
+• Klasyfikacja: równoległy DEM + Hybrid + HAG DX12
 
 
 • Operaty PODGiK: profile zakresów 1 / 2 / 4 (wymagane załączniki, kolejność, spis paczki)

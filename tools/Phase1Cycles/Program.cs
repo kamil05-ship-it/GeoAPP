@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using GeoAPP.Models;
 using GeoAPP.Models.PointCloud;
 using GeoAPP.Services.PointCloud;
 
@@ -15,6 +16,56 @@ static string Arg(string[] args, string name, string fallback)
 
 static bool Has(string[] args, string name) =>
     args.Any(a => a.Equals(name, StringComparison.OrdinalIgnoreCase));
+
+if (Has(args, "--resource-ab"))
+{
+    Console.WriteLine($"Phase1 resource scenarios — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    Console.WriteLine(PointCloudCompute.ProbeGpu());
+    string scanFolder = Arg(args, "--continuous",
+        @"F:\New folder (2)\Skany poskladane\8.12.2025\6.50-8.20\continousScanning_0152");
+    var scenarios = new (string name, int cpu, int ramGb, int gpu, string backend)[]
+    {
+        ("cpu100_gpu0", 100, 0, 0, "cpu"),
+        ("cpu50_gpu0", 50, 0, 0, "cpu"),
+        ("cpu100_ocl100", 100, 0, 100, "opencl"),
+        ("cpu75_ocl100", 75, 0, 100, "opencl"),
+        ("cpu100_dx12", 100, 0, 100, "dx12"),
+        ("cpu100_ocl_ram8", 100, 8, 100, "opencl"),
+        ("auto_full", 100, 0, 100, "auto"),
+    };
+    string outRoot = Arg(args, "--out", Path.Combine(Path.GetTempPath(), "geoapp_resource_ab"));
+    Directory.CreateDirectory(outRoot);
+    var summary = new StringBuilder();
+    foreach (var sc in scenarios)
+    {
+        var s = new AppSettings
+        {
+            CpuLimitPercent = sc.cpu,
+            RamLimitGb = sc.ramGb,
+            GpuComputeLimitPercent = sc.gpu,
+            ComputeBackend = sc.backend
+        };
+        ComputeResourceBudget.ApplyFromSettings(s);
+        PointCloudCompute.ResetCalibration();
+        Console.WriteLine($"\n=== {sc.name} ({ComputeResourceBudget.LastAppliedNote}) dop={ComputeResourceBudget.MaxDegreeOfParallelism} ===");
+        var resSw = Stopwatch.StartNew();
+        var assemble = ContinuousScanAssembler.AssembleSync(scanFolder, new ContinuousScanAssembler.AssembleOptions
+        {
+            MaxFrames = 24,
+            EveryNthPoint = 30,
+            MaxPointsPerFrame = ComputeResourceBudget.ClampPointBudget(25_000),
+            UseImuPrior = true
+        }, null, default);
+        resSw.Stop();
+        string line = $"{sc.name}\twall_s={resSw.Elapsed.TotalSeconds:F2}\tpts={assemble.Cloud.Count}\tL={assemble.TrajectoryLengthMeters:F1}\tbackend={PointCloudCompute.BackendName}\tdevice={PointCloudCompute.GpuDeviceName}";
+        Console.WriteLine(line);
+        summary.AppendLine(line);
+    }
+    string path = Path.Combine(outRoot, "resource-ab.txt");
+    await File.WriteAllTextAsync(path, summary.ToString());
+    Console.WriteLine("RESOURCE_AB_OK " + path);
+    return 0;
+}
 
 if (Has(args, "--gpu-smoke") || Has(args, "--gpu-ab"))
 {

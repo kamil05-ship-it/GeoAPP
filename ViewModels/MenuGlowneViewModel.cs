@@ -242,6 +242,48 @@ public void SelectWindowResolution(string? value)
     public string RamLimitDescription =>
         RamLimitGb == 0 ? LocalizationService.Translate("Bez limitu") : $"{RamLimitGb} GB";
 
+    public int GpuComputeLimitPercent
+    {
+        get => _settings.GpuComputeLimitPercent;
+        set
+        {
+            int normalizedValue = Math.Clamp(value, 0, 100);
+            if (_settings.GpuComputeLimitPercent == normalizedValue) return;
+            _settings.GpuComputeLimitPercent = normalizedValue;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(GpuComputeLimitDescription));
+            QueueSettingsSave();
+        }
+    }
+
+    public string GpuComputeLimitDescription =>
+        GpuComputeLimitPercent == 0
+            ? LocalizationService.Translate("GPU compute wyłączony (CPU)")
+            : GpuComputeLimitPercent == 100
+                ? LocalizationService.Translate("Bez limitu")
+                : $"{GpuComputeLimitPercent}%";
+
+    public System.Collections.ObjectModel.ObservableCollection<string> ComputeBackendOptions { get; } = new()
+    {
+        "auto", "opencl", "dx12", "cpu"
+    };
+
+    public string SelectedComputeBackend
+    {
+        get => string.IsNullOrWhiteSpace(_settings.ComputeBackend) ? "auto" : _settings.ComputeBackend;
+        set
+        {
+            string v = string.IsNullOrWhiteSpace(value) ? "auto" : value.Trim().ToLowerInvariant();
+            if (_settings.ComputeBackend == v) return;
+            _settings.ComputeBackend = v;
+            OnPropertyChanged();
+            QueueSettingsSave();
+        }
+    }
+
+    public string ComputeBackendHint =>
+        "auto = kalibracja OpenCL/DX12 vs CPU na starcie joba. opencl = AMD APP (RX 6700 XT gfx1031). dx12 = ComputeSharp. cpu = tylko Parallel.";
+
     public int GpuMaxFps
     {
         get => _settings.GpuMaxFps;
@@ -496,7 +538,11 @@ public void SelectWindowResolution(string? value)
         }
         _settings.CpuLimitPercent = Math.Clamp(_settings.CpuLimitPercent, 1, 100);
         _settings.RamLimitGb = Math.Clamp(_settings.RamLimitGb, 0, RamLimitMaxGb);
+        _settings.GpuComputeLimitPercent = Math.Clamp(_settings.GpuComputeLimitPercent, 0, 100);
+        if (string.IsNullOrWhiteSpace(_settings.ComputeBackend))
+            _settings.ComputeBackend = "auto";
         _settings.GpuMaxFps = Math.Clamp(_settings.GpuMaxFps, 1, 500);
+        try { GeoAPP.Services.PointCloud.ComputeResourceBudget.ApplyFromSettings(_settings); } catch { /* ignore */ }
         _windowResolution = $"{_settings.WindowWidth:0} x {_settings.WindowHeight:0}";
         if (!WindowResolutionPresets.Contains(_windowResolution))
         {

@@ -8,9 +8,13 @@ public class AppSettings
     public bool IsFullScreen { get; set; } = false;
     public string SelectedMonitorId { get; set; } = "";
 
-    // Limity sprzętowe (przygotowanie pod Twój wczorajszy plan)
-    public int CpuLimitPercent { get; set; } = 100; // 100 = Max
-    public int RamLimitGb { get; set; } = 0;        // 0 = Max dostępny
+    // Limity sprzętowe — egzekwowane przez ComputeResourceBudget (CPU Parallel / OpenCL / DX12)
+    public int CpuLimitPercent { get; set; } = 100; // 100 = Max wątków
+    public int RamLimitGb { get; set; } = 0;        // 0 = Max dostępny (soft budget punktów)
+    /// <summary>0 = wyłącz GPU compute (CPU only); 100 = pełny OpenCL/DX12.</summary>
+    public int GpuComputeLimitPercent { get; set; } = 100;
+    /// <summary>auto | opencl | dx12 | cpu</summary>
+    public string ComputeBackend { get; set; } = "auto";
     public int GpuMaxFps { get; set; } = 60;
     public bool IsGpuFpsLimitEnabled { get; set; } = true;
     public bool IsVSyncEnabled { get; set; } = false;
