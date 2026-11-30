@@ -157,6 +157,97 @@
                                         <TextBlock Text="Różnica" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Dissolve_Click" ToolTip.Tip="Dissolve / aggregate poligonów">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⧉" FontSize="18" HorizontalAlignment="Center" Foreground="#AB47BC"/>
+                                        <TextBlock Text="Dissolve" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="BufferDissolve_Click" ToolTip.Tip="Bufor + dissolve overlaps">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="◎+" FontSize="16" HorizontalAlignment="Center" Foreground="#26A69A"/>
+                                        <TextBlock Text="Buf+Dis" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Centroids_Click" ToolTip.Tip="Centroidy poligonów">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="●" FontSize="18" HorizontalAlignment="Center" Foreground="#EC407A"/>
+                                        <TextBlock Text="Centroid" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Voronoi_Click" ToolTip.Tip="Voronoi z punktów">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⬡" FontSize="18" HorizontalAlignment="Center" Foreground="#5C6BC0"/>
+                                        <TextBlock Text="Voronoi" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Delaunay_Click" ToolTip.Tip="Delaunay edges">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="△" FontSize="18" HorizontalAlignment="Center" Foreground="#7986CB"/>
+                                        <TextBlock Text="Delaunay" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Densify_Click" ToolTip.Tip="Densify geometrii">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⋯" FontSize="18" HorizontalAlignment="Center" Foreground="#90A4AE"/>
+                                        <TextBlock Text="Densify" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SimplifyLayer_Click" ToolTip.Tip="Simplify geometrii warstwy">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="∿" FontSize="18" HorizontalAlignment="Center" Foreground="#78909C"/>
+                                        <TextBlock Text="Simpl." FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="MultiToSingle_Click" ToolTip.Tip="Multipart → singleparts">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⊞" FontSize="18" HorizontalAlignment="Center" Foreground="#8D6E63"/>
+                                        <TextBlock Text="→1" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SingleToMulti_Click" ToolTip.Tip="Singleparts → multipart">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⊟" FontSize="18" HorizontalAlignment="Center" Foreground="#A1887F"/>
+                                        <TextBlock Text="→N" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SelectIntersect_Click" ToolTip.Tip="Select by location: intersect">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="∩?" FontSize="14" HorizontalAlignment="Center" Foreground="#FF7043"/>
+                                        <TextBlock Text="Sel∩" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SelectWithin_Click" ToolTip.Tip="Select by location: within">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⊂?" FontSize="14" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Sel⊂" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SelectTouches_Click" ToolTip.Tip="Select by location: touches">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="☍" FontSize="16" HorizontalAlignment="Center" Foreground="#4FC3F7"/>
+                                        <TextBlock Text="Touch" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SelectDistance_Click" ToolTip.Tip="Select within distance">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="◎?" FontSize="14" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Sel d" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Wejście / overlay" FontSize="10" Foreground="Gray"/>
                                     <ComboBox Width="160" ItemsSource="{Binding LayerOptions}"
@@ -169,9 +260,15 @@
                                                        Increment="0.5" FormatString="0.###"
                                                        Value="{Binding BufferDistanceMeters}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="Sel d [m]" FontSize="10" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="80" Minimum="0.01" Maximum="100000"
+                                                       Increment="1" FormatString="0.###"
+                                                       Value="{Binding SelectDistanceMeters}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Geoprocessing" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Geoprocessing / Vector" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

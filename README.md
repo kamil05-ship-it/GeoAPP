@@ -36,6 +36,7 @@ Od **0.2.1 / 0.2.2**: geoprocessing jak w QGIS — **bufor**, **przecięcie**, *
 Od **0.2.3**: **statystyki warstw**, **warstwice**, **DEM/H** (IDW) oraz **zonal statistics**.
 Od **0.2.4**: **objętość / nasyp-wykop**, **powierzchnia 3D**, **profil H**, eksport/import DEM (GeoTIFF/ASC/XYZ), **hillshade**.
 Od **0.2.5**: **TIN** / **natural neighbor**, **isolines z rastra**, **contour polygons**, **simplify** warstwic.
+Od **0.2.6**: **dissolve**, **bufor+dissolve**, **centroidy**, **Voronoi/Delaunay**, densify/simplify, multipart, **select by location**.
 
 ## Skanery 3D / chmury punktów (0.3.x)
 

@@ -1,3 +1,10 @@
+Nowości w wersji 0.2.6 (Analizy — vector toolbox + select by location):
+• Dissolve / aggregate poligonów; bufor + dissolve overlaps
+• Centroidy; Voronoi / Delaunay z punktów
+• Densify / simplify geometrii warstwy; multipart ↔ singleparts
+• Select by location: intersect / within / touches / within distance
+• Smoke: dissolve/centroids/voronoi/delaunay/select
+
 Nowości w wersji 0.2.5 (Analizy — TIN / contour polygons / isolines):
 • DEM z TIN (Delaunay + barycentric) oraz natural neighbor lite
 • Isolines z rastra DEM (nie tylko z punktów)

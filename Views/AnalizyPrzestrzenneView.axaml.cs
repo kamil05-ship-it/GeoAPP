@@ -126,6 +126,19 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void Clip_Click(object? sender, RoutedEventArgs e) => Vm?.RunClip();
     private void Union_Click(object? sender, RoutedEventArgs e) => Vm?.RunUnion();
     private void Difference_Click(object? sender, RoutedEventArgs e) => Vm?.RunDifference();
+    private void Dissolve_Click(object? sender, RoutedEventArgs e) => Vm?.RunDissolve();
+    private void BufferDissolve_Click(object? sender, RoutedEventArgs e) => Vm?.RunBufferDissolved();
+    private void Centroids_Click(object? sender, RoutedEventArgs e) => Vm?.RunCentroids();
+    private void Voronoi_Click(object? sender, RoutedEventArgs e) => Vm?.RunVoronoi();
+    private void Delaunay_Click(object? sender, RoutedEventArgs e) => Vm?.RunDelaunay();
+    private void Densify_Click(object? sender, RoutedEventArgs e) => Vm?.RunDensify();
+    private void SimplifyLayer_Click(object? sender, RoutedEventArgs e) => Vm?.RunSimplifyLayer();
+    private void MultiToSingle_Click(object? sender, RoutedEventArgs e) => Vm?.RunMultipartToSingle();
+    private void SingleToMulti_Click(object? sender, RoutedEventArgs e) => Vm?.RunSingleToMultipart();
+    private void SelectIntersect_Click(object? sender, RoutedEventArgs e) => Vm?.RunSelectIntersect();
+    private void SelectWithin_Click(object? sender, RoutedEventArgs e) => Vm?.RunSelectWithin();
+    private void SelectTouches_Click(object? sender, RoutedEventArgs e) => Vm?.RunSelectTouches();
+    private void SelectDistance_Click(object? sender, RoutedEventArgs e) => Vm?.RunSelectWithinDistance();
 
     private void ClearResults_Click(object? sender, RoutedEventArgs e) => Vm?.ClearResults();
 
