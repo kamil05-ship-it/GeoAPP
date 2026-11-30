@@ -1,3 +1,10 @@
+Nowości w wersji 0.2.5 (Analizy — TIN / contour polygons / isolines):
+• DEM z TIN (Delaunay + barycentric) oraz natural neighbor lite
+• Isolines z rastra DEM (nie tylko z punktów)
+• Contour polygons — strefy między poziomami warstwic
+• Simplify / smooth warstwic (Douglas–Peucker) + densify geometrii
+• Smoke: TIN/NN + isolines + strefy + simplify
+
 Nowości w wersji 0.4.2:
 • Produkty gęste z nalotu: dense MVS-lite (siatka IDW + multi-view kolor) → chmura w viewportcie
 • DSM (max Z / komórkę) oraz DTM (klasyfikacja Hybrid★ ASPRS ground + morfologiczne min)

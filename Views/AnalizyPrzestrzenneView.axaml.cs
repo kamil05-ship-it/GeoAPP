@@ -70,6 +70,11 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void Volume_Click(object? sender, RoutedEventArgs e) => Vm?.RunSurfaceVolume();
     private void Profile_Click(object? sender, RoutedEventArgs e) => Vm?.RunElevationProfile();
     private void Hillshade_Click(object? sender, RoutedEventArgs e) => Vm?.RunHillshade();
+    private void Tin_Click(object? sender, RoutedEventArgs e) => Vm?.RunTinDem();
+    private void NaturalNeighbor_Click(object? sender, RoutedEventArgs e) => Vm?.RunNaturalNeighborDem();
+    private void IsolinesDem_Click(object? sender, RoutedEventArgs e) => Vm?.RunContoursFromDem();
+    private void ContourPoly_Click(object? sender, RoutedEventArgs e) => Vm?.RunContourPolygons();
+    private void SmoothContours_Click(object? sender, RoutedEventArgs e) => Vm?.RunSmoothContours();
 
     private async void ExportDem_Click(object? sender, RoutedEventArgs e)
     {

@@ -29,44 +29,40 @@ public static class ContourService
         int idwPower = 2,
         int idwNeighbors = 8)
     {
+        HeightGrid dem = DemHeightService.BuildIdwGrid(points, cellSizeMeters, idwPower, idwNeighbors, maxDim: 250);
+        return GenerateFromGrid(dem, resultLayerId, intervalMeters, simplifyTolerance: null);
+    }
+
+    /// <summary>Isolines z istniejącego rastra DEM (nie tylko z punktów).</summary>
+    public static ContourResult GenerateFromGrid(
+        HeightGrid dem,
+        string resultLayerId,
+        double intervalMeters,
+        double? simplifyTolerance = null)
+    {
         if (intervalMeters <= 0)
             throw new ArgumentOutOfRangeException(nameof(intervalMeters), "Interwał warstwic musi być > 0.");
+        if (dem.Columns < 2 || dem.Rows < 2)
+            throw new InvalidOperationException("DEM za mały do warstwic.");
 
-        var samples = new List<(double X, double Y, double H)>();
-        foreach (SurveyPoint sp in points)
+        double minH = double.PositiveInfinity, maxH = double.NegativeInfinity;
+        var grid = new double[dem.Rows, dem.Columns];
+        for (int r = 0; r < dem.Rows; r++)
+        for (int c = 0; c < dem.Columns; c++)
         {
-            if (!SpatialAnalysisEngine.TryParsePoint(sp, out MapVertex v)) continue;
-            if (!double.TryParse(sp.H.Replace(',', '.'), NumberStyles.Float, Inv, out double h)) continue;
-            if (!double.IsFinite(h)) continue;
-            samples.Add((v.X, v.Y, h));
+            double v = dem.HasValue[r, c] ? dem.Values[r, c] : double.NaN;
+            grid[r, c] = v;
+            if (double.IsFinite(v))
+            {
+                minH = Math.Min(minH, v);
+                maxH = Math.Max(maxH, v);
+            }
         }
 
-        if (samples.Count < 3)
-            throw new InvalidOperationException("Warstwice wymagają ≥3 punktów projektu z wysokością H.");
+        if (!double.IsFinite(minH))
+            throw new InvalidOperationException("DEM nie zawiera wartości H.");
 
-        double minX = samples.Min(s => s.X), maxX = samples.Max(s => s.X);
-        double minY = samples.Min(s => s.Y), maxY = samples.Max(s => s.Y);
-        double minH = samples.Min(s => s.H), maxH = samples.Max(s => s.H);
-        double span = Math.Max(maxX - minX, maxY - minY);
-        double cell = cellSizeMeters ?? Math.Max(span / 80.0, 0.5);
-        if (span < 1e-6) cell = Math.Max(intervalMeters, 1.0);
-
-        // padding
-        minX -= cell; maxX += cell; minY -= cell; maxY += cell;
-        int cols = Math.Max(2, (int)Math.Ceiling((maxX - minX) / cell) + 1);
-        int rows = Math.Max(2, (int)Math.Ceiling((maxY - minY) / cell) + 1);
-        cols = Math.Min(cols, 250);
-        rows = Math.Min(rows, 250);
-
-        var grid = new double[rows, cols];
-        for (int r = 0; r < rows; r++)
-        for (int c = 0; c < cols; c++)
-        {
-            double x = minX + c * cell;
-            double y = minY + r * cell;
-            grid[r, c] = Idw(x, y, samples, idwPower, idwNeighbors);
-        }
-
+        double minX = dem.OriginX, minY = dem.OriginY, cell = dem.CellSize;
         double startLevel = Math.Ceiling(minH / intervalMeters) * intervalMeters;
         var polylines = new List<DrawingEntity>();
         var resultRows = new List<AnalysisResultRow>();
@@ -78,8 +74,12 @@ public static class ContourService
             var segs = MarchingSquares(grid, minX, minY, cell, level);
             var chains = MergeSegments(segs);
             int part = 0;
-            foreach (List<MapVertex> chain in chains)
+            foreach (List<MapVertex> raw in chains)
             {
+                List<MapVertex> chain = raw;
+                if (chain.Count < 2) continue;
+                if (simplifyTolerance is double tol && tol > 0)
+                    chain = GeometrySimplify.Simplify(chain, tol);
                 if (chain.Count < 2) continue;
                 part++;
                 var entity = new DrawingEntity
@@ -92,7 +92,8 @@ public static class ContourService
                     Attributes =
                     {
                         ["contour"] = level.ToString("F3", Inv),
-                        ["interval"] = intervalMeters.ToString("F3", Inv)
+                        ["interval"] = intervalMeters.ToString("F3", Inv),
+                        ["source"] = dem.Source
                     }
                 };
                 polylines.Add(entity);
@@ -113,6 +114,37 @@ public static class ContourService
             ? $"Warstwice: brak linii (H {minH:F2}–{maxH:F2}, interwał {intervalMeters:F2})."
             : $"Warstwice: {polylines.Count} odcinków, {levelCount} poziomów (H {minH:F2}–{maxH:F2}, Δ={intervalMeters:F2} m, cell={cell:F2}).";
         return new ContourResult(polylines, resultRows, summary);
+    }
+
+    /// <summary>Wygładzenie / simplify istniejących polilinii warstwic (Douglas–Peucker).</summary>
+    public static ContourResult SmoothPolylines(
+        IReadOnlyList<DrawingEntity> source,
+        string resultLayerId,
+        double toleranceMeters)
+    {
+        var polylines = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity e in source.Where(x =>
+                     (x.Kind is DrawingEntityKind.Polyline or DrawingEntityKind.Line) && x.Vertices.Count >= 2))
+        {
+            DrawingEntity s = GeometrySimplify.SimplifyEntity(e, toleranceMeters);
+            s.LayerId = resultLayerId;
+            s.ObjectCode ??= "ANALIZA_WARSTWICA";
+            polylines.Add(s);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "Simplify",
+                Name = e.Text ?? e.Id[..Math.Min(8, e.Id.Length)],
+                Value = $"{e.Vertices.Count}→{s.Vertices.Count}",
+                Unit = "vt",
+                Details = $"tol={toleranceMeters.ToString("F3", Inv)} m",
+                EntityId = s.Id,
+                NumericValue = s.Vertices.Count
+            });
+        }
+
+        string summary = $"Simplify warstwic: {polylines.Count} linii (tol={toleranceMeters:F3} m).";
+        return new ContourResult(polylines, rows, summary);
     }
 
     private static double Idw(

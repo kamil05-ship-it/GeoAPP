@@ -248,6 +248,41 @@
                                         <TextBlock Text="DEM in" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Tin_Click" ToolTip.Tip="DEM z TIN (Delaunay + barycentric)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="△" FontSize="18" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="TIN" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="NaturalNeighbor_Click" ToolTip.Tip="DEM natural neighbor lite">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⬡" FontSize="18" HorizontalAlignment="Center" Foreground="#4DD0E1"/>
+                                        <TextBlock Text="NN" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="IsolinesDem_Click" ToolTip.Tip="Isolines z rastra DEM">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="≈" FontSize="18" HorizontalAlignment="Center" Foreground="#26A69A"/>
+                                        <TextBlock Text="Isolines" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ContourPoly_Click" ToolTip.Tip="Contour polygons — strefy między izoliniami">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▣" FontSize="18" HorizontalAlignment="Center" Foreground="#00897B"/>
+                                        <TextBlock Text="Strefy" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SmoothContours_Click" ToolTip.Tip="Simplify / smooth warstwic (Douglas–Peucker)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="∿" FontSize="18" HorizontalAlignment="Center" Foreground="#009688"/>
+                                        <TextBlock Text="Smooth" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2">
                                     <TextBlock Text="Interwał H [m]" FontSize="10" Foreground="Gray"/>
                                     <NumericUpDown Width="90" Minimum="0.01" Maximum="10000"
@@ -261,6 +296,10 @@
                                     <NumericUpDown Width="90" Minimum="0.01" Maximum="10000"
                                                    Increment="0.5" FormatString="0.###"
                                                    Value="{Binding ProfileStepMeters}"/>
+                                    <TextBlock Text="Simplify [m]" FontSize="10" Foreground="Gray"/>
+                                    <NumericUpDown Width="90" Minimum="0" Maximum="1000"
+                                                   Increment="0.05" FormatString="0.###"
+                                                   Value="{Binding SimplifyToleranceMeters}"/>
                                 </StackPanel>
                             </StackPanel>
                             <TextBlock Grid.Row="1" Text="Statystyki / H / volume" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
