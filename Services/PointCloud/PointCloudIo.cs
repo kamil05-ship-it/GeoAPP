@@ -66,6 +66,116 @@ public static class PointCloudIo
         }
     }
 
+    /// <summary>
+    /// GCP CSV: id,local_x,local_y,local_z,geo_x,geo_y,geo_z[,weight]
+    /// </summary>
+    public static async Task<List<GroundControlPoint>> LoadGcpCsvAsync(string path, CancellationToken ct = default)
+    {
+        var list = new List<GroundControlPoint>();
+        await using var fs = File.OpenRead(path);
+        using var reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        string? line;
+        bool headerSkipped = false;
+        while ((line = await reader.ReadLineAsync(ct).ConfigureAwait(false)) is not null)
+        {
+            ct.ThrowIfCancellationRequested();
+            line = line.Trim();
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            if (!headerSkipped && line.Contains("local", StringComparison.OrdinalIgnoreCase))
+            {
+                headerSkipped = true;
+                continue;
+            }
+            headerSkipped = true;
+            var parts = SplitCsv(line);
+            if (parts.Length < 7) continue;
+            if (!TryD(parts[1], out double lx) || !TryD(parts[2], out double ly) || !TryD(parts[3], out double lz))
+                continue;
+            if (!TryD(parts[4], out double gx) || !TryD(parts[5], out double gy) || !TryD(parts[6], out double gz))
+                continue;
+            double w = 1.0;
+            if (parts.Length >= 8) TryD(parts[7], out w);
+            list.Add(new GroundControlPoint
+            {
+                Id = parts[0].Trim(),
+                LocalX = lx, LocalY = ly, LocalZ = lz,
+                GeoX = gx, GeoY = gy, GeoZ = gz,
+                Weight = w <= 0 ? 1 : w
+            });
+        }
+        return list;
+    }
+
+    public static async Task SaveGcpCsvAsync(IReadOnlyList<GroundControlPoint> gcps, string path, CancellationToken ct = default)
+    {
+        await using var writer = new StreamWriter(path, false, Encoding.UTF8);
+        await writer.WriteLineAsync("id,local_x,local_y,local_z,geo_x,geo_y,geo_z,weight").ConfigureAwait(false);
+        foreach (var g in gcps)
+        {
+            ct.ThrowIfCancellationRequested();
+            await writer.WriteLineAsync(
+                $"{Escape(g.Id)},{Inv(g.LocalX)},{Inv(g.LocalY)},{Inv(g.LocalZ)},{Inv(g.GeoX)},{Inv(g.GeoY)},{Inv(g.GeoZ)},{Inv(g.Weight)}")
+                .ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Tarcze TLS CSV: id,station,scan_x,scan_y,scan_z[,control_x,control_y,control_z[,radius]]
+    /// </summary>
+    public static async Task<List<TlsSurveyTarget>> LoadTlsTargetsCsvAsync(string path, CancellationToken ct = default)
+    {
+        var list = new List<TlsSurveyTarget>();
+        await using var fs = File.OpenRead(path);
+        using var reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        string? line;
+        bool headerSkipped = false;
+        while ((line = await reader.ReadLineAsync(ct).ConfigureAwait(false)) is not null)
+        {
+            ct.ThrowIfCancellationRequested();
+            line = line.Trim();
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            if (!headerSkipped && line.Contains("scan", StringComparison.OrdinalIgnoreCase))
+            {
+                headerSkipped = true;
+                continue;
+            }
+            headerSkipped = true;
+            var parts = SplitCsv(line);
+            if (parts.Length < 5) continue;
+            if (!int.TryParse(parts[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int station))
+                continue;
+            if (!TryD(parts[2], out double sx) || !TryD(parts[3], out double sy) || !TryD(parts[4], out double sz))
+                continue;
+            double? cx = null, cy = null, cz = null;
+            double radius = 0.0725;
+            if (parts.Length >= 8 && TryD(parts[5], out double gx) && TryD(parts[6], out double gy) && TryD(parts[7], out double gz))
+            {
+                cx = gx; cy = gy; cz = gz;
+            }
+            if (parts.Length >= 9) TryD(parts[8], out radius);
+            list.Add(new TlsSurveyTarget
+            {
+                Id = parts[0].Trim(),
+                StationIndex = station,
+                StationLabel = $"st{station}",
+                ScanX = sx, ScanY = sy, ScanZ = sz,
+                ControlX = cx, ControlY = cy, ControlZ = cz,
+                RadiusMeters = radius
+            });
+        }
+        return list;
+    }
+
+    private static string[] SplitCsv(string line)
+    {
+        if (line.Contains(';') && !line.Contains(','))
+            return line.Split(';');
+        return line.Split(',');
+    }
+
+    private static bool TryD(string s, out double v) =>
+        double.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out v);
+
     private static async Task<PointCloudBuffer> LoadTextAsync(
         string path, IProgress<PointCloudLoadProgress>? progress, CancellationToken ct, Action<PointCloudBuffer>? onChunk)
     {

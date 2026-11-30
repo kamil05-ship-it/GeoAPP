@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using GeoAPP.Models;
+using GeoAPP.Models.PointCloud;
 using GeoAPP.Services;
 using GeoAPP.Services.PointCloud;
 
@@ -13,6 +14,7 @@ namespace GeoAPP.Views.Controls;
 
 /// <summary>
 /// Viewport Avalonia z pętlą klatek, orbit/pan/zoom i silnikiem LOD/frustum.
+/// Tryb FineTune: LMB obraca ruchomą chmurę, Shift/MMB przesuwa (po auto-wyrównaniu).
 /// </summary>
 public sealed class PointCloudViewportControl : Control
 {
@@ -21,8 +23,12 @@ public sealed class PointCloudViewportControl : Control
     private Point? _lastPointer;
     private bool _orbiting;
     private bool _panning;
+    private bool _fineRotating;
+    private bool _fineTranslating;
     private DateTime _lastFrameUtc = DateTime.MinValue;
     private string _overlay = "Brak chmury — zaimportuj LAS/PLY/XYZ lub wczytaj przykład.";
+    private ViewportInteractionMode _interactionMode = ViewportInteractionMode.Navigate;
+    private ManualFineTuneTransform? _fineTune;
 
     public PointCloudViewportControl()
     {
@@ -36,6 +42,8 @@ public sealed class PointCloudViewportControl : Control
 
     public PointCloudRenderEngine Engine => _engine;
 
+    public event Action? FineTuneChanged;
+
     public string OverlayText
     {
         get => _overlay;
@@ -44,6 +52,22 @@ public sealed class PointCloudViewportControl : Control
             _overlay = value;
             InvalidateVisual();
         }
+    }
+
+    public ViewportInteractionMode InteractionMode
+    {
+        get => _interactionMode;
+        set
+        {
+            _interactionMode = value;
+            InvalidateVisual();
+        }
+    }
+
+    public ManualFineTuneTransform? FineTune
+    {
+        get => _fineTune;
+        set => _fineTune = value;
     }
 
     public void InvalidateCloud()
@@ -96,15 +120,19 @@ public sealed class PointCloudViewportControl : Control
         if (bmp is not null)
             context.DrawImage(bmp, new Rect(0, 0, bmp.PixelSize.Width, bmp.PixelSize.Height));
 
+        string modeHint = _interactionMode == ViewportInteractionMode.FineTune
+            ? "\nFINE-TUNE: LMB obrót ruchomej · Shift/MMB przesuw · Alt+LMB kamera · scroll zoom"
+            : "\nLPM orbit · Shift/PPM pan · scroll zoom";
+
         var overlay = new FormattedText(
             $"{_overlay}\nFPS budget · pts/frame={_engine.LastFramePoints} · progressive={_engine.ProgressiveDrawn}" +
             (_engine.EnableDisplayThinning ? $" · thin n={_engine.DisplayThinningN}" : " · thin OFF") +
-            $" · LOD/frustum ON",
+            $" · LOD/frustum ON" + modeHint,
             System.Globalization.CultureInfo.CurrentUICulture,
             FlowDirection.LeftToRight,
             new Typeface("Inter", FontStyle.Normal, FontWeight.Normal),
             12,
-            Brushes.LightGray);
+            _interactionMode == ViewportInteractionMode.FineTune ? Brushes.Orange : Brushes.LightGray);
         context.DrawText(overlay, new Point(10, 10));
     }
 
@@ -128,6 +156,30 @@ public sealed class PointCloudViewportControl : Control
         var p = e.GetPosition(this);
         var props = e.GetCurrentPoint(this).Properties;
         _lastPointer = p;
+
+        bool fine = _interactionMode == ViewportInteractionMode.FineTune && _fineTune is not null;
+        bool altNav = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+
+        if (fine && !altNav)
+        {
+            if (props.IsMiddleButtonPressed || props.IsRightButtonPressed ||
+                (props.IsLeftButtonPressed && e.KeyModifiers.HasFlag(KeyModifiers.Shift)))
+            {
+                _fineTranslating = true;
+                e.Pointer.Capture(this);
+                e.Handled = true;
+                return;
+            }
+
+            if (props.IsLeftButtonPressed)
+            {
+                _fineRotating = true;
+                e.Pointer.Capture(this);
+                e.Handled = true;
+                return;
+            }
+        }
+
         if (props.IsMiddleButtonPressed || props.IsRightButtonPressed ||
             (props.IsLeftButtonPressed && e.KeyModifiers.HasFlag(KeyModifiers.Shift)))
         {
@@ -152,6 +204,36 @@ public sealed class PointCloudViewportControl : Control
         double dx = p.X - _lastPointer.Value.X;
         double dy = p.Y - _lastPointer.Value.Y;
         _lastPointer = p;
+
+        if (_fineRotating && _fineTune is not null)
+        {
+            // yaw wokół Z świata, pitch wokół prawej osi kamery — intuicyjne nakładanie
+            _fineTune.Yaw += dx * 0.005;
+            _fineTune.Pitch = Math.Clamp(_fineTune.Pitch - dy * 0.005, -1.2, 1.2);
+            // trzymaj pivot przy celu kamery (miejsce, które użytkownik ogląda)
+            _fineTune.PivotX = _engine.Camera.TargetX;
+            _fineTune.PivotY = _engine.Camera.TargetY;
+            _fineTune.PivotZ = _engine.Camera.TargetZ;
+            _engine.NotifyFineTuneChanged();
+            FineTuneChanged?.Invoke();
+            e.Handled = true;
+            return;
+        }
+
+        if (_fineTranslating && _fineTune is not null)
+        {
+            _engine.Camera.GetBasis(out _, out _, out _, out var rx, out var ry, out var rz,
+                out var ux, out var uy, out var uz);
+            double scale = _engine.Camera.Distance * 0.0025;
+            _fineTune.Tx += (-rx * dx + ux * (-dy)) * scale;
+            _fineTune.Ty += (-ry * dx + uy * (-dy)) * scale;
+            _fineTune.Tz += (-rz * dx + uz * (-dy)) * scale;
+            _engine.NotifyFineTuneChanged();
+            FineTuneChanged?.Invoke();
+            e.Handled = true;
+            return;
+        }
+
         if (_orbiting)
         {
             _engine.Camera.Orbit(dx * 0.01, -dy * 0.01);
@@ -170,6 +252,8 @@ public sealed class PointCloudViewportControl : Control
     {
         _orbiting = false;
         _panning = false;
+        _fineRotating = false;
+        _fineTranslating = false;
         _lastPointer = null;
         e.Pointer.Capture(null);
     }

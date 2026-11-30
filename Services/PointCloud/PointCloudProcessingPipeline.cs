@@ -24,10 +24,13 @@ public static class PointCloudProcessingPipeline
         ScannerKind kind,
         LioMethodId lioMethod = LioMethodId.GeoAppHybrid,
         SlamMethodId slamMethod = SlamMethodId.PoseGraphBatch,
+        TlsRegistrationMode tlsMode = TlsRegistrationMode.IcpMultiView,
+        IReadOnlyList<TlsSurveyTarget>? tlsTargets = null,
         IProgress<string>? progress = null,
         CancellationToken ct = default)
     {
-        return await Task.Run(() => Process(cloud, kind, lioMethod, slamMethod, progress, ct), ct)
+        return await Task.Run(
+                () => Process(cloud, kind, lioMethod, slamMethod, tlsMode, tlsTargets, progress, ct), ct)
             .ConfigureAwait(false);
     }
 
@@ -36,6 +39,8 @@ public static class PointCloudProcessingPipeline
         ScannerKind kind,
         LioMethodId lioMethod = LioMethodId.GeoAppHybrid,
         SlamMethodId slamMethod = SlamMethodId.PoseGraphBatch,
+        TlsRegistrationMode tlsMode = TlsRegistrationMode.IcpMultiView,
+        IReadOnlyList<TlsSurveyTarget>? tlsTargets = null,
         IProgress<string>? progress = null,
         CancellationToken ct = default)
     {
@@ -45,7 +50,7 @@ public static class PointCloudProcessingPipeline
         progress?.Report($"Tryb przetwarzania: {kind}");
         return kind switch
         {
-            ScannerKind.Tls => ProcessTls(cloud, slamMethod, progress, ct),
+            ScannerKind.Tls => ProcessTls(cloud, slamMethod, tlsMode, tlsTargets, progress, ct),
             ScannerKind.Als => ProcessAls(cloud, slamMethod, progress, ct),
             _ => LioSlamPipeline.RunMls(cloud, lioMethod, slamMethod, progress, ct)
         };
@@ -97,15 +102,48 @@ public static class PointCloudProcessingPipeline
     }
 
     /// <summary>
-    /// TLS: stacje (klastrowe) → rejestracja do pierwszej (kotwica) + opcjonalny SLAM back-end.
+    /// TLS: stacje (klastrowe) → ICP multi-view i/lub wyrównanie na tarcze + opcjonalny SLAM.
     /// </summary>
     private static PointCloudProcessingResult ProcessTls(
-        PointCloudBuffer cloud, SlamMethodId slamMethod, IProgress<string>? progress, CancellationToken ct)
+        PointCloudBuffer cloud,
+        SlamMethodId slamMethod,
+        TlsRegistrationMode tlsMode,
+        IReadOnlyList<TlsSurveyTarget>? tlsTargets,
+        IProgress<string>? progress,
+        CancellationToken ct)
     {
         var log = new List<string>();
         var stations = SplitIntoStations(cloud, preferTime: false, targetPoints: 40_000);
-        log.Add($"TLS: {stations.Count} stanowisk");
+        log.Add($"TLS: {stations.Count} stanowisk, tryb={tlsMode}");
         progress?.Report(log[^1]);
+
+        if (tlsMode is TlsRegistrationMode.Targets or TlsRegistrationMode.TargetsThenIcp)
+        {
+            if (tlsTargets is null || tlsTargets.Count < 3)
+            {
+                log.Add("TLS tarcze: brak listy tarcz (≥3) — fallback ICP multi-view.");
+            }
+            else
+            {
+                bool polish = tlsMode == TlsRegistrationMode.TargetsThenIcp;
+                var tgt = TlsTargetAligner.Align(stations, tlsTargets, polishWithIcp: polish, progress, ct);
+                log.AddRange(tgt.LogLines);
+                var slamOptT = PipelineMethodCatalog.FindSlam(slamMethod);
+                string summaryT = $"{tgt.Summary} · SLAM {slamOptT.ShortLabel}";
+                return new PointCloudProcessingResult
+                {
+                    AlignedCloud = tgt.AlignedCloud,
+                    Trajectory = tgt.StationPoses,
+                    ScannerKind = ScannerKind.Tls,
+                    Summary = summaryT,
+                    Rmse = tgt.MeanTargetRmse,
+                    StationCount = tgt.StationCount,
+                    LogLines = log,
+                    SlamMethod = slamMethod,
+                    SlamDisplayName = slamOptT.DisplayName
+                };
+            }
+        }
 
         var poses = new PointCloudIcp.RigidTransform[stations.Count];
         poses[0] = PointCloudIcp.RigidTransform.Identity;

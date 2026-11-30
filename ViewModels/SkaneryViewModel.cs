@@ -19,15 +19,23 @@ public partial class SkaneryViewModel : ViewModelBase
     private PointCloudOctree? _octree;
     private PointCloudBuffer? _rawCloud;
     private PointCloudBuffer? _processedCloud;
+    private PointCloudBuffer? _fineTuneReference;
+    private PointCloudBuffer? _fineTuneMoving;
+    private PointCloudOctree? _fineTuneMovingOctree;
+    private ManualFineTuneTransform _fineTune = new();
+    private List<GroundControlPoint> _gcps = new();
+    private List<TlsSurveyTarget> _tlsTargets = new();
 
     public ObservableCollection<string> LogLines { get; } = new();
     public Array ScannerKinds { get; } = Enum.GetValues(typeof(ScannerKind));
     public Array ColorModes { get; } = Enum.GetValues(typeof(PointCloudColorMode));
+    public Array TlsRegistrationModes { get; } = Enum.GetValues(typeof(TlsRegistrationMode));
     public IReadOnlyList<PipelineMethodOption> LioMethodOptions { get; } = PipelineMethodCatalog.LioMethods;
     public IReadOnlyList<PipelineMethodOption> SlamMethodOptions { get; } = PipelineMethodCatalog.SlamMethods;
 
     public Action? RequestViewportRefresh { get; set; }
     public Func<PointCloudRenderEngine?>? GetEngine { get; set; }
+    public Action<ViewportInteractionMode, ManualFineTuneTransform?>? SetViewportInteraction { get; set; }
 
     [ObservableProperty] private string _statusText = "Gotowy — zaimportuj chmurę lub wczytaj przykład wydajnościowy.";
     [ObservableProperty] private double _loadProgress;
@@ -35,6 +43,7 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private ScannerKind _selectedScannerKind = ScannerKind.Auto;
     [ObservableProperty] private PipelineMethodOption _selectedLioMethod = PipelineMethodCatalog.DefaultLio;
     [ObservableProperty] private PipelineMethodOption _selectedSlamMethod = PipelineMethodCatalog.DefaultSlam;
+    [ObservableProperty] private TlsRegistrationMode _selectedTlsMode = TlsRegistrationMode.IcpMultiView;
     [ObservableProperty] private PointCloudColorMode _colorMode = PointCloudColorMode.Height;
     [ObservableProperty] private bool _enableDisplayThinning;
     [ObservableProperty] private int _displayThinningN = 1000;
@@ -43,8 +52,13 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private string _pipelineSummary = "";
     [ObservableProperty] private bool _showProcessed = true;
     [ObservableProperty] private int _trajectoryPoseCount;
+    [ObservableProperty] private int _gcpCount;
+    [ObservableProperty] private int _tlsTargetCount;
+    [ObservableProperty] private string _georefSummary = "";
+    [ObservableProperty] private bool _isFineTuneMode;
+    [ObservableProperty] private string _fineTuneSummary = "";
     [ObservableProperty] private string _methodHint =
-        "★ Domyślnie: Hybrid LIO + Pose-graph batch — najlepszy zestaw. Możesz wybrać dowolny inny LIO/SLAM.";
+        "★ Hybrid LIO + Pose-graph. 0.3.2: epoki MLS, tarcze TLS, georef GCP + ręczne doprecyzowanie (mysz).";
 
     partial void OnColorModeChanged(PointCloudColorMode value) => ApplyRenderSettings();
     partial void OnEnableDisplayThinningChanged(bool value) => ApplyRenderSettings();
@@ -179,7 +193,8 @@ public partial class SkaneryViewModel : ViewModelBase
                 AppendLog(msg);
             });
             var result = await PointCloudProcessingPipeline
-                .ProcessAsync(_rawCloud, kind, lio, slam, progress, ct)
+                .ProcessAsync(_rawCloud, kind, lio, slam, SelectedTlsMode,
+                    _tlsTargets.Count >= 3 ? _tlsTargets : null, progress, ct)
                 .ConfigureAwait(true);
             _processedCloud = result.AlignedCloud;
             TrajectoryPoseCount = result.Trajectory.Count;
@@ -246,6 +261,367 @@ public partial class SkaneryViewModel : ViewModelBase
         SelectedLioMethod = PipelineMethodCatalog.DefaultLio;
         SelectedSlamMethod = PipelineMethodCatalog.DefaultSlam;
         AppendLog("Przywrócono ★ zalecany zestaw: Hybrid LIO + Pose-graph batch.");
+    }
+
+    public async Task ImportGcpFileAsync(string path)
+    {
+        try
+        {
+            _gcps = await PointCloudIo.LoadGcpCsvAsync(path).ConfigureAwait(true);
+            GcpCount = _gcps.Count;
+            StatusText = $"Wczytano {GcpCount} GCP z {Path.GetFileName(path)}.";
+            AppendLog(StatusText);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd GCP: " + ex.Message;
+            AppendLog(StatusText);
+        }
+    }
+
+    public async Task ImportTlsTargetsFileAsync(string path)
+    {
+        try
+        {
+            _tlsTargets = await PointCloudIo.LoadTlsTargetsCsvAsync(path).ConfigureAwait(true);
+            TlsTargetCount = _tlsTargets.Count;
+            if (SelectedTlsMode == TlsRegistrationMode.IcpMultiView)
+                SelectedTlsMode = TlsRegistrationMode.TargetsThenIcp;
+            StatusText = $"Wczytano {TlsTargetCount} pomiarów tarcz TLS.";
+            AppendLog(StatusText);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd tarcz TLS: " + ex.Message;
+            AppendLog(StatusText);
+        }
+    }
+
+    [RelayCommand]
+    private async Task ApplyGeorefAsync()
+    {
+        var cloud = ShowProcessed && _processedCloud is not null ? _processedCloud : _rawCloud;
+        if (cloud is null)
+        {
+            StatusText = "Najpierw zaimportuj / przetwórz chmurę.";
+            return;
+        }
+        if (_gcps.Count < 3)
+        {
+            StatusText = "Georef wymaga ≥ 3 GCP (Import GCP) albo uruchom Demo georef.";
+            return;
+        }
+        if (IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            var kind = SelectedScannerKind == ScannerKind.Auto
+                ? PointCloudProcessingPipeline.DetectKind(cloud)
+                : SelectedScannerKind;
+            var progress = new Progress<string>(msg =>
+            {
+                StatusText = msg;
+                AppendLog(msg);
+            });
+            var result = await PointCloudGeoreferencer
+                .ApplyAsync(cloud, _gcps, kind, progress: progress)
+                .ConfigureAwait(true);
+            _processedCloud = result.GeoreferencedCloud;
+            ShowProcessed = true;
+            GeorefSummary = result.Summary;
+            PipelineSummary = result.Summary;
+            TrajectoryPoseCount = result.Trajectory.Count;
+            await BuildOctreeAndShowAsync(result.GeoreferencedCloud).ConfigureAwait(true);
+            foreach (var line in result.LogLines)
+                AppendLog(line);
+            StatusText = result.Summary;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd georef: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task DemoGeorefAsync()
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            var kind = SelectedScannerKind == ScannerKind.Auto ? ScannerKind.Mls : SelectedScannerKind;
+            StatusText = $"Demo georef {kind}…";
+            var (local, gcps, _) = await Task.Run(() =>
+                PointCloudGeoreferencer.CreateSyntheticGeorefDemo(kind, 35_000)).ConfigureAwait(true);
+            _rawCloud = local;
+            _gcps = gcps;
+            GcpCount = gcps.Count;
+            SelectedScannerKind = kind;
+            AppendLog($"Demo GCP: {GcpCount} punktów kontrolnych ({kind}).");
+            var progress = new Progress<string>(msg =>
+            {
+                StatusText = msg;
+                AppendLog(msg);
+            });
+            var result = await PointCloudGeoreferencer
+                .ApplyAsync(local, gcps, kind, progress: progress)
+                .ConfigureAwait(true);
+            _processedCloud = result.GeoreferencedCloud;
+            ShowProcessed = true;
+            GeorefSummary = result.Summary;
+            PipelineSummary = result.Summary;
+            await BuildOctreeAndShowAsync(result.GeoreferencedCloud).ConfigureAwait(true);
+            StatusText = result.Summary;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd demo georef: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task DemoMlsEpochsAsync()
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            StatusText = "Demo MLS epoki A/B…";
+            var (a, b) = await Task.Run(() => MlsEpochAligner.CreateSyntheticEpochPair(60_000))
+                .ConfigureAwait(true);
+            var progress = new Progress<string>(msg =>
+            {
+                StatusText = msg;
+                AppendLog(msg);
+            });
+            var result = await MlsEpochAligner.AlignAsync(a, b, progress).ConfigureAwait(true);
+            _rawCloud = a;
+            _processedCloud = result.AlignedMovingCloud;
+            ShowProcessed = true;
+            SelectedScannerKind = ScannerKind.Mls;
+            PipelineSummary = result.Summary;
+            GeorefSummary = $"Δ epok ≈ {result.MeanDisplacementMeters:F3} m";
+            foreach (var line in result.LogLines)
+                AppendLog(line);
+            StatusText = result.Summary + " → włączono ręczne doprecyzowanie.";
+            await EnterFineTuneAsync(result.ReferenceCloud, result.AlignedMovingCloud).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd epok MLS: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task DemoTlsTargetsAsync()
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            StatusText = "Demo TLS tarcze…";
+            var (stations, targets) = await Task.Run(TlsTargetAligner.CreateSyntheticTargetDemo)
+                .ConfigureAwait(true);
+            _tlsTargets = targets;
+            TlsTargetCount = targets.Count;
+            SelectedScannerKind = ScannerKind.Tls;
+            SelectedTlsMode = TlsRegistrationMode.TargetsThenIcp;
+            var progress = new Progress<string>(msg =>
+            {
+                StatusText = msg;
+                AppendLog(msg);
+            });
+            var result = await TlsTargetAligner.AlignAsync(stations, targets, polishWithIcp: true, progress)
+                .ConfigureAwait(true);
+            // referencja = stacja 0 w układzie kotwicy; ruchoma = reszta (aligned world minus st0 approx)
+            _rawCloud = stations[0];
+            _processedCloud = result.AlignedCloud;
+            ShowProcessed = true;
+            PipelineSummary = result.Summary;
+            GeorefSummary = result.AbsoluteGeoref?.Summary ?? "";
+            TrajectoryPoseCount = result.StationPoses.Count;
+            foreach (var line in result.LogLines)
+                AppendLog(line);
+            StatusText = result.Summary + " → ręczne doprecyzowanie (cała chmura vs stacja 0).";
+            await EnterFineTuneAsync(stations[0], result.AlignedCloud).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd tarcz TLS: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task StartFineTuneAsync()
+    {
+        var reference = _rawCloud;
+        var moving = _processedCloud ?? _rawCloud;
+        if (reference is null || moving is null)
+        {
+            StatusText = "Brak chmur do doprecyzowania — uruchom auto (epoki/tarcze/pipeline).";
+            return;
+        }
+        await EnterFineTuneAsync(reference, moving).ConfigureAwait(true);
+    }
+
+    private async Task EnterFineTuneAsync(PointCloudBuffer reference, PointCloudBuffer moving)
+    {
+        _fineTuneReference = reference;
+        _fineTuneMoving = moving;
+        _fineTune.ResetTranslationRotation();
+        var b = moving.Bounds;
+        if (b.IsValid)
+        {
+            _fineTune.PivotX = b.CenterX;
+            _fineTune.PivotY = b.CenterY;
+            _fineTune.PivotZ = b.CenterZ;
+        }
+
+        StatusText = "Budowa oktree (referencja + ruchoma)…";
+        var refOctree = new PointCloudOctree(reference);
+        await refOctree.BuildAsync().ConfigureAwait(true);
+        var movOctree = new PointCloudOctree(moving);
+        await movOctree.BuildAsync().ConfigureAwait(true);
+        _octree = refOctree;
+        _fineTuneMovingOctree = movOctree;
+
+        var engine = GetEngine?.Invoke();
+        if (engine is not null)
+        {
+            engine.SetCloud(reference, refOctree);
+            engine.SetFineTuneOverlay(moving, movOctree, _fineTune);
+            ApplyRenderSettings();
+        }
+
+        IsFineTuneMode = true;
+        FineTuneSummary = _fineTune.Summary;
+        SetViewportInteraction?.Invoke(ViewportInteractionMode.FineTune, _fineTune);
+        RequestViewportRefresh?.Invoke();
+        CloudStats =
+            $"Fine-tune · ref={reference.Count:N0} (cyjan) · mov={moving.Count:N0} (pomarańcz)";
+        AppendLog("Tryb ręcznego doprecyzowania: LMB obrót, Shift/MMB przesuw, Alt+LMB kamera.");
+        StatusText = "Doprecyzuj myszką nakładanie skanów, potem „Zastosuj”.";
+    }
+
+    [RelayCommand]
+    private void ExitFineTuneNavigate()
+    {
+        if (!IsFineTuneMode) return;
+        SetViewportInteraction?.Invoke(ViewportInteractionMode.Navigate, _fineTune);
+        AppendLog("Kamera: nawigacja (Alt wyłączony — użyj przycisku Fine-tune aby wrócić do edycji).");
+        StatusText = "Nawigacja kamery. Wróć do Fine-tune, by dalej ruszać chmurą.";
+    }
+
+    [RelayCommand]
+    private void ResumeFineTuneEdit()
+    {
+        if (_fineTuneReference is null || _fineTuneMoving is null) return;
+        IsFineTuneMode = true;
+        SetViewportInteraction?.Invoke(ViewportInteractionMode.FineTune, _fineTune);
+        StatusText = "Fine-tune: LMB obrót · Shift/MMB przesuw · Alt+LMB kamera.";
+    }
+
+    [RelayCommand]
+    private void ResetFineTune()
+    {
+        _fineTune.ResetTranslationRotation();
+        FineTuneSummary = _fineTune.Summary;
+        GetEngine?.Invoke()?.NotifyFineTuneChanged();
+        RequestViewportRefresh?.Invoke();
+        AppendLog("Zresetowano ręczną poprawkę.");
+    }
+
+    [RelayCommand]
+    private async Task ApplyFineTuneAsync()
+    {
+        if (_fineTuneMoving is null || _fineTuneReference is null)
+        {
+            StatusText = "Brak sesji fine-tune.";
+            return;
+        }
+
+        if (IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            StatusText = "Aplikowanie ręcznej poprawki…";
+            var ft = _fineTune;
+            var baked = await Task.Run(() => _fineTuneMoving.CloneTransformed((x, y, z) =>
+            {
+                ft.Apply(x, y, z, out double ox, out double oy, out double oz);
+                return (ox, oy, oz);
+            })).ConfigureAwait(true);
+            baked.Name = _fineTuneMoving.Name + "_manual";
+            baked.ScannerKind = _fineTuneMoving.ScannerKind;
+
+            var merged = new PointCloudBuffer
+            {
+                Name = "fine_tune_merged",
+                ScannerKind = baked.ScannerKind
+            };
+            AppendCloudStatic(merged, _fineTuneReference);
+            AppendCloudStatic(merged, baked);
+            merged.Trim();
+            merged.RecalculateBounds();
+
+            _processedCloud = baked;
+            ShowProcessed = true;
+            PipelineSummary = (PipelineSummary + " · " + ft.Summary).Trim(' ', '·');
+            FineTuneSummary = ft.Summary + " → zastosowano";
+            AppendLog("Zastosowano ręczną poprawkę: " + ft.Summary);
+
+            ExitFineTuneSession();
+            await BuildOctreeAndShowAsync(merged).ConfigureAwait(true);
+            StatusText = "Ręczna poprawka włączona do wyniku.";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public void OnFineTuneManipulated()
+    {
+        FineTuneSummary = _fineTune.Summary;
+    }
+
+    private void ExitFineTuneSession()
+    {
+        IsFineTuneMode = false;
+        GetEngine?.Invoke()?.ClearFineTuneOverlay();
+        SetViewportInteraction?.Invoke(ViewportInteractionMode.Navigate, null);
+        _fineTuneReference = null;
+        _fineTuneMoving = null;
+        _fineTuneMovingOctree = null;
+    }
+
+    private static void AppendCloudStatic(PointCloudBuffer dest, PointCloudBuffer src)
+    {
+        if (!dest.HasOrigin && src.HasOrigin)
+            dest.SetOrigin(src.OriginX, src.OriginY, src.OriginZ);
+        for (int i = 0; i < src.Count; i++)
+            dest.AddWorldPoint(src.OriginX + src.X[i], src.OriginY + src.Y[i], src.OriginZ + src.Z[i],
+                src.Intensity[i], src.R[i], src.G[i], src.B[i], src.HasTime ? src.Time![i] : null);
     }
 
     private async Task SetRawCloudAsync(PointCloudBuffer cloud)

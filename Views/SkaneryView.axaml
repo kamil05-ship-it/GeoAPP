@@ -99,6 +99,91 @@
 
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <StackPanel Spacing="2" Width="130">
+                                    <TextBlock Text="TLS tarcze" Foreground="Gray" FontSize="10"/>
+                                    <ComboBox ItemsSource="{Binding TlsRegistrationModes}"
+                                              SelectedItem="{Binding SelectedTlsMode}"
+                                              MinWidth="120" Height="28"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ImportGcp_Click" ToolTip.Tip="CSV: id,local_x/y/z,geo_x/y/z">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📍" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="GCP" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ImportTlsTargets_Click" ToolTip.Tip="CSV tarcz TLS: id,station,scan_xyz[,control_xyz]">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="◎" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Tarcze" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ApplyGeorefCommand}"
+                                        ToolTip.Tip="Umeyama 3D na GCP — MLS / TLS / ALS">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🌐" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Georef" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding DemoMlsEpochsCommand}"
+                                        ToolTip.Tip="Demo wyrównania między epokami MLS">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⏱" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Epoki MLS" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding DemoTlsTargetsCommand}"
+                                        ToolTip.Tip="Demo wyrównania TLS na tarcze + georef">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🎯" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Demo TLS" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding DemoGeorefCommand}"
+                                        ToolTip.Tip="Demo georeferencji GCP dla wybranego typu skanera">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🗺" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Demo georef" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding StartFineTuneCommand}"
+                                        ToolTip.Tip="Po auto: nakładaj skany myszką (obrót/przesuw)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🖱" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Fine-tune" FontSize="10" Foreground="#FFB74D" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ResetFineTuneCommand}"
+                                        ToolTip.Tip="Reset ręcznej poprawki T/R">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="↺" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Reset" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ApplyFineTuneCommand}"
+                                        ToolTip.Tip="Zastosuj ręczną poprawkę do wyniku">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="✓" FontSize="18" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="Zastosuj" FontSize="10" Foreground="#81C784" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Wyrównania / georef + ręczne doprecyzowanie" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                 <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding FitViewCommand}">
@@ -161,7 +246,14 @@
                         </Border>
                         <TextBlock Text="{Binding CloudStats}" Foreground="#27C93F" TextWrapping="Wrap" FontSize="12"/>
                         <TextBlock Text="{Binding PipelineSummary}" Foreground="#FFBD2E" TextWrapping="Wrap" FontSize="12"/>
+                        <TextBlock Text="{Binding GeorefSummary}" Foreground="#64B5F6" TextWrapping="Wrap" FontSize="11"/>
+                        <TextBlock Text="{Binding FineTuneSummary}" Foreground="#FFB74D" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding TrajectoryPoseCount, StringFormat=Pose trajektorii: {0}}" Foreground="LightGray" FontSize="12"/>
+                        <TextBlock Text="{Binding GcpCount, StringFormat=GCP: {0}}" Foreground="LightGray" FontSize="11"/>
+                        <TextBlock Text="{Binding TlsTargetCount, StringFormat=Tarcze TLS: {0}}" Foreground="LightGray" FontSize="11"/>
+                        <TextBlock Text="Fine-tune aktywny (cyjan=ref, pomarańcz=ruchoma)"
+                                   Foreground="#FFB74D" FontSize="11"
+                                   IsVisible="{Binding IsFineTuneMode}"/>
                         <ProgressBar Height="4" Minimum="0" Maximum="1" Value="{Binding LoadProgress}"
                                      IsVisible="{Binding IsBusy}"/>
                         <TextBlock Text="{Binding StatusText}" Foreground="Gray" TextWrapping="Wrap" FontSize="11"/>
@@ -175,7 +267,7 @@
 
         <Border Grid.Row="2" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Foreground="DimGray" FontSize="11"
-                       Text="Wydajność: SoA + oktree LOD + frustum + soft-Z + progressive stream + budżet klatki. Przerzedzanie n — dopiero gdy włączysz (domyślnie wyłączone, n=1000)."/>
+                       Text="0.3.2: epoki MLS · tarcze TLS · georef GCP (Umeyama 3D) dla MLS/TLS/ALS. Viewport: SoA + LOD + frustum + soft-Z."/>
         </Border>
     </Grid>
 </UserControl>

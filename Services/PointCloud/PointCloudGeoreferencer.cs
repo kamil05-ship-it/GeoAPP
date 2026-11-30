@@ -1,0 +1,195 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using GeoAPP.Models.PointCloud;
+
+namespace GeoAPP.Services.PointCloud;
+
+/// <summary>
+/// Nadanie georeferencji chmurze MLS / TLS / ALS przez GCP (i opcjonalnie pozy GNSS).
+/// Strategie per typ skanera (ulepszenie względem „jednego Helmerta na wszystko”):
+/// - MLS: Umeyama 3D na GCP + opcjonalne kotwice trajektorii GNSS-RTK (pozy absolutne),
+/// - TLS: Umeyama na GCP / tarczach z kontrolą; preferencja rigid gdy skala ≈ 1,
+/// - ALS: Umeyama z naciskiem na ΔXY + ΔZ (większy footprint); s≈1 domyślnie.
+/// </summary>
+public static class PointCloudGeoreferencer
+{
+    public sealed class Result
+    {
+        public required PointCloudBuffer GeoreferencedCloud { get; init; }
+        public required SimilarityTransform3D Transform { get; init; }
+        public required ScannerKind ScannerKind { get; init; }
+        public IReadOnlyList<TrajectoryPose> Trajectory { get; init; } = [];
+        public string Summary { get; init; } = "";
+        public IReadOnlyList<string> LogLines { get; init; } = [];
+        public IReadOnlyList<(string Id, double ResidualMeters)> Residuals { get; init; } = [];
+    }
+
+    public static async Task<Result> ApplyAsync(
+        PointCloudBuffer cloud,
+        IReadOnlyList<GroundControlPoint> gcps,
+        ScannerKind kind = ScannerKind.Auto,
+        IReadOnlyList<GroundControlPoint>? gnssAnchors = null,
+        bool allowScale = true,
+        IProgress<string>? progress = null,
+        CancellationToken ct = default)
+    {
+        return await Task.Run(() => Apply(cloud, gcps, kind, gnssAnchors, allowScale, progress, ct), ct)
+            .ConfigureAwait(false);
+    }
+
+    public static Result Apply(
+        PointCloudBuffer cloud,
+        IReadOnlyList<GroundControlPoint> gcps,
+        ScannerKind kind = ScannerKind.Auto,
+        IReadOnlyList<GroundControlPoint>? gnssAnchors = null,
+        bool allowScale = true,
+        IProgress<string>? progress = null,
+        CancellationToken ct = default)
+    {
+        if (cloud.Count == 0)
+            throw new ArgumentException("Pusta chmura — brak georeferencji.");
+        int anchorCount = gcps.Count + (gnssAnchors?.Count ?? 0);
+        if (anchorCount < 3)
+            throw new ArgumentException("Georeferencja wymaga ≥ 3 GCP (lub GCP + kotwice GNSS-RTK).");
+
+        if (kind == ScannerKind.Auto)
+            kind = PointCloudProcessingPipeline.DetectKind(cloud);
+
+        var log = new List<string>();
+        progress?.Report($"Georef {kind}: przygotowanie…");
+
+        // strategiczne domyślne skalowanie
+        bool scale = kind switch
+        {
+            ScannerKind.Als => false, // ALS zwykle w metrach projektu — rigid
+            ScannerKind.Tls => allowScale,
+            _ => allowScale
+        };
+
+        var pairs = new List<UmeyamaSimilarity3D.Pair>();
+        foreach (var g in gcps)
+            pairs.Add(new UmeyamaSimilarity3D.Pair(g.LocalX, g.LocalY, g.LocalZ, g.GeoX, g.GeoY, g.GeoZ, g.Weight));
+
+        // MLS: kotwice GNSS-RTK jako dodatkowe GCP z niższą wagą (lokal↔geo)
+        if (kind == ScannerKind.Mls && gnssAnchors is { Count: > 0 })
+        {
+            foreach (var a in gnssAnchors)
+            {
+                double w = a.Weight > 0 ? a.Weight : 0.35;
+                pairs.Add(new UmeyamaSimilarity3D.Pair(a.LocalX, a.LocalY, a.LocalZ, a.GeoX, a.GeoY, a.GeoZ, w));
+            }
+            log.Add($"MLS: dodano {gnssAnchors.Count} kotwic GNSS-RTK.");
+        }
+        else if (gnssAnchors is { Count: > 0 })
+        {
+            foreach (var a in gnssAnchors)
+                pairs.Add(new UmeyamaSimilarity3D.Pair(a.LocalX, a.LocalY, a.LocalZ, a.GeoX, a.GeoY, a.GeoZ,
+                    a.Weight > 0 ? a.Weight : 0.5));
+            log.Add($"{kind}: dodano {gnssAnchors.Count} kotwic GNSS.");
+        }
+
+        if (pairs.Count < 3)
+            throw new InvalidOperationException("Za mało par do Umeyama 3D.");
+
+        // ALS: zwiększ wagę GCP (duży footprint, ΔZ istotne)
+        if (kind == ScannerKind.Als)
+        {
+            pairs = pairs.Select(p => p with { Weight = p.Weight * 1.25 }).ToList();
+            log.Add("ALS: georef rigid (s=1) z podbitą wagą GCP.");
+        }
+
+        ct.ThrowIfCancellationRequested();
+        var xf = UmeyamaSimilarity3D.Fit(pairs, allowScale: scale);
+        log.Add(xf.Summary);
+        progress?.Report(xf.Summary);
+
+        // residua per GCP
+        var residuals = new List<(string Id, double ResidualMeters)>();
+        foreach (var g in gcps)
+        {
+            xf.Apply(g.LocalX, g.LocalY, g.LocalZ, out double ox, out double oy, out double oz);
+            double d = Math.Sqrt(
+                (ox - g.GeoX) * (ox - g.GeoX) +
+                (oy - g.GeoY) * (oy - g.GeoY) +
+                (oz - g.GeoZ) * (oz - g.GeoZ));
+            residuals.Add((g.Id, d));
+            log.Add($"GCP {g.Id}: residual={d:F4} m");
+        }
+
+        progress?.Report($"Georef {kind}: transformacja {cloud.Count:N0} pkt…");
+        var geoCloud = cloud.CloneTransformed((x, y, z) =>
+        {
+            xf.Apply(x, y, z, out double ox, out double oy, out double oz);
+            return (ox, oy, oz);
+        });
+        geoCloud.Name = cloud.Name + "_georef";
+        geoCloud.ScannerKind = kind;
+
+        var traj = new List<TrajectoryPose> { xf.ToApproximatePose($"georef_{kind}") };
+        string summary =
+            $"Georef {kind}: {gcps.Count} GCP, RMSE={xf.Rmse:F4} m, s={xf.Scale:F8}";
+        log.Add(summary);
+        progress?.Report(summary);
+
+        return new Result
+        {
+            GeoreferencedCloud = geoCloud,
+            Transform = xf,
+            ScannerKind = kind,
+            Trajectory = traj,
+            Summary = summary,
+            LogLines = log,
+            Residuals = residuals
+        };
+    }
+
+    /// <summary>
+    /// Buduje syntetyczne GCP z chmury (demo): 4–6 narożników bbox przesuniętych znanym Helmertem.
+    /// </summary>
+    public static (PointCloudBuffer LocalCloud, List<GroundControlPoint> Gcps, SimilarityTransform3D Truth)
+        CreateSyntheticGeorefDemo(ScannerKind kind, int pointCount = 40_000)
+    {
+        var local = PointCloudBuffer.CreateSynthetic(pointCount, seed: 3.1, kind: kind);
+        // prawda: obrót ~2.5°, skala ~1.0002, translacja do „EPSG-like”
+        double yaw = 2.5 * Math.PI / 180.0;
+        double c = Math.Cos(yaw), s = Math.Sin(yaw);
+        double scale = kind == ScannerKind.Als ? 1.0 : 1.00015;
+        var truth = new SimilarityTransform3D
+        {
+            Scale = scale,
+            Tx = 6_500_120.5, Ty = 5_550_340.2, Tz = 145.8,
+            R00 = c, R01 = -s, R02 = 0,
+            R10 = s, R11 = c, R12 = 0,
+            R20 = 0, R21 = 0, R22 = 1,
+            AllowScale = true,
+            PairCount = 0
+        };
+
+        var b = local.Bounds;
+        var corners = new (double X, double Y, double Z, string Id)[]
+        {
+            (b.MinX, b.MinY, b.MinZ, "GCP1"),
+            (b.MaxX, b.MinY, b.MinZ + 0.5, "GCP2"),
+            (b.MaxX, b.MaxY, b.MaxZ, "GCP3"),
+            (b.MinX, b.MaxY, b.MinZ + 0.2, "GCP4"),
+            ((b.MinX + b.MaxX) * 0.5, (b.MinY + b.MaxY) * 0.5, b.MaxZ, "GCP5")
+        };
+
+        var gcps = new List<GroundControlPoint>();
+        foreach (var (x, y, z, id) in corners)
+        {
+            truth.Apply(x, y, z, out double gx, out double gy, out double gz);
+            gcps.Add(new GroundControlPoint
+            {
+                Id = id,
+                LocalX = x, LocalY = y, LocalZ = z,
+                GeoX = gx, GeoY = gy, GeoZ = gz
+            });
+        }
+
+        return (local, gcps, truth);
+    }
+}
