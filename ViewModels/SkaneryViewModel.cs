@@ -8,13 +8,16 @@ using System.Threading.Tasks;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using GeoAPP.Models;
 using GeoAPP.Models.PointCloud;
+using GeoAPP.Services;
 using GeoAPP.Services.PointCloud;
 
 namespace GeoAPP.ViewModels;
 
 public partial class SkaneryViewModel : ViewModelBase
 {
+    private readonly string _projectPath;
     private CancellationTokenSource? _loadCts;
     private CancellationTokenSource? _processCts;
     private PointCloudOctree? _octree;
@@ -26,6 +29,7 @@ public partial class SkaneryViewModel : ViewModelBase
     private ManualFineTuneTransform _fineTune = new();
     private List<GroundControlPoint> _gcps = new();
     private List<TlsSurveyTarget> _tlsTargets = new();
+    private List<TrajectoryPose> _lastTrajectory = new();
     private ClassificationModel? _userModel;
     private OssClassificationBridge.BridgeContext? _activeOssBridge;
 
@@ -62,13 +66,15 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private string _pipelineSummary = "";
     [ObservableProperty] private bool _showProcessed = true;
     [ObservableProperty] private int _trajectoryPoseCount;
+    [ObservableProperty] private bool _showTrajectoryPath = true;
     [ObservableProperty] private int _gcpCount;
     [ObservableProperty] private int _tlsTargetCount;
     [ObservableProperty] private string _georefSummary = "";
     [ObservableProperty] private bool _isFineTuneMode;
     [ObservableProperty] private string _fineTuneSummary = "";
+    [ObservableProperty] private string _projectScanSummary = "";
     [ObservableProperty] private string _methodHint =
-        "★ Hybrid LIO + Pose-graph. 0.3.8: trening własnego modelu (parametry, progress, biblioteka, export/import).";
+        "★ Hybrid LIO + Pose-graph. 0.3.9: zapis chmury do .prj + podgląd trajektorii 3D.";
     [ObservableProperty] private string _computeBackendLabel = PointCloudCompute.BackendName;
     [ObservableProperty] private ClassificationMethodOption _selectedClassificationMethod = ClassificationMethodCatalog.Default;
     [ObservableProperty] private ClassificationPaletteItem _selectedPaintClass = AsprsClassification.Palette[1];
@@ -93,16 +99,19 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private int _assembleMaxFrames = 24;
     [ObservableProperty] private int _assembleEveryNth = 25;
 
-    public SkaneryViewModel()
+    public SkaneryViewModel(string projectPath = "")
     {
+        _projectPath = projectPath ?? "";
         _ = LoadRemoteModelCatalogCoreAsync(preferRemote: false);
         _ = RefreshUserModelLibraryAsync();
+        RefreshProjectScanSummary();
     }
 
     partial void OnColorModeChanged(PointCloudColorMode value) => ApplyRenderSettings();
     partial void OnEnableDisplayThinningChanged(bool value) => ApplyRenderSettings();
     partial void OnDisplayThinningNChanged(int value) => ApplyRenderSettings();
     partial void OnMaxPointsPerFrameChanged(int value) => ApplyRenderSettings();
+    partial void OnShowTrajectoryPathChanged(bool value) => ApplyRenderSettings();
     partial void OnShowProcessedChanged(bool value) => PushActiveCloudToViewport();
     partial void OnSelectedLioMethodChanged(PipelineMethodOption value) => RefreshMethodHint();
     partial void OnSelectedSlamMethodChanged(PipelineMethodOption value) => RefreshMethodHint();
@@ -128,8 +137,39 @@ public partial class SkaneryViewModel : ViewModelBase
         engine.EnableDisplayThinning = EnableDisplayThinning;
         engine.DisplayThinningN = Math.Max(1, DisplayThinningN);
         engine.MaxPointsPerFrame = Math.Clamp(MaxPointsPerFrame, 50_000, 2_000_000);
+        engine.ShowTrajectory = ShowTrajectoryPath;
         engine.MarkCameraDirty();
         RequestViewportRefresh?.Invoke();
+    }
+
+    private void SetTrajectory(IReadOnlyList<TrajectoryPose>? poses)
+    {
+        _lastTrajectory = poses is { Count: > 0 } ? poses.ToList() : [];
+        TrajectoryPoseCount = _lastTrajectory.Count;
+        var engine = GetEngine?.Invoke();
+        engine?.SetTrajectory(_lastTrajectory.Count > 0 ? _lastTrajectory : null);
+        RequestViewportRefresh?.Invoke();
+    }
+
+    private void RefreshProjectScanSummary()
+    {
+        if (string.IsNullOrWhiteSpace(_projectPath) || !File.Exists(_projectPath))
+        {
+            ProjectScanSummary = "Projekt: brak .prj — otwórz projekt, aby zapisać chmurę wynikową.";
+            return;
+        }
+        try
+        {
+            ProjectScanCloudEntry? latest = ProjectArchiveStore.TryGetLatestScanCloud(_projectPath);
+            int n = ProjectArchiveStore.ReadScanIndex(_projectPath).Clouds.Count;
+            ProjectScanSummary = latest is null
+                ? $"Projekt: {Path.GetFileName(_projectPath)} · brak zapisanych chmur (0)"
+                : $"Projekt: {Path.GetFileName(_projectPath)} · chmur: {n} · ostatnia: {latest.Name} ({latest.PointCount:N0} pkt, {latest.SavedAtUtc:yyyy-MM-dd HH:mm} UTC)";
+        }
+        catch (Exception ex)
+        {
+            ProjectScanSummary = "Projekt: błąd odczytu indeksu skanowania — " + ex.Message;
+        }
     }
 
     private void BeginJob(CancellationTokenSource ctsSlotOwner, out CancellationToken ct)
@@ -276,7 +316,7 @@ public partial class SkaneryViewModel : ViewModelBase
                     _tlsTargets.Count >= 3 ? _tlsTargets : null, progress, ct)
                 .ConfigureAwait(true);
             _processedCloud = result.AlignedCloud;
-            TrajectoryPoseCount = result.Trajectory.Count;
+            SetTrajectory(result.Trajectory);
             PipelineSummary = result.Summary;
             if (!string.IsNullOrWhiteSpace(result.LioDisplayName) || !string.IsNullOrWhiteSpace(result.SlamDisplayName))
                 AppendLog($"Użyto: {result.LioDisplayName} | {result.SlamDisplayName}");
@@ -410,7 +450,7 @@ public partial class SkaneryViewModel : ViewModelBase
             ShowProcessed = true;
             GeorefSummary = result.Summary;
             PipelineSummary = result.Summary;
-            TrajectoryPoseCount = result.Trajectory.Count;
+            SetTrajectory(result.Trajectory);
             await BuildOctreeAndShowAsync(result.GeoreferencedCloud, ct).ConfigureAwait(true);
             foreach (var line in result.LogLines)
                 AppendLog(line);
@@ -540,7 +580,7 @@ public partial class SkaneryViewModel : ViewModelBase
             ShowProcessed = true;
             PipelineSummary = result.Summary;
             GeorefSummary = result.AbsoluteGeoref?.Summary ?? "";
-            TrajectoryPoseCount = result.StationPoses.Count;
+            SetTrajectory(result.StationPoses);
             foreach (var line in result.LogLines)
                 AppendLog(line);
             StatusText = result.Summary + " → ręczne doprecyzowanie (cała chmura vs stacja 0).";
@@ -1285,7 +1325,7 @@ public partial class SkaneryViewModel : ViewModelBase
             var result = await ContinuousScanAssembler.AssembleAsync(folder, opts, progress, ct).ConfigureAwait(true);
             _processedCloud = result.Cloud;
             _rawCloud = result.Cloud;
-            TrajectoryPoseCount = result.Trajectory.Count;
+            SetTrajectory(result.Trajectory);
             AssembleSummary = result.Summary;
             PipelineSummary = result.Summary;
             ShowProcessed = true;
@@ -1359,10 +1399,109 @@ public partial class SkaneryViewModel : ViewModelBase
     {
         _rawCloud = cloud;
         _processedCloud = null;
-        TrajectoryPoseCount = 0;
+        SetTrajectory(null);
         PipelineSummary = "";
         ShowProcessed = false;
         await BuildOctreeAndShowAsync(cloud, ct).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task SaveResultToProjectAsync()
+    {
+        var cloud = GetActiveCloudForModeling();
+        if (cloud is null)
+        {
+            StatusText = "Brak chmury do zapisu — zaimportuj lub przetwórz.";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(_projectPath) || !File.Exists(_projectPath))
+        {
+            StatusText = "Brak otwartego projektu (.prj) — utwórz/otwórz projekt w menu głównym.";
+            return;
+        }
+        if (IsBusy) return;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
+        try
+        {
+            StatusText = "Zapis chmury wynikowej do archiwum projektu…";
+            PointCloudProgress.Report(CreateJobProgress(false), StatusText, 0.2, "save-prj");
+            string summary = string.IsNullOrWhiteSpace(PipelineSummary) ? CloudStats : PipelineSummary;
+            var entry = await ProjectScanCloudStore.SaveAsync(
+                _projectPath, cloud,
+                _lastTrajectory.Count > 0 ? _lastTrajectory : null,
+                summary, ct).ConfigureAwait(true);
+            JobProgress = 1;
+            JobProgressText = "100%";
+            RefreshProjectScanSummary();
+            StatusText =
+                $"Zapisano do projektu: {entry.Name} → {entry.LazEntry}" +
+                (entry.TrajectoryEntry is not null ? $" + {entry.TrajectoryEntry}" : "");
+            AppendLog(StatusText);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Zapis do projektu anulowany.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd zapisu do projektu: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            EndJob();
+        }
+    }
+
+    [RelayCommand]
+    private async Task LoadLatestFromProjectAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_projectPath) || !File.Exists(_projectPath))
+        {
+            StatusText = "Brak otwartego projektu (.prj).";
+            return;
+        }
+        if (IsBusy) return;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
+        try
+        {
+            StatusText = "Wczytywanie chmury z archiwum projektu…";
+            var loaded = await ProjectScanCloudStore.TryLoadLatestAsync(_projectPath, ct).ConfigureAwait(true);
+            if (loaded is null)
+            {
+                StatusText = "W projekcie nie ma zapisanej chmury wynikowej.";
+                RefreshProjectScanSummary();
+                return;
+            }
+            var (cloud, trajectory, entry) = loaded.Value;
+            _rawCloud = cloud;
+            _processedCloud = cloud;
+            ShowProcessed = true;
+            SetTrajectory(trajectory);
+            PipelineSummary = entry.Summary ?? $"Wczytano z projektu: {entry.Name}";
+            await BuildOctreeAndShowAsync(cloud, ct).ConfigureAwait(true);
+            RefreshProjectScanSummary();
+            StatusText = $"Wczytano z projektu: {entry.Name} ({entry.PointCount:N0} pkt" +
+                         (trajectory.Count > 0 ? $", trajektoria {trajectory.Count} poz" : "") + ").";
+            AppendLog(StatusText);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Wczytywanie z projektu anulowane.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd wczytywania z projektu: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            EndJob();
+        }
     }
 
     private async Task BuildOctreeAndShowAsync(PointCloudBuffer cloud, CancellationToken ct = default)
@@ -1416,6 +1555,7 @@ public partial class SkaneryViewModel : ViewModelBase
         var engine = GetEngine?.Invoke();
         if (engine is null) return;
         engine.SetCloud(cloud, octree);
+        engine.SetTrajectory(_lastTrajectory.Count > 0 ? _lastTrajectory : null);
         ApplyRenderSettings();
         RequestViewportRefresh?.Invoke();
     }

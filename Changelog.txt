@@ -1,3 +1,10 @@
+Nowości w wersji 0.3.9:
+• Zapis chmury wynikowej do archiwum projektu (.prj): LAZ + opcjonalna trajektoria CSV w scanning/
+• Indeks scanning/index.json (historia zapisów, flaga IsLatest); UI Skanery: Do projektu / Z projektu
+• Podgląd trajektorii jako polilinii 3D w viewportcie (żółta linia + markery poz; toggle Trajektoria 3D)
+• Fix zapisu LAZ: poprawny number_of_point_records (bug update_inventory → npr=1) + bezpieczny odczyt do EOF
+• Round-trip LAZ/trajektoria przez archiwum; smoke `--project-scan`
+
 Nowości w wersji 0.2.2 (Analizy — overlay):
 • Przecięcie warstw (intersection), clip do poligonu/zasięgu
 • Suma (union) i różnica (difference / erase) — Vector → Geoprocessing jak QGIS
@@ -10,6 +17,7 @@ Nowości w wersji 0.2.1 (Analizy — bufory):
 • Panel Geoprocessing w Analizach (warstwa wejściowa / overlay, odległość)
 • Zapis warstwy wynikowej do projektu; tabela wyników + eksport CSV/XLSX (reuse 0.2.0)
 
+
 Nowości w wersji 0.2.0:
 • Moduł Analizy przestrzenne — start toru 0.2 (szkielet + pomiary + zapytania MVP)
 • Podpięcie rysunku projektu i punktów z Obliczeń; spójny CRS / jednostki; odświeżanie z archiwum
@@ -17,6 +25,7 @@ Nowości w wersji 0.2.0:
 • Raport działek (nr, P [m²], obwód, ha) → tabela wyników + eksport CSV/XLSX
 • Zapytania: najbliższy punkt projektu; selektor „w poligonie” / „w zasięgu”
 • Podgląd mapy z wyróżnieniem wyników; zapis warstwy „Wyniki analiz” do rysunku projektu
+
 
 Nowości w wersji 0.3.8:
 • Pełny panel treningu własnego modelu klasyfikacji: źródło (aktywna chmura / LAZ), nazwa, drzewa, max próbek, holdout %, seed

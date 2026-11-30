@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Media.Imaging;
@@ -23,6 +24,7 @@ public sealed class PointCloudRenderEngine : IDisposable
     private PointCloudBuffer? _overlayCloud;
     private PointCloudOctree? _overlayOctree;
     private ManualFineTuneTransform? _fineTune;
+    private IReadOnlyList<TrajectoryPose>? _trajectory;
     private int[]? _overlayScratch;
     private WriteableBitmap? _bitmap;
     private float[]? _depth;
@@ -42,11 +44,13 @@ public sealed class PointCloudRenderEngine : IDisposable
     public int ProgressiveDrawn => _progressiveDrawn;
     public bool IsCameraDirty => _cameraDirty;
     public bool FineTuneOverlayActive => _overlayCloud is not null && _fineTune is not null;
+    public int TrajectoryPoseCount => _trajectory?.Count ?? 0;
 
     public PointCloudColorMode ColorMode { get; set; } = PointCloudColorMode.Height;
     public int MaxPointsPerFrame { get; set; } = 450_000;
     public int DisplayThinningN { get; set; } = 1;
     public bool EnableDisplayThinning { get; set; }
+    public bool ShowTrajectory { get; set; } = true;
     public byte BackgroundR { get; set; } = 0x1E;
     public byte BackgroundG { get; set; } = 0x1A;
     public byte BackgroundB { get; set; } = 0x18;
@@ -54,6 +58,8 @@ public sealed class PointCloudRenderEngine : IDisposable
     public (byte R, byte G, byte B) OverlayReferenceColor { get; set; } = (80, 200, 230);
     /// <summary>Kolor ruchomej chmury w trybie overlay (pomarańcz).</summary>
     public (byte R, byte G, byte B) OverlayMovingColor { get; set; } = (255, 140, 40);
+    /// <summary>Kolor polilinii trajektorii 3D (żółty).</summary>
+    public (byte R, byte G, byte B) TrajectoryColor { get; set; } = (255, 220, 70);
 
     public void SetCloud(PointCloudBuffer? cloud, PointCloudOctree? octree)
     {
@@ -83,6 +89,19 @@ public sealed class PointCloudRenderEngine : IDisposable
         _overlayCloud = null;
         _overlayOctree = null;
         _fineTune = null;
+        MarkCameraDirty();
+    }
+
+    /// <summary>Ustawia trajektorię do podglądu jako polilinia 3D (world XYZ poz).</summary>
+    public void SetTrajectory(IReadOnlyList<TrajectoryPose>? poses)
+    {
+        _trajectory = poses is { Count: > 0 } ? poses : null;
+        MarkCameraDirty();
+    }
+
+    public void ClearTrajectory()
+    {
+        _trajectory = null;
         MarkCameraDirty();
     }
 
@@ -127,7 +146,9 @@ public sealed class PointCloudRenderEngine : IDisposable
     /// </summary>
     public bool RenderFrame(bool forceClear)
     {
-        if (_bitmap is null || _cloud is null || _cloud.Count == 0 || _octree is null || _indexScratch is null || _depth is null)
+        bool hasCloud = _cloud is not null && _cloud.Count > 0 && _octree is not null;
+        bool hasTrajectory = ShowTrajectory && _trajectory is { Count: > 1 };
+        if (_bitmap is null || _depth is null || _indexScratch is null || (!hasCloud && !hasTrajectory))
             return false;
 
         int w = _bitmap.PixelSize.Width;
@@ -139,37 +160,23 @@ public sealed class PointCloudRenderEngine : IDisposable
             _progressiveDrawn = 0;
             _cameraDirty = false;
         }
-        else if (_progressiveDrawn >= Math.Min(_cloud.Count, MaxPointsPerFrame * 4))
+        else if (hasCloud && _progressiveDrawn >= Math.Min(_cloud!.Count, MaxPointsPerFrame * 4))
         {
             // już wystarczająco gęsto przy nieruchomej kamerze
             return false;
         }
 
-        _camera.GetFrustumPlanes(_frustum);
         int stride = EnableDisplayThinning ? Math.Max(1, DisplayThinningN) : 1;
-        int budget = Math.Min(MaxPointsPerFrame, _indexScratch.Length);
-        int count = _octree.CollectVisible(_camera, _frustum, _indexScratch, budget, stride, ref _cursorSeed);
-        _lastFramePoints = count;
-        if (count == 0) return clear;
-
-        double minZ = _cloud.Bounds.MinZ;
-        double maxZ = _cloud.Bounds.MaxZ;
-        double zRange = Math.Max(1e-6, maxZ - minZ);
-        float minI = 0, maxI = 1;
-        if (ColorMode == PointCloudColorMode.Intensity && _cloud.HasIntensity)
+        int count = 0;
+        if (hasCloud)
         {
-            minI = float.PositiveInfinity;
-            maxI = float.NegativeInfinity;
-            // szybki sampling zakresu intensywności
-            int step = Math.Max(1, _cloud.Count / 2048);
-            for (int i = 0; i < _cloud.Count; i += step)
-            {
-                float v = _cloud.Intensity[i];
-                if (v < minI) minI = v;
-                if (v > maxI) maxI = v;
-            }
-            if (maxI <= minI) { minI = 0; maxI = 1; }
+            _camera.GetFrustumPlanes(_frustum);
+            int budget = Math.Min(MaxPointsPerFrame, _indexScratch.Length);
+            count = _octree!.CollectVisible(_camera, _frustum, _indexScratch, budget, stride, ref _cursorSeed);
         }
+        _lastFramePoints = count;
+        if (count == 0 && !hasTrajectory)
+            return clear;
 
         using (var fb = _bitmap.Lock())
         {
@@ -177,81 +184,188 @@ public sealed class PointCloudRenderEngine : IDisposable
             {
                 byte* basePtr = (byte*)fb.Address;
                 int rowBytes = fb.RowBytes;
-                double ox = _cloud.OriginX, oy = _cloud.OriginY, oz = _cloud.OriginZ;
 
-                bool overlay = FineTuneOverlayActive;
-                var refCol = OverlayReferenceColor;
-                var movCol = OverlayMovingColor;
-
-                for (int n = 0; n < count; n++)
+                if (count > 0 && _cloud is not null)
                 {
-                    int i = _indexScratch[n];
-                    double wx = ox + _cloud.X[i];
-                    double wy = oy + _cloud.Y[i];
-                    double wz = oz + _cloud.Z[i];
-                    if (!_camera.ProjectWorld(wx, wy, wz, out float sx, out float sy, out float depth))
-                        continue;
-
-                    int px = (int)sx;
-                    int py = (int)sy;
-                    if ((uint)px >= (uint)w || (uint)py >= (uint)h) continue;
-                    int p = py * w + px;
-                    if (!clear && depth >= _depth[p] && _depth[p] > 0)
-                        continue;
-                    _depth[p] = depth;
-
-                    byte r, g, b;
-                    if (overlay)
+                    double minZ = _cloud.Bounds.MinZ;
+                    double maxZ = _cloud.Bounds.MaxZ;
+                    double zRange = Math.Max(1e-6, maxZ - minZ);
+                    float minI = 0, maxI = 1;
+                    if (ColorMode == PointCloudColorMode.Intensity && _cloud.HasIntensity)
                     {
-                        r = refCol.R; g = refCol.G; b = refCol.B;
+                        minI = float.PositiveInfinity;
+                        maxI = float.NegativeInfinity;
+                        int step = Math.Max(1, _cloud.Count / 2048);
+                        for (int i = 0; i < _cloud.Count; i += step)
+                        {
+                            float v = _cloud.Intensity[i];
+                            if (v < minI) minI = v;
+                            if (v > maxI) maxI = v;
+                        }
+                        if (maxI <= minI) { minI = 0; maxI = 1; }
                     }
-                    else
-                    {
-                        SampleColor(i, wz, minZ, zRange, minI, maxI, out r, out g, out b);
-                    }
-                    byte* pix = basePtr + py * rowBytes + px * 4;
-                    pix[0] = b;
-                    pix[1] = g;
-                    pix[2] = r;
-                    pix[3] = 255;
-                }
 
-                if (overlay && _overlayCloud is not null && _overlayOctree is not null && _fineTune is not null &&
-                    _overlayScratch is not null)
-                {
-                    int oBudget = Math.Min(MaxPointsPerFrame / 2, _overlayScratch.Length);
-                    int oCount = _overlayOctree.CollectVisible(_camera, _frustum, _overlayScratch, oBudget, stride, ref _overlayCursorSeed);
-                    _lastFramePoints += oCount;
-                    double oox = _overlayCloud.OriginX, ooy = _overlayCloud.OriginY, ooz = _overlayCloud.OriginZ;
-                    for (int n = 0; n < oCount; n++)
+                    double ox = _cloud.OriginX, oy = _cloud.OriginY, oz = _cloud.OriginZ;
+                    bool overlay = FineTuneOverlayActive;
+                    var refCol = OverlayReferenceColor;
+                    var movCol = OverlayMovingColor;
+
+                    for (int n = 0; n < count; n++)
                     {
-                        int i = _overlayScratch[n];
-                        double wx = oox + _overlayCloud.X[i];
-                        double wy = ooy + _overlayCloud.Y[i];
-                        double wz = ooz + _overlayCloud.Z[i];
-                        _fineTune.Apply(wx, wy, wz, out double fx, out double fy, out double fz);
-                        if (!_camera.ProjectWorld(fx, fy, fz, out float sx, out float sy, out float depth))
+                        int i = _indexScratch[n];
+                        double wx = ox + _cloud.X[i];
+                        double wy = oy + _cloud.Y[i];
+                        double wz = oz + _cloud.Z[i];
+                        if (!_camera.ProjectWorld(wx, wy, wz, out float sx, out float sy, out float depth))
                             continue;
+
                         int px = (int)sx;
                         int py = (int)sy;
                         if ((uint)px >= (uint)w || (uint)py >= (uint)h) continue;
                         int p = py * w + px;
-                        // ruchoma warstwa lekko „nad” referencją przy tym samym Z
-                        if (depth >= _depth[p] && _depth[p] > 0 && depth - _depth[p] > 0.02f)
+                        if (!clear && depth >= _depth[p] && _depth[p] > 0)
                             continue;
                         _depth[p] = depth;
+
+                        byte r, g, b;
+                        if (overlay)
+                        {
+                            r = refCol.R; g = refCol.G; b = refCol.B;
+                        }
+                        else
+                        {
+                            SampleColor(i, wz, minZ, zRange, minI, maxI, out r, out g, out b);
+                        }
                         byte* pix = basePtr + py * rowBytes + px * 4;
-                        pix[0] = movCol.B;
-                        pix[1] = movCol.G;
-                        pix[2] = movCol.R;
+                        pix[0] = b;
+                        pix[1] = g;
+                        pix[2] = r;
                         pix[3] = 255;
                     }
+
+                    if (overlay && _overlayCloud is not null && _overlayOctree is not null && _fineTune is not null &&
+                        _overlayScratch is not null)
+                    {
+                        int oBudget = Math.Min(MaxPointsPerFrame / 2, _overlayScratch.Length);
+                        int oCount = _overlayOctree.CollectVisible(_camera, _frustum, _overlayScratch, oBudget, stride, ref _overlayCursorSeed);
+                        _lastFramePoints += oCount;
+                        double oox = _overlayCloud.OriginX, ooy = _overlayCloud.OriginY, ooz = _overlayCloud.OriginZ;
+                        for (int n = 0; n < oCount; n++)
+                        {
+                            int i = _overlayScratch[n];
+                            double wx = oox + _overlayCloud.X[i];
+                            double wy = ooy + _overlayCloud.Y[i];
+                            double wz = ooz + _overlayCloud.Z[i];
+                            _fineTune.Apply(wx, wy, wz, out double fx, out double fy, out double fz);
+                            if (!_camera.ProjectWorld(fx, fy, fz, out float sx, out float sy, out float depth))
+                                continue;
+                            int px = (int)sx;
+                            int py = (int)sy;
+                            if ((uint)px >= (uint)w || (uint)py >= (uint)h) continue;
+                            int p = py * w + px;
+                            if (depth >= _depth[p] && _depth[p] > 0 && depth - _depth[p] > 0.02f)
+                                continue;
+                            _depth[p] = depth;
+                            byte* pix = basePtr + py * rowBytes + px * 4;
+                            pix[0] = movCol.B;
+                            pix[1] = movCol.G;
+                            pix[2] = movCol.R;
+                            pix[3] = 255;
+                        }
+                    }
                 }
+
+                if (hasTrajectory)
+                    DrawTrajectoryPolyline(basePtr, rowBytes, w, h);
             }
         }
 
         _progressiveDrawn += count;
         return true;
+    }
+
+    private unsafe void DrawTrajectoryPolyline(byte* basePtr, int rowBytes, int w, int h)
+    {
+        if (_trajectory is null || _trajectory.Count < 2 || _depth is null) return;
+        var col = TrajectoryColor;
+        for (int i = 1; i < _trajectory.Count; i++)
+        {
+            var a = _trajectory[i - 1];
+            var b = _trajectory[i];
+            bool pa = _camera.ProjectWorld(a.X, a.Y, a.Z, out float ax, out float ay, out float ad);
+            bool pb = _camera.ProjectWorld(b.X, b.Y, b.Z, out float bx, out float by, out float bd);
+            if (!pa && !pb) continue;
+            if (!pa)
+            {
+                ax = bx; ay = by; ad = bd;
+            }
+            else if (!pb)
+            {
+                bx = ax; by = ay; bd = ad;
+            }
+            DrawScreenLine(basePtr, rowBytes, w, h, ax, ay, ad, bx, by, bd, col.R, col.G, col.B, thickness: 2);
+        }
+
+        // markery poz (3×3)
+        for (int i = 0; i < _trajectory.Count; i++)
+        {
+            var p = _trajectory[i];
+            if (!_camera.ProjectWorld(p.X, p.Y, p.Z, out float sx, out float sy, out float depth))
+                continue;
+            int cx = (int)sx, cy = (int)sy;
+            bool endpoint = i == 0 || i == _trajectory.Count - 1;
+            byte r = endpoint ? (byte)255 : col.R;
+            byte g = endpoint ? (byte)80 : col.G;
+            byte b = endpoint ? (byte)80 : col.B;
+            int rad = endpoint ? 3 : 2;
+            for (int dy = -rad; dy <= rad; dy++)
+            for (int dx = -rad; dx <= rad; dx++)
+            {
+                int px = cx + dx, py = cy + dy;
+                if ((uint)px >= (uint)w || (uint)py >= (uint)h) continue;
+                int idx = py * w + px;
+                _depth[idx] = Math.Max(0.001f, depth - 0.05f);
+                byte* pix = basePtr + py * rowBytes + px * 4;
+                pix[0] = b; pix[1] = g; pix[2] = r; pix[3] = 255;
+            }
+        }
+    }
+
+    private unsafe void DrawScreenLine(
+        byte* basePtr, int rowBytes, int w, int h,
+        float x0, float y0, float d0, float x1, float y1, float d1,
+        byte r, byte g, byte b, int thickness)
+    {
+        if (_depth is null) return;
+        int ix0 = (int)MathF.Round(x0), iy0 = (int)MathF.Round(y0);
+        int ix1 = (int)MathF.Round(x1), iy1 = (int)MathF.Round(y1);
+        int dx = Math.Abs(ix1 - ix0), sx = ix0 < ix1 ? 1 : -1;
+        int dy = -Math.Abs(iy1 - iy0), sy = iy0 < iy1 ? 1 : -1;
+        int err = dx + dy;
+        int steps = Math.Max(dx, -dy) + 1;
+        int step = 0;
+        while (true)
+        {
+            float t = steps <= 1 ? 0f : step / (float)(steps - 1);
+            float depth = d0 + (d1 - d0) * t - 0.02f;
+            for (int oy = -thickness + 1; oy <= thickness - 1; oy++)
+            for (int ox = -thickness + 1; ox <= thickness - 1; ox++)
+            {
+                int px = ix0 + ox, py = iy0 + oy;
+                if ((uint)px >= (uint)w || (uint)py >= (uint)h) continue;
+                int idx = py * w + px;
+                if (_depth[idx] > 0 && depth > _depth[idx] + 0.5f) continue;
+                _depth[idx] = Math.Max(0.001f, depth);
+                byte* pix = basePtr + py * rowBytes + px * 4;
+                pix[0] = b; pix[1] = g; pix[2] = r; pix[3] = 255;
+            }
+            if (ix0 == ix1 && iy0 == iy1) break;
+            int e2 = 2 * err;
+            if (e2 >= dy) { err += dy; ix0 += sx; }
+            if (e2 <= dx) { err += dx; iy0 += sy; }
+            step++;
+            if (step > 20000) break;
+        }
     }
 
     private void ClearBuffers(int w, int h)

@@ -4,7 +4,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using GeoAPP.Models;
 using GeoAPP.Models.PointCloud;
+using GeoAPP.Services;
 using GeoAPP.Services.PointCloud;
 
 static string Arg(string[] args, string name, string fallback)
@@ -202,6 +204,85 @@ if (args.Any(a => a.Equals("--train-cls", StringComparison.OrdinalIgnoreCase)))
     Log("TRAIN_CLS_OK " +
         $"acc={trainRes.Model.TrainAccuracy:P1} val={trainRes.Model.ValidationAccuracy:P1} " +
         $"feat={trainRes.Model.FeatureCount} lib={listed.Count}");
+    return 0;
+}
+
+// Project archive scan cloud + trajectory polyline smoke (no F: drive)
+if (args.Any(a => a.Equals("--project-scan", StringComparison.OrdinalIgnoreCase)))
+{
+    Log($"GeoAPP project-scan archive + trajectory smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+    string tmpRoot = Path.Combine(Path.GetTempPath(), "GeoAPP", "project-scan-smoke-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(tmpRoot);
+    string prj = Path.Combine(tmpRoot, "scan-smoke.prj");
+    ProjectArchiveStore.Create(prj, "scan-smoke");
+
+    var cloud = MakeDemoCloud("result-cloud");
+    cloud.ScannerKind = ScannerKind.Mls;
+    var traj = new List<TrajectoryPose>();
+    for (int i = 0; i < 12; i++)
+    {
+        traj.Add(new TrajectoryPose
+        {
+            Time = i,
+            X = i * 2.5,
+            Y = Math.Sin(i * 0.4) * 3,
+            Z = 1.2,
+            Label = $"p{i}"
+        });
+    }
+
+    var entry = await ProjectScanCloudStore.SaveAsync(prj, cloud, traj, "smoke pipeline summary");
+    Log($"saved id={entry.Id} laz={entry.LazEntry} traj={entry.TrajectoryEntry} pts={entry.PointCount}");
+    if (entry.TrajectoryEntry is null) throw new Exception("expected trajectory entry in archive");
+
+    ProjectScanIndex index = ProjectArchiveStore.ReadScanIndex(prj);
+    if (index.Clouds.Count != 1) throw new Exception("expected 1 cloud in index, got " + index.Clouds.Count);
+
+    // LAZ round-trip (writer previously left npr=1 — verify fix)
+    string directLaz = Path.Combine(tmpRoot, "direct.laz");
+    await PointCloudLazIo.SaveLazAsync(cloud, directLaz, compress: true);
+    var directLoad = await PointCloudIo.LoadAsync(directLaz);
+    Log($"direct laz reload pts={directLoad.Count}");
+    if (directLoad.Count < cloud.Count * 0.9)
+        throw new Exception($"LAZ round-trip lost points: {directLoad.Count}/{cloud.Count}");
+
+    var loaded = await ProjectScanCloudStore.LoadAsync(prj, entry.Id);
+    Log($"loaded pts={loaded.Cloud.Count} traj={loaded.Trajectory.Count} name={loaded.Entry.Name}");
+    if (loaded.Cloud.Count < 1000) throw new Exception("reloaded cloud too small");
+    if (loaded.Trajectory.Count != traj.Count) throw new Exception("trajectory pose count mismatch");
+
+    // trajectory polyline — headless software path (bez WriteableBitmap / Avalonia UI)
+    var octree = new PointCloudOctree(loaded.Cloud);
+    await octree.BuildAsync();
+    var camera = new PointCloudCamera();
+    camera.ViewportWidth = 640;
+    camera.ViewportHeight = 360;
+    camera.Fit(loaded.Cloud.Bounds);
+    camera.Orbit(0.4, -0.2);
+    int projected = 0;
+    for (int i = 1; i < loaded.Trajectory.Count; i++)
+    {
+        var a = loaded.Trajectory[i - 1];
+        var b = loaded.Trajectory[i];
+        bool pa = camera.ProjectWorld(a.X, a.Y, a.Z, out _, out _, out _);
+        bool pb = camera.ProjectWorld(b.X, b.Y, b.Z, out _, out _, out _);
+        if (pa || pb) projected++;
+    }
+    if (projected == 0) throw new Exception("trajectory polyline: no projected segments");
+
+    // also exercise engine trajectory API (size deferred — Avalonia needs UI host)
+    using var engine = new PointCloudRenderEngine();
+    engine.SetTrajectory(loaded.Trajectory);
+    engine.ShowTrajectory = true;
+    if (engine.TrajectoryPoseCount != traj.Count)
+        throw new Exception("engine trajectory count mismatch");
+
+    string csvRoundtrip = PointCloudIo.SerializeTrajectoryCsv(loaded.Trajectory);
+    var parsed = PointCloudIo.ParseTrajectoryCsv(csvRoundtrip);
+    if (parsed.Count != traj.Count) throw new Exception("CSV roundtrip failed");
+
+    Log($"PROJECT_SCAN_OK pts={loaded.Cloud.Count} traj={loaded.Trajectory.Count} segs={projected} archive={prj}");
+    try { Directory.Delete(tmpRoot, recursive: true); } catch { /* ignore */ }
     return 0;
 }
 
