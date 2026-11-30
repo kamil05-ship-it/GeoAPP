@@ -3,6 +3,7 @@ using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using GeoAPP.Models.PointCloud;
 using GeoAPP.ViewModels;
 
 namespace GeoAPP.Views;
@@ -27,8 +28,21 @@ public partial class SkaneryView : UserControl
             Viewport.InvalidateCloud();
             Viewport.InvalidateVisual();
         };
+        Vm.SetViewportInteraction = (mode, fineTune) =>
+        {
+            Viewport.InteractionMode = mode;
+            Viewport.FineTune = fineTune;
+            Viewport.OverlayText = mode == ViewportInteractionMode.FineTune
+                ? "Fine-tune — cyjan=ref · pomarańcz=ruchoma"
+                : "Skanery — LOD/frustum aktywne";
+            Viewport.InvalidateVisual();
+        };
+        Viewport.FineTuneChanged -= OnFineTuneChanged;
+        Viewport.FineTuneChanged += OnFineTuneChanged;
         Viewport.OverlayText = "Skanery — LOD/frustum aktywne";
     }
+
+    private void OnFineTuneChanged() => Vm?.OnFineTuneManipulated();
 
     private async void Import_Click(object? sender, RoutedEventArgs e)
     {
@@ -57,5 +71,45 @@ public partial class SkaneryView : UserControl
             .ToArray();
         if (paths.Length > 0)
             await Vm.ImportFilesAsync(paths);
+    }
+
+    private async void ImportGcp_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Import GCP (CSV)",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("GCP CSV") { Patterns = ["*.csv", "*.txt"] },
+                new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }
+            ]
+        });
+        string? path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.ImportGcpFileAsync(path);
+    }
+
+    private async void ImportTlsTargets_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Import tarcz TLS (CSV)",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Tarcze CSV") { Patterns = ["*.csv", "*.txt"] },
+                new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }
+            ]
+        });
+        string? path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.ImportTlsTargetsFileAsync(path);
     }
 }

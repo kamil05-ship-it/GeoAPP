@@ -1,3 +1,10 @@
+Nowości w wersji 0.3.2:
+• Wyrównanie między epokami MLS (centroid+PCA → ICP) z raportem Δ; po auto — ręczne doprecyzowanie
+• Wyrównanie TLS na tarcze/sfery (wspólne ID → Umeyama rigid + opcjonalny ICP polish); tryby ICP / Tarcze / Tarcze+ICP
+• Georeferencja GCP (Umeyama 3D) osobno dla MLS, TLS i ALS — strategie skali/wag per typ skanera; kotwice GNSS-RTK
+• Import CSV: GCP (id,local_xyz,geo_xyz) oraz tarcze TLS (id,station,scan_xyz[,control_xyz]); dema w module Skanery
+• Ręczne fine-tune po auto: overlay ref/ruchoma (cyjan/pomarańcz), LMB obrót, Shift/MMB przesuw, Alt+LPM kamera, Zastosuj/Reset
+
 Nowości w wersji 0.3.1:
 • Wybór wielu metod LIO (Hybrid★, Scan→Map, Scan→Scan, KISS-ICP*, FAST-LIO*, CT-ICP*, NDT-lite, GICP) oraz SLAM (Pose-graph+★, brak, soft loops, global ICP, hierarchiczny, session HDM*)
 • Domyślnie ★ GeoAPP Hybrid LIO + Pose-graph batch (jasno oznaczone jako zalecane); przycisk „Zalecane” przywraca zestaw
