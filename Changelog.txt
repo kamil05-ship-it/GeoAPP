@@ -1,3 +1,11 @@
+Nowości w wersji 0.4.1:
+• GCP / georeferencja nalotu: import CSV (id,X,Y,Z[,check]) oraz pomiary na zdjęciach (gcp_id,photo,u,v)
+• Wskazanie GCP na zdjęciach z UI (Id + u/v + zaznaczone zdjęcie) oraz przełącznik CHECK/CTRL
+• Bundle: triangulacja multi-view → Umeyama 3D (reuse Skanery) → kamery/sparse w układzie projektu
+• Check points (nieużyte w dopasowaniu) → raport ΔX/ΔY/ΔZ/Δ3D + RMSE; zapis GCP w drone-flight.json
+• Demo syntetyczne: 3 CTRL + 2 CHECK z automatycznymi pomiarami; smoke DroneSmoke rozszerzony o GCP
+
+
 Nowości w wersji 0.2.4 (Analizy — volume / profil / DEM I/O):
 • Objętość / nasyp-wykop z DEM względem H₀ (jak Raster Surface Volume QGIS)
 • Powierzchnia 3D / skośna z DEM (√(1+(∂z/∂x)²+(∂z/∂y)²)×ΔA)
@@ -5,6 +13,7 @@ Nowości w wersji 0.2.4 (Analizy — volume / profil / DEM I/O):
 • Eksport DEM: GeoTIFF / ESRI ASC / XYZ; import rastra H jako DEM projektu
 • Hillshade / cieniowanie DEM (Horn, az 315° / alt 45°)
 • Smoke: volume + profile + ASC/XYZ/GeoTIFF round-trip
+
 
 Nowości w wersji 0.4.0:
 • Moduł Drony — start toru fotogrametrii (wersja 0.4; skanowanie pozostaje 0.3.x)

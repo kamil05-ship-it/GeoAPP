@@ -39,7 +39,7 @@
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding LoadDemoCommand}"
-                                        ToolTip.Tip="Syntetyczny nalot 3×4 + sparse (test UI/viewport)">
+                                        ToolTip.Tip="Syntetyczny nalot 3×4 + GCP (3 CTRL + 2 CHECK)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="⚡" FontSize="20" HorizontalAlignment="Center"/>
                                         <TextBlock Text="Demo" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
@@ -87,7 +87,47 @@
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Wyrównanie SfM (P0)" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Wyrównanie SfM" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ImportGcp_Click"
+                                        ToolTip.Tip="Import GCP CSV: id,X,Y,Z[,check]">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📍" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="GCP CSV" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ImportGcpObs_Click"
+                                        ToolTip.Tip="Pomiary na zdjęciach: gcp_id,photo,u,v">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🖱️" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Pomiary" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ToggleGcpCheckSelectedCommand}"
+                                        ToolTip.Tip="Przełącz CHECK / CTRL dla zaznaczonych GCP">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="✓" FontSize="18" HorizontalAlignment="Center" Foreground="#FFD54F"/>
+                                        <TextBlock Text="CHECK" FontSize="10" Foreground="#FFD54F" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding GeorefGcpCommand}"
+                                        ToolTip.Tip="Bundle + Umeyama → układ projektu; check points → Δ">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🌐" FontSize="18" HorizontalAlignment="Center" Foreground="#4FC3F7"/>
+                                        <TextBlock Text="Georef" FontSize="10" Foreground="#4FC3F7" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="GCP / georeferencja" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -111,41 +151,90 @@
             </ScrollViewer>
         </Border>
 
-        <Grid Grid.Row="1" ColumnDefinitions="320,*,280">
-            <!-- Lista zdjęć -->
+        <Grid Grid.Row="1" ColumnDefinitions="300,*,300">
+            <!-- Lista zdjęć + GCP -->
             <Border Grid.Column="0" Background="#121417" BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="8">
-                <DockPanel>
-                    <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,8">
-                        <TextBlock Text="Zdjęcia nalotu" Foreground="White" FontSize="13" FontWeight="SemiBold"/>
-                        <TextBlock Text="{Binding SessionSummary}" Foreground="#90A4AE" FontSize="11" TextWrapping="Wrap"/>
-                        <TextBlock Foreground="Gray" FontSize="10"
-                                   Text="Klik = zaznacz · Odrzuć przełącza outlier przed kolejnym wyrównaniem"/>
-                    </StackPanel>
-                    <ListBox ItemsSource="{Binding PhotoItems}"
-                             Background="Transparent"
-                             BorderThickness="0"
-                             SelectionMode="Multiple">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:DronePhotoItem">
-                                <Border Padding="6" Margin="0,0,0,4" CornerRadius="4"
-                                        Background="#1A1F24"
-                                        PointerPressed="PhotoItem_PointerPressed">
-                                    <StackPanel Spacing="2">
-                                        <DockPanel>
-                                            <TextBlock Text="{Binding FileName}" Foreground="White" FontSize="12" FontWeight="SemiBold"
-                                                       DockPanel.Dock="Left" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Text="{Binding StatusLabel}" Foreground="#81C784" FontSize="10"
-                                                       HorizontalAlignment="Right"/>
-                                        </DockPanel>
-                                        <TextBlock Text="{Binding ExifLabel}" Foreground="#90A4AE" FontSize="10"/>
-                                        <TextBlock Text="{Binding GnssLabel}" Foreground="#80CBC4" FontSize="10" TextWrapping="Wrap"/>
-                                        <TextBlock Text="{Binding StatusNotes}" Foreground="#78909C" FontSize="10"/>
-                                    </StackPanel>
-                                </Border>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </DockPanel>
+                <Grid RowDefinitions="*,Auto,*">
+                    <DockPanel Grid.Row="0">
+                        <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,8">
+                            <TextBlock Text="Zdjęcia nalotu" Foreground="White" FontSize="13" FontWeight="SemiBold"/>
+                            <TextBlock Text="{Binding SessionSummary}" Foreground="#90A4AE" FontSize="11" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <ListBox ItemsSource="{Binding PhotoItems}"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 SelectionMode="Multiple">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:DronePhotoItem">
+                                    <Border Padding="6" Margin="0,0,0,4" CornerRadius="4"
+                                            Background="#1A1F24"
+                                            PointerPressed="PhotoItem_PointerPressed">
+                                        <StackPanel Spacing="2">
+                                            <DockPanel>
+                                                <TextBlock Text="{Binding FileName}" Foreground="White" FontSize="12" FontWeight="SemiBold"
+                                                           DockPanel.Dock="Left" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding StatusLabel}" Foreground="#81C784" FontSize="10"
+                                                           HorizontalAlignment="Right"/>
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding ExifLabel}" Foreground="#90A4AE" FontSize="10"/>
+                                            <TextBlock Text="{Binding GnssLabel}" Foreground="#80CBC4" FontSize="10" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+
+                    <Border Grid.Row="1" Background="#1A1F24" CornerRadius="4" Padding="8" Margin="0,8">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Dodaj pomiar GCP" Foreground="#FFD54F" FontSize="11" FontWeight="SemiBold"/>
+                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto,Auto" ColumnSpacing="6" RowSpacing="4">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="GCP" Foreground="Gray" FontSize="10" VerticalAlignment="Center"/>
+                                <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding ObsGcpId}" Height="26"
+                                         Background="#121417" Foreground="White" BorderBrush="#333" FontSize="11"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Zdjęcie" Foreground="Gray" FontSize="10" VerticalAlignment="Center"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ObsPhotoName}" Height="26"
+                                         PlaceholderText="(zaznaczone)"
+                                         Background="#121417" Foreground="White" BorderBrush="#333" FontSize="11"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="u / v" Foreground="Gray" FontSize="10" VerticalAlignment="Center"/>
+                                <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                                    <TextBox Text="{Binding ObsU}" Width="70" Height="26"
+                                             Background="#121417" Foreground="White" BorderBrush="#333" FontSize="11"/>
+                                    <TextBox Text="{Binding ObsV}" Width="70" Height="26"
+                                             Background="#121417" Foreground="White" BorderBrush="#333" FontSize="11"/>
+                                </StackPanel>
+                                <Button Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2"
+                                        Content="Dodaj pomiar" HorizontalAlignment="Stretch"
+                                        Command="{Binding AddObservationCommand}"
+                                        Background="#263238" Foreground="#ECEFF1" FontSize="11" Height="28"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <DockPanel Grid.Row="2">
+                        <TextBlock DockPanel.Dock="Top" Text="GCP / check points" Foreground="White" FontSize="13"
+                                   FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <ListBox ItemsSource="{Binding GcpItems}" Background="Transparent" BorderThickness="0">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:DroneGcpItem">
+                                    <Border Padding="6" Margin="0,0,0,4" CornerRadius="4"
+                                            Background="#1A1F24"
+                                            PointerPressed="GcpItem_PointerPressed">
+                                        <StackPanel Spacing="2">
+                                            <DockPanel>
+                                                <TextBlock Text="{Binding Id}" Foreground="White" FontSize="12" FontWeight="SemiBold"/>
+                                                <TextBlock Text="{Binding RoleLabel}" Foreground="#FFD54F" FontSize="10"
+                                                           HorizontalAlignment="Right"/>
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding CoordsLabel}" Foreground="#90A4AE" FontSize="10" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding ObsLabel}" Foreground="#80CBC4" FontSize="10"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </Grid>
             </Border>
 
             <!-- Viewport sparse -->
@@ -153,7 +242,7 @@
                 <Grid RowDefinitions="Auto,*">
                     <Border Grid.Row="0" Background="#18181A" Padding="8,4" BorderBrush="#333333" BorderThickness="0,0,0,1">
                         <DockPanel>
-                            <TextBlock Text="Sparse + kamery" Foreground="White" FontSize="12" FontWeight="SemiBold"/>
+                            <TextBlock Text="Sparse + kamery (+ GCP georef)" Foreground="White" FontSize="12" FontWeight="SemiBold"/>
                             <TextBlock Text="{Binding CloudStats}" Foreground="#90A4AE" FontSize="11"
                                        HorizontalAlignment="Right"/>
                         </DockPanel>
@@ -166,11 +255,12 @@
             <Border Grid.Column="2" Background="#121417" BorderBrush="#333333" BorderThickness="1,0,0,0" Padding="8">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
-                        <TextBlock Text="Raport wyrównania" Foreground="White" FontSize="13" FontWeight="SemiBold"/>
+                        <TextBlock Text="Raport" Foreground="White" FontSize="13" FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding AlignSummary}" Foreground="#AED581" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding GcpSummary}" Foreground="#4FC3F7" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding MethodHint}" Foreground="#78909C" FontSize="10" TextWrapping="Wrap"/>
                         <TextBox Text="{Binding ReportText}" AcceptsReturn="True" IsReadOnly="True"
-                                 Height="180" TextWrapping="Wrap"
+                                 Height="220" TextWrapping="Wrap"
                                  Background="#1A1F24" Foreground="#ECEFF1" BorderBrush="#333333"
                                  FontFamily="Consolas,Courier New,monospace" FontSize="11"/>
                     </StackPanel>
@@ -185,7 +275,7 @@
 
         <Border Grid.Row="2" Background="#18181A" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="8,4">
             <TextBlock Foreground="#607D8B" FontSize="11"
-                       Text="Drony 0.4.0 P0 — import + EXIF/GNSS + wyrównanie (+ sparse). GCP / dense / orto / DSM → 0.4.1+"/>
+                       Text="Drony 0.4.1 — GCP / check points / Umeyama. Dense / orto / DSM / DTM → 0.4.2"/>
         </Border>
     </Grid>
 </UserControl>

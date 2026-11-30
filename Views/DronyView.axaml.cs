@@ -27,7 +27,7 @@ public partial class DronyView : UserControl
             Viewport.InvalidateCloud();
             Viewport.InvalidateVisual();
         };
-        Viewport.OverlayText = "Drony — sparse / kamery (orbit · pan · zoom)";
+        Viewport.OverlayText = "Drony — sparse / kamery / GCP (orbit · pan · zoom)";
     }
 
     private async void ImportPhotos_Click(object? sender, RoutedEventArgs e)
@@ -96,6 +96,48 @@ public partial class DronyView : UserControl
             await Vm.ImportExternalGnssAsync(path);
     }
 
+    private async void ImportGcp_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Import GCP (CSV)",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("CSV") { Patterns = ["*.csv", "*.txt"] },
+                new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }
+            ]
+        });
+        string? path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.ImportGcpCsvAsync(path);
+    }
+
+    private async void ImportGcpObs_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Pomiary GCP na zdjęciach (CSV)",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("CSV") { Patterns = ["*.csv", "*.txt"] },
+                new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }
+            ]
+        });
+        string? path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.ImportGcpObservationsCsvAsync(path);
+    }
+
     private void PhotoItem_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (sender is not Border border || border.DataContext is not DronePhotoItem item)
@@ -104,5 +146,17 @@ public partial class DronyView : UserControl
         border.Background = item.IsSelected
             ? Avalonia.Media.Brush.Parse("#263238")
             : Avalonia.Media.Brush.Parse("#1A1F24");
+    }
+
+    private void GcpItem_PointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Border border || border.DataContext is not DroneGcpItem item)
+            return;
+        item.IsSelected = !item.IsSelected;
+        border.Background = item.IsSelected
+            ? Avalonia.Media.Brush.Parse("#263238")
+            : Avalonia.Media.Brush.Parse("#1A1F24");
+        if (Vm is not null)
+            Vm.ObsGcpId = item.Id;
     }
 }

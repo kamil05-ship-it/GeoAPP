@@ -21,28 +21,39 @@ public partial class DronyViewModel : ViewModelBase
     private PointCloudOctree? _octree;
     private PointCloudBuffer? _sparseCloud;
     private DroneAlignmentResult? _lastAlignment;
+    private DroneGcpBundleResult? _lastGcp;
     private List<DronePhoto> _photos = new();
+    private List<DroneGcp> _gcps = new();
+    private List<DroneCameraPose> _cameras = new();
+    private List<DroneSparsePoint> _sparsePoints = new();
 
     public ObservableCollection<DronePhotoItem> PhotoItems { get; } = new();
+    public ObservableCollection<DroneGcpItem> GcpItems { get; } = new();
     public ObservableCollection<string> LogLines { get; } = new();
 
     public Action? RequestViewportRefresh { get; set; }
     public Func<PointCloudRenderEngine?>? GetEngine { get; set; }
 
-    [ObservableProperty] private string _statusText = "Drony 0.4.0 — zaimportuj zdjęcia nalotu lub wczytaj demo.";
+    [ObservableProperty] private string _statusText = "Drony 0.4.1 — import / wyrównanie / GCP.";
     [ObservableProperty] private double _jobProgress;
     [ObservableProperty] private string _jobProgressText = "";
     [ObservableProperty] private bool _isBusy;
     [ObservableProperty] private bool _canCancelWork;
     [ObservableProperty] private string _cloudStats = "Brak sparse";
     [ObservableProperty] private string _alignSummary = "";
+    [ObservableProperty] private string _gcpSummary = "";
     [ObservableProperty] private string _reportText = "";
     [ObservableProperty] private string _sessionSummary = "Brak sesji";
     [ObservableProperty] private int _photoCount;
     [ObservableProperty] private int _gnssCount;
     [ObservableProperty] private int _exifCount;
+    [ObservableProperty] private int _gcpCount;
+    [ObservableProperty] private string _obsGcpId = "";
+    [ObservableProperty] private string _obsPhotoName = "";
+    [ObservableProperty] private string _obsU = "";
+    [ObservableProperty] private string _obsV = "";
     [ObservableProperty] private string _methodHint =
-        "★ Hybrid GNSS+features: kamery z EXIF GPS / CSV·MRK, matching ORB-lite, sparse + podgląd 3D. GCP/dense/orto → późniejsze 0.4.x.";
+        "★ Hybrid + GCP: import punktów kontrolnych, pomiary na zdjęciach, Umeyama → układ projektu, check points → Δ.";
 
     public DronyViewModel(string? projectPath = null)
     {
@@ -55,7 +66,7 @@ public partial class DronyViewModel : ViewModelBase
                 if (session is not null && session.Photos.Count > 0)
                 {
                     ApplySession(session);
-                    AppendLog($"Wczytano sesję nalotu z projektu ({session.Photos.Count} zdjęć).");
+                    AppendLog($"Wczytano sesję nalotu z projektu ({session.Photos.Count} zdjęć, GCP={session.Gcps.Count}).");
                 }
             }
             catch (Exception ex)
@@ -151,6 +162,165 @@ public partial class DronyViewModel : ViewModelBase
         finally { EndJob(); }
     }
 
+    public async Task ImportGcpCsvAsync(string path)
+    {
+        if (IsBusy) return;
+        BeginJob(out var ct);
+        try
+        {
+            PointCloudProgress.Report(CreateProgress(), "Import GCP…", 0.3, "gcp");
+            var gcps = await DroneGcpImporter.LoadCsvAsync(path, ct).ConfigureAwait(true);
+            MergeGcps(gcps);
+            StatusText = $"Import GCP: {gcps.Count} (łącznie {_gcps.Count}).";
+            AppendLog(StatusText);
+            JobProgress = 1;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd importu GCP: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally { EndJob(); }
+    }
+
+    public async Task ImportGcpObservationsCsvAsync(string path)
+    {
+        if (IsBusy || _gcps.Count == 0)
+        {
+            StatusText = "Najpierw zaimportuj GCP.";
+            return;
+        }
+        BeginJob(out var ct);
+        try
+        {
+            int n = await DroneGcpImporter.LoadObservationsCsvAsync(path, _gcps, _photos, ct)
+                .ConfigureAwait(true);
+            RefreshGcpItems();
+            StatusText = $"Pomiary GCP na zdjęciach: +{n}.";
+            AppendLog(StatusText);
+            JobProgress = 1;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd pomiarów GCP: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally { EndJob(); }
+    }
+
+    [RelayCommand]
+    private void AddObservation()
+    {
+        if (string.IsNullOrWhiteSpace(ObsGcpId))
+        {
+            StatusText = "Podaj Id GCP.";
+            return;
+        }
+        if (!double.TryParse(ObsU.Replace(',', '.'), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double u)
+            || !double.TryParse(ObsV.Replace(',', '.'), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double v))
+        {
+            StatusText = "U/V muszą być liczbami (piksele).";
+            return;
+        }
+
+        var gcp = _gcps.FirstOrDefault(g => g.Id.Equals(ObsGcpId.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (gcp is null)
+        {
+            StatusText = $"Brak GCP „{ObsGcpId}” — zaimportuj listę.";
+            return;
+        }
+
+        DronePhoto? photo = null;
+        if (!string.IsNullOrWhiteSpace(ObsPhotoName))
+        {
+            string key = Path.GetFileName(ObsPhotoName.Trim());
+            photo = _photos.FirstOrDefault(p =>
+                p.FileName.Equals(key, StringComparison.OrdinalIgnoreCase)
+                || Path.GetFileNameWithoutExtension(p.FileName)
+                    .Equals(Path.GetFileNameWithoutExtension(key), StringComparison.OrdinalIgnoreCase));
+        }
+        photo ??= PhotoItems.FirstOrDefault(p => p.IsSelected)?.Photo
+                  ?? _photos.FirstOrDefault();
+        if (photo is null)
+        {
+            StatusText = "Brak zdjęcia — zaznacz na liście lub podaj nazwę.";
+            return;
+        }
+
+        gcp.Observations.RemoveAll(o => o.PhotoId == photo.Id);
+        gcp.Observations.Add(new DroneGcpObservation
+        {
+            PhotoId = photo.Id,
+            FileName = photo.FileName,
+            U = u,
+            V = v
+        });
+        RefreshGcpItems();
+        StatusText = $"Pomiar {gcp.Id} @ {photo.FileName}: u={u:F1} v={v:F1} (łącznie {gcp.Observations.Count}).";
+        AppendLog(StatusText);
+    }
+
+    [RelayCommand]
+    private void ToggleGcpCheckSelected()
+    {
+        var selected = GcpItems.Where(g => g.IsSelected).ToList();
+        if (selected.Count == 0)
+        {
+            StatusText = "Zaznacz GCP na liście, potem CHECK.";
+            return;
+        }
+        foreach (var item in selected)
+            item.IsCheckPoint = !item.IsCheckPoint;
+        StatusText = $"Przełączono CHECK dla {selected.Count} GCP.";
+        AppendLog(StatusText);
+    }
+
+    [RelayCommand]
+    private async Task GeorefGcpAsync()
+    {
+        if (IsBusy) return;
+        if (_gcps.Count < 3)
+        {
+            StatusText = "Potrzeba ≥ 3 GCP (kontrolnych z lokalnymi XYZ lub pomiarami).";
+            return;
+        }
+        if (_cameras.Count == 0 && _lastAlignment?.Cameras.Count > 0)
+            _cameras = new List<DroneCameraPose>(_lastAlignment.Cameras);
+        if (_cameras.Count == 0)
+        {
+            StatusText = "Najpierw wyrównaj zdjęcia (kamery).";
+            return;
+        }
+
+        BeginJob(out var ct);
+        try
+        {
+            var progress = CreateProgress();
+            var sparse = _sparsePoints.Count > 0
+                ? _sparsePoints
+                : _lastAlignment?.SparsePoints ?? [];
+            var result = await DroneGcpBundle.ApplyAsync(
+                _gcps, _cameras, _photos, sparse, allowScale: true, progress, ct)
+                .ConfigureAwait(true);
+            ct.ThrowIfCancellationRequested();
+            ApplyGcpResult(result);
+            StatusText = result.Success ? result.Summary : "Georef GCP nieudany — zobacz raport.";
+            AppendLog(StatusText);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Georef GCP anulowany.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd georef GCP: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally { EndJob(); }
+    }
+
     [RelayCommand]
     private async Task AlignAsync()
     {
@@ -192,13 +362,22 @@ public partial class DronyViewModel : ViewModelBase
         BeginJob(out var ct);
         try
         {
-            PointCloudProgress.Report(CreateProgress(false), "Demo nalotu 3×4…", 0.2, "demo");
-            var photos = await Task.Run(PhotogrammetryAligner.CreateSyntheticDemoPhotos, ct).ConfigureAwait(true);
+            PointCloudProgress.Report(CreateProgress(false), "Demo nalotu + GCP…", 0.2, "demo");
+            var (align, gcps, bundle) = await Task.Run(DroneGcpBundle.CreateSyntheticGcpDemo, ct)
+                .ConfigureAwait(true);
+            var photos = PhotogrammetryAligner.CreateSyntheticDemoPhotos();
+            for (int i = 0; i < Math.Min(photos.Count, align.Cameras.Count); i++)
+            {
+                photos[i].Id = align.Cameras[i].PhotoId;
+                photos[i].FileName = align.Cameras[i].FileName;
+            }
             SetPhotos(photos);
-            var result = await Task.Run(PhotogrammetryAligner.CreateSyntheticDemo, ct).ConfigureAwait(true);
-            // Sync photo IDs with demo cameras
-            ApplyAlignment(result);
-            StatusText = $"Demo: {result.PhotoCount} zdjęć, sparse={result.SparsePointCount} pkt.";
+            ApplyAlignment(align);
+            SetGcps(gcps);
+            ApplyGcpResult(bundle);
+            StatusText =
+                $"Demo GCP: {align.PhotoCount} zdjęć, GCP={gcps.Count}, " +
+                $"CTRL RMSE={bundle.ControlRmseM:F3} m, CHECK RMSE={bundle.CheckRmseM:F3} m.";
             AppendLog(StatusText);
             JobProgress = 1;
         }
@@ -246,11 +425,31 @@ public partial class DronyViewModel : ViewModelBase
                 session = new DroneFlightSession
                 {
                     Name = "Nalot",
-                    Photos = new List<DronePhoto>(_photos)
+                    Photos = new List<DronePhoto>(_photos),
+                    CameraPoses = new List<DroneCameraPose>(_cameras),
+                    SparsePoints = new List<DroneSparsePoint>(_sparsePoints)
                 };
             }
+            session.Gcps = new List<DroneGcp>(_gcps);
+            if (_lastGcp is not null)
+            {
+                session.LastGcpGeoref = new DroneGcpGeorefSummary
+                {
+                    ControlCount = _lastGcp.ControlCount,
+                    CheckCount = _lastGcp.CheckCount,
+                    ControlRmseM = _lastGcp.ControlRmseM,
+                    CheckRmseM = _lastGcp.CheckRmseM,
+                    MaxCheckDeltaM = _lastGcp.MaxCheckDeltaM,
+                    ReportText = _lastGcp.ReportText,
+                    Summary = _lastGcp.Summary
+                };
+                if (_lastGcp.TransformedCameras.Count > 0)
+                    session.CameraPoses = new List<DroneCameraPose>(_lastGcp.TransformedCameras);
+                if (_lastGcp.TransformedSparse.Count > 0)
+                    session.SparsePoints = new List<DroneSparsePoint>(_lastGcp.TransformedSparse);
+            }
             DroneFlightSessionStore.Save(_projectPath, session);
-            SessionSummary = $"Zapisano · {session.Photos.Count} zdjęć · {_projectPath}";
+            SessionSummary = $"Zapisano · {session.Photos.Count} zdjęć · GCP={session.Gcps.Count} · {_projectPath}";
             StatusText = "Sesja nalotu zapisana w archiwum projektu (drone-flight.json).";
             AppendLog(StatusText);
         }
@@ -268,7 +467,49 @@ public partial class DronyViewModel : ViewModelBase
         foreach (var p in photos)
             PhotoItems.Add(new DronePhotoItem(p));
         RefreshCounts();
-        SessionSummary = $"{PhotoCount} zdjęć · EXIF={ExifCount} · GNSS={GnssCount}";
+        SessionSummary = $"{PhotoCount} zdjęć · EXIF={ExifCount} · GNSS={GnssCount} · GCP={GcpCount}";
+    }
+
+    private void SetGcps(List<DroneGcp> gcps)
+    {
+        _gcps = gcps;
+        RefreshGcpItems();
+    }
+
+    private void MergeGcps(List<DroneGcp> incoming)
+    {
+        foreach (var g in incoming)
+        {
+            var existing = _gcps.FirstOrDefault(x => x.Id.Equals(g.Id, StringComparison.OrdinalIgnoreCase));
+            if (existing is null)
+            {
+                _gcps.Add(g);
+            }
+            else
+            {
+                existing.GeoX = g.GeoX;
+                existing.GeoY = g.GeoY;
+                existing.GeoZ = g.GeoZ;
+                existing.Weight = g.Weight;
+                existing.IsCheckPoint = g.IsCheckPoint;
+                existing.Note = g.Note;
+                if (g.LocalX is not null) existing.LocalX = g.LocalX;
+                if (g.LocalY is not null) existing.LocalY = g.LocalY;
+                if (g.LocalZ is not null) existing.LocalZ = g.LocalZ;
+                if (g.Observations.Count > 0)
+                    existing.Observations = g.Observations;
+            }
+        }
+        RefreshGcpItems();
+    }
+
+    private void RefreshGcpItems()
+    {
+        GcpItems.Clear();
+        foreach (var g in _gcps)
+            GcpItems.Add(new DroneGcpItem(g));
+        GcpCount = _gcps.Count;
+        SessionSummary = $"{PhotoCount} zdjęć · EXIF={ExifCount} · GNSS={GnssCount} · GCP={GcpCount}";
     }
 
     private void RefreshCounts()
@@ -276,11 +517,14 @@ public partial class DronyViewModel : ViewModelBase
         PhotoCount = _photos.Count;
         ExifCount = _photos.Count(p => p.HasExif);
         GnssCount = _photos.Count(p => p.HasGnss);
+        GcpCount = _gcps.Count;
     }
 
     private void ApplyAlignment(DroneAlignmentResult result)
     {
         _lastAlignment = result;
+        _cameras = new List<DroneCameraPose>(result.Cameras);
+        _sparsePoints = new List<DroneSparsePoint>(result.SparsePoints);
         ReportText = result.ReportText;
         AlignSummary =
             $"{result.Method} · wyrównane {result.AlignedPhotoCount}/{result.PhotoCount} · " +
@@ -291,9 +535,31 @@ public partial class DronyViewModel : ViewModelBase
             _ = ShowSparseAsync(result.SparseCloud);
     }
 
+    private void ApplyGcpResult(DroneGcpBundleResult result)
+    {
+        _lastGcp = result;
+        GcpSummary = result.Summary;
+        if (!string.IsNullOrWhiteSpace(result.ReportText))
+            ReportText = result.ReportText;
+        RefreshGcpItems();
+        if (!result.Success) return;
+
+        if (result.TransformedCameras.Count > 0)
+            _cameras = new List<DroneCameraPose>(result.TransformedCameras);
+        if (result.TransformedSparse.Count > 0)
+        {
+            _sparsePoints = new List<DroneSparsePoint>(result.TransformedSparse);
+            var cloud = PhotogrammetryAligner.ToSparseCloud(_sparsePoints, "gcp-sparse");
+            _ = ShowSparseAsync(cloud);
+        }
+    }
+
     private void ApplySession(DroneFlightSession session)
     {
         SetPhotos(session.Photos);
+        _cameras = new List<DroneCameraPose>(session.CameraPoses);
+        _sparsePoints = new List<DroneSparsePoint>(session.SparsePoints);
+        SetGcps(session.Gcps);
         if (session.LastAlignment is not null)
         {
             AlignSummary =
@@ -301,12 +567,19 @@ public partial class DronyViewModel : ViewModelBase
                 $"sparse {session.LastAlignment.SparsePointCount}";
             ReportText = session.LastAlignment.ReportText;
         }
+        if (session.LastGcpGeoref is not null)
+        {
+            GcpSummary = session.LastGcpGeoref.Summary;
+            if (!string.IsNullOrWhiteSpace(session.LastGcpGeoref.ReportText))
+                ReportText = session.LastGcpGeoref.ReportText;
+        }
         if (session.SparsePoints.Count > 0)
         {
             var cloud = PhotogrammetryAligner.ToSparseCloud(session.SparsePoints, "session-sparse");
             _ = ShowSparseAsync(cloud);
         }
-        SessionSummary = $"Sesja: {session.Name} · {session.Photos.Count} zdjęć · {session.UpdatedAt:g}";
+        SessionSummary =
+            $"Sesja: {session.Name} · {session.Photos.Count} zdjęć · GCP={session.Gcps.Count} · {session.UpdatedAt:g}";
     }
 
     private async Task ShowSparseAsync(PointCloudBuffer cloud)
