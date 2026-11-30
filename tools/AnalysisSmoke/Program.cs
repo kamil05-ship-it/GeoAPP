@@ -1,6 +1,7 @@
 using System.Globalization;
 using GeoAPP.Models;
 using GeoAPP.Models.Drawing;
+using GeoAPP.Models.Analysis;
 using GeoAPP.Services.Analysis;
 using GeoAPP.Services.Drawing;
 
@@ -69,3 +70,56 @@ Assert(File.Exists(csv) && new FileInfo(csv).Length > 10, "csv written");
 Assert(File.Exists(xlsx) && new FileInfo(xlsx).Length > 100, "xlsx written");
 
 Console.WriteLine("ALL ANALYSIS SMOKE PASSED");
+
+// --- 0.2.1 / 0.2.2 geoprocessing ---
+AnalysisGeometry.EnsureGdal();
+var geoDoc = DrawingDocument.CreateDefault();
+DrawingLayer sketch = geoDoc.Layers.First(l => l.Name == "Szkic");
+DrawingLayer parcelsLayer = geoDoc.Layers.First(l => l.Name.Contains("Dział", StringComparison.OrdinalIgnoreCase));
+geoDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = sketch.Id,
+    Kind = DrawingEntityKind.Polygon,
+    Vertices = [new MapVertex(0, 0), new MapVertex(10, 0), new MapVertex(10, 10), new MapVertex(0, 10)]
+});
+geoDoc.Parcels.Add(new DrawingParcel
+{
+    LayerId = parcelsLayer.Id,
+    Number = "overlap",
+    Vertices = [new MapVertex(5, 5), new MapVertex(15, 5), new MapVertex(15, 15), new MapVertex(5, 15)]
+});
+
+DrawingLayer bufLayer = AnalysisResultStore.EnsureResultLayer(geoDoc, "Bufor_smoke", GeoprocessingOp.Buffer);
+var buf = SpatialBufferService.BufferLayer(geoDoc, sketch.Id, 2.0, bufLayer.Id);
+Assert(buf.Entities.Count >= 1, "buffer entities");
+Assert(buf.Rows.Count >= 1 && buf.Rows[0].Category == "Bufor", "buffer rows");
+double bufArea = DrawingGeometry.PolygonArea(buf.Entities[0].Vertices);
+Assert(bufArea > 100, $"buffer area {bufArea}");
+
+DrawingLayer interLayer = AnalysisResultStore.EnsureResultLayer(geoDoc, "Przeciecie_smoke", GeoprocessingOp.Intersection);
+var inter = SpatialOverlayService.Intersect(geoDoc, sketch.Id, parcelsLayer.Id, interLayer.Id);
+Assert(inter.Entities.Count >= 1, "intersection entities");
+double interArea = DrawingGeometry.PolygonArea(inter.Entities[0].Vertices);
+Assert(Math.Abs(interArea - 25) < 0.5, $"intersection area={interArea}");
+
+DrawingLayer clipLayer = AnalysisResultStore.EnsureResultLayer(geoDoc, "Clip_smoke", GeoprocessingOp.Clip);
+var clip = SpatialOverlayService.Clip(geoDoc, sketch.Id, parcelsLayer.Id, clipLayer.Id);
+Assert(clip.Entities.Count >= 1, "clip entities");
+
+DrawingLayer unionLayer = AnalysisResultStore.EnsureResultLayer(geoDoc, "Suma_smoke", GeoprocessingOp.Union);
+var uni = SpatialOverlayService.Union(geoDoc, sketch.Id, parcelsLayer.Id, unionLayer.Id);
+double unionArea = uni.Entities.Sum(e => DrawingGeometry.PolygonArea(e.Vertices));
+Assert(Math.Abs(unionArea - 175) < 1.0, $"union area={unionArea}");
+
+DrawingLayer diffLayer = AnalysisResultStore.EnsureResultLayer(geoDoc, "Roznica_smoke", GeoprocessingOp.Difference);
+var diff = SpatialOverlayService.Difference(geoDoc, sketch.Id, parcelsLayer.Id, diffLayer.Id);
+double diffArea = diff.Entities.Sum(e => DrawingGeometry.PolygonArea(e.Vertices));
+Assert(Math.Abs(diffArea - 75) < 1.0, $"difference area={diffArea}");
+
+var pts = new[] { new SurveyPoint("P1", "0", "0", "0", ""), new SurveyPoint("P2", "20", "0", "0", "") };
+DrawingLayer ptsLayer = geoDoc.Layers.First(l => l.IsProjectPointsLayer);
+DrawingLayer ptsBuf = AnalysisResultStore.EnsureResultLayer(geoDoc, "Bufor_pkt", GeoprocessingOp.Buffer);
+var ptsResult = SpatialBufferService.BufferLayer(geoDoc, ptsLayer.Id, 1.0, ptsBuf.Id, pts);
+Assert(ptsResult.Entities.Count == 2, $"point buffers={ptsResult.Entities.Count}");
+
+Console.WriteLine("GEOPROCESSING SMOKE PASSED");

@@ -32,6 +32,7 @@ Przy eksporcie / konwersji DXF/DWG wybierz wersję AutoCAD (panel boczny lub dia
 ## Analizy przestrzenne (0.2.x)
 
 Moduł **Analizy przestrzenne** (od `0.2.0`) korzysta z rysunku projektu i punktów Obliczeń: pomiary długości/powierzchni/obwodu, **raport działek**, zapytania (najbliższy punkt, obiekty w poligonie / w zasięgu), tabela wyników z eksportem CSV/XLSX oraz zapis warstwy wynikowej na mapę.
+Od **0.2.1 / 0.2.2**: geoprocessing jak w QGIS — **bufor**, **przecięcie**, **clip**, **suma**, **różnica**.
 
 ## Skanery 3D / chmury punktów (0.3.x)
 
