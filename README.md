@@ -33,6 +33,6 @@ Przy eksporcie / konwersji DXF/DWG wybierz wersję AutoCAD (panel boczny lub dia
 
 Moduł **Skanery** (oraz podgląd w **Modelowanie 3D**) obsługuje duże chmury z naciskiem na płynność: oktree LOD, culling widoku, soft-Z, progressive stream i budżet punktów na klatkę. Opcjonalne przerzedzanie wyświetlania (co *n*-ty punkt, bazowo `n=1000`) jest dostępne dopiero jako dodatkowy filtr.
 
-Import: **LAZ**/LAS, PLY, XYZ/PTS/TXT/CSV. Pipeline MLS / ALS / TLS (inspiracja workflow [HDMapping](https://github.com/MapsHD/HDMapping), implementacja własna) buduje trajektorię i chmurę w wspólnym układzie. Od `0.3.4`: klasyfikacja (auto/ręczna/model użytkownika) oraz składanie `continuousScanning` (IMU+LIO, porównanie z HDMapping).
+Import: **LAZ**/LAS, PLY, XYZ/PTS/TXT/CSV. Pipeline MLS / ALS / TLS (inspiracja workflow [HDMapping](https://github.com/MapsHD/HDMapping), implementacja własna) buduje trajektorię i chmurę w wspólnym układzie. Od `0.3.4`: klasyfikacja (auto/ręczna/model użytkownika) oraz składanie `continuousScanning` (IMU+LIO, porównanie z HDMapping). Od `0.3.6`: katalog gotowych modeli open-weights (MIT) z internetu — download, cache lokalny, wybór i inference (ALS/MLS/TLS).
 
 Vibecoded!

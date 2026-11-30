@@ -258,8 +258,56 @@
                                         <TextBlock Text="Export LAZ" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <StackPanel Spacing="2" Width="220">
+                                    <TextBlock Text="Modele open-weights" Foreground="Gray" FontSize="10"/>
+                                    <ComboBox ItemsSource="{Binding RemoteClassificationModels}"
+                                              SelectedItem="{Binding SelectedRemoteModel}"
+                                              MinWidth="210" Height="28"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:RemoteClassificationModelItem">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <TextBlock Text="{Binding DisplayName}" Foreground="White"/>
+                                                    <TextBlock Text="{Binding StatusText}" Foreground="#90CAF9" FontSize="10"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RefreshRemoteModelCatalogCommand}"
+                                        ToolTip.Tip="Odśwież katalog modeli z internetu">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🔄" FontSize="16" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Katalog" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding DownloadSelectedRemoteModelCommand}"
+                                        ToolTip.Tip="Pobierz wybrany model do cache lokalnego">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⬇" FontSize="16" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Pobierz" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding UseSelectedRemoteModelCommand}"
+                                        ToolTip.Tip="Wczytaj model z cache i ustaw algorytm Model">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="✔" FontSize="16" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Użyj" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding DownloadAndClassifyWithRemoteModelCommand}"
+                                        ToolTip.Tip="Pobierz (jeśli trzeba), wczytaj i uruchom inference">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▶" FontSize="16" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Inferencja" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Klasyfikacja (auto / ręczna / model użytkownika)" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Klasyfikacja (auto / ręczna / model / open-weights z netu)" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -367,6 +415,9 @@
                         <TextBlock Text="{Binding FineTuneSummary}" Foreground="#FFB74D" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding ClassificationSummary}" Foreground="#CE93D8" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding ModelSummary}" Foreground="#B39DDB" TextWrapping="Wrap" FontSize="11"/>
+                        <TextBlock Text="{Binding RemoteModelCatalogSummary}" Foreground="#81D4FA" TextWrapping="Wrap" FontSize="11"/>
+                        <TextBlock Text="{Binding SelectedRemoteModel.Description}" Foreground="#80CBC4" TextWrapping="Wrap" FontSize="11"/>
+                        <TextBlock Text="{Binding SelectedRemoteModel.DetailLine}" Foreground="#78909C" TextWrapping="Wrap" FontSize="10"/>
                         <TextBlock Text="{Binding AssembleSummary}" Foreground="#80CBC4" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding TrajectoryPoseCount, StringFormat=Pose trajektorii: {0}}" Foreground="LightGray" FontSize="12"/>
                         <TextBlock Text="{Binding GcpCount, StringFormat=GCP: {0}}" Foreground="LightGray" FontSize="11"/>

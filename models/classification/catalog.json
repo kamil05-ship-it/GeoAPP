@@ -1,0 +1,58 @@
+{
+  "catalogVersion": "1.0",
+  "updatedUtc": "2026-11-30T19:55:13Z",
+  "notes": "GeoAPP open-weights classification models (ensemble). MIT. Udoskonalone profile ALS/MLS/TLS \u2014 nie port 1:1 zewn\u0119trznych sieci DL.",
+  "models": [
+    {
+      "id": "geoapp-als-hag-v1",
+      "name": "GeoAPP ALS HAG v1",
+      "description": "Open weights: ALS / lotnicze \u2014 warstwy HAG \u002B intensywno\u015B\u0107 (grunt, ro\u015Blinno\u015B\u0107, budynek). Ensemble drzew na cechach GeoAPP.",
+      "license": "MIT",
+      "source": "GeoAPP synthetic ALS open weights",
+      "downloadUrl": "https://raw.githubusercontent.com/kamil05-ship-it/GeoAPP/main/models/classification/geoapp-als-hag-v1.geoapp-cls.json",
+      "sha256": "42697f35b694be5c18e802e43d0c34646b34022a4a3537d53d8cf1570fd800ca",
+      "sizeBytes": 6360,
+      "format": "geoapp-cls-json",
+      "version": "1",
+      "tags": [
+        "als",
+        "hag",
+        "open-weights"
+      ]
+    },
+    {
+      "id": "geoapp-mls-urban-v1",
+      "name": "GeoAPP MLS Urban v1",
+      "description": "Open weights: MLS miejski \u2014 nawierzchnia / grunt / fasady / ro\u015Blinno\u015B\u0107. Ensemble \u002B cechy intensywno\u015B\u0107/HAG.",
+      "license": "MIT",
+      "source": "GeoAPP synthetic MLS open weights",
+      "downloadUrl": "https://raw.githubusercontent.com/kamil05-ship-it/GeoAPP/main/models/classification/geoapp-mls-urban-v1.geoapp-cls.json",
+      "sha256": "7e63a06d9e9557d05e57d5b2c68b4fc7334d7a93b557c8fcbedff9d13508def8",
+      "sizeBytes": 6432,
+      "format": "geoapp-cls-json",
+      "version": "1",
+      "tags": [
+        "mls",
+        "urban",
+        "open-weights"
+      ]
+    },
+    {
+      "id": "geoapp-tls-scene-v1",
+      "name": "GeoAPP TLS Scene v1",
+      "description": "Open weights: TLS scena (teren \u002B obiekty) \u2014 klasy ASPRS z cech HAG/intensywno\u015B\u0107. Udoskonalenie GeoAPP.",
+      "license": "MIT",
+      "source": "GeoAPP synthetic TLS open weights",
+      "downloadUrl": "https://raw.githubusercontent.com/kamil05-ship-it/GeoAPP/main/models/classification/geoapp-tls-scene-v1.geoapp-cls.json",
+      "sha256": "0baf2761267c848018a86992330e5a2d2c74a8a6403e77db916f639eed1790f4",
+      "sizeBytes": 6372,
+      "format": "geoapp-cls-json",
+      "version": "1",
+      "tags": [
+        "tls",
+        "scene",
+        "open-weights"
+      ]
+    }
+  ]
+}
