@@ -9,10 +9,12 @@ using GeoAPP.Models;
 using GeoAPP.Models.Drawing;
 using GeoAPP.Models.Drone;
 using GeoAPP.Models.Modeling;
+using GeoAPP.Models.Monitoring;
 using GeoAPP.Models.Operaty;
 using GeoAPP.Services.Drawing;
 using GeoAPP.Services.Drone;
 using GeoAPP.Services.Modeling;
+using GeoAPP.Services.Monitoring;
 using GeoAPP.Services.Operaty;
 using SharpCompress.Archives;
 using SharpCompress.Common;
@@ -222,6 +224,25 @@ public static class ProjectArchiveStore
         }
 
         entries[SurfaceModelStore.IndexEntryName] = SurfaceModelStore.SerializeIndex(index);
+        WriteArchive(projectPath, entries);
+    }
+
+    public static EpochRegistry ReadEpochRegistry(string projectPath)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        if (!entries.TryGetValue(EpochRegistryStore.EntryName, out byte[]? content) || content.Length == 0)
+            return new EpochRegistry();
+        return EpochRegistryStore.Deserialize(content);
+    }
+
+    public static void SaveEpochRegistry(string projectPath, EpochRegistry registry)
+    {
+        if (string.IsNullOrWhiteSpace(projectPath) || !File.Exists(projectPath))
+            throw new FileNotFoundException("Brak otwartego pliku projektu (.prj).", projectPath);
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        entries[EpochRegistryStore.EntryName] = EpochRegistryStore.Serialize(registry);
         WriteArchive(projectPath, entries);
     }
 

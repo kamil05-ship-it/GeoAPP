@@ -120,6 +120,49 @@
                         </Grid>
                     </Border>
 
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding MonitoringSeedEpochsCommand}" ToolTip.Tip="Demo epoki MLS + rejestr">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📅" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Epoki" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding MonitoringAlignEpochsCommand}" ToolTip.Tip="Wyrównanie epok (Umeyama+ICP)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⟳" FontSize="20" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Align" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding MonitoringControlReportCommand}" ToolTip.Tip="Raport PK ΔE/ΔN/ΔH">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="PK" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Kontrola" FontSize="10" Foreground="#A5D6A7" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding MonitoringDiffSectionCommand}" ToolTip.Tip="Przekrój różnicowy A−B">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Δ⟂" FontSize="16" HorizontalAlignment="Center" Foreground="#FFB74D"/>
+                                        <TextBlock Text="Sekcja" FontSize="10" Foreground="#FFB74D" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding MonitoringExportProtocolCommand}" ToolTip.Tip="Protokół + CSV ΔH/PK">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📋" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Protokół" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Monitoring" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
                     <Border Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
@@ -168,6 +211,8 @@
                             </StackPanel>
                             <Button Content="A → B (referencja objętości)" Command="{Binding PromoteAtoBCommand}" HorizontalAlignment="Left"/>
                             <TextBlock Text="{Binding VolumeSummary}" Foreground="#CE93D8" TextWrapping="Wrap" FontSize="11"/>
+                            <TextBlock Text="Monitoring epok" Foreground="#80CBC4" FontWeight="Bold"/>
+                            <TextBlock Text="{Binding MonitoringSummary}" Foreground="#B2DFDB" TextWrapping="Wrap" FontSize="11"/>
                             <TextBlock Text="Przekrój" Foreground="White" FontWeight="Bold"/>
                             <TextBox Text="{Binding SectionText}" IsReadOnly="True" AcceptsReturn="True"
                                      TextWrapping="Wrap" FontFamily="Consolas,Courier New,monospace" FontSize="10"
@@ -190,7 +235,7 @@
 
         <Border Grid.Row="2" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Foreground="DimGray" FontSize="11"
-                       Text="Modelowanie 3D: TIN → przekrój → ΔV → OBJ/PLY/CSV/DXF · archiwum modeling/ w .prj"/>
+                       Text="Modelowanie 3D: TIN → monitoring epok → przekrój → ΔV → OBJ/PLY · modeling/ + monitoring/ w .prj"/>
         </Border>
     </Grid>
 </UserControl>
