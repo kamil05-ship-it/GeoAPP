@@ -136,6 +136,8 @@
                                     </ComboBox>
                                     <TextBlock FontSize="12" Foreground="DimGray" TextWrapping="Wrap"
                                                Text="{Binding ComputeBackendHint}"/>
+                                    <TextBlock FontSize="11" Foreground="#90A4AE" TextWrapping="Wrap"
+                                               Text="{Binding DetectedGpuHipHint}"/>
 
                                     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
                                         <TextBlock Foreground="LightGray" Text="Maksymalna liczba klatek GPU (viewport)" Grid.Row="0"/>

@@ -75,7 +75,8 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private string _projectScanSummary = "";
     [ObservableProperty] private string _methodHint =
         "★ Hybrid LIO + Pose-graph. 0.3.9: zapis chmury do .prj + podgląd trajektorii 3D.";
-    [ObservableProperty] private string _computeBackendLabel = PointCloudCompute.BackendName;
+    [ObservableProperty] private string _computeBackendLabel =
+        PointCloudCompute.BackendName + " · " + PointCloudCompute.HipInstallHintShort;
     [ObservableProperty] private ClassificationMethodOption _selectedClassificationMethod = ClassificationMethodCatalog.Default;
     [ObservableProperty] private ClassificationPaletteItem _selectedPaintClass = AsprsClassification.Palette[1];
     [ObservableProperty] private double _paintRadiusMeters = 2.0;

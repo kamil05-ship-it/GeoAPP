@@ -302,6 +302,10 @@ public void SelectWindowResolution(string? value)
         SelectedComputeBackend?.Description
         ?? "Wybierz Natywny (OpenCL) lub Emulację (DX12).";
 
+    /// <summary>Po detekcji karty: którą wersję HIP SDK zainstalować (opcjonalnie / ZLUDA).</summary>
+    public string DetectedGpuHipHint =>
+        GeoAPP.Services.PointCloud.PointCloudCompute.HipInstallAdvice.UserMessage;
+
     public int GpuMaxFps
     {
         get => _settings.GpuMaxFps;

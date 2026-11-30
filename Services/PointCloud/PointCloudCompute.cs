@@ -236,10 +236,41 @@ public static class PointCloudCompute
     public static string ProbeGpu()
     {
 #if GEOAPP_GPU_DX12
-        return PointCloudGpuOpenCl.ProbeSummary() + " | " + PointCloudGpuDx12.ProbeSummary();
+        string probe = PointCloudGpuOpenCl.ProbeSummary() + " | " + PointCloudGpuDx12.ProbeSummary();
+        return probe + Environment.NewLine + "HIP: " + HipInstallAdvice.UserMessage;
 #else
         return "CPU-only build (GEOAPP_GPU_DX12 off)";
 #endif
+    }
+
+    /// <summary>Rekomendacja HIP SDK po wykryciu karty (gdy kiedyś włączymy HIP/ZLUDA).</summary>
+    public static AmdHipInstallAdvisor.Advice HipInstallAdvice
+    {
+        get
+        {
+#if GEOAPP_GPU_DX12
+            string? ocl = PointCloudGpuOpenCl.IsAvailable ? PointCloudGpuOpenCl.DeviceName : null;
+            string? dx = PointCloudGpuDx12.IsAvailable ? PointCloudGpuDx12.DeviceName : null;
+            return AmdHipInstallAdvisor.AdviseFromDetectedGpus(ocl, dx);
+#else
+            return AmdHipInstallAdvisor.Advise(null);
+#endif
+        }
+    }
+
+    /// <summary>Krótka etykieta UI: karta + którą wersję HIP brać.</summary>
+    public static string HipInstallHintShort
+    {
+        get
+        {
+            var a = HipInstallAdvice;
+            if (!a.IsAmd || a.SupportLevel is "n/a" or "unsupported")
+                return a.UserMessage;
+            string installed = a.SupportLevel == "installed" ? " · HIP już zainstalowany" : "";
+            return $"GPU: {a.DeviceLabel} ({a.Generation}" +
+                   (a.GfxTarget is null ? "" : $", {a.GfxTarget}") +
+                   $") → {a.RecommendedSdk}{installed}";
+        }
     }
 
     /// <summary>Reset kalibracji (A/B harness).</summary>

@@ -72,11 +72,13 @@ if (Has(args, "--gpu-smoke") || Has(args, "--gpu-ab"))
     bool ab = Has(args, "--gpu-ab");
     Console.WriteLine($"Phase1 GPU {(ab ? "A/B" : "smoke")} — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
     Console.WriteLine(PointCloudCompute.ProbeGpu());
-    bool hipPresent = Directory.Exists(@"C:\Program Files\AMD\ROCm");
+    var hipAdvice = PointCloudCompute.HipInstallAdvice;
+    bool hipPresent = AmdHipInstallAdvisor.IsHipSdkPresent(out string? hipVer);
     string zludaRepo = @"C:\Users\mokry\Desktop\New Folder\GEO_APP\GEO_APP_V0.04\GeoAPP\artifacts\zluda\unpack\zluda\zluda_with.exe";
-    Console.WriteLine($"HIP_SDK={(hipPresent ? "present" : "MISSING")} ZLUDA_bin={(File.Exists(zludaRepo) ? "downloaded" : "absent")}");
-    if (!hipPresent)
-        Console.WriteLine("ZLUDA/CUDA: blocked — install AMD HIP SDK 6.2+ to run CUDA translation on RX 6700 XT.");
+    Console.WriteLine($"HIP_SDK={(hipPresent ? "present" + (hipVer is null ? "" : " " + hipVer) : "MISSING")} ZLUDA_bin={(File.Exists(zludaRepo) ? "downloaded" : "absent")}");
+    Console.WriteLine($"HIP_RECOMMEND sdk={hipAdvice.RecommendedSdk} gen={hipAdvice.Generation} gfx={hipAdvice.GfxTarget ?? "-"} level={hipAdvice.SupportLevel}");
+    if (!hipPresent && hipAdvice.IsAmd)
+        Console.WriteLine("ZLUDA/CUDA: blocked — " + hipAdvice.UserMessage);
     else if (File.Exists(zludaRepo))
         Console.WriteLine("ZLUDA ready at " + zludaRepo);
 
