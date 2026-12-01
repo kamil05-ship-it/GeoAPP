@@ -1,3 +1,10 @@
+Nowości w wersji 0.7.78:
+• Klasyfikacja: RF z głębokimi drzewami (MaxDepth, domyślnie 6) zamiast samych stumpów — wyższa accuracy
+• Auto keepCreated: CAR TerraScan (klasa 0 tło + 19 pojazd) nie traci tła przy „Pomiń 0/1”
+• Trening multi-chmura + metryki F1 per klasa; ASPRS Vehicle(19) w palecie
+• FDriveSmoke --overnight-train na F: Politechnika → biblioteka %LocalAppData%/GeoAPP/UserClassificationModels
+• UI Skanery: suwak Głęb. drzew; zapis modeli użytkownika z depth w podsumowaniu
+
 Nowości w wersji 0.7.77:
 • SLAM Pose-graph + GNSS-aware: soft-pull do żywego śladu GPS (NMEA/GPX/CSV z 0.7.17) — ENU → Umeyama → LIO
 • Wiring: Skanery „Przetwórz” + continuous assemble przekazują ślad gdy wybrano PG+GNSS* (≥3 próbki)

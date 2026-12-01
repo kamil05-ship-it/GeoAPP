@@ -21,6 +21,8 @@ public static class AsprsClassification
     public const byte TransmissionTower = 15;
     public const byte Bridge = 17;
     public const byte HighNoise = 18;
+    /// <summary>TerraScan / GeoAPP MLS: pojazdy (często klasa 19 w CAR_* LAZ).</summary>
+    public const byte Vehicle = 19;
 
     public static readonly IReadOnlyList<ClassificationPaletteItem> Palette =
     [
@@ -35,6 +37,7 @@ public static class AsprsClassification
         new(RoadSurface, "Nawierzchnia", 80, 80, 80),
         new(Bridge, "Most", 200, 160, 40),
         new(HighNoise, "Szum wysoki", 255, 120, 0),
+        new(Vehicle, "Pojazd", 30, 200, 220),
     ];
 
     public static (byte R, byte G, byte B) ColorFor(byte code)

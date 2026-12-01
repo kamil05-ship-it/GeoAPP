@@ -114,6 +114,7 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private bool _trainUseGeometricFeatures = true;
     [ObservableProperty] private bool _trainStratifyByClass = true;
     [ObservableProperty] private bool _trainSkipUnlabeled = true;
+    [ObservableProperty] private int _trainMaxDepth = 6;
     [ObservableProperty] private int _assembleMaxFrames = 24;
     [ObservableProperty] private int _assembleEveryNth = 25;
     [ObservableProperty] private SceneAiModelItem? _selectedSceneAiModel;
@@ -1056,7 +1057,9 @@ public partial class SkaneryViewModel : ViewModelBase
         ValidationHoldout = Math.Clamp(TrainHoldoutPercent, 0, 50) / 100.0,
         UseGeometricFeatures = TrainUseGeometricFeatures,
         StratifyByClass = TrainStratifyByClass,
-        SkipUnlabeled = TrainSkipUnlabeled
+        SkipUnlabeled = TrainSkipUnlabeled,
+        MaxDepth = Math.Clamp(TrainMaxDepth, 1, 16),
+        KeepCreatedAsBackground = null // auto: CAR 0 vs 19
     };
 
     [RelayCommand]
@@ -1175,7 +1178,7 @@ public partial class SkaneryViewModel : ViewModelBase
             _userModel = imported.Model;
             _activeOssBridge = null;
             ModelSummary =
-                $"Model „{_userModel.Name}”: drzewa={_userModel.Trees.Count}, feat={_userModel.FeatureCount}, " +
+                $"Model „{_userModel.Name}”: drzewa={_userModel.Trees.Count}, depth≤{(_userModel.MaxDepth > 0 ? _userModel.MaxDepth : 1)}, feat={_userModel.FeatureCount}, " +
                 $"acc≈{_userModel.TrainAccuracy:P1}" +
                 (_userModel.ValidationAccuracy > 0 ? $", val≈{_userModel.ValidationAccuracy:P1}" : "");
             SelectedClassificationMethod = ClassificationMethodCatalog.Find(ClassificationMethodId.TrainedModel);
@@ -1254,7 +1257,7 @@ public partial class SkaneryViewModel : ViewModelBase
             _activeOssBridge = null;
             TrainModelName = _userModel.Name;
             ModelSummary =
-                $"Model „{_userModel.Name}”: drzewa={_userModel.Trees.Count}, feat={_userModel.FeatureCount}, " +
+                $"Model „{_userModel.Name}”: drzewa={_userModel.Trees.Count}, depth≤{(_userModel.MaxDepth > 0 ? _userModel.MaxDepth : 1)}, feat={_userModel.FeatureCount}, " +
                 $"acc≈{_userModel.TrainAccuracy:P1}" +
                 (_userModel.ValidationAccuracy > 0 ? $", val≈{_userModel.ValidationAccuracy:P1}" : "");
             SelectedClassificationMethod = ClassificationMethodCatalog.Find(ClassificationMethodId.TrainedModel);
