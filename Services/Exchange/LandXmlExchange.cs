@@ -7,6 +7,7 @@ using System.Text;
 using System.Xml.Linq;
 using GeoAPP.Models;
 using GeoAPP.Models.Drawing;
+using GeoAPP.Models.Exchange;
 using GeoAPP.Models.Modeling;
 using GeoAPP.Services.Drawing;
 
@@ -23,6 +24,7 @@ public static class LandXmlExchange
         public List<SurfaceModel> Surfaces { get; init; } = [];
         public ExchangeLossReport Loss { get; init; } = new();
         public string CrsNote { get; set; } = "";
+        public CrsAnchorSet Anchors { get; init; } = new();
     }
 
     public static ImportResult Import(string filePath)
@@ -52,6 +54,22 @@ public static class LandXmlExchange
             {
                 loss.AddSkipped($"CgPoint {name}: błędne współrzędne");
                 continue;
+            }
+            if (code.Equals("CRS_SURVEY", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("SURVEY_POINT", StringComparison.OrdinalIgnoreCase))
+            {
+                result.Anchors.HasSurveyPoint = true;
+                result.Anchors.SurveyEast = x;
+                result.Anchors.SurveyNorth = y;
+                result.Anchors.SurveyHeight = z;
+            }
+            else if (code.Equals("CRS_PBP", StringComparison.OrdinalIgnoreCase) ||
+                     name.Equals("PROJECT_BASE", StringComparison.OrdinalIgnoreCase))
+            {
+                result.Anchors.HasProjectBase = true;
+                result.Anchors.ProjectBaseEast = x;
+                result.Anchors.ProjectBaseNorth = y;
+                result.Anchors.ProjectBaseHeight = z;
             }
             result.Points.Add(new SurveyPoint(name, Fmt(x), Fmt(y), Fmt(z), code));
         }
@@ -172,7 +190,23 @@ public static class LandXmlExchange
 
         var crs = root.Descendants().FirstOrDefault(e => e.Name.LocalName.Equals("CoordinateSystem", StringComparison.OrdinalIgnoreCase));
         if (crs is not null)
+        {
             result.CrsNote = crs.Attribute("epsgCode")?.Value ?? crs.Value;
+            result.Anchors.CrsCode = result.CrsNote.StartsWith("EPSG", StringComparison.OrdinalIgnoreCase)
+                ? result.CrsNote
+                : (string.IsNullOrWhiteSpace(result.CrsNote) ? result.Anchors.CrsCode : "EPSG:" + result.CrsNote);
+            string? hs = crs.Attribute("heightSystem")?.Value;
+            if (!string.IsNullOrWhiteSpace(hs))
+                result.Anchors.HeightSystem = hs;
+            string? ang = crs.Attribute("projectBaseAngleDeg")?.Value;
+            if (!string.IsNullOrWhiteSpace(ang) &&
+                double.TryParse(ang.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double a))
+            {
+                result.Anchors.ProjectBaseAngleDeg = a;
+                if (result.Anchors.HasProjectBase)
+                    result.Anchors.HasProjectBase = true;
+            }
+        }
 
         return result;
     }
@@ -182,7 +216,8 @@ public static class LandXmlExchange
         IReadOnlyList<SurveyPoint> points,
         DrawingDocument? drawing,
         IReadOnlyList<SurfaceModel>? surfaces,
-        string profile = "road")
+        string profile = "road",
+        CrsAnchorSet? anchors = null)
     {
         XNamespace ns = "http://www.landxml.org/schema/LandXML-1.2";
         var cg = new XElement(ns + "CgPoints");
@@ -195,6 +230,21 @@ public static class LandXmlExchange
                 new XAttribute("name", p.Number),
                 new XAttribute("code", p.Code ?? ""),
                 $"{G(x)} {G(y)} {G(z)}"));
+        }
+
+        if (anchors is { HasSurveyPoint: true })
+        {
+            cg.Add(new XElement(ns + "CgPoint",
+                new XAttribute("name", "SURVEY_POINT"),
+                new XAttribute("code", "CRS_SURVEY"),
+                $"{G(anchors.SurveyEast)} {G(anchors.SurveyNorth)} {G(anchors.SurveyHeight)}"));
+        }
+        if (anchors is { HasProjectBase: true })
+        {
+            cg.Add(new XElement(ns + "CgPoint",
+                new XAttribute("name", "PROJECT_BASE"),
+                new XAttribute("code", "CRS_PBP"),
+                $"{G(anchors.ProjectBaseEast)} {G(anchors.ProjectBaseNorth)} {G(anchors.ProjectBaseHeight)}"));
         }
 
         var parcelsEl = new XElement(ns + "Parcels");
@@ -262,18 +312,25 @@ public static class LandXmlExchange
             }
         }
 
+        var coordSys = new XElement(ns + "CoordinateSystem",
+            new XAttribute("epsgCode", anchors?.CrsCode ?? "EPSG:2180"),
+            new XAttribute("heightSystem", anchors?.HeightSystem ?? ""),
+            new XAttribute("projectBaseAngleDeg",
+                (anchors?.ProjectBaseAngleDeg ?? 0).ToString("G17", CultureInfo.InvariantCulture)));
+
         var doc = new XDocument(
             new XDeclaration("1.0", "utf-8", "yes"),
             new XElement(ns + "LandXML",
                 new XAttribute("version", "1.2"),
                 new XAttribute("date", DateTime.Now.ToString("yyyy-MM-dd")),
                 new XAttribute("geoappProfile", profile),
-                new XAttribute("geoappSchema", "0.7.0"),
+                new XAttribute("geoappSchema", "0.7.8"),
                 new XElement(ns + "Units",
                     new XElement(ns + "Metric",
                         new XAttribute("linearUnit", "meter"),
                         new XAttribute("areaUnit", "squareMeter"))),
-                new XComment("GeoAPP LandXML lite export — subset punktów/działek/osie/TIN"),
+                new XComment("GeoAPP LandXML lite export — punkty/działki/osie/TIN + kotwy CRS"),
+                coordSys,
                 cg,
                 alignments,
                 parcelsEl,

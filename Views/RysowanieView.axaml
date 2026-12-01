@@ -260,6 +260,34 @@
                                         <TextBlock Text="CityJ" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0" Click="RelinkIfc_Click"
+                                        ToolTip.Tip="IFC re-link / refresh (zachowaj Id)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="IFC⟳" FontSize="13" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Relink" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0" Click="ImportDxfModel_Click"
+                                        ToolTip.Tip="DXF↔model (3DFACE → TIN)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="DX↓" FontSize="13" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="DXF 3D" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0" Click="ExportDxfModel_Click"
+                                        ToolTip.Tip="DXF↔model (TIN/bryły → 3DFACE)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="DX↑" FontSize="13" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="DXF 3D" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ExportAsBuilt_Click"
+                                        ToolTip.Tip="Paczka as-built (IFC+LandXML+DXF+schedule)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="AB↑" FontSize="13" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="As-built" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                             <TextBlock Grid.Row="1" Text="Wymiana branżowa" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
@@ -426,10 +454,20 @@
                         </StackPanel>
 
                         <Separator/>
-                        <TextBlock Text="Wymiana branżowa (0.7.0)" FontWeight="Bold" Foreground="#FFCC80"/>
+                        <TextBlock Text="Wymiana branżowa (0.7.8)" FontWeight="Bold" Foreground="#FFCC80"/>
                         <TextBlock Text="Profil" Foreground="Gray" FontSize="11"/>
                         <ComboBox ItemsSource="{Binding ExchangeProfileOptions}" SelectedItem="{Binding ExchangeProfile}"/>
                         <TextBlock Text="{Binding ExchangeSchemaVersion, StringFormat=Schemat: {0}}" Foreground="DimGray" FontSize="10"/>
+                        <TextBlock Text="{Binding BimLiteSummary}" Foreground="#CE93D8" FontSize="10" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Button Content="Level 0" Click="AddLevel0_Click" ToolTip.Tip="Dodaj poziom L0 @ 0.0"/>
+                            <Button Content="Extrude 3m" Click="Extrude3_Click" ToolTip.Tip="Extrude ostatni poligon → bryła"/>
+                            <Button Content="Schedule" Click="QuantitySchedule_Click"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Button Content="Survey Pt" Click="SetSurveyFromFirstPoint_Click" ToolTip.Tip="Survey Point z pierwszego punktu projektu"/>
+                            <Button Content="Project Base" Click="SetProjectBaseFromOrigin_Click" ToolTip.Tip="Project Base z centroidu działek/encji"/>
+                        </StackPanel>
                         <Separator/>
                         <TextBlock Text="WMS / raster" FontWeight="Bold" Foreground="White"/>
                         <CheckBox Content="Włącz WMS" IsChecked="{Binding WmsEnabled}"/>
