@@ -118,7 +118,29 @@
                                     </Grid>
 
                                     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
-                                        <TextBlock Foreground="LightGray" Text="Maksymalna liczba klatek GPU" Grid.Row="0"/>
+                                        <TextBlock Foreground="LightGray" Text="Limit GPU compute (OpenCL/DX12)" Grid.Row="0"/>
+                                        <TextBlock Foreground="#27C93F" Grid.Column="1" Text="{Binding GpuComputeLimitDescription}"/>
+                                        <Slider Grid.Row="1" Grid.ColumnSpan="2" Minimum="0" Maximum="100"
+                                                Value="{Binding GpuComputeLimitPercent, Mode=TwoWay}"/>
+                                    </Grid>
+
+                                    <TextBlock Foreground="LightGray" Text="Tryb GPU compute (2 opcje)"/>
+                                    <ComboBox ItemsSource="{Binding ComputeBackendOptions}"
+                                              SelectedItem="{Binding SelectedComputeBackend, Mode=TwoWay}"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Label}"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <TextBlock FontSize="12" Foreground="DimGray" TextWrapping="Wrap"
+                                               Text="{Binding ComputeBackendHint}"/>
+                                    <TextBlock FontSize="11" Foreground="#90A4AE" TextWrapping="Wrap"
+                                               Text="{Binding DetectedGpuHipHint}"/>
+
+                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                                        <TextBlock Foreground="LightGray" Text="Maksymalna liczba klatek GPU (viewport)" Grid.Row="0"/>
                                         <TextBlock Foreground="#27C93F" Grid.Column="1" Text="{Binding GpuFpsLimitDescription}"/>
                                         <Slider Grid.Row="1" Grid.ColumnSpan="2" Minimum="1" Maximum="500"
                                                 IsEnabled="{Binding IsGpuFpsLimitEnabled}"
@@ -128,7 +150,7 @@
                                               Foreground="LightGray"/>
 
                                     <TextBlock FontSize="12" Foreground="DimGray" TextWrapping="Wrap"
-                                               Text="Limity CPU i RAM są zapisywane, ale obecnie nie egzekwują ograniczeń systemowych. Limit FPS i V-Sync zostaną wykorzystane przez widoki renderujące klatki."/>
+                                               Text="Natywny = OpenCL (zwycięzca A/B na tym PC). Emulacja = DX12 ComputeSharp (najlepszy przenośny / WARP). CPU/RAM suwaki jak wyżej; GPU 0% wyłącza compute."/>
                                 </StackPanel>
                             </Border>
 

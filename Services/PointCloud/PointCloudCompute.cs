@@ -2,30 +2,125 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using GeoAPP.Models.PointCloud;
+#if GEOAPP_GPU_DX12
+using GeoAPP.Services.PointCloud.Gpu;
+#endif
 
 namespace GeoAPP.Services.PointCloud;
 
 /// <summary>
 /// Backend obliczeń na chmurze (transformacje / warpy).
 ///
-/// GPU — dlaczego NIE w 0.3.x (zostajemy przy CPU Parallel):
-/// 1) ComputeSharp = DX12 / Windows-only → psuje oficjalne buildy Linux (release.yml).
-/// 2) Silk.NET OpenGL point sprites wymaga osobnego kontekstu GL poza WriteableBitmap
-///    Avalonia (cross-platform interop + shadery + fallback software) — duża zmiana toru
-///    viewportu; kandydat na późniejszy 0.3.x / 0.4, nie bezpieczny drop-in tutaj.
-/// 3) OpenCL / ILGPU = natywne runtime (CUDA/OpenCL) spoza domyślnego pakietu Avalonia;
-///    CI i maszyny bez GPU i tak wracają do CPU.
-///
-/// Dlatego hotspoty (warp punktów, georef, append po ICP) idą przez Parallel.For na CPU —
-/// ten sam kod działa na Windows i Linux bez dodatkowych zależności.
+/// GPU (0.7.2+): dwa tryby użytkownika —
+/// - <b>native</b> = OpenCL (AMD APP gfx1031 itd.) — zwycięzca A/B na RX 6700 XT;
+/// - <b>emu</b> = DX12 ComputeSharp (przenośny; WARP gdy brak GPU).
+/// Linux RID: CPU Parallel.
 /// </summary>
 public static class PointCloudCompute
 {
-    public const string BackendName = "CPU Parallel (GPU odłożone — patrz komentarz klasy)";
+    public enum GpuBackendKind { Auto, Cpu, OpenCl, Dx12 }
 
-    /// <summary>
-    /// Równoległa transformacja chmury do nowego bufora (world → transform → SoA).
-    /// </summary>
+    static string? _backendCached;
+    static bool _calibrated;
+    static GpuBackendKind _chosen = GpuBackendKind.Cpu;
+
+    /// <summary>GEOAPP_FORCE_CPU=1 — wymusza CPU. GEOAPP_GPU=opencl|dx12|auto|cpu.</summary>
+    public static bool ForceCpu { get; set; } =
+        string.Equals(Environment.GetEnvironmentVariable("GEOAPP_FORCE_CPU"), "1", StringComparison.Ordinal)
+        || string.Equals(Environment.GetEnvironmentVariable("GEOAPP_FORCE_CPU"), "true", StringComparison.OrdinalIgnoreCase);
+
+    public static GpuBackendKind PreferredBackend { get; set; } = ParsePreferred(
+        Environment.GetEnvironmentVariable("GEOAPP_GPU"));
+
+    static GpuBackendKind ParsePreferred(string? v) => (v ?? "auto").Trim().ToLowerInvariant() switch
+    {
+        "cpu" => GpuBackendKind.Cpu,
+        "opencl" or "ocl" => GpuBackendKind.OpenCl,
+        "dx12" or "d3d12" => GpuBackendKind.Dx12,
+        _ => GpuBackendKind.Auto
+    };
+
+    public static string BackendName
+    {
+        get
+        {
+            if (ForceCpu || PreferredBackend == GpuBackendKind.Cpu) return "CPU Parallel (forced)";
+            EnsureCalibrated();
+            return _backendCached ??= Describe(_chosen);
+        }
+    }
+
+    public static bool GpuAvailable
+    {
+        get
+        {
+            if (ForceCpu) return false;
+#if GEOAPP_GPU_DX12
+            return PointCloudGpuOpenCl.IsAvailable || PointCloudGpuDx12.IsAvailable;
+#else
+            return false;
+#endif
+        }
+    }
+
+    public static string GpuDeviceName
+    {
+        get
+        {
+#if GEOAPP_GPU_DX12
+            if (PointCloudGpuOpenCl.IsAvailable) return "OpenCL:" + PointCloudGpuOpenCl.DeviceName;
+            if (PointCloudGpuDx12.IsAvailable) return "DX12:" + PointCloudGpuDx12.DeviceName;
+#endif
+            return "(CPU-only)";
+        }
+    }
+
+    static string Describe(GpuBackendKind k) => k switch
+    {
+#if GEOAPP_GPU_DX12
+        GpuBackendKind.OpenCl => "OpenCL (" + PointCloudGpuOpenCl.DeviceName + ")",
+        GpuBackendKind.Dx12 => "DX12 ComputeSharp (" + PointCloudGpuDx12.DeviceName + ")",
+#endif
+        _ => "CPU Parallel"
+    };
+
+    static void EnsureCalibrated()
+    {
+        if (_calibrated) return;
+        lock (typeof(PointCloudCompute))
+        {
+            if (_calibrated) return;
+#if GEOAPP_GPU_DX12
+            if (ForceCpu || PreferredBackend == GpuBackendKind.Cpu)
+                _chosen = GpuBackendKind.Cpu;
+            else if (PreferredBackend == GpuBackendKind.OpenCl)
+            {
+                // Natywny: OpenCL → ewentualnie DX12 → CPU
+                if (PointCloudGpuOpenCl.IsAvailable) _chosen = GpuBackendKind.OpenCl;
+                else if (PointCloudGpuDx12.IsAvailable) _chosen = GpuBackendKind.Dx12;
+                else _chosen = GpuBackendKind.Cpu;
+            }
+            else if (PreferredBackend == GpuBackendKind.Dx12)
+            {
+                // Emulacja/przenośny: DX12 (WARP gdy brak GPU) → CPU
+                if (PointCloudGpuDx12.IsAvailable) _chosen = GpuBackendKind.Dx12;
+                else _chosen = GpuBackendKind.Cpu;
+            }
+            else
+            {
+                // legacy Auto → native OpenCL first
+                if (PointCloudGpuOpenCl.IsAvailable) _chosen = GpuBackendKind.OpenCl;
+                else if (PointCloudGpuDx12.IsAvailable) _chosen = GpuBackendKind.Dx12;
+                else _chosen = GpuBackendKind.Cpu;
+            }
+#else
+            _chosen = GpuBackendKind.Cpu;
+#endif
+            _backendCached = Describe(_chosen);
+            _calibrated = true;
+        }
+    }
+
     public static PointCloudBuffer TransformParallel(
         PointCloudBuffer source,
         Func<double, double, double, (double X, double Y, double Z)> transform,
@@ -46,7 +141,7 @@ public static class PointCloudCompute
         var wz = new double[n];
         int reportEvery = Math.Max(1, n / 40);
 
-        Parallel.For(0, n, new ParallelOptions { CancellationToken = ct }, i =>
+        Parallel.For(0, n, ComputeResourceBudget.ParallelOptions(ct), i =>
         {
             double x = source.OriginX + source.X[i];
             double y = source.OriginY + source.Y[i];
@@ -60,7 +155,7 @@ public static class PointCloudCompute
             {
                 double frac = 0.15 + 0.8 * (i / (double)Math.Max(1, n - 1));
                 PointCloudProgress.Report(progress,
-                    $"Transformacja CPU Parallel {i:N0}/{n:N0}…", frac, "transform");
+                    $"Transformacja {BackendName} {i:N0}/{n:N0}…", frac, "transform");
             }
         });
 
@@ -82,9 +177,6 @@ public static class PointCloudCompute
         return dest;
     }
 
-    /// <summary>
-    /// Równoległe zastosowanie sztywnej transformacji (ICP pose) → dopisanie do dest.
-    /// </summary>
     public static void AppendTransformedParallel(
         PointCloudBuffer dest,
         PointCloudBuffer src,
@@ -100,13 +192,38 @@ public static class PointCloudCompute
         var wx = new double[n];
         var wy = new double[n];
         var wz = new double[n];
-        Parallel.For(0, n, new ParallelOptions { CancellationToken = ct }, i =>
+
+        bool usedGpu = false;
+#if GEOAPP_GPU_DX12
+        if (!ForceCpu && PreferredBackend != GpuBackendKind.Cpu && ComputeResourceBudget.AllowGpuCompute)
         {
-            double x = src.OriginX + src.X[i];
-            double y = src.OriginY + src.Y[i];
-            double z = src.OriginZ + src.Z[i];
-            pose.Apply(x, y, z, out wx[i], out wy[i], out wz[i]);
-        });
+            EnsureCalibrated();
+            if (_chosen == GpuBackendKind.OpenCl || PreferredBackend == GpuBackendKind.OpenCl)
+            {
+                usedGpu = PointCloudGpuOpenCl.TryRigidTransform(
+                    src, pose.Yaw, pose.Pitch, pose.Roll, pose.Tx, pose.Ty, pose.Tz, wx, wy, wz, ct);
+                // native fallback → DX12 emu gdy OpenCL padnie
+                if (!usedGpu)
+                    usedGpu = PointCloudGpuDx12.TryRigidTransform(
+                        src, pose.Yaw, pose.Pitch, pose.Roll, pose.Tx, pose.Ty, pose.Tz, wx, wy, wz, ct);
+            }
+            else if (_chosen == GpuBackendKind.Dx12 || PreferredBackend == GpuBackendKind.Dx12)
+            {
+                usedGpu = PointCloudGpuDx12.TryRigidTransform(
+                    src, pose.Yaw, pose.Pitch, pose.Roll, pose.Tx, pose.Ty, pose.Tz, wx, wy, wz, ct);
+            }
+        }
+#endif
+        if (!usedGpu)
+        {
+            Parallel.For(0, n, ComputeResourceBudget.ParallelOptions(ct), i =>
+            {
+                double x = src.OriginX + src.X[i];
+                double y = src.OriginY + src.Y[i];
+                double z = src.OriginZ + src.Z[i];
+                pose.Apply(x, y, z, out wx[i], out wy[i], out wz[i]);
+            });
+        }
 
         for (int i = 0; i < n; i++)
         {
@@ -114,5 +231,53 @@ public static class PointCloudCompute
                 src.HasTime ? src.Time![i] : null,
                 src.HasClassification ? src.Classification[i] : null);
         }
+    }
+
+    public static string ProbeGpu()
+    {
+#if GEOAPP_GPU_DX12
+        string probe = PointCloudGpuOpenCl.ProbeSummary() + " | " + PointCloudGpuDx12.ProbeSummary();
+        return probe + Environment.NewLine + "HIP: " + HipInstallAdvice.UserMessage;
+#else
+        return "CPU-only build (GEOAPP_GPU_DX12 off)";
+#endif
+    }
+
+    /// <summary>Rekomendacja HIP SDK po wykryciu karty (gdy kiedyś włączymy HIP/ZLUDA).</summary>
+    public static AmdHipInstallAdvisor.Advice HipInstallAdvice
+    {
+        get
+        {
+#if GEOAPP_GPU_DX12
+            string? ocl = PointCloudGpuOpenCl.IsAvailable ? PointCloudGpuOpenCl.DeviceName : null;
+            string? dx = PointCloudGpuDx12.IsAvailable ? PointCloudGpuDx12.DeviceName : null;
+            return AmdHipInstallAdvisor.AdviseFromDetectedGpus(ocl, dx);
+#else
+            return AmdHipInstallAdvisor.Advise(null);
+#endif
+        }
+    }
+
+    /// <summary>Krótka etykieta UI: karta + którą wersję HIP brać.</summary>
+    public static string HipInstallHintShort
+    {
+        get
+        {
+            var a = HipInstallAdvice;
+            if (!a.IsAmd || a.SupportLevel is "n/a" or "unsupported")
+                return a.UserMessage;
+            string installed = a.SupportLevel == "installed" ? " · HIP już zainstalowany" : "";
+            return $"GPU: {a.DeviceLabel} ({a.Generation}" +
+                   (a.GfxTarget is null ? "" : $", {a.GfxTarget}") +
+                   $") → {a.RecommendedSdk}{installed}";
+        }
+    }
+
+    /// <summary>Reset kalibracji (A/B harness).</summary>
+    public static void ResetCalibration()
+    {
+        _calibrated = false;
+        _backendCached = null;
+        _chosen = GpuBackendKind.Cpu;
     }
 }

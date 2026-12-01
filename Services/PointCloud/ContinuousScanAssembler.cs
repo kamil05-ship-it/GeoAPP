@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using GeoAPP.Models.PointCloud;
+using System.Collections.Concurrent;
 
 namespace GeoAPP.Services.PointCloud;
 
@@ -82,14 +83,18 @@ public static class ContinuousScanAssembler
         Msg($"ContinuousScan: {lidarFiles.Count} plików, biorę {take} (co {options.EveryNthPoint}-ty pkt, max {options.MaxPointsPerFrame}/klatkę).");
 
         var imuByIndex = LoadImuIndex(folder);
-        var frames = new List<PointCloudBuffer>(take);
-        var imuDeltas = new List<PointCloudIcp.RigidTransform>(take);
+        var frames = new PointCloudBuffer[take];
+        var imuDeltas = new PointCloudIcp.RigidTransform[take];
+        var loadLog = new ConcurrentQueue<string>();
 
-        for (int i = 0; i < take; i++)
+        // Równoległy I/O + FilterRange — hotspot cyklu 1 (sekwencyjne LAZ zajmowało większość wall).
+        var loadOpts = ComputeResourceBudget.ParallelOptions(ct);
+        loadOpts.MaxDegreeOfParallelism = Math.Max(1, Math.Min(loadOpts.MaxDegreeOfParallelism, 8));
+        Parallel.For(0, take, loadOpts, i =>
         {
             ct.ThrowIfCancellationRequested();
             string path = lidarFiles[i];
-            Msg($"Wczytuję klatkę {i + 1}/{take}: {Path.GetFileName(path)}");
+            loadLog.Enqueue($"Wczytuję klatkę {i + 1}/{take}: {Path.GetFileName(path)}");
             var cloud = PointCloudLazIo.LoadSync(path, everyNth: options.EveryNthPoint, maxPoints: options.MaxPointsPerFrame, ct: ct);
             cloud = FilterRange(cloud, options.MinRangeMeters, options.MaxRangeMeters);
             cloud.ScannerKind = ScannerKind.Mls;
@@ -99,16 +104,17 @@ public static class ContinuousScanAssembler
                 for (int p = 0; p < cloud.Count; p++)
                     cloud.Time![p] = i + p / (double)Math.Max(1, cloud.Count);
             }
-            frames.Add(cloud);
+            frames[i] = cloud;
 
             var prior = options.UseImuPrior && imuByIndex.TryGetValue(ExtractIndex(path), out var imu)
                 ? EstimateImuDelta(imu)
                 : PointCloudIcp.RigidTransform.Identity;
-            // fallback indeksu sekwencji gdy nazwa nie ma numeru
             if (options.UseImuPrior && prior.Tx == 0 && prior.Ty == 0 && imuByIndex.TryGetValue(i, out var imu2))
                 prior = EstimateImuDelta(imu2);
-            imuDeltas.Add(prior);
-        }
+            imuDeltas[i] = prior;
+        });
+        foreach (var line in loadLog.OrderBy(s => s, StringComparer.Ordinal))
+            Msg(line);
 
         Msg("LIO GeoAPP (IMU prior + podział okien + scan-to-map)…");
         var profile = LioOdometryProfile.For(options.Lio);
@@ -117,7 +123,7 @@ public static class ContinuousScanAssembler
         // a prior IMU rozkładamy proporcjonalnie na podokna — gęstsza odometria jak scan_lio_*.
         var windows = new List<PointCloudBuffer>();
         var windowSeeds = new List<PointCloudIcp.RigidTransform>();
-        for (int i = 0; i < frames.Count; i++)
+        for (int i = 0; i < frames.Length; i++)
         {
             var parts = PointCloudProcessingPipeline.SplitStationsPublic(frames[i], preferTime: true, profile.TargetChunkPoints);
             if (parts.Count == 0) parts.Add(frames[i]);
@@ -131,7 +137,7 @@ public static class ContinuousScanAssembler
                     seed.Tx * f, seed.Ty * f, seed.Tz * f));
             }
         }
-        Msg($"Okna odometrii: {windows.Count} (z {frames.Count} plików lidar).");
+        Msg($"Okna odometrii: {windows.Count} (z {frames.Length} plików lidar).");
 
         var trajectory = new List<TrajectoryPose>(windows.Count);
         var poseList = new List<PointCloudIcp.RigidTransform>(windows.Count);
@@ -203,7 +209,7 @@ public static class ContinuousScanAssembler
 
         double avgRmse = rmseN > 0 ? rmseSum / rmseN : 0;
         string summary =
-            $"GeoAPP assemble: pliki={frames.Count}, okna={windows.Count}, pkt={world.Count:N0}, L≈{length:F1} m, ICP RMSE≈{avgRmse:F3} m" +
+            $"GeoAPP assemble: pliki={frames.Length}, okna={windows.Count}, pkt={world.Count:N0}, L≈{length:F1} m, ICP RMSE≈{avgRmse:F3} m" +
             (refLen is double rl ? $", HDMapping L≈{rl:F1} m" : "") +
             (poseRmse is double pr ? $", ΔL-step RMSE≈{pr:F3} m" : "");
         Msg(summary);
@@ -417,12 +423,38 @@ public static class ContinuousScanAssembler
     private static PointCloudBuffer FilterRange(PointCloudBuffer cloud, double minR, double maxR)
     {
         if (cloud.Count == 0) return cloud;
+        int n = cloud.Count;
         double cx = 0, cy = 0, cz = 0;
-        for (int i = 0; i < cloud.Count; i++)
+        for (int i = 0; i < n; i++)
         {
             cx += cloud.X[i]; cy += cloud.Y[i]; cz += cloud.Z[i];
         }
-        cx /= cloud.Count; cy /= cloud.Count; cz /= cloud.Count;
+        cx /= n; cy /= n; cz /= n;
+        double min2 = minR * minR, max2 = maxR * maxR;
+        var keep = new bool[n];
+        if (n >= 8_000)
+        {
+            Parallel.For(0, n, ComputeResourceBudget.ParallelOptions(), i =>
+            {
+                double dx = cloud.X[i] - cx, dy = cloud.Y[i] - cy, dz = cloud.Z[i] - cz;
+                double r2 = dx * dx + dy * dy + dz * dz;
+                if (r2 >= min2 && r2 <= max2) keep[i] = true;
+            });
+        }
+        else
+        {
+            for (int i = 0; i < n; i++)
+            {
+                double dx = cloud.X[i] - cx, dy = cloud.Y[i] - cy, dz = cloud.Z[i] - cz;
+                double r2 = dx * dx + dy * dy + dz * dz;
+                if (r2 >= min2 && r2 <= max2) keep[i] = true;
+            }
+        }
+
+        int kept = 0;
+        for (int i = 0; i < n; i++) if (keep[i]) kept++;
+        if (kept <= 100) return cloud;
+
         var filtered = new PointCloudBuffer
         {
             Name = cloud.Name,
@@ -430,21 +462,18 @@ public static class ContinuousScanAssembler
             ScannerKind = cloud.ScannerKind
         };
         filtered.SetOrigin(cloud.OriginX, cloud.OriginY, cloud.OriginZ);
-        filtered.EnsureCapacity(cloud.Count);
+        filtered.EnsureCapacity(kept);
         if (cloud.HasClassification) filtered.EnableClassificationChannel();
         if (cloud.HasTime) filtered.EnableTimeChannel();
-        double min2 = minR * minR, max2 = maxR * maxR;
-        for (int i = 0; i < cloud.Count; i++)
+        for (int i = 0; i < n; i++)
         {
-            double dx = cloud.X[i] - cx, dy = cloud.Y[i] - cy, dz = cloud.Z[i] - cz;
-            double r2 = dx * dx + dy * dy + dz * dz;
-            if (r2 < min2 || r2 > max2) continue;
+            if (!keep[i]) continue;
             filtered.AddLocalPoint(cloud.X[i], cloud.Y[i], cloud.Z[i], cloud.Intensity[i], cloud.R[i], cloud.G[i], cloud.B[i],
                 cloud.HasTime ? cloud.Time![i] : null,
                 cloud.HasClassification ? cloud.Classification[i] : null);
         }
         filtered.Trim();
-        return filtered.Count > 100 ? filtered : cloud;
+        return filtered;
     }
 
     private static double TrajectoryLength(IReadOnlyList<TrajectoryPose> traj)

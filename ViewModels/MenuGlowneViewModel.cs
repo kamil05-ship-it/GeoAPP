@@ -242,6 +242,70 @@ public void SelectWindowResolution(string? value)
     public string RamLimitDescription =>
         RamLimitGb == 0 ? LocalizationService.Translate("Bez limitu") : $"{RamLimitGb} GB";
 
+    public int GpuComputeLimitPercent
+    {
+        get => _settings.GpuComputeLimitPercent;
+        set
+        {
+            int normalizedValue = Math.Clamp(value, 0, 100);
+            if (_settings.GpuComputeLimitPercent == normalizedValue) return;
+            _settings.GpuComputeLimitPercent = normalizedValue;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(GpuComputeLimitDescription));
+            QueueSettingsSave();
+        }
+    }
+
+    public string GpuComputeLimitDescription =>
+        GpuComputeLimitPercent == 0
+            ? LocalizationService.Translate("GPU compute wyłączony (CPU)")
+            : GpuComputeLimitPercent == 100
+                ? LocalizationService.Translate("Bez limitu")
+                : $"{GpuComputeLimitPercent}%";
+
+    public ObservableCollection<ComputeModeOption> ComputeBackendOptions { get; } = new()
+    {
+        new()
+        {
+            Id = "native",
+            Label = "Natywny (OpenCL)",
+            Description = "Najszybszy na RX 6700 XT (OpenCL gfx1031) — zwycięzca A/B vs CPU/DX12. Realne GPU, nie emulator."
+        },
+        new()
+        {
+            Id = "emu",
+            Label = "Emulacja (DX12)",
+            Description = "Najlepsza ścieżka przenośna (ComputeSharp DX12; WARP gdy brak GPU). Wolniejsza od OpenCL na AMD APP."
+        }
+    };
+
+    public ComputeModeOption? SelectedComputeBackend
+    {
+        get
+        {
+            string id = GeoAPP.Services.PointCloud.ComputeResourceBudget.NormalizeMode(_settings.ComputeBackend);
+            return ComputeBackendOptions.FirstOrDefault(o => o.Id == id) ?? ComputeBackendOptions[0];
+        }
+        set
+        {
+            if (value is null) return;
+            string id = GeoAPP.Services.PointCloud.ComputeResourceBudget.NormalizeMode(value.Id);
+            if (_settings.ComputeBackend == id) return;
+            _settings.ComputeBackend = id;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ComputeBackendHint));
+            QueueSettingsSave();
+        }
+    }
+
+    public string ComputeBackendHint =>
+        SelectedComputeBackend?.Description
+        ?? "Wybierz Natywny (OpenCL) lub Emulację (DX12).";
+
+    /// <summary>Po detekcji karty: którą wersję HIP SDK zainstalować (opcjonalnie / ZLUDA).</summary>
+    public string DetectedGpuHipHint =>
+        GeoAPP.Services.PointCloud.PointCloudCompute.HipInstallAdvice.UserMessage;
+
     public int GpuMaxFps
     {
         get => _settings.GpuMaxFps;
@@ -496,7 +560,12 @@ public void SelectWindowResolution(string? value)
         }
         _settings.CpuLimitPercent = Math.Clamp(_settings.CpuLimitPercent, 1, 100);
         _settings.RamLimitGb = Math.Clamp(_settings.RamLimitGb, 0, RamLimitMaxGb);
+        _settings.GpuComputeLimitPercent = Math.Clamp(_settings.GpuComputeLimitPercent, 0, 100);
+        _settings.ComputeBackend = GeoAPP.Services.PointCloud.ComputeResourceBudget.NormalizeMode(_settings.ComputeBackend);
         _settings.GpuMaxFps = Math.Clamp(_settings.GpuMaxFps, 1, 500);
+        try { GeoAPP.Services.PointCloud.ComputeResourceBudget.ApplyFromSettings(_settings); } catch { /* ignore */ }
+        OnPropertyChanged(nameof(SelectedComputeBackend));
+        OnPropertyChanged(nameof(ComputeBackendHint));
         _windowResolution = $"{_settings.WindowWidth:0} x {_settings.WindowHeight:0}";
         if (!WindowResolutionPresets.Contains(_windowResolution))
         {

@@ -37,5 +37,13 @@ public static class SettingsManager
         var options = new JsonSerializerOptions { WriteIndented = true }; // Ładne formatowanie JSON, żeby był czytelny w Notatniku
         string json = JsonSerializer.Serialize(settings, options);
         File.WriteAllText(SettingsPath, json);
+        try
+        {
+            GeoAPP.Services.PointCloud.ComputeResourceBudget.ApplyFromSettings(settings);
+        }
+        catch
+        {
+            // nie blokuj zapisu UI gdy compute nie gotowy
+        }
     }
 }

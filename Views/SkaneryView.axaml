@@ -577,7 +577,8 @@
                                 <TextBlock Text="Stop anuluje (CancellationToken)." Foreground="DimGray" FontSize="10"/>
                             </StackPanel>
                         </Border>
-                        <TextBlock Text="{Binding ComputeBackendLabel}" Foreground="#78909C" FontSize="10" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding ComputeBackendLabel}" Foreground="#78909C" FontSize="10" TextWrapping="Wrap"
+                                   MaxWidth="420"/>
                         <TextBlock Text="{Binding StatusText}" Foreground="Gray" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="LPM orbit · Shift/PPM pan · scroll zoom" Foreground="DimGray" FontSize="10"/>
                     </StackPanel>
