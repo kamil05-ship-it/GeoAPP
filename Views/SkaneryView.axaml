@@ -172,6 +172,43 @@
                                     </StackPanel>
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ImportGpsTrack_Click"
+                                        ToolTip.Tip="Ślad GPS: NMEA (RMC/GGA), GPX, CSV time+lat+lon+alt">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🛰" FontSize="18" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="GPS ślad" FontSize="10" Foreground="#81C784" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding AlignGpsCommand}"
+                                        ToolTip.Tip="Wyrównaj trajektorię MLS/skanera do GPS (czas / łuk + Umeyama lub Snap)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="↔" FontSize="18" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="GPS align" FontSize="10" Foreground="#81C784" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding DemoGpsAlignCommand}"
+                                        ToolTip.Tip="Demo: syntetyczna trajektoria + ślad GPS z znanym Δt">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📡" FontSize="18" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Demo GPS" FontSize="10" Foreground="#A5D6A7" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel VerticalAlignment="Center" Spacing="2" MinWidth="88" Margin="2,0">
+                                    <TextBlock Text="Δt GPS [s]" Foreground="Gray" FontSize="9"/>
+                                    <TextBox Text="{Binding GpsTimeOffsetSeconds}" Width="84" Height="26" FontSize="11"
+                                             Background="#1E1E1E" Foreground="White" BorderBrush="#333333"
+                                             IsEnabled="{Binding !GpsAutoTimeOffset}"
+                                             ToolTip.Tip="Ręczny offset czasu: gps = local·skala + Δt"/>
+                                    <CheckBox Content="Auto Δt" IsChecked="{Binding GpsAutoTimeOffset}"
+                                              Foreground="#B0BEC5" FontSize="10" Padding="0"
+                                              ToolTip.Tip="Szukaj offsetu minimalizującego niedopasowanie kształtu"/>
+                                    <CheckBox Content="Snap GPS" IsChecked="{Binding GpsSnapMode}"
+                                              Foreground="#B0BEC5" FontSize="10" Padding="0"
+                                              ToolTip.Tip="XYZ z interpolacji GPS zamiast Umeyama"/>
+                                </StackPanel>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding StartFineTuneCommand}"
                                         ToolTip.Tip="Po auto: nakładaj skany myszką (obrót/przesuw)">
                                     <StackPanel Spacing="2">
@@ -196,7 +233,7 @@
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Wyrównania / georef + ręczne doprecyzowanie" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Wyrównania / georef / GPS ślad + ręczne doprecyzowanie" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -670,6 +707,8 @@
                         <TextBlock Text="{Binding CloudStats}" Foreground="#27C93F" TextWrapping="Wrap" FontSize="12"/>
                         <TextBlock Text="{Binding PipelineSummary}" Foreground="#FFBD2E" TextWrapping="Wrap" FontSize="12"/>
                         <TextBlock Text="{Binding GeorefSummary}" Foreground="#64B5F6" TextWrapping="Wrap" FontSize="11"/>
+                        <TextBlock Text="{Binding GpsTrackSummary}" Foreground="#A5D6A7" TextWrapping="Wrap" FontSize="11"/>
+                        <TextBlock Text="{Binding GpsTrackCount, StringFormat=GPS ślad: {0} próbek}" Foreground="#81C784" FontSize="11"/>
                         <TextBlock Text="{Binding FineTuneSummary}" Foreground="#FFB74D" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding ClassificationSummary}" Foreground="#CE93D8" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding ModelSummary}" Foreground="#B39DDB" TextWrapping="Wrap" FontSize="11"/>

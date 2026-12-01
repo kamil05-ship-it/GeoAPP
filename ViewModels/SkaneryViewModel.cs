@@ -30,6 +30,7 @@ public partial class SkaneryViewModel : ViewModelBase
     private List<GroundControlPoint> _gcps = new();
     private List<TlsSurveyTarget> _tlsTargets = new();
     private List<TrajectoryPose> _lastTrajectory = new();
+    private List<GpsTrackSample> _gpsTrack = new();
     private ClassificationModel? _userModel;
     private OssClassificationBridge.BridgeContext? _activeOssBridge;
 
@@ -78,6 +79,12 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private int _gcpCount;
     [ObservableProperty] private int _tlsTargetCount;
     [ObservableProperty] private string _georefSummary = "";
+    [ObservableProperty] private int _gpsTrackCount;
+    [ObservableProperty] private string _gpsTrackSummary = "";
+    [ObservableProperty] private double _gpsTimeOffsetSeconds;
+    [ObservableProperty] private double _gpsTimeScale = 1.0;
+    [ObservableProperty] private bool _gpsAutoTimeOffset = true;
+    [ObservableProperty] private bool _gpsSnapMode;
     [ObservableProperty] private bool _isFineTuneMode;
     [ObservableProperty] private string _fineTuneSummary = "";
     [ObservableProperty] private string _projectScanSummary = "";
@@ -456,6 +463,135 @@ public partial class SkaneryViewModel : ViewModelBase
         {
             StatusText = "Błąd tarcz TLS: " + ex.Message;
             AppendLog(StatusText);
+        }
+    }
+
+    public async Task ImportGpsTrackFileAsync(string path)
+    {
+        if (IsBusy) return;
+        try
+        {
+            var result = await GpsTrackImporter.ImportAsync(path).ConfigureAwait(true);
+            _gpsTrack = result.Samples.ToList();
+            GpsTrackCount = _gpsTrack.Count;
+            GpsTrackSummary = result.Summary;
+            StatusText = result.Summary;
+            foreach (var line in result.LogLines)
+                AppendLog(line);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd śladu GPS: " + ex.Message;
+            AppendLog(StatusText);
+        }
+    }
+
+    [RelayCommand]
+    private async Task AlignGpsAsync()
+    {
+        if (_gpsTrack.Count < 2)
+        {
+            StatusText = "Najpierw wczytaj ślad GPS (NMEA / GPX / CSV).";
+            return;
+        }
+        if (_lastTrajectory.Count < 2)
+        {
+            StatusText = "Brak trajektorii lokalnej — LIO/SLAM, assemble albo Demo GPS.";
+            return;
+        }
+        if (IsBusy) return;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
+        try
+        {
+            var cloud = ShowProcessed && _processedCloud is not null ? _processedCloud : _rawCloud;
+            var opts = new GpsTrajectoryAligner.Options
+            {
+                Mode = GpsSnapMode
+                    ? GpsTrajectoryAligner.AlignMode.SnapGps
+                    : GpsTrajectoryAligner.AlignMode.Similarity,
+                TimeOffsetSeconds = GpsTimeOffsetSeconds,
+                TimeScale = GpsTimeScale <= 0 ? 1.0 : GpsTimeScale,
+                AutoTimeOffset = GpsAutoTimeOffset,
+                TransformCloud = cloud is { Count: > 0 }
+            };
+            var progress = CreateJobProgress();
+            var result = await GpsTrajectoryAligner
+                .AlignAsync(_lastTrajectory, _gpsTrack, opts, cloud, progress, ct)
+                .ConfigureAwait(true);
+            SetTrajectory(result.AlignedTrajectory);
+            GpsTimeOffsetSeconds = result.TimeOffsetSeconds;
+            GeorefSummary = result.Summary;
+            PipelineSummary = result.Summary;
+            if (result.TransformedCloud is not null)
+            {
+                _processedCloud = result.TransformedCloud;
+                ShowProcessed = true;
+                await BuildOctreeAndShowAsync(result.TransformedCloud, ct).ConfigureAwait(true);
+            }
+            foreach (var line in result.LogLines)
+                AppendLog(line);
+            StatusText = result.Summary;
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "GPS align anulowany.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd GPS align: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            EndJob();
+        }
+    }
+
+    [RelayCommand]
+    private async Task DemoGpsAlignAsync()
+    {
+        if (IsBusy) return;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
+        try
+        {
+            PointCloudProgress.Report(CreateJobProgress(false), "Demo GPS align…", 0.05, "demo");
+            var (local, gps, opts, expected) = await Task.Run(
+                () => GpsTrajectoryAligner.CreateSyntheticDemo(48, 7.5), ct).ConfigureAwait(true);
+            _gpsTrack = gps;
+            GpsTrackCount = gps.Count;
+            GpsTrackSummary = $"Demo GPS: {gps.Count} próbek, oczekiwany Δt={expected:F1} s";
+            SetTrajectory(local);
+            GpsAutoTimeOffset = true;
+            GpsSnapMode = false;
+            var progress = CreateJobProgress();
+            var result = await GpsTrajectoryAligner
+                .AlignAsync(local, gps, opts, cloud: null, progress, ct)
+                .ConfigureAwait(true);
+            SetTrajectory(result.AlignedTrajectory);
+            GpsTimeOffsetSeconds = result.TimeOffsetSeconds;
+            GeorefSummary = result.Summary;
+            PipelineSummary = result.Summary;
+            foreach (var line in result.LogLines)
+                AppendLog(line);
+            StatusText = result.Summary + $" (oczekiwany Δt={expected:F1} s)";
+            AppendLog(StatusText);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Demo GPS anulowane.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd demo GPS: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            EndJob();
         }
     }
 

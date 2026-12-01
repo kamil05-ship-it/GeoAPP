@@ -96,6 +96,33 @@ public partial class DronyView : UserControl
             await Vm.ImportExternalGnssAsync(path);
     }
 
+    private async void ImportGpsTrack_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Ślad GPS (NMEA / GPX / CSV)",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("GPS ślad")
+                {
+                    Patterns = ["*.nmea", "*.gps", "*.gpx", "*.csv", "*.txt"]
+                },
+                new FilePickerFileType("NMEA") { Patterns = ["*.nmea", "*.gps", "*.txt"] },
+                new FilePickerFileType("GPX") { Patterns = ["*.gpx"] },
+                new FilePickerFileType("CSV") { Patterns = ["*.csv", "*.txt"] },
+                new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }
+            ]
+        });
+        string? path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.ImportGpsTrackFileAsync(path);
+    }
+
     private async void ImportGcp_Click(object? sender, RoutedEventArgs e)
     {
         if (Vm is null) return;
