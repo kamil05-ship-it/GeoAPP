@@ -33,7 +33,16 @@ public static class WorkflowCatalog
         ]);
         mon.Description = "Wyrównanie epok MLS (demo) + przekrój TIN.";
 
-        return [raport, orto, mon];
+        var phase2 = WorkflowTemplate.FromSteps("Faza2 Analizy/BIM-lite",
+        [
+            WorkflowStepIds.ImportPointsCsv,
+            WorkflowStepIds.CountPointsInPolygon,
+            WorkflowStepIds.BuildAspectFromDem,
+            WorkflowStepIds.ExtrudeFootprintSolid
+        ]);
+        phase2.Description = "QGIS/Revit P0 hooks: count points · Aspect DEM · extrude solid.";
+
+        return [raport, orto, mon, phase2];
     }
 
     public static WorkflowTemplate? FindByName(string name) =>

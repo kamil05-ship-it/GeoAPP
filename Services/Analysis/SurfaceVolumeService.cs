@@ -157,6 +157,70 @@ public static class SurfaceVolumeService
         ];
     }
 
+    /// <summary>Aspect 0…360° (azymut spadku, 0=N, zgodnie z ruchem wskazówek) — raster jak QGIS Aspect.</summary>
+    public static HeightGrid ComputeAspect(HeightGrid grid)
+    {
+        var values = new double[grid.Rows, grid.Columns];
+        var has = new bool[grid.Rows, grid.Columns];
+        double min = double.PositiveInfinity, max = double.NegativeInfinity;
+
+        for (int r = 0; r < grid.Rows; r++)
+        for (int c = 0; c < grid.Columns; c++)
+        {
+            if (!grid.HasValue[r, c]) continue;
+            if (!TryDerivatives(grid, r, c, out double dzdx, out double dzdy))
+                continue;
+
+            // atan2(-dzdx, dzdy) → radians; convert to compass degrees
+            double aspectRad = Math.Atan2(-dzdx, dzdy);
+            double deg = aspectRad * 180.0 / Math.PI;
+            if (deg < 0) deg += 360.0;
+            // flat: near-zero slope → NoData-like -1 marked as has=false for flat
+            double slope = Math.Atan(Math.Sqrt(dzdx * dzdx + dzdy * dzdy));
+            if (slope < 1e-6)
+                continue;
+
+            values[r, c] = deg;
+            has[r, c] = true;
+            min = Math.Min(min, deg);
+            max = Math.Max(max, deg);
+        }
+
+        return new HeightGrid
+        {
+            OriginX = grid.OriginX,
+            OriginY = grid.OriginY,
+            CellSize = grid.CellSize,
+            Columns = grid.Columns,
+            Rows = grid.Rows,
+            Values = values,
+            HasValue = has,
+            MinH = double.IsFinite(min) ? min : 0,
+            MaxH = double.IsFinite(max) ? max : 360,
+            Source = "Aspect ° (0=N)"
+        };
+    }
+
+    public static IReadOnlyList<AnalysisResultRow> AspectSummary(HeightGrid aspect)
+    {
+        double sum = 0;
+        int n = 0;
+        for (int r = 0; r < aspect.Rows; r++)
+        for (int c = 0; c < aspect.Columns; c++)
+        {
+            if (!aspect.HasValue[r, c]) continue;
+            sum += aspect.Values[r, c];
+            n++;
+        }
+
+        return
+        [
+            Row("Aspect", "Komórki", n.ToString(Inv), "", aspect.Source, n),
+            Row("Aspect", "Średnia", (n > 0 ? sum / n : 0).ToString("F1", Inv), "°", "", n > 0 ? sum / n : 0),
+            Row("Aspect", "Min / Max", $"{aspect.MinH:F1} / {aspect.MaxH:F1}", "°", "")
+        ];
+    }
+
     private static double CellSlopeFactor(HeightGrid grid, int r, int c)
     {
         if (!TryDerivatives(grid, r, c, out double dzdx, out double dzdy))

@@ -12,6 +12,9 @@ public static class WorkflowStepIds
     public const string ExportOperatPdf = "ExportOperatPdf";
     public const string RunParcelTable = "RunParcelTable";
     public const string AlignEpochsDemo = "AlignEpochsDemo";
+    public const string CountPointsInPolygon = "CountPointsInPolygon";
+    public const string BuildAspectFromDem = "BuildAspectFromDem";
+    public const string ExtrudeFootprintSolid = "ExtrudeFootprintSolid";
 
     public static readonly HashSet<string> Whitelist = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -20,7 +23,10 @@ public static class WorkflowStepIds
         ComputeSection,
         ExportOperatPdf,
         RunParcelTable,
-        AlignEpochsDemo
+        AlignEpochsDemo,
+        CountPointsInPolygon,
+        BuildAspectFromDem,
+        ExtrudeFootprintSolid
     };
 
     public static bool IsAllowed(string id) =>

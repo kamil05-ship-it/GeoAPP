@@ -686,3 +686,72 @@ Assert(wmtsUrl.Contains("REQUEST=GetTile", StringComparison.OrdinalIgnoreCase), 
 Assert(DrawingWmtsService.LooksLikeWmts(wmtsUrl), "LooksLikeWmts");
 
 Console.WriteLine("WRAP-UP P0 SMOKE PASSED");
+
+// --- Faza 2 P0: merge / fix / join field / count / aspect / rasterize / polygonize / hole fill ---
+var p2Doc = DrawingDocument.CreateDefault();
+DrawingLayer p2a = AnalysisResultStore.EnsureResultLayer(p2Doc, "P2_A", GeoprocessingOp.Buffer);
+DrawingLayer p2b = AnalysisResultStore.EnsureResultLayer(p2Doc, "P2_B", GeoprocessingOp.Union);
+p2Doc.Entities.Add(new DrawingEntity
+{
+    Kind = DrawingEntityKind.Polygon, LayerId = p2a.Id, Text = "A",
+    Vertices = [new MapVertex(0, 0), new MapVertex(10, 0), new MapVertex(10, 10), new MapVertex(0, 10)],
+    Attributes = { ["nr"] = "1", ["kod"] = "X" }
+});
+p2Doc.Entities.Add(new DrawingEntity
+{
+    Kind = DrawingEntityKind.Polygon, LayerId = p2b.Id, Text = "B",
+    Vertices = [new MapVertex(5, 5), new MapVertex(15, 5), new MapVertex(15, 15), new MapVertex(5, 15)],
+    Attributes = { ["nr"] = "1", ["kod"] = "Y" }
+});
+DrawingLayer p2pts = AnalysisResultStore.EnsureResultLayer(p2Doc, "P2_Pts", GeoprocessingOp.Buffer);
+p2Doc.Entities.Add(new DrawingEntity
+{
+    Kind = DrawingEntityKind.Point, LayerId = p2pts.Id, Text = "P1",
+    Vertices = [new MapVertex(2, 2)]
+});
+p2Doc.Entities.Add(new DrawingEntity
+{
+    Kind = DrawingEntityKind.Point, LayerId = p2pts.Id, Text = "P2",
+    Vertices = [new MapVertex(12, 12)]
+});
+DrawingLayer mergeOut = AnalysisResultStore.EnsureResultLayer(p2Doc, "P2_Merge", GeoprocessingOp.Union);
+var merge = Phase2VectorToolsService.MergeLayers(p2Doc, [p2a.Id, p2b.Id], mergeOut.Id);
+Assert(merge.Entities.Count == 2, $"merge n={merge.Entities.Count}");
+
+DrawingLayer fixOut = AnalysisResultStore.EnsureResultLayer(p2Doc, "P2_Fix", GeoprocessingOp.Clip);
+var fix = Phase2VectorToolsService.FixGeometries(p2Doc, p2a.Id, fixOut.Id);
+Assert(fix.Entities.Count >= 1, "fix geometries");
+
+var joinF = Phase2VectorToolsService.JoinByField(p2Doc, p2a.Id, p2b.Id, "nr");
+Assert(joinF.JoinedCount >= 1, $"join by field n={joinF.JoinedCount}");
+Assert(p2Doc.Entities.First(e => e.LayerId == p2a.Id).Attributes.ContainsKey("j_kod"), "join field attr");
+
+var cnt = Phase2VectorToolsService.CountPointsInPolygon(p2Doc, p2a.Id, p2pts.Id);
+Assert(cnt.Any(r => r.Name == "SUMA" && (r.NumericValue ?? 0) >= 1), "count points in polygon");
+
+var aspect = SurfaceVolumeService.ComputeAspect(dem);
+Assert(aspect.Columns == dem.Columns, "aspect grid size");
+Assert(SurfaceVolumeService.AspectSummary(aspect).Count >= 2, "aspect summary");
+
+var rast = RasterConvertService.Rasterize(p2Doc, p2a.Id, cellSizeMeters: 1.0);
+Assert(rast.HasValue[rast.Rows / 2, rast.Columns / 2], "rasterize center");
+DrawingLayer polyOut = AnalysisResultStore.EnsureResultLayer(p2Doc, "P2_PolyR", GeoprocessingOp.Union);
+var polyz = RasterConvertService.Polygonize(rast, polyOut.Id);
+Assert(polyz.Entities.Count >= 1, "polygonize");
+
+// punch a hole then fill
+var punchedVals = (double[,])dem.Values.Clone();
+var punchedHas = (bool[,])dem.HasValue.Clone();
+punchedHas[dem.Rows / 2, dem.Columns / 2] = false;
+var punched = new HeightGrid
+{
+    OriginX = dem.OriginX, OriginY = dem.OriginY, CellSize = dem.CellSize,
+    Columns = dem.Columns, Rows = dem.Rows, Values = punchedVals, HasValue = punchedHas,
+    MinH = dem.MinH, MaxH = dem.MaxH, Source = "punched"
+};
+var filled = RasterConvertService.FillHoles(punched, iterations: 2);
+Assert(filled.HasValue[dem.Rows / 2, dem.Columns / 2], "hole fill");
+
+var repr = Phase2VectorToolsService.ReprojectLayer(p2Doc, p2a.Id, 2180, 2180, mergeOut.Id);
+Assert(repr.Entities.Count >= 1, "reproject identity");
+Console.WriteLine("PHASE2 P0 GAP TOOLS SMOKE PASSED");

@@ -14,6 +14,7 @@ using GeoAPP.Models.PointCloud;
 using GeoAPP.Services;
 using GeoAPP.Models.Monitoring;
 using GeoAPP.Models.Operaty;
+using GeoAPP.Services.Drawing;
 using GeoAPP.Services.Modeling;
 using GeoAPP.Services.Monitoring;
 using GeoAPP.Services.Operaty;
@@ -293,6 +294,48 @@ public partial class Modelowanie3DViewModel : ViewModelBase
         SurfaceModelStore.Save(_projectPath, _surfaceA);
         StatusText = "Zapisano powierzchnię w archiwum (modeling/).";
         AppendLog(StatusText);
+    }
+
+    /// <summary>BIM-lite: ekstruduj pierwszy poligon/działkę z rysunku do bryły (Revit Extrude wzorzec).</summary>
+    [RelayCommand]
+    private async Task ExtrudeFootprintFromDrawingAsync()
+    {
+        if (!EnsureProject()) return;
+        try
+        {
+            var drawing = DrawingDocumentStore.LoadFromProject(_projectPath);
+            DrawingEntity? poly = drawing.Entities.FirstOrDefault(e =>
+                e.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle && e.Vertices.Count >= 3);
+            if (poly is null && drawing.Parcels.Count > 0)
+            {
+                var p = drawing.Parcels[0];
+                poly = new DrawingEntity
+                {
+                    Kind = DrawingEntityKind.Polygon,
+                    Vertices = p.Vertices.Select(v => v.Clone()).ToList(),
+                    Text = p.Number
+                };
+            }
+
+            if (poly is null)
+            {
+                StatusText = "Extrude: brak footprintu (poligon/działka) na rysunku.";
+                return;
+            }
+
+            var result = SolidExtrudeService.ExtrudeEntity(poly, baseZ: 0, heightMeters: 3.0);
+            _surfaceA = result.Model;
+            SurfaceModelStore.Save(_projectPath, _surfaceA);
+            SurfaceSummary = $"{_surfaceA.Name}: {_surfaceA.Vertices.Count} vtx / {_surfaceA.Triangles.Count} tris · V={result.VolumeM3:F1} m³";
+            StatusText = result.Summary;
+            AppendLog(StatusText);
+            await PreviewSurfaceAsCloudAsync(_surfaceA).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Extrude: " + ex.Message;
+            AppendLog(StatusText);
+        }
     }
 
     [RelayCommand]

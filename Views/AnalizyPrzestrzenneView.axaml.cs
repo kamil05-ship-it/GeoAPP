@@ -153,6 +153,16 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void FieldCalc_Click(object? sender, RoutedEventArgs e) => Vm?.RunFieldCalculator();
     private void Expression_Click(object? sender, RoutedEventArgs e) => Vm?.RunSelectByExpression();
     private void JoinLoc_Click(object? sender, RoutedEventArgs e) => Vm?.RunJoinByLocation();
+    private void Merge_Click(object? sender, RoutedEventArgs e) => Vm?.RunMergeLayers();
+    private void FixGeom_Click(object? sender, RoutedEventArgs e) => Vm?.RunFixGeometries();
+    private void JoinField_Click(object? sender, RoutedEventArgs e) => Vm?.RunJoinByField();
+    private void CountPts_Click(object? sender, RoutedEventArgs e) => Vm?.RunCountPointsInPolygon();
+    private void Reproject_Click(object? sender, RoutedEventArgs e) => Vm?.RunReprojectLayer();
+    private void Aspect_Click(object? sender, RoutedEventArgs e) => Vm?.RunAspect();
+    private void Warp_Click(object? sender, RoutedEventArgs e) => Vm?.RunWarpRaster();
+    private void Rasterize_Click(object? sender, RoutedEventArgs e) => Vm?.RunRasterize();
+    private void Polygonize_Click(object? sender, RoutedEventArgs e) => Vm?.RunPolygonize();
+    private void HoleFill_Click(object? sender, RoutedEventArgs e) => Vm?.RunFillDemHoles();
     private void ZonalAdv_Click(object? sender, RoutedEventArgs e) => Vm?.RunZonalAdvanced();
     private void RasterCalc_Click(object? sender, RoutedEventArgs e) => Vm?.RunRasterCalc();
     private void Reclass_Click(object? sender, RoutedEventArgs e) => Vm?.RunReclassify();

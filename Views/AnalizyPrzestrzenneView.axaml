@@ -730,6 +730,76 @@
                                         <TextBlock Text="Join" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Merge_Click" ToolTip.Tip="Merge vector layers (wejście + overlay)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⋃+" FontSize="14" HorizontalAlignment="Center" Foreground="#9575CD"/>
+                                        <TextBlock Text="Merge" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="FixGeom_Click" ToolTip.Tip="Fix geometries / validity (OGR MakeValid)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="✓" FontSize="18" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="Fix" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="JoinField_Click" ToolTip.Tip="Join attributes by field value">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⨝" FontSize="16" HorizontalAlignment="Center" Foreground="#BA68C8"/>
+                                        <TextBlock Text="JField" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="CountPts_Click" ToolTip.Tip="Count points in polygon">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="∑·" FontSize="14" HorizontalAlignment="Center" Foreground="#4FC3F7"/>
+                                        <TextBlock Text="CntPt" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Reproject_Click" ToolTip.Tip="Reproject layer (EPSG projektu → cel)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⇄" FontSize="16" HorizontalAlignment="Center" Foreground="#64B5F6"/>
+                                        <TextBlock Text="Reprj" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Aspect_Click" ToolTip.Tip="Aspect raster 0–360° (azymut spadku)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="◎°" FontSize="14" HorizontalAlignment="Center" Foreground="#FFB74D"/>
+                                        <TextBlock Text="Aspect" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Warp_Click" ToolTip.Tip="Warp / reproject DEM raster">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▦⇄" FontSize="12" HorizontalAlignment="Center" Foreground="#4DB6AC"/>
+                                        <TextBlock Text="Warp" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Rasterize_Click" ToolTip.Tip="Rasterize vector → HeightGrid">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▣·" FontSize="14" HorizontalAlignment="Center" Foreground="#26A69A"/>
+                                        <TextBlock Text="Rast." FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Polygonize_Click" ToolTip.Tip="Polygonize raster → vector (bbox regions)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⬡R" FontSize="12" HorizontalAlignment="Center" Foreground="#00897B"/>
+                                        <TextBlock Text="PolyR" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="HoleFill_Click" ToolTip.Tip="Fill DEM NoData holes (Metashape-like lite)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⊡" FontSize="16" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="HFill" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="ZonalAdv_Click" ToolTip.Tip="Zonal++ stdev/percentile/majority/variety">
                                     <StackPanel Spacing="2">
@@ -779,6 +849,15 @@
                                     <TextBox Width="140" FontSize="11" Text="{Binding RasterExpression}"/>
                                     <TextBlock Text="Reclass" FontSize="10" Foreground="Gray"/>
                                     <TextBox Width="140" FontSize="11" Text="{Binding ReclassRules}"/>
+                                    <TextBlock Text="Join field / EPSG / cell" FontSize="10" Foreground="Gray"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBox Width="48" FontSize="11" Text="{Binding JoinFieldName}" ToolTip.Tip="Pole join"/>
+                                        <NumericUpDown Width="64" Minimum="1" Maximum="99999" Increment="1"
+                                                       Value="{Binding ReprojectTargetEpsg}" ToolTip.Tip="EPSG docelowy"/>
+                                        <NumericUpDown Width="56" Minimum="0.05" Maximum="1000" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding RasterizeCellMeters}"
+                                                       ToolTip.Tip="Komórka rasterize [m]"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
                             <TextBlock Grid.Row="1" Text="Atrybuty / raster / QA" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>

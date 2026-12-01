@@ -50,6 +50,12 @@
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="DEM" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
                                         <TextBlock Text="→ TIN" FontSize="10" Foreground="#A5D6A7" HorizontalAlignment="Center"/>
+
+                                        Command="{Binding ExtrudeFootprintFromDrawingCommand}"
+                                        ToolTip.Tip="BIM-lite: ekstruduj footprint (poligon/działka) → bryła">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▭↑" FontSize="16" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Extrude" FontSize="10" Foreground="#FFCC80" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                             </StackPanel>

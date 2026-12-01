@@ -154,3 +154,14 @@ if (AiModelingProposer.ToSolid(first) is { } solid)
 }
 
 Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30 + AI + as-built 30)");
+
+// 7) Extrude solid (Revit-lite P0)
+var footprint = new List<MapVertex> { new(0, 0), new(10, 0), new(10, 8), new(0, 8) };
+var solid = SolidExtrudeService.ExtrudePolygon(footprint, baseZ: 0, heightMeters: 3, name: "Bryła smoke");
+Log(solid.Summary);
+if (solid.Model.Triangles.Count < 10 || solid.VolumeM3 < 200)
+    throw new Exception($"Extrude unexpected V={solid.VolumeM3} tris={solid.Model.Triangles.Count}");
+SurfaceModelStore.Save(prj, solid.Model);
+Log("Extrude solid OK");
+
+Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30 + Extrude)");
