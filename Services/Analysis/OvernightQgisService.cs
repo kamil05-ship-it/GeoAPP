@@ -2922,6 +2922,192 @@ public static class OvernightQgisService
         return new ToolboxResult(entities, rows, summary);
     }
 
+    // ── Fala L: 50–53 ──────────────────────────────────────────────────────
+
+    public static ToolboxResult ExplodeToSegments(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            foreach (var (a, b) in DrawingGeometry.EnumerateSegments(src))
+            {
+                if (Dist(a, b) < 1e-12) continue;
+                var e = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Line,
+                    Vertices = [a.Clone(), b.Clone()],
+                    Text = src.Text ?? "seg",
+                    ObjectCode = "EXPLODE_SEG",
+                    Attributes =
+                    {
+                        ["analysis"] = "ExplodeToSegments",
+                        ["length_m"] = Dist(a, b).ToString("F3", Inv),
+                        ["source"] = src.Text ?? src.Kind.ToString()
+                    }
+                };
+                entities.Add(e);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "ExplodeToSegments",
+                    Name = e.Text ?? "seg",
+                    Value = Dist(a, b).ToString("F3", Inv),
+                    Unit = "m",
+                    EntityId = e.Id,
+                    NumericValue = Dist(a, b)
+                });
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? $"Explode→segments: brak odcinków na „{sourceName}”."
+            : $"Explode→segments: {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult SnapVertices(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double tolMeters = 0.05)
+    {
+        if (tolMeters < 0) throw new ArgumentOutOfRangeException(nameof(tolMeters));
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var srcList = document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0).ToList();
+        if (srcList.Count == 0)
+            return new ToolboxResult([], [], $"Snap vertices: brak obiektów na „{sourceName}”.");
+
+        var anchors = srcList.SelectMany(e => e.Vertices).Select(v => v.Clone()).ToList();
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int snapped = 0;
+        foreach (DrawingEntity src in srcList)
+        {
+            var verts = new List<MapVertex>();
+            foreach (MapVertex v in src.Vertices)
+            {
+                MapVertex best = v;
+                double bestD = double.PositiveInfinity;
+                foreach (MapVertex a in anchors)
+                {
+                    double d = Dist(v, a);
+                    if (d < bestD) { bestD = d; best = a; }
+                }
+
+                if (bestD > 0 && bestD <= tolMeters)
+                {
+                    verts.Add(best.Clone());
+                    snapped++;
+                }
+                else verts.Add(v.Clone());
+            }
+
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = verts;
+            clone.Attributes["analysis"] = "SnapVertices";
+            clone.Attributes["tol_m"] = tolMeters.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "SnapVertices",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = snapped.ToString(Inv),
+                Unit = "snap",
+                EntityId = clone.Id,
+                NumericValue = snapped
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Snap vertices: {entities.Count} obiekt(ów), Σsnap≈{snapped} (tol={tolMeters:F3} m) „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByMinLength(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double minLengthMeters = 1)
+    {
+        if (minLengthMeters < 0) throw new ArgumentOutOfRangeException(nameof(minLengthMeters));
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Kind is not (DrawingEntityKind.Line or DrawingEntityKind.Polyline)) continue;
+            if (src.Vertices.Count < 2) continue;
+            double len = DrawingGeometry.PolylineLength(src.Vertices);
+            if (len < minLengthMeters) continue;
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByMinLength";
+            clone.Attributes["length_m"] = len.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByMinLength",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = len.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = len
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Filter by min length (≥{minLengthMeters:F2} m): brak na „{sourceName}”."
+            : $"Filter by min length (≥{minLengthMeters:F2} m): {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult PointsAlongLines(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double stepMeters = 5)
+    {
+        if (stepMeters <= 0) throw new ArgumentOutOfRangeException(nameof(stepMeters));
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Kind is not (DrawingEntityKind.Line or DrawingEntityKind.Polyline)) continue;
+            if (src.Vertices.Count < 2) continue;
+            double total = DrawingGeometry.PolylineLength(src.Vertices);
+            for (double d = 0; d <= total + 1e-9; d += stepMeters)
+            {
+                MapVertex p = PointAt(src.Vertices, Math.Min(d, total));
+                var e = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Point,
+                    Vertices = [p],
+                    Text = $"s={d:F1}",
+                    ObjectCode = "PTS_ALONG",
+                    Attributes =
+                    {
+                        ["analysis"] = "PointsAlongLines",
+                        ["station_m"] = d.ToString("F3", Inv),
+                        ["source"] = src.Text ?? src.Kind.ToString()
+                    }
+                };
+                entities.Add(e);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "PointsAlongLines",
+                    Name = e.Text,
+                    Value = d.ToString("F2", Inv),
+                    Unit = "m",
+                    EntityId = e.Id,
+                    NumericValue = d
+                });
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? $"Points along lines: brak linii na „{sourceName}”."
+            : $"Points along lines (Δ={stepMeters:F2} m): {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
     private static List<MapVertex> DensifyVerticesByCount(
         IReadOnlyList<MapVertex> vertices, int nPerSeg, bool closed)
     {

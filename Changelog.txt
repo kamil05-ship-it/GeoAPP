@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.35:
+• Analizy overnight Fala L: Explode→segments, Snap vertices, Filter by min length, Points along lines
+• Modelowanie CAD/MS Fala L (+4 → 60): ROOF gable, Retaining wall, Boolean UNION solids, Solids CSV report
+• UI Analizy: Expl · Snap · MinL · Pts+ + Snap/MinL/Pts+; Smoke MS 60
+• Smoke: AnalysisSmoke OVERNIGHT A–L; ModelingSmoke CAD/MS 60/60
+
 Nowości w wersji 0.7.34:
 • Analizy overnight Fala K: Polygons→centroids, Angle between lines, Oriented BBOX, Polyline→BBOX
 • Modelowanie CAD/MS Fala K (+4 → 56): ROOF hip, Curtain wall grid, Section cut solid, Align solids→surf

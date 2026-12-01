@@ -1198,4 +1198,36 @@ DrawingLayer lbOut = AnalysisResultStore.EnsureResultLayer(onDoc, "LBbx", Geopro
 var lb = OvernightQgisService.PolylineToBbox(onDoc, onSketch.Id, lbOut.Id);
 Assert(lb.Entities.Count >= 1, "polyline to bbox");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–K)");
+// Fala L
+DrawingLayer onExplOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExpl", GeoprocessingOp.Buffer);
+var onExpl = OvernightQgisService.ExplodeToSegments(onDoc, onSketch.Id, onExplOut.Id);
+Assert(onExpl.Entities.Count >= 1, "explode to segments");
+
+DrawingLayer onSnapSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSnapSrc", GeoprocessingOp.Union);
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = onSnapSrc.Id,
+    Kind = DrawingEntityKind.Polyline,
+    Text = "a",
+    Vertices = [new MapVertex(0, 0), new MapVertex(10.02, 0)]
+});
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = onSnapSrc.Id,
+    Kind = DrawingEntityKind.Polyline,
+    Text = "b",
+    Vertices = [new MapVertex(10, 0), new MapVertex(10, 5)]
+});
+DrawingLayer onSnapOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSnap", GeoprocessingOp.Union);
+var onSnap = OvernightQgisService.SnapVertices(onDoc, onSnapSrc.Id, onSnapOut.Id, 0.05);
+Assert(onSnap.Entities.Count >= 2, "snap vertices");
+
+DrawingLayer minLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "MinL", GeoprocessingOp.Buffer);
+var minL = OvernightQgisService.FilterByMinLength(onDoc, onSketch.Id, minLOut.Id, 1);
+Assert(minL.Entities.Count >= 1, "filter by min length");
+
+DrawingLayer ptsAlongOut = AnalysisResultStore.EnsureResultLayer(onDoc, "PtsAlong", GeoprocessingOp.Buffer);
+var ptsAlong = OvernightQgisService.PointsAlongLines(onDoc, onSketch.Id, ptsAlongOut.Id, 5);
+Assert(ptsAlong.Entities.Count >= 2, "points along lines");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–L)");

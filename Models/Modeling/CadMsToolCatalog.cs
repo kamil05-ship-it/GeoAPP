@@ -72,7 +72,12 @@ public enum CadMsToolId
     RoofHipLite = 53,
     CurtainWallGridLite = 54,
     SolidSectionCutLite = 55,
-    AlignSolidsToSurface = 56
+    AlignSolidsToSurface = 56,
+    // Fala L
+    GableRoofLite = 57,
+    RetainingWallLite = 58,
+    SolidBooleanUnionLite = 59,
+    SolidsCsvReport = 60
 }
 
 public static class CadMsToolCatalog
@@ -136,7 +141,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.RoofHipLite, "ROOF hip lite", "Revit", "dach czterospadowy lite"),
         new(CadMsToolId.CurtainWallGridLite, "Curtain wall grid", "Revit", "siatka ściany kurtynowej"),
         new(CadMsToolId.SolidSectionCutLite, "Section cut solid", "ACAD/Revit", "cięcie bryły płaszczyzną Z"),
-        new(CadMsToolId.AlignSolidsToSurface, "Align solids→surf", "Civil/MS", "osiadaj bryły na powierzchni")
+        new(CadMsToolId.AlignSolidsToSurface, "Align solids→surf", "Civil/MS", "osiadaj bryły na powierzchni"),
+        new(CadMsToolId.GableRoofLite, "ROOF gable lite", "Revit", "dach dwuspadowy lite"),
+        new(CadMsToolId.RetainingWallLite, "Retaining wall", "Civil/Revit", "mur oporowy lite"),
+        new(CadMsToolId.SolidBooleanUnionLite, "Boolean UNION solids", "ACAD", "suma footprintów brył"),
+        new(CadMsToolId.SolidsCsvReport, "Solids CSV report", "ACAD/Revit", "raport brył CSV-lite")
     ];
 
     public static int Count => All.Count;

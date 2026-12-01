@@ -91,6 +91,10 @@ public static class CadMsToolkit
             CadMsToolId.CurtainWallGridLite => CurtainWallGridLite(cad, drawing),
             CadMsToolId.SolidSectionCutLite => SolidSectionCutLite(cad),
             CadMsToolId.AlignSolidsToSurface => AlignSolidsToSurface(cad, surface),
+            CadMsToolId.GableRoofLite => GableRoofLite(cad),
+            CadMsToolId.RetainingWallLite => RetainingWallLite(cad),
+            CadMsToolId.SolidBooleanUnionLite => SolidBooleanUnionLite(cad),
+            CadMsToolId.SolidsCsvReport => SolidsCsvReport(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -1607,6 +1611,119 @@ public static class CadMsToolkit
 
         return Ok(CadMsToolId.AlignSolidsToSurface,
             $"Align solids→surf: {n} brył(a) osadzonych (surf={(hasSurf ? "ok" : "demo")}).");
+    }
+
+    private static ToolResult GableRoofLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(10, 0), new(10, 6), new(0, 6) };
+        const double eavesZ = 106.4;
+        const double ridgeH = 2.0;
+        double area = DrawingGeometry.PolygonArea(fp);
+        var roof = new ExtraCadSolid
+        {
+            Name = "RoofGable",
+            Kind = "roof_gable",
+            Footprint = fp,
+            BottomZ = eavesZ,
+            TopZ = eavesZ + ridgeH,
+            VolumeM3 = area * ridgeH * 0.5,
+            Attributes = { ["cadms"] = "GableRoofLite", ["ridge_h"] = ridgeH.ToString("F2", Inv) }
+        };
+        cad.Solids.Add(roof);
+        return Ok(CadMsToolId.GableRoofLite, $"ROOF gable: V≈{roof.VolumeM3:F3} m³.", roof);
+    }
+
+    private static ToolResult RetainingWallLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(8, 0), new(8, 0.4), new(0, 0.4) };
+        const double h = 2.5;
+        double area = DrawingGeometry.PolygonArea(fp);
+        var wall = new ExtraCadSolid
+        {
+            Name = "RetainingWall",
+            Kind = "retaining_wall",
+            Footprint = fp,
+            BottomZ = 98.5,
+            TopZ = 98.5 + h,
+            VolumeM3 = area * h,
+            Attributes = { ["cadms"] = "RetainingWallLite" }
+        };
+        cad.Solids.Add(wall);
+        return Ok(CadMsToolId.RetainingWallLite, $"Retaining wall: V≈{wall.VolumeM3:F3} m³.", wall);
+    }
+
+    private static ToolResult SolidBooleanUnionLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        if (cad.Solids.Count < 1)
+            return Fail(CadMsToolId.SolidBooleanUnionLite, "Brak brył do UNION.");
+
+        double minX = double.PositiveInfinity, minY = double.PositiveInfinity;
+        double maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
+        double bottom = double.PositiveInfinity, top = double.NegativeInfinity;
+        foreach (ExtraCadSolid s in cad.Solids)
+        {
+            foreach (MapVertex v in s.Footprint)
+            {
+                minX = Math.Min(minX, v.X); minY = Math.Min(minY, v.Y);
+                maxX = Math.Max(maxX, v.X); maxY = Math.Max(maxY, v.Y);
+            }
+            bottom = Math.Min(bottom, s.BottomZ);
+            top = Math.Max(top, s.TopZ);
+        }
+
+        List<MapVertex> fp =
+        [
+            new(minX, minY), new(maxX, minY), new(maxX, maxY), new(minX, maxY)
+        ];
+        double h = Math.Max(0.01, top - bottom);
+        var united = new ExtraCadSolid
+        {
+            Name = "UnionSolid",
+            Kind = "boolean_union",
+            Footprint = fp,
+            BottomZ = bottom,
+            TopZ = top,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes =
+            {
+                ["cadms"] = "SolidBooleanUnionLite",
+                ["parts"] = cad.Solids.Count.ToString(Inv)
+            }
+        };
+        cad.Solids.Add(united);
+        return Ok(CadMsToolId.SolidBooleanUnionLite,
+            $"Boolean UNION: AABB {cad.Solids.Count - 1}→1, V≈{united.VolumeM3:F3} m³.", united);
+    }
+
+    private static ToolResult SolidsCsvReport(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("name,kind,bottom_z,top_z,volume_m3,footprint_n");
+        foreach (ExtraCadSolid s in cad.Solids)
+        {
+            sb.Append(CsvEsc(s.Name)).Append(',')
+              .Append(CsvEsc(s.Kind)).Append(',')
+              .Append(s.BottomZ.ToString("F3", Inv)).Append(',')
+              .Append(s.TopZ.ToString("F3", Inv)).Append(',')
+              .Append(s.VolumeM3.ToString("F3", Inv)).Append(',')
+              .Append(s.Footprint.Count.ToString(Inv)).AppendLine();
+        }
+
+        cad.Notes = (cad.Notes ?? "") + "\n[SolidsCSV]\n" + sb;
+        return Ok(CadMsToolId.SolidsCsvReport,
+            $"Solids CSV report: {cad.Solids.Count} wierszy ({sb.Length} znaków).", sb.ToString());
+    }
+
+    private static string CsvEsc(string? s)
+    {
+        s ??= "";
+        if (s.Contains(',') || s.Contains('"') || s.Contains('\n'))
+            return "\"" + s.Replace("\"", "\"\"") + "\"";
+        return s;
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

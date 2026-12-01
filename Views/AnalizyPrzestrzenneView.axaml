@@ -1076,6 +1076,34 @@
                                         <TextBlock Text="LBbx" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ExplodeSeg_Click" ToolTip.Tip="Rozbij na odcinki">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="┄" FontSize="16" HorizontalAlignment="Center" Foreground="#B39DDB"/>
+                                        <TextBlock Text="Expl" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SnapVtx_Click" ToolTip.Tip="Przyciągnij wierzchołki">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⊙" FontSize="16" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="Snap" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="MinLen_Click" ToolTip.Tip="Filtruj linie po min. długości">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="L≥" FontSize="14" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="MinL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="PtsAlong_Click" ToolTip.Tip="Punkty wzdłuż linii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="···" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Pts+" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1164,9 +1192,20 @@
                                         <NumericUpDown Width="56" Minimum="0" Maximum="1e4" Increment="0.5"
                                                        FormatString="0.##" Value="{Binding OrientedBboxPad}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Snap" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="100" Increment="0.01"
+                                                       FormatString="0.###" Value="{Binding SnapTolMeters}"/>
+                                        <TextBlock Text="MinL" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e6" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding FilterMinLengthM}"/>
+                                        <TextBlock Text="Pts+" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e5" Increment="1"
+                                                       FormatString="0.##" Value="{Binding PointsAlongStepM}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–K" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–L" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

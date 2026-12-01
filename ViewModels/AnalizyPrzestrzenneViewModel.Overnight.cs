@@ -163,6 +163,27 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _orientedBboxPad, Math.Max(0, value));
     }
 
+    private double _snapTolMeters = 0.05;
+    public double SnapTolMeters
+    {
+        get => _snapTolMeters;
+        set => SetProperty(ref _snapTolMeters, Math.Max(0, value));
+    }
+
+    private double _filterMinLengthM = 1;
+    public double FilterMinLengthM
+    {
+        get => _filterMinLengthM;
+        set => SetProperty(ref _filterMinLengthM, Math.Max(0, value));
+    }
+
+    private double _pointsAlongStepM = 5;
+    public double PointsAlongStepM
+    {
+        get => _pointsAlongStepM;
+        set => SetProperty(ref _pointsAlongStepM, Math.Max(0.01, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -890,6 +911,58 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Polyline→BBOX: {ex.Message}"; }
+    }
+
+    public void RunExplodeToSegments()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (explode→segments)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ExplodeSeg", GeoprocessingOp.Buffer);
+            result.Name = "Explode→segments";
+            var r = OvernightQgisService.ExplodeToSegments(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Explode→segments: {ex.Message}"; }
+    }
+
+    public void RunSnapVertices()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (snap vertices)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "SnapVtx", GeoprocessingOp.Union);
+            result.Name = "Snap vertices";
+            var r = OvernightQgisService.SnapVertices(Document, InputLayer.Id, result.Id, SnapTolMeters);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Snap vertices: {ex.Message}"; }
+    }
+
+    public void RunFilterByMinLength()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz linie (filter by length)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MinLen", GeoprocessingOp.Buffer);
+            result.Name = "Filter min length";
+            var r = OvernightQgisService.FilterByMinLength(Document, InputLayer.Id, result.Id, FilterMinLengthM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter min length: {ex.Message}"; }
+    }
+
+    public void RunPointsAlongLines()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz linie (points along)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "PtsAlong", GeoprocessingOp.Buffer);
+            result.Name = "Points along lines";
+            var r = OvernightQgisService.PointsAlongLines(Document, InputLayer.Id, result.Id, PointsAlongStepM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Points along lines: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

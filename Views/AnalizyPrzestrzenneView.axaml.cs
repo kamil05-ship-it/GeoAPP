@@ -247,6 +247,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void LineAng_Click(object? sender, RoutedEventArgs e) => Vm?.RunAngleBetweenLines();
     private void Obb_Click(object? sender, RoutedEventArgs e) => Vm?.RunOrientedBoundingBoxes();
     private void PolyBbox_Click(object? sender, RoutedEventArgs e) => Vm?.RunPolylineToBbox();
+    private void ExplodeSeg_Click(object? sender, RoutedEventArgs e) => Vm?.RunExplodeToSegments();
+    private void SnapVtx_Click(object? sender, RoutedEventArgs e) => Vm?.RunSnapVertices();
+    private void MinLen_Click(object? sender, RoutedEventArgs e) => Vm?.RunFilterByMinLength();
+    private void PtsAlong_Click(object? sender, RoutedEventArgs e) => Vm?.RunPointsAlongLines();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {
