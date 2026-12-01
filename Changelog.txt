@@ -1,3 +1,15 @@
+Nowości w wersji 0.7.6 (Faza 6 — GIS deep tools):
+• Topologia: TopologyChecker (valid / overlap / gaps / dangles / endpoints covered)
+• Network-lite: shortest path (Dijkstra) + service area z linii rysunku
+• Advanced vector: buffer-by-attr, split-by-field, snap batch, stats-by-cat, aggregate,
+  offset lines, eliminate, mean XY, regular/random points, OMBB, concave hull,
+  extend/shorten, explode/collect
+• Raster deep: merge/mosaic, clip by extent, pixels→points, algebra abs/sqrt/A^n/min/max/A±*/B
+• Interpolacja: contours→DEM (reverse) + warstwice z atrybutem H
+• UI wstążka „Faza 6 — GIS deep”; smoke AnalysisSmoke PHASE6 GIS DEEP
+• Świadomie poza #58/#60 (P0 QGIS / wrap-up P0)
+
+
 Nowości w wersji 0.7.1:
 • Automatyzacja batch: WorkflowTemplate (whitelist kroków), WorkflowCatalog, WorkflowRunner (progress/cancel/log)
 • Kroki: ImportPointsCsv, BuildTinFromPoints, ComputeSection, ExportOperatPdf, RunParcelTable, AlignEpochsDemo
