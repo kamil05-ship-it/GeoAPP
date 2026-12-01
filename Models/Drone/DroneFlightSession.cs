@@ -25,6 +25,8 @@ public sealed class DroneFlightSession
     /// <summary>Dominujący / wybrany preset kalibracji kamery (nie skaner).</summary>
     public string? CameraPresetId { get; set; }
     public string? CameraPresetName { get; set; }
+    /// <summary>Dominujący płatowiec (Matrice 300/400…) — osobno od kamery/skanera.</summary>
+    public string? AircraftModel { get; set; }
     public string Notes { get; set; } = "";
 }
 

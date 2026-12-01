@@ -27,7 +27,8 @@ public static class DroneCameraPresetDetector
         string? model,
         string? lensModel = null,
         string? xmpCameraModel = null,
-        DroneImagingKind? preferKind = null)
+        DroneImagingKind? preferKind = null,
+        double? focalLengthMm = null)
     {
         string hay = Normalize($"{make} {model} {lensModel} {xmpCameraModel}");
         if (string.IsNullOrWhiteSpace(hay)) return null;
@@ -36,32 +37,72 @@ public static class DroneCameraPresetDetector
         int bestScore = 0;
         foreach (var preset in DroneCameraPresetCatalog.All)
         {
-            if (preferKind is DroneImagingKind kind && preset.ImagingKind != kind)
-            {
-                // nadal pozwól na match, ale z niższym priorytetem jeśli kind znany z XMP
-            }
-
             int score = 0;
             foreach (string token in preset.MatchTokens)
             {
                 string t = Normalize(token);
                 if (t.Length == 0) continue;
-                if (hay.Contains(t, StringComparison.Ordinal))
+                if (TokenHit(hay, t))
                     score = Math.Max(score, 10 + t.Length + (preset.ImagingKind == DroneImagingKind.Multispectral ? 5 : 0));
             }
 
+            if (score == 0) continue;
+
             // Vendor hint
             if (!string.IsNullOrWhiteSpace(preset.Vendor)
-                && hay.Contains(Normalize(preset.Vendor), StringComparison.Ordinal))
+                && TokenHit(hay, Normalize(preset.Vendor)))
                 score += 2;
 
             if (preferKind is DroneImagingKind pref && preset.ImagingKind == pref)
                 score += 8;
+            else if (preferKind is DroneImagingKind prefOther && preset.ImagingKind != prefOther)
+                score -= 4;
+
+            // P1 / wymienne obiektywy: rozróżnij wariant po ogniskowej EXIF
+            if (focalLengthMm is > 0 && preset.FocalLengthMm is > 0)
+            {
+                double dFl = Math.Abs(focalLengthMm.Value - preset.FocalLengthMm.Value);
+                if (dFl < 1.0) score += 16;
+                else if (dFl < 3.0) score += 4;
+                else if (dFl > 8.0) score -= 6;
+            }
 
             if (score > bestScore)
             {
                 bestScore = score;
                 best = preset;
+            }
+        }
+
+        return bestScore >= 10 ? best : null;
+    }
+
+    /// <summary>Dopasuj płatowiec Enterprise/Matrice z XMP/EXIF (osobno od kalibracji kamery).</summary>
+    public static DroneAircraftHit? MatchAircraft(
+        string? make,
+        string? model,
+        string? xmpDroneModel = null,
+        string? aircraftHint = null)
+    {
+        string hay = Normalize($"{make} {model} {xmpDroneModel} {aircraftHint}");
+        if (string.IsNullOrWhiteSpace(hay)) return null;
+
+        DroneAircraftHit? best = null;
+        int bestScore = 0;
+        foreach (var ac in DroneAircraftCatalog.All)
+        {
+            int score = 0;
+            foreach (string token in ac.MatchTokens)
+            {
+                string t = Normalize(token);
+                if (t.Length == 0) continue;
+                if (TokenHit(hay, t))
+                    score = Math.Max(score, 10 + t.Length);
+            }
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = ac;
             }
         }
 
@@ -167,16 +208,25 @@ public static class DroneCameraPresetDetector
         DroneImagingKind? prefer = null;
         if (photo.ImagingKind == DroneImagingKind.Multispectral)
             prefer = DroneImagingKind.Multispectral;
+        else if (photo.ImagingKind == DroneImagingKind.Thermal)
+            prefer = DroneImagingKind.Thermal;
         else if (LooksMultispectral(photo))
             prefer = DroneImagingKind.Multispectral;
+        else if (LooksThermal(photo))
+            prefer = DroneImagingKind.Thermal;
 
-        var preset = Match(photo.Make, photo.Model, photo.LensModel, photo.XmpCameraModel, prefer);
+        // Płatowiec (Matrice 300/400…) — przed match kamerą, żeby nie mylić z M30
+        var aircraft = MatchAircraft(photo.Make, photo.Model, photo.AircraftModel, photo.XmpCameraModel);
+        if (aircraft is not null)
+            photo.AircraftModel = aircraft.DisplayName;
+
+        var preset = Match(photo.Make, photo.Model, photo.LensModel, photo.XmpCameraModel, prefer, photo.FocalLengthMm);
         if (preset is null && directories is not null)
         {
             // Soft fallback: szukaj tokenów w surowym XMP dump
             string blob = CollectXmpBlob(directories);
             if (!string.IsNullOrWhiteSpace(blob))
-                preset = Match(photo.Make, blob, photo.LensModel, photo.XmpCameraModel, prefer);
+                preset = Match(photo.Make, blob, photo.LensModel, photo.XmpCameraModel, prefer, photo.FocalLengthMm);
         }
 
         if (preset is not null)
@@ -264,6 +314,21 @@ public static class DroneCameraPresetDetector
                || Regex.IsMatch(hay, @"\b(nir|rededge|re_|_nir|_red)\b");
     }
 
+    private static bool LooksThermal(DronePhoto photo)
+    {
+        string hay = Normalize($"{photo.Make} {photo.Model} {photo.LensModel} {photo.XmpCameraModel} {photo.FileName}");
+        if (hay.Contains("infraredcamera", StringComparison.Ordinal)
+            || hay.Contains("thermal", StringComparison.Ordinal)
+            || hay.Contains("lwir", StringComparison.Ordinal))
+            return true;
+        // Typowe rozdzielczości radiometrycznych JPEG DJI
+        if (photo.WidthPx == 640 && photo.HeightPx is 512 or 480)
+            return true;
+        if (photo.WidthPx == 1280 && photo.HeightPx == 1024)
+            return true;
+        return false;
+    }
+
     private static void EnrichFromXmp(IReadOnlyList<MetadataExtractor.Directory> directories, DronePhoto photo)
     {
         foreach (var dir in directories.OfType<XmpDirectory>())
@@ -273,17 +338,31 @@ public static class DroneCameraPresetDetector
                 var xmp = dir.XmpMeta;
                 if (xmp is null) continue;
 
-                string? cam = TryXmp(xmp, "http://www.dji.com/drone-dji/1.0/", "CameraSerial")
-                              ?? TryXmp(xmp, "http://www.dji.com/drone-dji/1.0/", "DroneModel")
-                              ?? TryXmp(xmp, "http://ns.adobe.com/tiff/1.0/", "Model")
-                              ?? TryXmp(xmp, "http://ns.adobe.com/exif/1.0/", "LensModel");
-                if (!string.IsNullOrWhiteSpace(cam) && string.IsNullOrWhiteSpace(photo.XmpCameraModel))
-                    photo.XmpCameraModel = cam.Trim();
+                string? droneModel = TryXmp(xmp, "http://www.dji.com/drone-dji/1.0/", "DroneModel");
+                if (!string.IsNullOrWhiteSpace(droneModel))
+                {
+                    if (string.IsNullOrWhiteSpace(photo.AircraftModel))
+                        photo.AircraftModel = droneModel.Trim();
+                    if (string.IsNullOrWhiteSpace(photo.XmpCameraModel))
+                        photo.XmpCameraModel = droneModel.Trim();
+                }
+
+                string? camModel = TryXmp(xmp, "http://ns.adobe.com/tiff/1.0/", "Model")
+                                   ?? TryXmp(xmp, "http://ns.adobe.com/exif/1.0/", "LensModel");
+                if (!string.IsNullOrWhiteSpace(camModel) && string.IsNullOrWhiteSpace(photo.XmpCameraModel))
+                    photo.XmpCameraModel = camModel.Trim();
 
                 string? lens = TryXmp(xmp, "http://ns.adobe.com/exif/1.0/", "LensModel")
                                ?? TryXmp(xmp, "http://ns.adobe.com/exifEX/1.0/", "LensModel");
                 if (!string.IsNullOrWhiteSpace(lens) && string.IsNullOrWhiteSpace(photo.LensModel))
                     photo.LensModel = lens.Trim();
+
+                string? imageSource = TryXmp(xmp, "http://www.dji.com/drone-dji/1.0/", "ImageSource");
+                if (!string.IsNullOrWhiteSpace(imageSource)
+                    && imageSource.Contains("Infrared", StringComparison.OrdinalIgnoreCase))
+                {
+                    photo.ImagingKind = DroneImagingKind.Thermal;
+                }
 
                 // Multispectral hints from XMP
                 string blob = CollectXmpBlob(directories);
@@ -295,6 +374,18 @@ public static class DroneCameraPresetDetector
                     }))
                 {
                     photo.ImagingKind = DroneImagingKind.Multispectral;
+                }
+                else if (LooksThermal(new DronePhoto
+                    {
+                        Make = photo.Make,
+                        Model = photo.Model,
+                        XmpCameraModel = blob,
+                        WidthPx = photo.WidthPx,
+                        HeightPx = photo.HeightPx
+                    }))
+                {
+                    if (photo.ImagingKind != DroneImagingKind.Multispectral)
+                        photo.ImagingKind = DroneImagingKind.Thermal;
                 }
             }
             catch
@@ -316,6 +407,39 @@ public static class DroneCameraPresetDetector
             }
         }
     }
+
+    /// <summary>
+    /// Token hit z granicami słów — „m30” nie łapie „m300”, „matrice 30” nie łapie „matrice 300”.
+    /// Compact (bez spacji) dla EXIF typu ZenmuseP1 vs token „zenmuse p1”.
+    /// </summary>
+    private static bool TokenHit(string hayNormalized, string tokenNormalized)
+    {
+        if (string.IsNullOrEmpty(tokenNormalized)) return false;
+
+        string pattern = $@"(?:^|\s){Regex.Escape(tokenNormalized)}(?:$|\s)";
+        if (Regex.IsMatch(hayNormalized, pattern, RegexOptions.CultureInvariant))
+            return true;
+
+        string hayC = Compact(hayNormalized);
+        string tokC = Compact(tokenNormalized);
+        // Sklejone kody EXIF (zenmusep1, zh20t, ep800) — bez short-prefix false positive
+        if (tokC.Length >= 5 && hayC.Contains(tokC, StringComparison.Ordinal))
+        {
+            int idx = 0;
+            while ((idx = hayC.IndexOf(tokC, idx, StringComparison.Ordinal)) >= 0)
+            {
+                bool leftOk = idx == 0 || !char.IsLetterOrDigit(hayC[idx - 1]);
+                int end = idx + tokC.Length;
+                bool rightOk = end >= hayC.Length || !char.IsLetterOrDigit(hayC[end]);
+                if (leftOk && rightOk) return true;
+                idx++;
+            }
+        }
+
+        return false;
+    }
+
+    private static string Compact(string s) => s.Replace(" ", "", StringComparison.Ordinal);
 
     private static string CollectXmpBlob(IReadOnlyList<MetadataExtractor.Directory> directories)
     {

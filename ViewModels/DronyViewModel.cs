@@ -842,6 +842,7 @@ public partial class DronyViewModel : ViewModelBase
             session.CameraPresetId = DominantPresetId();
             session.CameraPresetName = SelectedCameraPreset?.DisplayName
                 ?? _photos.FirstOrDefault(p => p.CameraPresetId == session.CameraPresetId)?.CameraPresetName;
+            session.AircraftModel = DominantAircraftModel();
             DroneFlightSessionStore.Save(_projectPath, session);
             SessionSummary = $"Zapisano · {session.Photos.Count} zdjęć · GCP={session.Gcps.Count} · {_projectPath}";
             StatusText = "Sesja nalotu zapisana w archiwum projektu (drone-flight.json).";
@@ -978,9 +979,11 @@ public partial class DronyViewModel : ViewModelBase
     {
         var withPreset = _photos.Where(p => !string.IsNullOrWhiteSpace(p.CameraPresetId)).ToList();
         PresetHitCount = withPreset.Count;
+        string? aircraft = DominantAircraftModel();
+        string aircraftPart = string.IsNullOrWhiteSpace(aircraft) ? "" : $" · płatowiec: {aircraft}";
         if (withPreset.Count == 0)
         {
-            CameraPresetSummary = "Kamera: nierozpoznana (wybierz z listy)";
+            CameraPresetSummary = "Kamera: nierozpoznana (wybierz z listy)" + aircraftPart;
             return;
         }
 
@@ -998,7 +1001,17 @@ public partial class DronyViewModel : ViewModelBase
         string extra = "";
         if (ms > 0) extra += $" · MS={ms}";
         if (aq > 0) extra += $" · AQ hits={aq}";
-        CameraPresetSummary = $"Kamera: {top.Key} ({top.Count()}/{_photos.Count}) · {calib}{extra}";
+        CameraPresetSummary = $"Kamera: {top.Key} ({top.Count()}/{_photos.Count}) · {calib}{extra}{aircraftPart}";
+    }
+
+    private string? DominantAircraftModel()
+    {
+        return _photos
+            .Where(p => !string.IsNullOrWhiteSpace(p.AircraftModel))
+            .GroupBy(p => p.AircraftModel!, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count())
+            .Select(g => g.Key)
+            .FirstOrDefault();
     }
 
     private void ApplyAlignment(DroneAlignmentResult result)

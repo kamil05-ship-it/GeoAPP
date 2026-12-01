@@ -1,3 +1,12 @@
+Nowości w wersji 0.7.11:
+• Drony: rozszerzenie presetów kalibracji kamery DJI Enterprise / Matrice (kamera only — nie skaner)
+• Zenmuse: H20/H20T/H20N (wide RGB + IR H20T), H30/H30T wide, P1 24/35/50 mm (EXIF ZenmuseP1 + f), L1 RGB (EP800), L2 RGB mapping
+• Enterprise built-in: Mavic 2E/Dual/Advanced, M3T, Matrice 30/30T, Matrice 3D/3TD, Matrice 4E/4T; X4S (FC6510)
+• Detekcja płatowca z XMP drone-dji:DroneModel — Matrice 300 RTK / 350 RTK / 400 (+ warianty Enterprise)
+• Match tokenów z granicami słów (M300 ≠ M30) + rozróżnienie obiektywów P1 po ogniskowej
+• Multispectral bez zmian modelu (M3M / MicaSense na Matrice); L1/L2 = tylko RGB mapping, skaner poza zakresem
+• Smoke: ZenmuseP1/ZH20T/EP800/H30/M30T + aircraft Matrice 300/400
+
 Nowości w wersji 0.7.10:
 • Drony: detekcja presetu kalibracji kamery z EXIF/XMP/Make·Model (ogniskowa, sensor, pixel pitch, principal point, stuby Brown–Conrady, rolling shutter / GSD)
 • Katalog kamer RGB: DJI (P4P/RTK, Mavic 2/3, Air 2S, Mini, Zenmuse P1/X7…), Autel, Skydio, Parrot Anafi, senseFly S.O.D.A./Aeria X, Wingtra
