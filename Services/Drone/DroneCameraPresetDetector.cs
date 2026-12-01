@@ -232,7 +232,15 @@ public static class DroneCameraPresetDetector
         if (preset is not null)
             ApplyCalibration(photo, preset, forceOverwrite);
 
-        // Sensory pomocnicze (AQ) — nie mylić ze skanerem
+        // Kanał MS (filename / preset) — po kalibracji
+        if (photo.ImagingKind == DroneImagingKind.Multispectral
+            || LooksMultispectral(photo)
+            || prefer == DroneImagingKind.Multispectral)
+        {
+            DroneMsChannelDetector.DetectFromPhoto(photo, preset);
+        }
+
+        // Sensory pomocnicze (AQ / lux / LiDAR payload hint) — nie mylić z sesją TLS/MLS
         var aux = DetectAuxiliarySensors(photo, directories, photo.FilePath);
         if (aux.Count > 0)
         {
@@ -261,6 +269,25 @@ public static class DroneCameraPresetDetector
         TryAddAq(hits, all, "multipler", "DJI/partner AQ (Multipler)", "EXIF/XMP");
         TryAddAq(hits, all, "pm2.5", "Particulate matter (PM2.5)", "EXIF/XMP");
         TryAddAq(hits, all, "pm10", "Particulate matter (PM10)", "EXIF/XMP");
+
+        TryAddLight(hits, all, "sunshine sensor", "Sunshine / irradiance sensor", "EXIF/XMP");
+        TryAddLight(hits, all, "irradiance", "Irradiance light sensor", "EXIF/XMP");
+        TryAddLight(hits, all, "illuminance", "Illuminance (lux) sensor", "EXIF/XMP");
+        TryAddLight(hits, all, " lux", "Light intensity (lux)", "EXIF/XMP");
+        TryAddLight(hits, all, "dls", "MicaSense DLS light sensor", "EXIF/XMP");
+
+        var lidar = DroneLidarPayloadCatalog.Match(photo.Make, photo.Model, photo.XmpCameraModel, photo.AircraftModel);
+        if (lidar is not null)
+        {
+            hits.Add(new DroneAuxiliarySensorHit
+            {
+                Id = "lidar-" + lidar.Id,
+                DisplayName = lidar.DisplayName,
+                Kind = DroneAuxiliarySensorKind.LidarPayload,
+                Source = "payload-catalog",
+                Detail = "Drone-mounted LiDAR (not TLS/MLS scanner session)"
+            });
+        }
 
         // Sidecar / mission metadata obok pliku
         if (!string.IsNullOrWhiteSpace(filePath))
@@ -480,6 +507,20 @@ public static class DroneCameraPresetDetector
         });
     }
 
+    private static void TryAddLight(List<DroneAuxiliarySensorHit> hits, string hay, string token, string name, string source)
+    {
+        string t = Normalize(token);
+        if (t.Length == 0 || !hay.Contains(t, StringComparison.Ordinal)) return;
+        hits.Add(new DroneAuxiliarySensorHit
+        {
+            Id = "lux-" + t.Replace(' ', '-'),
+            DisplayName = name,
+            Kind = DroneAuxiliarySensorKind.LightIntensity,
+            Source = source,
+            Detail = token
+        });
+    }
+
     private static void ScanSidecars(string imagePath, List<DroneAuxiliarySensorHit> hits)
     {
         try
@@ -534,6 +575,23 @@ public static class DroneCameraPresetDetector
                     });
                 }
 
+                if (n.Contains("irradiance", StringComparison.Ordinal)
+                    || n.Contains("illuminance", StringComparison.Ordinal)
+                    || n.Contains("sunshine", StringComparison.Ordinal)
+                    || n.Contains("\"lux\"", StringComparison.Ordinal)
+                    || n.Contains(" light sensor", StringComparison.Ordinal)
+                    || n.Contains("dls", StringComparison.Ordinal))
+                {
+                    hits.Add(new DroneAuxiliarySensorHit
+                    {
+                        Id = "lux-sidecar-" + Path.GetFileName(path).ToLowerInvariant(),
+                        DisplayName = "Light / irradiance (sidecar)",
+                        Kind = DroneAuxiliarySensorKind.LightIntensity,
+                        Source = Path.GetFileName(path),
+                        Detail = path
+                    });
+                }
+
                 if (n.Contains("rededge", StringComparison.Ordinal)
                     || n.Contains("micasense", StringComparison.Ordinal)
                     || n.Contains("sequoia", StringComparison.Ordinal)
@@ -544,6 +602,21 @@ public static class DroneCameraPresetDetector
                         Id = "ms-sidecar-" + Path.GetFileName(path).ToLowerInvariant(),
                         DisplayName = "Multispectral payload (mission meta)",
                         Kind = DroneAuxiliarySensorKind.MultispectralPayload,
+                        Source = Path.GetFileName(path),
+                        Detail = path
+                    });
+                }
+
+                if (n.Contains("lidar", StringComparison.Ordinal)
+                    || n.Contains("zenmuse l1", StringComparison.Ordinal)
+                    || n.Contains("zenmuse l2", StringComparison.Ordinal)
+                    || n.Contains("livox", StringComparison.Ordinal))
+                {
+                    hits.Add(new DroneAuxiliarySensorHit
+                    {
+                        Id = "lidar-sidecar-" + Path.GetFileName(path).ToLowerInvariant(),
+                        DisplayName = "Drone LiDAR payload (mission meta)",
+                        Kind = DroneAuxiliarySensorKind.LidarPayload,
                         Source = Path.GetFileName(path),
                         Detail = path
                     });

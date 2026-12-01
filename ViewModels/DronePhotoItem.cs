@@ -1,3 +1,4 @@
+using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using GeoAPP.Models.Drone;
 
@@ -38,12 +39,26 @@ public partial class DronePhotoItem : ObservableObject
     }
 
     public string CalibrationLabel => Photo.CalibrationLabel;
-    public string ImagingLabel => Photo.ImagingKind switch
+    public string ImagingLabel
     {
-        DroneImagingKind.Multispectral => "MS" + (string.IsNullOrWhiteSpace(Photo.BandSummary) ? "" : $" · {Photo.BandSummary}"),
-        DroneImagingKind.Thermal => "IR",
-        _ => Photo.AuxiliarySensors.Count > 0 ? $"RGB · AQ×{Photo.AuxiliarySensors.Count}" : "RGB"
-    };
+        get
+        {
+            if (Photo.ImagingKind == DroneImagingKind.Multispectral)
+            {
+                string? band = !string.IsNullOrWhiteSpace(Photo.DetectedBandLabel)
+                    ? Photo.DetectedBandLabel
+                    : Photo.BandSummary;
+                return string.IsNullOrWhiteSpace(band) ? "MS" : $"MS · {band}";
+            }
+            if (Photo.ImagingKind == DroneImagingKind.Thermal) return "IR";
+            int aq = Photo.AuxiliarySensors.Count(a => a.Kind == DroneAuxiliarySensorKind.AirQuality);
+            int lux = Photo.AuxiliarySensors.Count(a => a.Kind == DroneAuxiliarySensorKind.LightIntensity);
+            string extra = "";
+            if (aq > 0) extra += $" · AQ×{aq}";
+            if (lux > 0) extra += $" · lux×{lux}";
+            return "RGB" + extra;
+        }
+    }
 
     partial void OnIsRejectedChanged(bool value)
     {

@@ -54,8 +54,11 @@ public sealed class DronePhoto
     /// <summary>Użytkownik nadpisał kalibrację ręcznie — nie nadpisuj przy re-detekcji.</summary>
     public bool CalibrationManuallyOverridden { get; set; }
     public string? BandSummary { get; set; }
+    /// <summary>Wykryty kanał MS dla tego pliku (np. NIR z nazwy *_NIR.tif).</summary>
+    public DroneSpectralBandKind DetectedBand { get; set; } = DroneSpectralBandKind.Unknown;
+    public string? DetectedBandLabel { get; set; }
 
-    /// <summary>Wykryte sensory pomocnicze (AQ itd.) — osobno od skanerów LiDAR.</summary>
+    /// <summary>Wykryte sensory pomocnicze (AQ / lux / MS payload) — osobno od sesji TLS/MLS.</summary>
     public List<DroneAuxiliarySensorHit> AuxiliarySensors { get; set; } = new();
 
     public bool Rejected { get; set; }
