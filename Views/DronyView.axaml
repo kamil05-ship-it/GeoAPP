@@ -151,6 +151,14 @@
                                         <TextBlock Text="Dense" FontSize="10" Foreground="#CE93D8" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="80" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding BuildPostFlightProductsCommand}"
+                                        ToolTip.Tip="Po dense: pakiet DSM/DTM/NMPT/TIN/mesh/kontury/hillshade/volume + manifest">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📦" FontSize="18" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Produkty" FontSize="10" Foreground="#CE93D8" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Spacing="2" Margin="2,0" MinWidth="88">
                                     <TextBlock Text="Jakość" Foreground="Gray" FontSize="9"/>
                                     <ComboBox ItemsSource="{Binding DenseQualityOptions}"
@@ -287,8 +295,24 @@
                                         <TextBlock Text="Rad.calib" FontSize="10" Foreground="#F48FB1" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="80" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunCameraCalibrationPanelCommand}"
+                                        ToolTip.Tip="Panel kalibracji kamery: EXIF + szachownica (auto/manual) + apply">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▦" FontSize="16" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="Cam.calib" FontSize="10" Foreground="#FFE082" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ImportCalib_Click"
+                                        ToolTip.Tip="Import pliku kalibracji kamery (JSON / YAML / XML)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="ƒ" FontSize="16" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="Calib file" FontSize="10" Foreground="#FFE082" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="MS / LiDAR / sensory" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="MS / LiDAR / sensory / cam.calib" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -462,6 +486,8 @@
                         <TextBlock Text="{Binding LidarSummary}" Foreground="#80DEEA" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding SensorSummary}" Foreground="#FFCC80" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding RadiometricSummary}" Foreground="#F48FB1" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding PostFlightSummary}" Foreground="#CE93D8" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding CalibPanelSummary}" Foreground="#FFE082" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding MethodHint}" Foreground="#78909C" FontSize="10" TextWrapping="Wrap"/>
                         <TextBox Text="{Binding ReportText}" AcceptsReturn="True" IsReadOnly="True"
                                  Height="220" TextWrapping="Wrap"
@@ -479,7 +505,7 @@
 
         <Border Grid.Row="2" Background="#18181A" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="8,4">
             <TextBlock Foreground="#607D8B" FontSize="11"
-                       Text="Drony — trajektoria+miniatury · MS/LiDAR/AQ/lux · radiometria · wyrównanie / dense / GCP / QA"/>
+                       Text="Drony — dense→produkty (DSM/DTM/NMPT) · cam.calib/szachownica · MS/LiDAR · wyrównanie / GCP / QA"/>
         </Border>
     </Grid>
 </UserControl>

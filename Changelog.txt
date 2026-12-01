@@ -1,3 +1,13 @@
+Nowości w wersji 0.7.16:
+• Krok 9 wrap-up (fala P1): clash solid↔solid / cloud↔solid, stockpile wizard, building pad cut-fill
+• Contours-from-DSM + etykiety, map atlas z poligonów, mesh LOD presets, density filter dense
+• Ortho color-balance lite, eksport COLMAP cameras/images lite
+• UI Analizy: Stock / Pad / DSM↦C / Atlas; smoke AnalysisSmoke PHASE9
+• Po złożeniu nalotu: pakiet produktów 1-klik — dense LOD, DSM, DTM/NMT, NMPT/CHM, TIN, mesh, orto, kontury, hillshade, slope/aspect, density, volume, manifest JSON
+• Szachownica: detekcja auto + zaznaczenie manualne + Zhang-lite intrinsics (f/cx/cy/k1)
+• Panel kalibracji kamery: EXIF/preset + import pliku (JSON/YAML OpenCV/XML/sidecar) + apply na sesję
+• UI Drony: Produkty · Cam.calib · Calib file; smoke DroneSmoke POST-FLIGHT PRODUCTS
+
 Nowości w wersji 0.7.15:
 • EKSPERYMENTALNE AI video→chmura: cue'y scene/surroundings (depth + semantic) do zagęszczania/stabilizacji kolorowej chmury z MP4/360
 • Katalog publicznych presetów (dropdown): Classical builtin · Depth Anything V2 Small (HF ONNX, Apache-2.0) · FCN-ResNet50 (ONNX Zoo, Apache-2.0) · DeepLabV3-MobileNetV2 VOC (HF, Apache-2.0)
