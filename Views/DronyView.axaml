@@ -70,6 +70,14 @@
                                         <TextBlock Text="Odrzuć" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ToggleTrajectoryCleanModeCommand}"
+                                        ToolTip.Tip="Czyszczenie trajektorii: miniatury zdjęć na ścieżce (hover/klik)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🛤" FontSize="18" HorizontalAlignment="Center" Foreground="#FFD54F"/>
+                                        <TextBlock Text="Trajektoria" FontSize="10" Foreground="#FFD54F" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding CancelWorkCommand}"
                                         IsEnabled="{Binding CanCancelWork}"
@@ -353,17 +361,32 @@
                 </Grid>
             </Border>
 
-            <!-- Viewport sparse -->
+            <!-- Viewport sparse + czyszczenie trajektorii (miniatury na ścieżce) -->
             <Border Grid.Column="1" Background="#0E1114">
-                <Grid RowDefinitions="Auto,*">
+                <Grid RowDefinitions="Auto,*,Auto">
                     <Border Grid.Row="0" Background="#18181A" Padding="8,4" BorderBrush="#333333" BorderThickness="0,0,0,1">
                         <DockPanel>
-                            <TextBlock Text="Sparse + kamery (+ GCP georef)" Foreground="White" FontSize="12" FontWeight="SemiBold"/>
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock Text="Sparse + kamery (+ GCP georef)" Foreground="White" FontSize="12" FontWeight="SemiBold"
+                                           VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding HoveredPhotoLabel}" Foreground="#81C784" FontSize="11"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
                             <TextBlock Text="{Binding CloudStats}" Foreground="#90A4AE" FontSize="11"
                                        HorizontalAlignment="Right"/>
                         </DockPanel>
                     </Border>
                     <ctrl:PointCloudViewportControl x:Name="Viewport" Grid.Row="1"/>
+                    <Border Grid.Row="2" Height="240" IsVisible="{Binding IsTrajectoryCleanMode}"
+                            Background="#0A0D10" BorderBrush="#333333" BorderThickness="0,1,0,0">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Top" Background="#14181C" Padding="8,4"
+                                    BorderBrush="#333333" BorderThickness="0,0,0,1">
+                                <TextBlock Text="{Binding TrajectoryCleanHint}" Foreground="#FFE082" FontSize="11"/>
+                            </Border>
+                            <ctrl:DroneTrajectoryCleanControl/>
+                        </DockPanel>
+                    </Border>
                 </Grid>
             </Border>
 
@@ -396,7 +419,7 @@
 
         <Border Grid.Row="2" Background="#18181A" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="8,4">
             <TextBlock Foreground="#607D8B" FontSize="11"
-                       Text="Drony — preset kalibracji kamery (RGB/MS) · AQ sidecar · wyrównanie / dense / GCP / QA"/>
+                       Text="Drony — trajektoria z miniaturami (czyszczenie) · preset kamery · wyrównanie / dense / GCP / QA · udostępnianie 2D/3D"/>
         </Border>
     </Grid>
 </UserControl>

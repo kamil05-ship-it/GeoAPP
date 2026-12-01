@@ -148,6 +148,18 @@ foreach (string p in new[] { pdf, docx, rtf })
     Log($"Export OK: {Path.GetFileName(p)} ({new FileInfo(p).Length} B)");
 }
 
+// 5b) PDF export-result preview (not a document editor) — same pagination as export
+var previewPages = OperatPdfExportPreview.RenderExportPages(plain, maxPages: 8);
+if (previewPages.Count < 1 || previewPages[0].PngBytes.Length < 100)
+    throw new Exception("PDF export preview pages missing");
+byte[] pdfBytes = ProtocolDocumentExporter.BuildPdfBytes(plain);
+if (pdfBytes.Length < 50 || !System.Text.Encoding.ASCII.GetString(pdfBytes.AsSpan(0, 8)).StartsWith("%PDF"))
+    throw new Exception("BuildPdfBytes invalid");
+int exportPages = System.Text.Encoding.ASCII.GetString(pdfBytes).Split("/Type /Page ").Length - 1;
+if (exportPages < 1)
+    throw new Exception("PDF export has no pages");
+Log($"PDF preview OK: uiPages={previewPages.Count} exportPages≈{exportPages} pdfBytes={pdfBytes.Length}");
+
 // 6) All templates instantiate (incl. Wywiad)
 foreach (OperatType t in Enum.GetValues<OperatType>())
 {

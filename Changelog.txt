@@ -1,3 +1,11 @@
+Nowości w wersji 0.7.12:
+• Drony: czyszczenie trajektorii z miniaturami zdjęć na ścieżce (hover/klik, Ctrl+klik = odrzuć)
+• Podgląd 2D trajektorii + polilinia w viewportcie 3D (współdzielone dane projektu mapa/chmura/drony)
+• Operaty: podgląd wyniku eksportu PDF (strony A4 jak po „Eksport PDF”) obok tekstu+współrzędnych — nie edytor
+• Eksport PDF operatu: wielostronicowy (ten sam układ co podgląd)
+• Smoke: DroneSmoke trajektoria+thumbnail; OperatSmoke PDF preview ↔ BuildPdfBytes
+
+
 Nowości w wersji 0.7.11:
 • Drony: rozszerzenie presetów kalibracji kamery DJI Enterprise / Matrice (kamera only — nie skaner)
 • Zenmuse: H20/H20T/H20N (wide RGB + IR H20T), H30/H30T wide, P1 24/35/50 mm (EXIF ZenmuseP1 + f), L1 RGB (EP800), L2 RGB mapping
