@@ -84,4 +84,3 @@ Od **0.6.1**: **Monitoring epok** — rejestr pomiarów w czasie, wyrównanie ch
 
 **Operaty → Automatyzacja**: szablony kroków na whiteliście (import punktów, TIN, przekrój, PDF operatu, tabela działek, demo epok MLS). Eksport/import JSON. CLI: `dotnet run --project tools/WorkflowSmoke -- --workflow=plik.json`.
 
-Vibecoded!
