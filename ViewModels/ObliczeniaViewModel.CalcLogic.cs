@@ -81,6 +81,13 @@ public partial class ObliczeniaViewModel
     private string _domiarTargetH = "0"; public string DomiarTargetH { get => _domiarTargetH; set { if (SetProperty(ref _domiarTargetH, value)) RecalculateDomiar(); } }
     private string _domiarDeltaH = ""; public string DomiarDeltaH { get => _domiarDeltaH; set { if (SetProperty(ref _domiarDeltaH, value)) RecalculateDomiar(); } }
     private string _domiarChainShots = ""; public string DomiarChainShots { get => _domiarChainShots; set { if (SetProperty(ref _domiarChainShots, value)) RecalculateDomiar(); } }
+    private bool _domiarChainIncremental;
+    /// <summary>true = Δl przyrostowe (WinKalk); false = l absolutne od A.</summary>
+    public bool DomiarChainIncremental
+    {
+        get => _domiarChainIncremental;
+        set { if (SetProperty(ref _domiarChainIncremental, value)) RecalculateDomiar(); }
+    }
     private string _domiarResultNumber = ""; public string DomiarResultNumber { get => _domiarResultNumber; set => SetProperty(ref _domiarResultNumber, value); }
     private string _domiarResultCode = "DOMIAR"; public string DomiarResultCode { get => _domiarResultCode; set => SetProperty(ref _domiarResultCode, value); }
     private string _domiarResultH = ""; public string DomiarResultH { get => _domiarResultH; set => SetProperty(ref _domiarResultH, value); }
@@ -147,13 +154,17 @@ public partial class ObliczeniaViewModel
                 if (shots.Count == 0)
                     throw new FormatException(LocalizationService.Translate(
                         "Podaj łańcuch: wiersze „l;d;L|P” (odcięta;rzędna;strona)."));
-                var results = DomiarCalculator.OrthogonalChain(ax, ay, bx, by, shots);
+                DomiarCalculator.Result[] results = DomiarChainIncremental
+                    ? DomiarCalculator.OrthogonalChainIncremental(ax, ay, bx, by, shots)
+                    : DomiarCalculator.OrthogonalChain(ax, ay, bx, by, shots);
                 for (int i = 0; i < results.Length; i++)
                     DomiarChainResultLines.Add($"{i + 1}: X={Fmt(results[i].X)} Y={Fmt(results[i].Y)} — {results[i].Summary}");
                 DomiarResultX = Fmt(results[^1].X); DomiarResultY = Fmt(results[^1].Y);
                 CanSaveDomiar = true;
                 DomiarStatus = LocalizationService.TranslateFormat(
-                    "Łańcuch ortogonalny — {0} punktów (zapisze ostatni; pozostałe w podglądzie).",
+                    DomiarChainIncremental
+                        ? "Łańcuch przyrostowy (Δl) — {0} punktów (zapisze ostatni; pozostałe w podglądzie)."
+                        : "Łańcuch ortogonalny — {0} punktów (zapisze ostatni; pozostałe w podglądzie).",
                     results.Length.ToString(CultureInfo.InvariantCulture));
                 return;
             }

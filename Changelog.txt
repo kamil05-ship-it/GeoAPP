@@ -1,3 +1,11 @@
+Nowości w wersji 0.7.5 (Wrap-up krok 9 — P0 z backlog-wrapup-50):
+• Analizy: multi-ring buffer, symmetrical difference, distance matrix, create grid, extract vertices, points along, join by nearest, heatmap KDE, TPI/Roughness
+• Obliczenia: domiar łańcuchowy przyrostowy (Δl, WinKalk); LandXML lite wypełnia Parcels z rysunku projektu
+• Rysowanie: klient WMTS GetTile (+ fallback WMS) dla endpointów Geoportal /WMTS/
+• Smoke: AnalysisSmoke WRAP-UP P0; backlog docs/backlog-wrapup-50.md (store)
+• GPU retest deferred
+
+
 Nowości w wersji 0.7.6:
 • Krok 10: dodatkowe 30 narzędzi CAD/Revit as-built (poza pulą fazy 5) — ExtraCadToolkit / ExtraCadToolCatalog
 • Snap END/MID/INT/PERP/CEN/NEA, wymiary ALIGNED/LINEAR/ANGULAR/ORDINATE/CONTINUE + DIMSTYLE
@@ -35,7 +43,6 @@ Nowości w wersji 0.7.6 (Faza 6 — GIS deep tools):
 • Interpolacja: contours→DEM (reverse) + warstwice z atrybutem H
 • UI wstążka „Faza 6 — GIS deep”; smoke AnalysisSmoke PHASE6 GIS DEEP
 • Świadomie poza #58/#60 (P0 QGIS / wrap-up P0)
-
 
 Nowości w wersji 0.7.1:
 • Automatyzacja batch: WorkflowTemplate (whitelist kroków), WorkflowCatalog, WorkflowRunner (progress/cancel/log)
