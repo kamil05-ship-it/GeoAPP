@@ -77,7 +77,12 @@ public enum CadMsToolId
     GableRoofLite = 57,
     RetainingWallLite = 58,
     SolidBooleanUnionLite = 59,
-    SolidsCsvReport = 60
+    SolidsCsvReport = 60,
+    // Fala M
+    ChimneySolidLite = 61,
+    CanopySolidLite = 62,
+    SolidPolarArrayLite = 63,
+    LevelsFromSolids = 64
 }
 
 public static class CadMsToolCatalog
@@ -145,7 +150,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.GableRoofLite, "ROOF gable lite", "Revit", "dach dwuspadowy lite"),
         new(CadMsToolId.RetainingWallLite, "Retaining wall", "Civil/Revit", "mur oporowy lite"),
         new(CadMsToolId.SolidBooleanUnionLite, "Boolean UNION solids", "ACAD", "suma footprintów brył"),
-        new(CadMsToolId.SolidsCsvReport, "Solids CSV report", "ACAD/Revit", "raport brył CSV-lite")
+        new(CadMsToolId.SolidsCsvReport, "Solids CSV report", "ACAD/Revit", "raport brył CSV-lite"),
+        new(CadMsToolId.ChimneySolidLite, "CHIMNEY bryła", "Revit", "komin lite"),
+        new(CadMsToolId.CanopySolidLite, "CANOPY bryła", "Revit", "zadaszenie / canopy"),
+        new(CadMsToolId.SolidPolarArrayLite, "ARRAY polar brył", "AutoCAD", "szyk polarny bryły"),
+        new(CadMsToolId.LevelsFromSolids, "Levels from solids", "Revit/MS", "poziomy z rzędnych brył")
     ];
 
     public static int Count => All.Count;

@@ -1230,4 +1230,49 @@ DrawingLayer ptsAlongOut = AnalysisResultStore.EnsureResultLayer(onDoc, "PtsAlon
 var ptsAlong = OvernightQgisService.PointsAlongLines(onDoc, onSketch.Id, ptsAlongOut.Id, 5);
 Assert(ptsAlong.Entities.Count >= 2, "points along lines");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–L)");
+// Fala M
+DrawingLayer offLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OffL", GeoprocessingOp.Buffer);
+var offL = OvernightQgisService.OffsetLines(onDoc, onSketch.Id, offLOut.Id, 1.0);
+Assert(offL.Entities.Count >= 1, "offset lines");
+
+DrawingLayer dupSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "DupSrc", GeoprocessingOp.Union);
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = dupSrc.Id,
+    Kind = DrawingEntityKind.Polygon,
+    Text = "p1",
+    Vertices = [new MapVertex(0, 0), new MapVertex(2, 0), new MapVertex(2, 2), new MapVertex(0, 2)]
+});
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = dupSrc.Id,
+    Kind = DrawingEntityKind.Polygon,
+    Text = "p1dup",
+    Vertices = [new MapVertex(0.005, 0), new MapVertex(2.005, 0), new MapVertex(2.005, 2), new MapVertex(0.005, 2)]
+});
+DrawingLayer noDupOut = AnalysisResultStore.EnsureResultLayer(onDoc, "NoDup", GeoprocessingOp.Union);
+var noDup = OvernightQgisService.DeleteDuplicateGeometries(onDoc, dupSrc.Id, noDupOut.Id, 0.05);
+Assert(noDup.Entities.Count == 1, $"delete duplicates count={noDup.Entities.Count}");
+
+DrawingLayer seqOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Seq", GeoprocessingOp.Buffer);
+var seq = OvernightQgisService.AddSequentialIds(onDoc, holesSrc.Id, seqOut.Id, 10);
+Assert(seq.Entities.Count >= 1 && seq.Entities[0].Attributes.ContainsKey("seq_id"), "sequential ids");
+
+DrawingLayer densSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "DensSrc", GeoprocessingOp.Buffer);
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = densSrc.Id,
+    Kind = DrawingEntityKind.Polyline,
+    Text = "dense",
+    Vertices =
+    [
+        new MapVertex(0, 0), new MapVertex(1, 0), new MapVertex(2, 0), new MapVertex(3, 0),
+        new MapVertex(4, 0), new MapVertex(5, 0), new MapVertex(6, 0), new MapVertex(7, 0),
+        new MapVertex(8, 0), new MapVertex(9, 0), new MapVertex(10, 0)
+    ]
+});
+DrawingLayer simplOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Simpl", GeoprocessingOp.Union);
+var simpl = OvernightQgisService.SimplifyByVertexBudget(onDoc, densSrc.Id, simplOut.Id, 5);
+Assert(simpl.Entities.Count >= 1 && simpl.Entities[0].Vertices.Count <= 5, "simplify vertices");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–M)");

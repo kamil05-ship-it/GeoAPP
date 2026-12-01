@@ -95,6 +95,10 @@ public static class CadMsToolkit
             CadMsToolId.RetainingWallLite => RetainingWallLite(cad),
             CadMsToolId.SolidBooleanUnionLite => SolidBooleanUnionLite(cad),
             CadMsToolId.SolidsCsvReport => SolidsCsvReport(cad),
+            CadMsToolId.ChimneySolidLite => ChimneySolidLite(cad),
+            CadMsToolId.CanopySolidLite => CanopySolidLite(cad),
+            CadMsToolId.SolidPolarArrayLite => SolidPolarArrayLite(cad),
+            CadMsToolId.LevelsFromSolids => LevelsFromSolids(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -1724,6 +1728,97 @@ public static class CadMsToolkit
         if (s.Contains(',') || s.Contains('"') || s.Contains('\n'))
             return "\"" + s.Replace("\"", "\"\"") + "\"";
         return s;
+    }
+
+    private static ToolResult ChimneySolidLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(0.6, 0), new(0.6, 0.6), new(0, 0.6) };
+        const double h = 4.5;
+        double area = DrawingGeometry.PolygonArea(fp);
+        var chimney = new ExtraCadSolid
+        {
+            Name = "Chimney",
+            Kind = "chimney",
+            Footprint = fp,
+            BottomZ = 106.4,
+            TopZ = 106.4 + h,
+            VolumeM3 = area * h,
+            Attributes = { ["cadms"] = "ChimneySolidLite" }
+        };
+        cad.Solids.Add(chimney);
+        return Ok(CadMsToolId.ChimneySolidLite, $"CHIMNEY: V≈{chimney.VolumeM3:F3} m³.", chimney);
+    }
+
+    private static ToolResult CanopySolidLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(5, 0), new(5, 2.5), new(0, 2.5) };
+        const double h = 0.15;
+        double area = DrawingGeometry.PolygonArea(fp);
+        var canopy = new ExtraCadSolid
+        {
+            Name = "Canopy",
+            Kind = "canopy",
+            Footprint = fp,
+            BottomZ = 103.0,
+            TopZ = 103.0 + h,
+            VolumeM3 = area * h,
+            Attributes = { ["cadms"] = "CanopySolidLite" }
+        };
+        cad.Solids.Add(canopy);
+        return Ok(CadMsToolId.CanopySolidLite, $"CANOPY: V≈{canopy.VolumeM3:F3} m³.", canopy);
+    }
+
+    private static ToolResult SolidPolarArrayLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        double cx = src.Footprint.Average(v => v.X);
+        double cy = src.Footprint.Average(v => v.Y);
+        const int copies = 4;
+        int added = 0;
+        for (int i = 1; i < copies; i++)
+        {
+            double ang = 2 * Math.PI * i / copies;
+            double cos = Math.Cos(ang), sin = Math.Sin(ang);
+            var fp = src.Footprint.Select(v =>
+            {
+                double dx = v.X - cx, dy = v.Y - cy;
+                return new MapVertex(cx + dx * cos - dy * sin, cy + dx * sin + dy * cos);
+            }).ToList();
+            cad.Solids.Add(new ExtraCadSolid
+            {
+                Name = $"{src.Name}_P{i}",
+                Kind = src.Kind,
+                Footprint = fp,
+                BottomZ = src.BottomZ,
+                TopZ = src.TopZ,
+                VolumeM3 = src.VolumeM3,
+                Attributes = { ["cadms"] = "SolidPolarArrayLite", ["copy"] = i.ToString(Inv) }
+            });
+            added++;
+        }
+
+        return Ok(CadMsToolId.SolidPolarArrayLite, $"ARRAY polar brył: +{added} kopii wokół „{src.Name}”.");
+    }
+
+    private static ToolResult LevelsFromSolids(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var zs = cad.Solids
+            .SelectMany(s => new[] { s.BottomZ, s.TopZ })
+            .Where(double.IsFinite)
+            .DistinctBy(z => Math.Round(z, 2))
+            .OrderBy(z => z)
+            .ToList();
+        cad.LevelElevations = zs.Select((z, i) => new CadMsLevelElevation
+        {
+            Name = $"L{i}",
+            ElevationM = z
+        }).ToList();
+        return Ok(CadMsToolId.LevelsFromSolids,
+            $"Levels from solids: {cad.LevelElevations.Count} poziomów z {cad.Solids.Count} brył.");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

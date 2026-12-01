@@ -184,6 +184,27 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _pointsAlongStepM, Math.Max(0.01, value));
     }
 
+    private double _offsetLineMeters = 1;
+    public double OffsetLineMeters
+    {
+        get => _offsetLineMeters;
+        set => SetProperty(ref _offsetLineMeters, value);
+    }
+
+    private double _deleteDupTolMeters = 0.01;
+    public double DeleteDupTolMeters
+    {
+        get => _deleteDupTolMeters;
+        set => SetProperty(ref _deleteDupTolMeters, Math.Max(0, value));
+    }
+
+    private int _simplifyMaxVertices = 8;
+    public int SimplifyMaxVertices
+    {
+        get => _simplifyMaxVertices;
+        set => SetProperty(ref _simplifyMaxVertices, Math.Max(2, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -963,6 +984,58 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Points along lines: {ex.Message}"; }
+    }
+
+    public void RunOvernightOffsetLines()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz linie (offset)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "OffsetL", GeoprocessingOp.Buffer);
+            result.Name = "Offset lines";
+            var r = OvernightQgisService.OffsetLines(Document, InputLayer.Id, result.Id, OffsetLineMeters);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Offset lines: {ex.Message}"; }
+    }
+
+    public void RunOvernightDeleteDuplicates()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (delete duplicates)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "NoDup", GeoprocessingOp.Union);
+            result.Name = "Delete duplicates";
+            var r = OvernightQgisService.DeleteDuplicateGeometries(Document, InputLayer.Id, result.Id, DeleteDupTolMeters);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Delete duplicates: {ex.Message}"; }
+    }
+
+    public void RunOvernightSequentialIds()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (seq IDs)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "SeqId", GeoprocessingOp.Buffer);
+            result.Name = "Sequential IDs";
+            var r = OvernightQgisService.AddSequentialIds(Document, InputLayer.Id, result.Id, 1);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Sequential IDs: {ex.Message}"; }
+    }
+
+    public void RunOvernightSimplifyVertices()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (simplify)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Simpl", GeoprocessingOp.Union);
+            result.Name = "Simplify vertices";
+            var r = OvernightQgisService.SimplifyByVertexBudget(Document, InputLayer.Id, result.Id, SimplifyMaxVertices);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Simplify: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

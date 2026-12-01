@@ -1104,6 +1104,34 @@
                                         <TextBlock Text="Pts+" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OffsetL_Click" ToolTip.Tip="Offset równoległy linii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="∥" FontSize="16" HorizontalAlignment="Center" Foreground="#81D4FA"/>
+                                        <TextBlock Text="OffL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="NoDup_Click" ToolTip.Tip="Usuń geometrie duplikaty">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="≠" FontSize="16" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="NoDup" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SeqId_Click" ToolTip.Tip="Dodaj kolejne ID">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="#+" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="Seq" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Simpl_Click" ToolTip.Tip="Uprość (limit wierzchołków)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⤵" FontSize="16" HorizontalAlignment="Center" Foreground="#B0BEC5"/>
+                                        <TextBlock Text="Simpl" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1203,9 +1231,20 @@
                                         <NumericUpDown Width="56" Minimum="0.01" Maximum="1e5" Increment="1"
                                                        FormatString="0.##" Value="{Binding PointsAlongStepM}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="OffL" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-1e4" Maximum="1e4" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding OffsetLineMeters}"/>
+                                        <TextBlock Text="DupT" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="100" Increment="0.01"
+                                                       FormatString="0.###" Value="{Binding DeleteDupTolMeters}"/>
+                                        <TextBlock Text="SimN" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="2" Maximum="1000" Increment="1"
+                                                       FormatString="0" Value="{Binding SimplifyMaxVertices}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–L" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–M" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

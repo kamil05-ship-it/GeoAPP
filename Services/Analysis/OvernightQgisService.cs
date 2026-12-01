@@ -3108,6 +3108,204 @@ public static class OvernightQgisService
         return new ToolboxResult(entities, rows, summary);
     }
 
+    // ── Fala M: 54–57 ──────────────────────────────────────────────────────
+
+    public static ToolboxResult OffsetLines(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double offsetMeters = 1)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Kind is not (DrawingEntityKind.Line or DrawingEntityKind.Polyline)) continue;
+            if (src.Vertices.Count < 2) continue;
+            List<MapVertex>? off = OffsetPolyline(src.Vertices, offsetMeters);
+            if (off is null || off.Count < 2) continue;
+            var e = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Polyline,
+                Vertices = off,
+                Text = src.Text ?? "offset",
+                ObjectCode = "OFFSET_LINE",
+                Attributes =
+                {
+                    ["analysis"] = "OffsetLines",
+                    ["offset_m"] = offsetMeters.ToString("F3", Inv),
+                    ["source"] = src.Text ?? src.Kind.ToString()
+                }
+            };
+            entities.Add(e);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "OffsetLines",
+                Name = e.Text ?? "offset",
+                Value = offsetMeters.ToString("F2", Inv),
+                Unit = "m",
+                EntityId = e.Id,
+                NumericValue = offsetMeters
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Offset lines: brak linii na „{sourceName}”."
+            : $"Offset lines ({offsetMeters:F2} m): {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult DeleteDuplicateGeometries(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double tolMeters = 0.01)
+    {
+        if (tolMeters < 0) throw new ArgumentOutOfRangeException(nameof(tolMeters));
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var srcList = document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0).ToList();
+        var kept = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in srcList)
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            bool dup = kept.Any(k =>
+            {
+                double kx = k.Vertices.Average(v => v.X);
+                double ky = k.Vertices.Average(v => v.Y);
+                return Dist(new MapVertex(cx, cy), new MapVertex(kx, ky)) <= tolMeters &&
+                       k.Vertices.Count == src.Vertices.Count &&
+                       k.Kind == src.Kind;
+            });
+            if (dup) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "DeleteDuplicateGeometries";
+            kept.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "DeleteDuplicateGeometries",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = "keep",
+                Unit = "",
+                EntityId = clone.Id,
+                NumericValue = 1
+            });
+        }
+
+        return new ToolboxResult(kept, rows,
+            $"Delete duplicates: {kept.Count} keep / {dropped} drop (tol={tolMeters:F3} m) „{sourceName}”.");
+    }
+
+    public static ToolboxResult AddSequentialIds(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, int startId = 1)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int id = startId;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "AddSequentialIds";
+            clone.Attributes["seq_id"] = id.ToString(Inv);
+            if (string.IsNullOrWhiteSpace(clone.Text))
+                clone.Text = id.ToString(Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "AddSequentialIds",
+                Name = clone.Text ?? id.ToString(Inv),
+                Value = id.ToString(Inv),
+                Unit = "",
+                EntityId = clone.Id,
+                NumericValue = id
+            });
+            id++;
+        }
+
+        string summary = entities.Count == 0
+            ? $"Add sequential IDs: brak obiektów na „{sourceName}”."
+            : $"Add sequential IDs: {entities.Count} ({startId}…{id - 1}) „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult SimplifyByVertexBudget(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, int maxVertices = 8)
+    {
+        if (maxVertices < 2) throw new ArgumentOutOfRangeException(nameof(maxVertices));
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count <= maxVertices)
+            {
+                var passthrough = src.Clone();
+                passthrough.Id = Guid.NewGuid().ToString("N");
+                passthrough.LayerId = resultLayerId;
+                passthrough.Attributes["analysis"] = "SimplifyByVertexBudget";
+                passthrough.Attributes["before"] = src.Vertices.Count.ToString(Inv);
+                passthrough.Attributes["after"] = src.Vertices.Count.ToString(Inv);
+                entities.Add(passthrough);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "SimplifyByVertexBudget",
+                    Name = src.Text ?? src.Kind.ToString(),
+                    Value = src.Vertices.Count.ToString(Inv),
+                    Unit = "vt",
+                    EntityId = passthrough.Id,
+                    NumericValue = src.Vertices.Count
+                });
+                continue;
+            }
+
+            // keep endpoints + evenly spaced samples
+            int keep = maxVertices;
+            bool closed = src.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle;
+            var simplified = new List<MapVertex>();
+            for (int i = 0; i < keep; i++)
+            {
+                double t = (double)i / (keep - (closed ? 0 : 1));
+                if (!closed && i == keep - 1) t = 1;
+                int idx = (int)Math.Round(t * (src.Vertices.Count - 1));
+                idx = Math.Clamp(idx, 0, src.Vertices.Count - 1);
+                simplified.Add(src.Vertices[idx].Clone());
+            }
+
+            // dedupe consecutive
+            for (int i = simplified.Count - 1; i > 0; i--)
+            {
+                if (Dist(simplified[i], simplified[i - 1]) < 1e-12)
+                    simplified.RemoveAt(i);
+            }
+
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = simplified;
+            clone.Attributes["analysis"] = "SimplifyByVertexBudget";
+            clone.Attributes["before"] = src.Vertices.Count.ToString(Inv);
+            clone.Attributes["after"] = simplified.Count.ToString(Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "SimplifyByVertexBudget",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = $"{src.Vertices.Count}→{simplified.Count}",
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = simplified.Count
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Simplify (max {maxVertices} vt): brak obiektów na „{sourceName}”."
+            : $"Simplify (max {maxVertices} vt): {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
     private static List<MapVertex> DensifyVerticesByCount(
         IReadOnlyList<MapVertex> vertices, int nPerSeg, bool closed)
     {

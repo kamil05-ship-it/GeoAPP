@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.36:
+• Analizy overnight Fala M: Offset lines, Delete duplicates, Sequential IDs, Simplify by vertex budget
+• Modelowanie CAD/MS Fala M (+4 → 64): CHIMNEY, CANOPY, ARRAY polar brył, Levels from solids
+• UI Analizy: OffL · NoDup · Seq · Simpl + OffL/DupT/SimN; Smoke MS 64
+• Smoke: AnalysisSmoke OVERNIGHT A–M; ModelingSmoke CAD/MS 64/64
+
 Nowości w wersji 0.7.35:
 • Analizy overnight Fala L: Explode→segments, Snap vertices, Filter by min length, Points along lines
 • Modelowanie CAD/MS Fala L (+4 → 60): ROOF gable, Retaining wall, Boolean UNION solids, Solids CSV report

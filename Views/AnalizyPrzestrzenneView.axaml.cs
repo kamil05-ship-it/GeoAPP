@@ -251,6 +251,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void SnapVtx_Click(object? sender, RoutedEventArgs e) => Vm?.RunSnapVertices();
     private void MinLen_Click(object? sender, RoutedEventArgs e) => Vm?.RunFilterByMinLength();
     private void PtsAlong_Click(object? sender, RoutedEventArgs e) => Vm?.RunPointsAlongLines();
+    private void OffsetL_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightOffsetLines();
+    private void NoDup_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightDeleteDuplicates();
+    private void SeqId_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightSequentialIds();
+    private void Simpl_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightSimplifyVertices();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {
