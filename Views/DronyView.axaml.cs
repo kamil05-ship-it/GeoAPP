@@ -217,4 +217,28 @@ public partial class DronyView : UserControl
         if (!string.IsNullOrWhiteSpace(path))
             await Vm.AnalyseSensorStreamFileAsync(path);
     }
+
+    private async void ImportCalib_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Plik kalibracji kamery (JSON / YAML / XML)",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Kalibracja")
+                {
+                    Patterns = ["*.json", "*.yaml", "*.yml", "*.xml", "*.txt", "*.csv"]
+                },
+                new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }
+            ]
+        });
+        string? path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.ImportCameraCalibFileAsync(path);
+    }
 }

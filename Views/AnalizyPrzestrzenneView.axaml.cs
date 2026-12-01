@@ -193,6 +193,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void RDeep_Click(object? sender, RoutedEventArgs e) => Vm?.RunRasterDeepCalc();
     private void Ctr2Dem_Click(object? sender, RoutedEventArgs e) => Vm?.RunContoursToDem();
     private void Dem2Ctr_Click(object? sender, RoutedEventArgs e) => Vm?.RunLabeledContoursFromDem();
+    private void Stockpile_Click(object? sender, RoutedEventArgs e) => Vm?.RunStockpileWizard();
+    private void Pad_Click(object? sender, RoutedEventArgs e) => Vm?.RunBuildingPad();
+    private void DsmCtr_Click(object? sender, RoutedEventArgs e) => Vm?.RunContoursFromDsmOneClick();
+    private void Atlas_Click(object? sender, RoutedEventArgs e) => Vm?.RunMapAtlas();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

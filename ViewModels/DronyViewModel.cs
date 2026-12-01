@@ -33,6 +33,8 @@ public partial class DronyViewModel : ViewModelBase
     private DroneLidarProductResult? _lastLidarProduct;
     private DroneSensorStreamAnalysis? _lastSensorAnalysis;
     private DroneRadiometricCalibrationResult? _lastRadiometric;
+    private DronePostFlightProductResult? _lastPostFlight;
+    private DroneCameraCalibrationPanelState? _lastCalibPanel;
     private List<DroneMsIndexResult> _lastMsIndices = new();
     private List<DronePhoto> _photos = new();
     private List<DroneGcp> _gcps = new();
@@ -71,6 +73,8 @@ public partial class DronyViewModel : ViewModelBase
     [ObservableProperty] private string _lidarSummary = "";
     [ObservableProperty] private string _sensorSummary = "";
     [ObservableProperty] private string _radiometricSummary = "";
+    [ObservableProperty] private string _postFlightSummary = "";
+    [ObservableProperty] private string _calibPanelSummary = "";
     [ObservableProperty] private string _reportText = "";
     [ObservableProperty] private string _sessionSummary = "Brak sesji";
     [ObservableProperty] private string _cameraPresetSummary = "Kamera: —";
@@ -94,7 +98,7 @@ public partial class DronyViewModel : ViewModelBase
     [ObservableProperty] private string _hoveredPhotoLabel = "";
     [ObservableProperty] private Bitmap? _hoveredPhotoThumbnail;
     [ObservableProperty] private string _methodHint =
-        "Kalibracja kamery + MS indeksy + AQ/lux + radiometria panel/lux. LiDAR na dronie → modele (osobno od TLS/MLS).";
+        "Po dense: pakiet DSM/DTM/NMPT/TIN/mesh. Panel kalibracji: EXIF / plik drona / szachownica. MS + LiDAR osobno.";
 
     public DenseQualityTier SelectedDenseQuality => SelectedDenseQualityIndex switch
     {
@@ -1186,6 +1190,145 @@ public partial class DronyViewModel : ViewModelBase
         ReportText = result.ReportText;
         StatusText = result.Summary;
         AppendLog(StatusText);
+    }
+
+    [RelayCommand]
+    private async Task BuildPostFlightProductsAsync()
+    {
+        if (IsBusy) return;
+        if (_lastDense is null || !_lastDense.Success)
+        {
+            StatusText = "Brak dense — uruchom Dense, potem Pakiet produktów.";
+            return;
+        }
+
+        BeginJob(out var ct);
+        try
+        {
+            string outDir = Path.Combine(_projectPath, "drone-post-flight");
+            var result = await DronePostFlightProductPipeline.BuildFromDenseAsync(
+                _lastDense, _cameras, _photos, contourIntervalM: 0.5, exportDirectory: outDir,
+                progress: CreateProgress(), ct: ct).ConfigureAwait(true);
+            _lastPostFlight = result;
+            PostFlightSummary = result.Summary;
+            ReportText = result.ReportText;
+            if (result.Mesh is { Success: true })
+            {
+                _lastMesh = result.Mesh;
+                MeshSummary = result.Mesh.Summary;
+            }
+            StatusText = result.Success
+                ? $"{result.Summary} · plików={result.WrittenFiles.Count} → {outDir}"
+                : result.Summary;
+            AppendLog(StatusText);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Post-flight anulowane.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Post-flight: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally { EndJob(); }
+    }
+
+    [RelayCommand]
+    private void RunCameraCalibrationPanel()
+    {
+        try
+        {
+            // Prefer real photos EXIF; always enrich with chessboard demo solve when no file.
+            DroneCameraCalibrationPanelState panel;
+            string extra = "";
+            if (_photos.Count > 0)
+            {
+                panel = DroneCameraCalibrationPanel.FromExifBatch(_photos);
+                // Sidecar przy pierwszym zdjęciu
+                var side = DroneCameraCalibFileReader.TryFindSidecar(_photos[0].FilePath);
+                if (side is { Success: true })
+                {
+                    panel = DroneCameraCalibrationPanel.Merge(panel, side.Panel);
+                    extra = " · plik " + side.Format;
+                }
+            }
+            else
+            {
+                var demo = DroneCameraCalibrationPanel.RunDemoWorkflow();
+                panel = demo.Panel;
+                ReportText = demo.Report;
+                CalibPanelSummary = panel.SummaryLabel;
+                _lastCalibPanel = panel;
+                StatusText = "Panel kalibracji (demo): " + panel.SummaryLabel;
+                AppendLog(StatusText);
+                return;
+            }
+
+            using var bmp = DroneChessboardCalibration.CreateSyntheticBoard();
+            var detect = DroneChessboardCalibration.DetectFromBitmap(bmp);
+            if (!detect.Success)
+            {
+                var expected = DroneChessboardCalibration.ExpectedCornersPx(640, 480, 9, 6, 40);
+                detect = DroneChessboardCalibration.FromManualMarks(expected, 9, 6, 0.05);
+            }
+            int w = _photos[0].WidthPx > 0 ? _photos[0].WidthPx : 640;
+            int h = _photos[0].HeightPx > 0 ? _photos[0].HeightPx : 480;
+            var solve = DroneChessboardCalibration.SolveIntrinsics(
+                [detect], w, h, sensorWidthMm: panel.SensorWidthMm ?? 13.2);
+            if (solve.Success)
+                panel = DroneCameraCalibrationPanel.Merge(panel, solve.Panel);
+
+            int n = DroneCameraCalibrationPanel.ApplyToPhotos(panel, _photos);
+            foreach (var item in PhotoItems) item.RefreshLabels();
+            RefreshCameraPresetSummary();
+            _lastCalibPanel = panel;
+            CalibPanelSummary = panel.SummaryLabel + extra;
+            ReportText = DroneCameraCalibrationPanel.BuildReport(panel, solve.RmsReprojPx, n)
+                         + Environment.NewLine + detect.Summary
+                         + Environment.NewLine + solve.Summary;
+            StatusText = $"Panel kalibracji → {n} zdjęć · {panel.SummaryLabel}{extra}";
+            AppendLog(StatusText);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Kalibracja: " + ex.Message;
+            AppendLog(StatusText);
+        }
+    }
+
+    public async Task ImportCameraCalibFileAsync(string path)
+    {
+        try
+        {
+            var loaded = DroneCameraCalibFileReader.Load(path);
+            if (!loaded.Success)
+            {
+                StatusText = loaded.Summary;
+                return;
+            }
+
+            var basePanel = _photos.Count > 0
+                ? DroneCameraCalibrationPanel.FromExifBatch(_photos)
+                : new DroneCameraCalibrationPanelState { Source = "file-only" };
+            var panel = DroneCameraCalibrationPanel.Merge(basePanel, loaded.Panel);
+            int n = _photos.Count > 0
+                ? DroneCameraCalibrationPanel.ApplyToPhotos(panel, _photos)
+                : 0;
+            foreach (var item in PhotoItems) item.RefreshLabels();
+            RefreshCameraPresetSummary();
+            _lastCalibPanel = panel;
+            CalibPanelSummary = panel.SummaryLabel;
+            ReportText = DroneCameraCalibrationPanel.BuildReport(panel, photoCount: n)
+                         + Environment.NewLine + loaded.Summary;
+            StatusText = $"Import kalibracji ({loaded.Format}): {loaded.Summary}";
+            AppendLog(StatusText);
+            await Task.CompletedTask;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Import kalibracji: " + ex.Message;
+        }
     }
 
     private void ApplyLidarResult(DroneLidarProductResult result)

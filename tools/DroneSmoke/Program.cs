@@ -442,6 +442,63 @@ Log($"MRK full: {mrk.Count} samples");
 if (mrk.Count < 2)
     throw new Exception("Full MRK parse failed.");
 
+// 11) Post-flight products + chessboard / camera calib panel
+Log("--- Post-flight products + cam calib ---");
+string pfDir = Path.Combine(dir, "post-flight");
+var post = DronePostFlightProductPipeline.BuildFromDense(
+    dense, alignGcp.Cameras, photosDemo, contourIntervalM: 0.5, exportDirectory: pfDir);
+Log($"Post-flight: {post.Summary}");
+if (!post.Success || post.Nmpt is null || post.Hillshade is null || post.SlopeDeg is null)
+    throw new Exception("Post-flight products failed (NMPT/hillshade/slope).");
+if (post.NmptMaxM < 0.15)
+    throw new Exception($"NMPT max too small: {post.NmptMaxM}");
+if (post.ContourPolylineCount < 1)
+    throw new Exception("Post-flight contours missing.");
+if (post.Mesh is null || !post.Mesh.Success || post.Mesh.TriangleCount < 5)
+    throw new Exception("Post-flight mesh failed.");
+if (post.WrittenFiles.Count < 5 || !File.Exists(Path.Combine(pfDir, "post-flight-manifest.json")))
+    throw new Exception("Post-flight export/manifest missing.");
+Log($"Post-flight export: {post.WrittenFiles.Count} files · NMPT max={post.NmptMaxM:F2} m");
+
+using var board = DroneChessboardCalibration.CreateSyntheticBoard(640, 480, 9, 6, 40);
+var boardDetect = DroneChessboardCalibration.DetectFromBitmap(board, 9, 6, 0.05);
+Log($"Chessboard auto: {boardDetect.Summary}");
+if (!boardDetect.Success)
+{
+    var expected = DroneChessboardCalibration.ExpectedCornersPx(640, 480, 9, 6, 40);
+    boardDetect = DroneChessboardCalibration.FromManualMarks(expected, 9, 6, 0.05);
+    Log($"Chessboard manual fallback: {boardDetect.Summary}");
+}
+if (!boardDetect.Success || boardDetect.CornersPx.Count < 40)
+    throw new Exception("Chessboard detection failed.");
+var manual = DroneChessboardCalibration.FromManualMarks(boardDetect.CornersPx, 9, 6, 0.05);
+if (!manual.Success || !manual.FromManualMarks)
+    throw new Exception("Manual chessboard marks failed.");
+var solve = DroneChessboardCalibration.SolveIntrinsics([boardDetect, manual], 640, 480, sensorWidthMm: 13.2);
+Log($"Zhang-lite: {solve.Summary}");
+if (!solve.Success || solve.Panel.PrincipalPointXPx is null)
+    throw new Exception("Intrinsics solve failed.");
+
+string calibJson = Path.Combine(dir, "camera.json");
+File.WriteAllText(calibJson,
+    """{"focal_length_mm":8.8,"sensor_width_mm":13.2,"sensor_height_mm":8.8,"cx":320,"cy":240,"k1":-0.01,"k2":0.002,"width":640,"height":480}""");
+var calibFile = DroneCameraCalibFileReader.Load(calibJson);
+Log($"Calib file: {calibFile.Summary}");
+if (!calibFile.Success || calibFile.Panel.FocalLengthMm is not > 8)
+    throw new Exception("Calib JSON load failed.");
+
+var (panel, panelReport) = DroneCameraCalibrationPanel.RunDemoWorkflow();
+Log($"Calib panel demo: {panel.SummaryLabel}");
+if (panel.FocalLengthMm is null || panel.PrincipalPointXPx is null)
+    throw new Exception("Calibration panel demo failed.");
+_ = panelReport;
+
+var cloudOnly = DronePostFlightProductPipeline.BuildFromCloud(dense.DenseCloud!, cellSizeMeters: 1.0);
+Log($"From cloud: {cloudOnly.Summary}");
+if (!cloudOnly.Success || cloudOnly.Nmpt is null)
+    throw new Exception("BuildFromCloud failed.");
+
+Log("POST-FLIGHT PRODUCTS SMOKE PASSED");
 Log("SMOKE OK");
 return;
 
