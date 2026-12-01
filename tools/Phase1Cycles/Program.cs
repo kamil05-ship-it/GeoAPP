@@ -42,13 +42,14 @@ if (Has(args, "--lio-slam-catalog"))
         return 4;
     }
 
-    // synthetic corridor cloud with mild arc — no F: required
+    // synthetic corridor cloud with mild arc — no F: required (≥3 okna LIO)
     var cloud = new PointCloudBuffer { Name = "synth_mls", ScannerKind = ScannerKind.Mls };
     cloud.EnableTimeChannel();
     var rng = new Random(42);
-    for (int i = 0; i < 12_000; i++)
+    const int synthN = 48_000;
+    for (int i = 0; i < synthN; i++)
     {
-        double t = i / 12_000.0;
+        double t = i / (double)synthN;
         double yaw = t * 0.35;
         double cx = t * 40 + Math.Cos(yaw) * 0.2;
         double cy = Math.Sin(yaw) * 8;
@@ -100,6 +101,36 @@ if (Has(args, "--lio-slam-catalog"))
     {
         Console.WriteLine("FAIL: Leica-like should use shorter keyframes than Hybrid");
         return 7;
+    }
+
+    // live GPS track → PG+GNSS soft-pull (arc pairing when times are local-relative)
+    var gps = new List<GpsTrackSample>();
+    double lat0 = 52.23, lon0 = 21.01;
+    for (int i = 0; i < 40; i++)
+    {
+        double t = i / 39.0 * 60;
+        gps.Add(new GpsTrackSample
+        {
+            TimeSeconds = t,
+            LatitudeDeg = lat0 + i * 0.00008,
+            LongitudeDeg = lon0 + Math.Sin(i * 0.15) * 0.00005,
+            AltitudeM = 110 + i * 0.02,
+            Source = "synth-gps"
+        });
+    }
+    var gpsRes = LioSlamPipeline.RunMls(
+        cloud, LioMethodId.GeoAppHybrid, SlamMethodId.PoseGraphGnssAware, null, default, gps);
+    bool sawGps = gpsRes.LogLines.Any(l =>
+        l.Contains("soft-pull", StringComparison.OrdinalIgnoreCase) ||
+        l.Contains("Umeyama GPS", StringComparison.OrdinalIgnoreCase) ||
+        l.Contains("pairing=", StringComparison.OrdinalIgnoreCase));
+    Console.WriteLine("gps-track\t" + gpsRes.Summary);
+    foreach (var line in gpsRes.LogLines.Where(l => l.Contains("GNSS", StringComparison.OrdinalIgnoreCase)))
+        Console.WriteLine("  " + line);
+    if (!sawGps)
+    {
+        Console.WriteLine("FAIL: PoseGraphGnssAware did not consume synthetic GPS track");
+        return 8;
     }
 
     Console.WriteLine("LIO_SLAM_CATALOG_OK");

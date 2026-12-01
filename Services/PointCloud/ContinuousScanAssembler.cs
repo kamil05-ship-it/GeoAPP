@@ -28,6 +28,8 @@ public static class ContinuousScanAssembler
         public bool UseImuPrior { get; set; } = true;
         /// <summary>Składaj z scan_lio_*.laz + poses.reg (referencja HDMapping).</summary>
         public bool AssembleFromHdMappingPoses { get; set; }
+        /// <summary>Opcjonalny ślad GPS dla SLAM PoseGraphGnssAware (soft-pull po Umeyamie).</summary>
+        public IReadOnlyList<GpsTrackSample>? GpsTrack { get; set; }
     }
 
     public sealed class AssembleResult
@@ -192,7 +194,7 @@ public static class ContinuousScanAssembler
             }
         }
 
-        LioSlamPipeline.ApplySlamPublic(options.Slam, windows, poseList, trajectory, log, progress, ct);
+        LioSlamPipeline.ApplySlamPublic(options.Slam, windows, poseList, trajectory, log, progress, ct, options.GpsTrack);
 
         var world = new PointCloudBuffer
         {

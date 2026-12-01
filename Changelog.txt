@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.77:
+• SLAM Pose-graph + GNSS-aware: soft-pull do żywego śladu GPS (NMEA/GPX/CSV z 0.7.17) — ENU → Umeyama → LIO
+• Wiring: Skanery „Przetwórz” + continuous assemble przekazują ślad gdy wybrano PG+GNSS* (≥3 próbki)
+• Fallback etykiet gps/gnss/rtk bez zmian; inspiracja hd_mapper (MapsHD/HDMapping)
+• Smoke: Phase1Cycles --lio-slam-catalog sprawdza konsumpcję syntetycznego GPS
+
 Nowości w wersji 0.7.76:
 • Analizy overnight Fala BA: BBox inset ring, Filter text equals, Contract to max corner, Last-char labels
 • Modelowanie CAD/MS Fala BA (+4 → 224): Clinic room, Therapy room, Scale height ×, Median FP aspect note
