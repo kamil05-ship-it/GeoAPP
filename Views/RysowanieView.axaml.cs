@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -385,5 +386,106 @@ public partial class RysowanieView : UserControl
         if (path is null) return;
         try { Vm.ExportCityJson(path); ShowStatus(Vm.StatusMessage); }
         catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void RelinkIfc_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickOpenAsync(["xml", "ifc"], "IFC re-link");
+        if (path is null) return;
+        try { Vm.RelinkIfcLite(path); ShowStatus(Vm.StatusMessage); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void ImportDxfModel_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickOpenAsync(["dxf"], "DXF↔model");
+        if (path is null) return;
+        try { Vm.ImportDxfModel(path); ShowStatus(Vm.StatusMessage); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void ExportDxfModel_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickSaveAsync("model_3dface.dxf", ["dxf"]);
+        if (path is null) return;
+        try { Vm.ExportDxfModel(path); ShowStatus(Vm.StatusMessage); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void ExportAsBuilt_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickSaveAsync("asbuilt_package", ["zip"]);
+        if (path is null) return;
+        try
+        {
+            string folder = Path.Combine(
+                Path.GetDirectoryName(path) ?? Path.GetTempPath(),
+                Path.GetFileNameWithoutExtension(path));
+            Directory.CreateDirectory(folder);
+            Vm.ExportAsBuiltPackage(folder, zip: true);
+            ShowStatus(Vm.StatusMessage);
+        }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private void AddLevel0_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        Vm.AddBimLevel("L0", 0);
+        ShowStatus(Vm.StatusMessage);
+    }
+
+    private void Extrude3_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        Vm.ExtrudeSelectedFootprint(3);
+        ShowStatus(Vm.StatusMessage);
+    }
+
+    private void QuantitySchedule_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        ShowStatus(Vm.BuildQuantityScheduleText().Split('\n').FirstOrDefault() ?? "Schedule");
+        // pełny raport w StatusMessage skrócony — szczegóły w paczce as-built
+        Vm.StatusMessage = Vm.BuildQuantityScheduleText().Replace("\r", "").Split('\n')
+            .Take(6).Aggregate((a, b) => a + " | " + b);
+        ShowStatus(Vm.StatusMessage);
+    }
+
+    private void SetSurveyFromFirstPoint_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var p = Vm.ProjectPoints.FirstOrDefault();
+        if (p is null) { ShowStatus("Brak punktów projektu."); return; }
+        double.TryParse((p.X ?? "0").Replace(',', '.'), System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out double x);
+        double.TryParse((p.Y ?? "0").Replace(',', '.'), System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out double y);
+        double.TryParse((p.H ?? "0").Replace(',', '.'), System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out double h);
+        Vm.SetSurveyPoint(x, y, h);
+        ShowStatus(Vm.StatusMessage);
+    }
+
+    private void SetProjectBaseFromOrigin_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var verts = Vm.Document.Parcels.SelectMany(p => p.Vertices)
+            .Concat(Vm.Document.Entities.SelectMany(en => en.Vertices)).ToList();
+        if (verts.Count == 0)
+        {
+            Vm.SetProjectBasePoint(0, 0, 0);
+        }
+        else
+        {
+            double cx = verts.Average(v => v.X);
+            double cy = verts.Average(v => v.Y);
+            Vm.SetProjectBasePoint(cx, cy, 0);
+        }
+        ShowStatus(Vm.StatusMessage);
     }
 }

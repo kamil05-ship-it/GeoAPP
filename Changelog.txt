@@ -1,3 +1,13 @@
+Nowości w wersji 0.7.8:
+• Faza 8 — wymiana branżowa + BIM-lite deepen (IFC-lite / LandXML / DXF↔model)
+• Poziomy (IfcBuildingStorey), bryły extrude/wall/slab, rooms z poligonu, quantity schedule
+• Kotwy CRS: Survey Point + Project Base Point (IFC + LandXML CoordinateSystem)
+• IFC re-link/refresh (zachowanie Id po GlobalId), eksport modelu ze storey/wall/slab
+• DXF↔model: TIN/bryły jako 3DFACE ASCII; paczka as-built (IFC+LandXML+DXF+CSV+raport)
+• Archiwum exchange/bim-lite.json; UI Relink/DXF 3D/As-built + Level/Extrude/Schedule
+• Smoke tools/ExchangeSmoke rozszerzony
+
+
 Nowości w wersji 0.7.7:
 • Faza 7 — photogrammetry/mesh deepen (Metashape-inspired, własny C# Avalonia)
 • Dense quality tiers: Preview / Medium / High (komórka, max siatka, minViews, confidence)

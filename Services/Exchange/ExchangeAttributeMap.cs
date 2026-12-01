@@ -13,7 +13,10 @@ public static class ExchangeAttributeMap
       ["LayerName"] = "Pset_GeoAPP.Layer",
       ["CrsCode"] = "Pset_GeoAPP.Crs",
       ["HeightSystem"] = "Pset_GeoAPP.HeightSystem",
-      ["SurveyPointCode"] = "Pset_GeoAPP.SurveyCode"
+      ["SurveyPointCode"] = "Pset_GeoAPP.SurveyCode",
+      ["LevelName"] = "Pset_GeoAPP.Level",
+      ["SolidKind"] = "Pset_GeoAPP.SolidKind",
+      ["RoomName"] = "Pset_GeoAPP.RoomName"
   };
 
   public static readonly IReadOnlyDictionary<string, string> IfcToGeoApp = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)

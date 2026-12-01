@@ -246,6 +246,25 @@ public static class ProjectArchiveStore
         WriteArchive(projectPath, entries);
     }
 
+    public static Models.Exchange.BimLiteDocument ReadBimLiteDocument(string projectPath)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        if (!entries.TryGetValue(Exchange.BimLiteStore.EntryName, out byte[]? content) || content.Length == 0)
+            return new Models.Exchange.BimLiteDocument();
+        return Exchange.BimLiteStore.Deserialize(content);
+    }
+
+    public static void SaveBimLiteDocument(string projectPath, Models.Exchange.BimLiteDocument doc)
+    {
+        if (string.IsNullOrWhiteSpace(projectPath) || !File.Exists(projectPath))
+            throw new FileNotFoundException("Brak otwartego pliku projektu (.prj).", projectPath);
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        entries[Exchange.BimLiteStore.EntryName] = Exchange.BimLiteStore.Serialize(doc);
+        WriteArchive(projectPath, entries);
+    }
+
     public static ProjectScanIndex ReadScanIndex(string projectPath)
     {
         Dictionary<string, byte[]> entries = ReadEntries(projectPath);

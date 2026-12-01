@@ -282,6 +282,7 @@ public partial class RysowanieViewModel : ViewModelBase
         _projectPath = projectPath ?? "";
         LoadFromProject();
         SyncProjectPoints();
+        LoadBimLiteFromProject();
         RebuildLayerItems();
         FitToContent();
         ToolMode = MapToolMode.Select;
