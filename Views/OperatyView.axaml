@@ -161,8 +161,48 @@
                                         <TextBlock Text="PODGiK" FontSize="10" Foreground="#CE93D8" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="80" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ApplySelectedPodgikOfficeCommand}"
+                                        ToolTip.Tip="Przypisz wybrany ośrodek PODGiK + listę dokumentów">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🏛" FontSize="18" HorizontalAlignment="Center" Foreground="#B39DDB"/>
+                                        <TextBlock Text="Ośrodek" FontSize="10" Foreground="#B39DDB" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="80" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding InsertEwidencjaFillInCommand}"
+                                        ToolTip.Tip="Wstaw dane ewidencyjne (obręb / działka / KW)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="№" FontSize="18" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Ewidencja" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="80" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ComposeTitlePageTocStampsCommand}"
+                                        ToolTip.Tip="Strona tytułowa + spis treści + miejsca pieczątek">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📑" FontSize="18" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="Tytuł/TOC" FontSize="10" Foreground="#FFE082" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="80" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding GenerateStakingSketchCommand}"
+                                        ToolTip.Tip="Szkic tyczenia (punkty + osie)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⌖" FontSize="18" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="Tyczenie" FontSize="10" Foreground="#EF9A9A" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="96" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ComposeAsBuiltMapCommand}"
+                                        ToolTip.Tip="Mapa powykonawcza + szafury ewMAPA-like">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▦" FontSize="18" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Powykon.+sz." FontSize="10" Foreground="#A5D6A7" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="PODGiK / szkic" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="PODGiK / ewidencja / mapy" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -221,6 +261,16 @@
                         <TextBlock Text="Nowy operat" Foreground="White" FontWeight="Bold" Margin="0,8,0,0"/>
                         <TextBlock Text="Zakres PODGiK" Foreground="Gray" FontSize="11"/>
                         <ComboBox ItemsSource="{Binding ZakresOptions}" SelectedItem="{Binding SelectedZakres}" Width="240"/>
+                        <TextBlock Text="Ośrodek PODGiK" Foreground="Gray" FontSize="11"/>
+                        <ComboBox ItemsSource="{Binding PodgikOfficeOptions}" SelectedItem="{Binding SelectedPodgikOffice}" Width="240"/>
+                        <TextBlock Text="{Binding PodgikDocumentsText}" Foreground="#90A4AE" FontSize="10" TextWrapping="Wrap" MaxHeight="120"/>
+                        <TextBlock Text="Ewidencja (obręb / działka / KW)" Foreground="Gray" FontSize="11" Margin="0,6,0,0"/>
+                        <TextBox Text="{Binding EwidencjaPowiat}" Width="240" PlaceholderText="powiat"/>
+                        <TextBox Text="{Binding EwidencjaGmina}" Width="240" PlaceholderText="gmina"/>
+                        <TextBox Text="{Binding EwidencjaObreb}" Width="240" PlaceholderText="obręb"/>
+                        <TextBox Text="{Binding EwidencjaDzialka}" Width="240" PlaceholderText="nr działki"/>
+                        <TextBox Text="{Binding EwidencjaKw}" Width="240" PlaceholderText="KW"/>
+                        <TextBox Text="{Binding EwidencjaMiejscowosc}" Width="240" PlaceholderText="miejscowość"/>
                         <TextBlock Text="Typ" Foreground="Gray" FontSize="11"/>
                         <ComboBox ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding SelectedType}" Width="240"/>
                         <TextBlock Text="Tytuł" Foreground="Gray" FontSize="11"/>

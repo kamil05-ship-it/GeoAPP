@@ -1,3 +1,10 @@
+Nowości w wersji 0.7.23:
+• Operaty: wybór ośrodka PODGiK (powiat/miejski) + listy dokumentów do pobrania/zamówienia
+• Helpery ewidencji PL: obręby, numery działek, powiat/gmina/jednostka, placeholdery KW/miejscowości
+• Sprawozdanie: strona tytułowa + spis treści + miejsca pieczątek (SVG)
+• Szkic tyczenia; mapa powykonawcza z szafurami (ewMAPA-like lite w Rysowaniu)
+• UI Operaty: Ośrodek · Ewidencja · Tytuł/TOC · Tyczenie · Powykon.+sz.; smoke rozszerzony
+
 Nowości w wersji 0.7.22:
 • Analizy overnight QGIS-parity: siatka heksagonalna, TRI (ruggedness), linie hub, podział liniami
 • Affine (przesuń/obróć/skala), otoczka wypukła, min. okrąg opisany, poligon↔linie, skrzyżowania, granica, odwróć linie

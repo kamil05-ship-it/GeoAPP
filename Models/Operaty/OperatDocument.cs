@@ -85,6 +85,13 @@ public sealed class OperatDocument
     /// <summary>Kody obecnych elementów paczki (z walidacji / generatora).</summary>
     public List<string> PackageItemCodes { get; set; } = new();
 
+    /// <summary>Wybrany ośrodek PODGiK (katalog lokalny).</summary>
+    public string PodgikOfficeId { get; set; } = "";
+    public string PodgikOfficeName { get; set; } = "";
+
+    /// <summary>Dane ewidencyjne fill-in (obręb / działka / KW / …).</summary>
+    public OperatEwidencjaIds Ewidencja { get; set; } = new();
+
     // Mapa / kompozycja (metadane z Rysowania)
     public string MapScale { get; set; } = "1:500";
     public string MapFrameNote { get; set; } = "";
