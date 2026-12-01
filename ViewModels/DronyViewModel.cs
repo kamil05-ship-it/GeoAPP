@@ -42,11 +42,12 @@ public partial class DronyViewModel : ViewModelBase
     {
         "Preview", "Medium", "High"
     };
+    public ObservableCollection<DroneCameraPreset> KnownCameraPresets { get; } = new();
 
     public Action? RequestViewportRefresh { get; set; }
     public Func<PointCloudRenderEngine?>? GetEngine { get; set; }
 
-    [ObservableProperty] private string _statusText = "Drony 0.4.4 — quality tiers / mesh cleanup / atlas / GCP residuals / chunks.";
+    [ObservableProperty] private string _statusText = "Drony — import EXIF/GNSS + preset kalibracji kamery.";
     [ObservableProperty] private double _jobProgress;
     [ObservableProperty] private string _jobProgressText = "";
     [ObservableProperty] private bool _isBusy;
@@ -61,10 +62,12 @@ public partial class DronyViewModel : ViewModelBase
     [ObservableProperty] private string _chunkSummary = "";
     [ObservableProperty] private string _reportText = "";
     [ObservableProperty] private string _sessionSummary = "Brak sesji";
+    [ObservableProperty] private string _cameraPresetSummary = "Kamera: —";
     [ObservableProperty] private int _photoCount;
     [ObservableProperty] private int _gnssCount;
     [ObservableProperty] private int _exifCount;
     [ObservableProperty] private int _gcpCount;
+    [ObservableProperty] private int _presetHitCount;
     [ObservableProperty] private string _obsGcpId = "";
     [ObservableProperty] private string _obsPhotoName = "";
     [ObservableProperty] private string _obsU = "";
@@ -73,8 +76,9 @@ public partial class DronyViewModel : ViewModelBase
     [ObservableProperty] private string _planHeight = "90";
     [ObservableProperty] private string _planAlt = "80";
     [ObservableProperty] private int _selectedDenseQualityIndex = 1;
+    [ObservableProperty] private int _selectedCameraPresetIndex;
     [ObservableProperty] private string _methodHint =
-        "Faza 7: dense Preview/Medium/High · mesh cleanup + texture atlas · raport residuali GCP · multi-chunk merge-lite.";
+        "Kalibracja kamery z EXIF/XMP + katalog presetów (DJI/Autel/Skydio/Parrot/senseFly/Wingtra/MicaSense…). Skaner LiDAR = osobny model.";
 
     public DenseQualityTier SelectedDenseQuality => SelectedDenseQualityIndex switch
     {
@@ -83,9 +87,16 @@ public partial class DronyViewModel : ViewModelBase
         _ => DenseQualityTier.Medium
     };
 
+    public DroneCameraPreset? SelectedCameraPreset =>
+        SelectedCameraPresetIndex >= 0 && SelectedCameraPresetIndex < KnownCameraPresets.Count
+            ? KnownCameraPresets[SelectedCameraPresetIndex]
+            : null;
+
     public DronyViewModel(string? projectPath = null)
     {
         _projectPath = projectPath ?? "";
+        foreach (var p in DroneCameraPresetCatalog.All)
+            KnownCameraPresets.Add(p);
         if (!string.IsNullOrWhiteSpace(_projectPath) && File.Exists(_projectPath))
         {
             try
@@ -152,7 +163,8 @@ public partial class DronyViewModel : ViewModelBase
             var photos = await DronePhotoImporter.ImportAsync(paths, progress, ct).ConfigureAwait(true);
             ct.ThrowIfCancellationRequested();
             SetPhotos(photos);
-            StatusText = $"Import: {photos.Count} zdjęć · EXIF={ExifCount} · GNSS={GnssCount}.";
+            StatusText =
+                $"Import: {photos.Count} zdjęć · EXIF={ExifCount} · GNSS={GnssCount} · preset={PresetHitCount} · {CameraPresetSummary}";
             AppendLog(StatusText);
         }
         catch (OperationCanceledException)
@@ -366,8 +378,9 @@ public partial class DronyViewModel : ViewModelBase
             var result = await PhotogrammetryAligner.AlignAsync(_photos, progress, ct).ConfigureAwait(true);
             ct.ThrowIfCancellationRequested();
             ApplyAlignment(result);
+            RefreshCameraPresetSummary();
             StatusText = result.Success
-                ? $"Wyrównanie OK — {result.AlignedPhotoCount}/{result.PhotoCount} kamer, sparse={result.SparsePointCount}."
+                ? $"Wyrównanie OK — {result.AlignedPhotoCount}/{result.PhotoCount} kamer, sparse={result.SparsePointCount}. {CameraPresetSummary}"
                 : "Wyrównanie nieudane — zobacz raport.";
             AppendLog(StatusText);
         }
@@ -826,6 +839,9 @@ public partial class DronyViewModel : ViewModelBase
                 };
                 session.Footprints = new List<DronePhotoFootprint>(_footprints);
             }
+            session.CameraPresetId = DominantPresetId();
+            session.CameraPresetName = SelectedCameraPreset?.DisplayName
+                ?? _photos.FirstOrDefault(p => p.CameraPresetId == session.CameraPresetId)?.CameraPresetName;
             DroneFlightSessionStore.Save(_projectPath, session);
             SessionSummary = $"Zapisano · {session.Photos.Count} zdjęć · GCP={session.Gcps.Count} · {_projectPath}";
             StatusText = "Sesja nalotu zapisana w archiwum projektu (drone-flight.json).";
@@ -838,6 +854,39 @@ public partial class DronyViewModel : ViewModelBase
         }
     }
 
+    [RelayCommand]
+    private void ApplySelectedCameraPreset()
+    {
+        var preset = SelectedCameraPreset;
+        if (preset is null)
+        {
+            StatusText = "Wybierz preset kamery z listy.";
+            return;
+        }
+
+        var targets = PhotoItems.Where(p => p.IsSelected).Select(p => p.Photo).ToList();
+        if (targets.Count == 0)
+            targets = _photos.ToList();
+        if (targets.Count == 0)
+        {
+            StatusText = "Brak zdjęć — najpierw import.";
+            return;
+        }
+
+        foreach (var photo in targets)
+        {
+            photo.CalibrationManuallyOverridden = false;
+            DroneCameraPresetDetector.ApplyCalibration(photo, preset, forceOverwrite: true);
+            photo.CalibrationManuallyOverridden = true;
+        }
+
+        foreach (var item in PhotoItems)
+            item.RefreshLabels();
+        RefreshCameraPresetSummary();
+        StatusText = $"Zastosowano preset „{preset.DisplayName}” do {targets.Count} zdjęć (nadpisanie ręczne).";
+        AppendLog(StatusText);
+    }
+
     private void SetPhotos(List<DronePhoto> photos)
     {
         _photos = photos;
@@ -845,7 +894,10 @@ public partial class DronyViewModel : ViewModelBase
         foreach (var p in photos)
             PhotoItems.Add(new DronePhotoItem(p));
         RefreshCounts();
-        SessionSummary = $"{PhotoCount} zdjęć · EXIF={ExifCount} · GNSS={GnssCount} · GCP={GcpCount}";
+        RefreshCameraPresetSummary();
+        SelectPresetInCombo(DominantPresetId());
+        SessionSummary =
+            $"{PhotoCount} zdjęć · EXIF={ExifCount} · GNSS={GnssCount} · GCP={GcpCount} · preset={PresetHitCount}";
     }
 
     private void SetGcps(List<DroneGcp> gcps)
@@ -896,6 +948,57 @@ public partial class DronyViewModel : ViewModelBase
         ExifCount = _photos.Count(p => p.HasExif);
         GnssCount = _photos.Count(p => p.HasGnss);
         GcpCount = _gcps.Count;
+        PresetHitCount = _photos.Count(p => !string.IsNullOrWhiteSpace(p.CameraPresetId));
+    }
+
+    private string? DominantPresetId()
+    {
+        return _photos
+            .Where(p => !string.IsNullOrWhiteSpace(p.CameraPresetId))
+            .GroupBy(p => p.CameraPresetId!, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count())
+            .Select(g => g.Key)
+            .FirstOrDefault();
+    }
+
+    private void SelectPresetInCombo(string? presetId)
+    {
+        if (string.IsNullOrWhiteSpace(presetId)) return;
+        for (int i = 0; i < KnownCameraPresets.Count; i++)
+        {
+            if (KnownCameraPresets[i].Id.Equals(presetId, StringComparison.OrdinalIgnoreCase))
+            {
+                SelectedCameraPresetIndex = i;
+                return;
+            }
+        }
+    }
+
+    private void RefreshCameraPresetSummary()
+    {
+        var withPreset = _photos.Where(p => !string.IsNullOrWhiteSpace(p.CameraPresetId)).ToList();
+        PresetHitCount = withPreset.Count;
+        if (withPreset.Count == 0)
+        {
+            CameraPresetSummary = "Kamera: nierozpoznana (wybierz z listy)";
+            return;
+        }
+
+        var top = withPreset
+            .GroupBy(p => p.CameraPresetName ?? p.CameraPresetId!)
+            .OrderByDescending(g => g.Count())
+            .First();
+        int ms = _photos.Count(p => p.ImagingKind == DroneImagingKind.Multispectral);
+        int aq = _photos.Sum(p => p.AuxiliarySensors.Count(a => a.Kind == DroneAuxiliarySensorKind.AirQuality));
+        var sample = top.First();
+        string calib =
+            sample.FocalLengthMm is double f && sample.SensorWidthMm is double sw
+                ? $"f={f:0.##} mm · sensor {sw:0.##} mm"
+                : "kalibracja";
+        string extra = "";
+        if (ms > 0) extra += $" · MS={ms}";
+        if (aq > 0) extra += $" · AQ hits={aq}";
+        CameraPresetSummary = $"Kamera: {top.Key} ({top.Count()}/{_photos.Count}) · {calib}{extra}";
     }
 
     private void ApplyAlignment(DroneAlignmentResult result)
@@ -973,6 +1076,8 @@ public partial class DronyViewModel : ViewModelBase
             var cloud = PhotogrammetryAligner.ToSparseCloud(session.SparsePoints, "session-sparse");
             _ = ShowSparseAsync(cloud);
         }
+        RefreshCameraPresetSummary();
+        SelectPresetInCombo(session.CameraPresetId ?? DominantPresetId());
         SessionSummary =
             $"Sesja: {session.Name} · {session.Photos.Count} zdjęć · GCP={session.Gcps.Count} · {session.UpdatedAt:g}";
     }

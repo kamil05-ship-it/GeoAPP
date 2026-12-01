@@ -1,3 +1,13 @@
+Nowości w wersji 0.7.10:
+• Drony: detekcja presetu kalibracji kamery z EXIF/XMP/Make·Model (ogniskowa, sensor, pixel pitch, principal point, stuby Brown–Conrady, rolling shutter / GSD)
+• Katalog kamer RGB: DJI (P4P/RTK, Mavic 2/3, Air 2S, Mini, Zenmuse P1/X7…), Autel, Skydio, Parrot Anafi, senseFly S.O.D.A./Aeria X, Wingtra
+• Multispectral: MicaSense RedEdge/Altum, Parrot Sequoia+, DJI P4M / Mavic 3M, Sentera 6X, SlantRange
+• Detekcja air-quality z EXIF/XMP + sidecar/mission (Sniffer4D / Scentroid / PM / gazy) — osobno od skanerów LiDAR
+• UI Drony: wykryty preset przy imporcie/wyrównaniu, lista znanych presetów, ręczne nadpisanie kalibracji
+• Smoke tools/DroneSmoke: katalog + match FC6310/RedEdge/Sequoia/Wingtra + AQ sidecar
+• Uwaga: preset skanera LiDAR = osobny model — poza tym PR
+
+
 Nowości w wersji 0.7.2:
 • Faza 3 audyt: macierze Obliczenia↔WinKalk/C-Geo oraz Rysowanie↔ewMAPA (docs w store projektu)
 • P0 Obliczenia: krzywizna+refrakcja k w redukcji odległości (protokół + pole UI)

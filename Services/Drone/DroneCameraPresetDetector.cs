@@ -1,0 +1,448 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using GeoAPP.Models.Drone;
+using MetadataExtractor;
+using MetadataExtractor.Formats.Exif;
+using MetadataExtractor.Formats.Xmp;
+using XmpCore;
+
+namespace GeoAPP.Services.Drone;
+
+/// <summary>
+/// Detekcja presetu kalibracji kamery z Make/Model/Lens/XMP (+ opcjonalnie sidecar).
+/// Multispectral (MicaSense, Sequoia, DJI MS…) jest częścią katalogu kamer.
+/// Sensory AQ — osobny wynik (<see cref="DroneAuxiliarySensorHit"/>), nie skaner LiDAR.
+/// </summary>
+public static class DroneCameraPresetDetector
+{
+    /// <summary>
+    /// Dopasuj preset do metadanych zdjęcia (bez mutacji). Preferuj dłuższe / bardziej specyficzne tokeny.
+    /// </summary>
+    public static DroneCameraPreset? Match(
+        string? make,
+        string? model,
+        string? lensModel = null,
+        string? xmpCameraModel = null,
+        DroneImagingKind? preferKind = null)
+    {
+        string hay = Normalize($"{make} {model} {lensModel} {xmpCameraModel}");
+        if (string.IsNullOrWhiteSpace(hay)) return null;
+
+        DroneCameraPreset? best = null;
+        int bestScore = 0;
+        foreach (var preset in DroneCameraPresetCatalog.All)
+        {
+            if (preferKind is DroneImagingKind kind && preset.ImagingKind != kind)
+            {
+                // nadal pozwól na match, ale z niższym priorytetem jeśli kind znany z XMP
+            }
+
+            int score = 0;
+            foreach (string token in preset.MatchTokens)
+            {
+                string t = Normalize(token);
+                if (t.Length == 0) continue;
+                if (hay.Contains(t, StringComparison.Ordinal))
+                    score = Math.Max(score, 10 + t.Length + (preset.ImagingKind == DroneImagingKind.Multispectral ? 5 : 0));
+            }
+
+            // Vendor hint
+            if (!string.IsNullOrWhiteSpace(preset.Vendor)
+                && hay.Contains(Normalize(preset.Vendor), StringComparison.Ordinal))
+                score += 2;
+
+            if (preferKind is DroneImagingKind pref && preset.ImagingKind == pref)
+                score += 8;
+
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = preset;
+            }
+        }
+
+        return bestScore >= 10 ? best : null;
+    }
+
+    /// <summary>
+    /// Zastosuj kalibrację z presetu do zdjęcia.
+    /// EXIF focal zachowujemy jeśli obecne; sensor/pitch/PP/distortion/RS uzupełniamy z presetu.
+    /// </summary>
+    public static void ApplyCalibration(
+        DronePhoto photo,
+        DroneCameraPreset preset,
+        bool forceOverwrite = false)
+    {
+        if (photo.CalibrationManuallyOverridden && !forceOverwrite)
+            return;
+
+        photo.CameraPresetId = preset.Id;
+        photo.CameraPresetName = preset.DisplayName;
+        photo.ImagingKind = preset.ImagingKind;
+        photo.CalibrationFromPreset = true;
+        if (!string.IsNullOrWhiteSpace(preset.BandSummary))
+            photo.BandSummary = preset.BandSummary;
+
+        if (forceOverwrite || photo.FocalLengthMm is null or <= 0)
+        {
+            if (preset.FocalLengthMm is > 0)
+                photo.FocalLengthMm = preset.FocalLengthMm;
+        }
+        if (forceOverwrite || photo.FocalLength35mm is null or <= 0)
+        {
+            if (preset.FocalLength35mm is > 0)
+                photo.FocalLength35mm = preset.FocalLength35mm;
+        }
+
+        // Sensor size: preferuj katalog nad estymacją z 35mm equiv
+        if (forceOverwrite || photo.SensorWidthMm is null or <= 0 || ShouldReplaceEstimatedSensor(photo, preset))
+        {
+            if (preset.SensorWidthMm is > 0)
+                photo.SensorWidthMm = preset.SensorWidthMm;
+            if (preset.SensorHeightMm is > 0)
+                photo.SensorHeightMm = preset.SensorHeightMm;
+        }
+        else if (photo.SensorHeightMm is null or <= 0 && preset.SensorHeightMm is > 0)
+        {
+            photo.SensorHeightMm = preset.SensorHeightMm;
+        }
+
+        if (forceOverwrite || photo.PixelPitchUm is null or <= 0)
+        {
+            if (preset.PixelPitchUm is > 0)
+                photo.PixelPitchUm = preset.PixelPitchUm;
+            else if (preset.SensorWidthMm is > 0 && (photo.WidthPx > 0 || preset.DefaultWidthPx is > 0))
+            {
+                int w = photo.WidthPx > 0 ? photo.WidthPx : preset.DefaultWidthPx!.Value;
+                photo.PixelPitchUm = preset.SensorWidthMm.Value * 1000.0 / w;
+            }
+        }
+
+        if (forceOverwrite || photo.PrincipalPointXPx is null)
+        {
+            double cx = (photo.WidthPx > 0 ? photo.WidthPx : preset.DefaultWidthPx ?? 0) * 0.5
+                        + preset.PrincipalPointOffsetXPx;
+            if (cx > 0) photo.PrincipalPointXPx = cx;
+        }
+        if (forceOverwrite || photo.PrincipalPointYPx is null)
+        {
+            double cy = (photo.HeightPx > 0 ? photo.HeightPx : preset.DefaultHeightPx ?? 0) * 0.5
+                        + preset.PrincipalPointOffsetYPx;
+            if (cy > 0) photo.PrincipalPointYPx = cy;
+        }
+
+        photo.DistortionModel = preset.DistortionModel;
+        if (forceOverwrite || photo.DistortionK1 is null) photo.DistortionK1 = preset.K1;
+        if (forceOverwrite || photo.DistortionK2 is null) photo.DistortionK2 = preset.K2;
+        if (forceOverwrite || photo.DistortionK3 is null) photo.DistortionK3 = preset.K3;
+        if (forceOverwrite || photo.DistortionP1 is null) photo.DistortionP1 = preset.P1;
+        if (forceOverwrite || photo.DistortionP2 is null) photo.DistortionP2 = preset.P2;
+
+        if (forceOverwrite || photo.RollingShutter is null)
+            photo.RollingShutter = preset.RollingShutter;
+        if (forceOverwrite || photo.RollingShutterReadoutMs is null)
+            photo.RollingShutterReadoutMs = preset.RollingShutterReadoutMs;
+
+        if (photo.WidthPx <= 0 && preset.DefaultWidthPx is > 0)
+            photo.WidthPx = preset.DefaultWidthPx.Value;
+        if (photo.HeightPx <= 0 && preset.DefaultHeightPx is > 0)
+            photo.HeightPx = preset.DefaultHeightPx.Value;
+    }
+
+    /// <summary>
+    /// Pełna detekcja + aplikacja na zdjęciu (po odczycie EXIF/XMP directories).
+    /// </summary>
+    public static DroneCameraPreset? DetectAndApply(
+        DronePhoto photo,
+        IReadOnlyList<MetadataExtractor.Directory>? directories = null,
+        bool forceOverwrite = false)
+    {
+        if (directories is not null)
+            EnrichFromXmp(directories, photo);
+
+        DroneImagingKind? prefer = null;
+        if (photo.ImagingKind == DroneImagingKind.Multispectral)
+            prefer = DroneImagingKind.Multispectral;
+        else if (LooksMultispectral(photo))
+            prefer = DroneImagingKind.Multispectral;
+
+        var preset = Match(photo.Make, photo.Model, photo.LensModel, photo.XmpCameraModel, prefer);
+        if (preset is null && directories is not null)
+        {
+            // Soft fallback: szukaj tokenów w surowym XMP dump
+            string blob = CollectXmpBlob(directories);
+            if (!string.IsNullOrWhiteSpace(blob))
+                preset = Match(photo.Make, blob, photo.LensModel, photo.XmpCameraModel, prefer);
+        }
+
+        if (preset is not null)
+            ApplyCalibration(photo, preset, forceOverwrite);
+
+        // Sensory pomocnicze (AQ) — nie mylić ze skanerem
+        var aux = DetectAuxiliarySensors(photo, directories, photo.FilePath);
+        if (aux.Count > 0)
+        {
+            photo.AuxiliarySensors = aux;
+        }
+
+        return preset;
+    }
+
+    public static List<DroneAuxiliarySensorHit> DetectAuxiliarySensors(
+        DronePhoto photo,
+        IReadOnlyList<MetadataExtractor.Directory>? directories,
+        string? filePath)
+    {
+        var hits = new List<DroneAuxiliarySensorHit>();
+        string hay = Normalize($"{photo.Make} {photo.Model} {photo.LensModel} {photo.XmpCameraModel}");
+        string xmp = directories is null ? "" : CollectXmpBlob(directories);
+        string all = Normalize(hay + " " + xmp);
+
+        TryAddAq(hits, all, "sniffer4d", "Sniffer4D air quality", "EXIF/XMP");
+        TryAddAq(hits, all, "scentroid", "Scentroid air quality", "EXIF/XMP");
+        TryAddAq(hits, all, "air quality", "Air quality payload", "EXIF/XMP");
+        TryAddAq(hits, all, "airquality", "Air quality payload", "EXIF/XMP");
+        TryAddAq(hits, all, "aq sensor", "Air quality sensor", "EXIF/XMP");
+        TryAddAq(hits, all, "gas sensor", "Gas sensor payload", "EXIF/XMP");
+        TryAddAq(hits, all, "multipler", "DJI/partner AQ (Multipler)", "EXIF/XMP");
+        TryAddAq(hits, all, "pm2.5", "Particulate matter (PM2.5)", "EXIF/XMP");
+        TryAddAq(hits, all, "pm10", "Particulate matter (PM10)", "EXIF/XMP");
+
+        // Sidecar / mission metadata obok pliku
+        if (!string.IsNullOrWhiteSpace(filePath))
+            ScanSidecars(filePath, hits);
+
+        return hits
+            .GroupBy(h => h.Id, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.First())
+            .ToList();
+    }
+
+    public static double EstimateGsdCm(DronePhoto photo, double altitudeAglM)
+    {
+        if (altitudeAglM <= 0) return 0;
+        if (photo.PixelPitchUm is > 0 && photo.FocalLengthMm is > 0)
+        {
+            // GSD [cm] = (pixel_mm * H) / f * 100
+            double pixelMm = photo.PixelPitchUm.Value / 1000.0;
+            return pixelMm * altitudeAglM / photo.FocalLengthMm.Value * 100.0;
+        }
+        if (photo.SensorWidthMm is > 0 && photo.WidthPx > 0 && photo.FocalLengthMm is > 0)
+        {
+            double pixelMm = photo.SensorWidthMm.Value / photo.WidthPx;
+            return pixelMm * altitudeAglM / photo.FocalLengthMm.Value * 100.0;
+        }
+        return 0;
+    }
+
+    private static bool ShouldReplaceEstimatedSensor(DronePhoto photo, DroneCameraPreset preset)
+    {
+        // ExifGnssReader ustawia fallback 13.2 mm — jeśli mamy konkretny preset, nadpisz.
+        if (preset.SensorWidthMm is not > 0) return false;
+        if (photo.SensorWidthMm is null) return true;
+        // Jeśli szerokość sensora wygląda na domyślny 1" fallback przy innym modelu — zamień.
+        if (Math.Abs(photo.SensorWidthMm.Value - 13.2) < 0.05
+            && Math.Abs(preset.SensorWidthMm.Value - 13.2) > 0.2)
+            return true;
+        return false;
+    }
+
+    private static bool LooksMultispectral(DronePhoto photo)
+    {
+        string hay = Normalize($"{photo.Make} {photo.Model} {photo.LensModel} {photo.XmpCameraModel} {photo.FileName}");
+        return hay.Contains("rededge", StringComparison.Ordinal)
+               || hay.Contains("sequoia", StringComparison.Ordinal)
+               || hay.Contains("micasense", StringComparison.Ordinal)
+               || hay.Contains("multispectral", StringComparison.Ordinal)
+               || hay.Contains("altum", StringComparison.Ordinal)
+               || hay.Contains("slantrange", StringComparison.Ordinal)
+               || hay.Contains("sentera", StringComparison.Ordinal)
+               || Regex.IsMatch(hay, @"\b(nir|rededge|re_|_nir|_red)\b");
+    }
+
+    private static void EnrichFromXmp(IReadOnlyList<MetadataExtractor.Directory> directories, DronePhoto photo)
+    {
+        foreach (var dir in directories.OfType<XmpDirectory>())
+        {
+            try
+            {
+                var xmp = dir.XmpMeta;
+                if (xmp is null) continue;
+
+                string? cam = TryXmp(xmp, "http://www.dji.com/drone-dji/1.0/", "CameraSerial")
+                              ?? TryXmp(xmp, "http://www.dji.com/drone-dji/1.0/", "DroneModel")
+                              ?? TryXmp(xmp, "http://ns.adobe.com/tiff/1.0/", "Model")
+                              ?? TryXmp(xmp, "http://ns.adobe.com/exif/1.0/", "LensModel");
+                if (!string.IsNullOrWhiteSpace(cam) && string.IsNullOrWhiteSpace(photo.XmpCameraModel))
+                    photo.XmpCameraModel = cam.Trim();
+
+                string? lens = TryXmp(xmp, "http://ns.adobe.com/exif/1.0/", "LensModel")
+                               ?? TryXmp(xmp, "http://ns.adobe.com/exifEX/1.0/", "LensModel");
+                if (!string.IsNullOrWhiteSpace(lens) && string.IsNullOrWhiteSpace(photo.LensModel))
+                    photo.LensModel = lens.Trim();
+
+                // Multispectral hints from XMP
+                string blob = CollectXmpBlob(directories);
+                if (LooksMultispectral(new DronePhoto
+                    {
+                        Make = photo.Make,
+                        Model = photo.Model,
+                        XmpCameraModel = blob
+                    }))
+                {
+                    photo.ImagingKind = DroneImagingKind.Multispectral;
+                }
+            }
+            catch
+            {
+                // XMP opcjonalne
+            }
+        }
+
+        var subIfd = directories.OfType<ExifSubIfdDirectory>().FirstOrDefault();
+        if (subIfd is not null && string.IsNullOrWhiteSpace(photo.LensModel))
+        {
+            try
+            {
+                photo.LensModel = subIfd.GetDescription(ExifDirectoryBase.TagLensModel)?.Trim();
+            }
+            catch
+            {
+                // ignore
+            }
+        }
+    }
+
+    private static string CollectXmpBlob(IReadOnlyList<MetadataExtractor.Directory> directories)
+    {
+        var sb = new StringBuilder();
+        foreach (var dir in directories.OfType<XmpDirectory>())
+        {
+            try
+            {
+                if (dir.XmpMeta is null) continue;
+                foreach (var prop in dir.GetXmpProperties())
+                    sb.Append(' ').Append(prop.Key).Append('=').Append(prop.Value);
+            }
+            catch
+            {
+                // ignore
+            }
+        }
+        return sb.ToString();
+    }
+
+    private static string? TryXmp(IXmpMeta xmp, string ns, string prop)
+    {
+        try { return xmp.GetPropertyString(ns, prop); }
+        catch { return null; }
+    }
+
+    private static void TryAddAq(List<DroneAuxiliarySensorHit> hits, string hay, string token, string name, string source)
+    {
+        string t = Normalize(token);
+        if (t.Length == 0 || !hay.Contains(t, StringComparison.Ordinal)) return;
+        hits.Add(new DroneAuxiliarySensorHit
+        {
+            Id = "aq-" + t.Replace(' ', '-'),
+            DisplayName = name,
+            Kind = DroneAuxiliarySensorKind.AirQuality,
+            Source = source,
+            Detail = token
+        });
+    }
+
+    private static void ScanSidecars(string imagePath, List<DroneAuxiliarySensorHit> hits)
+    {
+        try
+        {
+            string? dir = Path.GetDirectoryName(imagePath);
+            string stem = Path.GetFileNameWithoutExtension(imagePath);
+            if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(stem)) return;
+
+            string[] candidates =
+            [
+                Path.Combine(dir, stem + "_aq.json"),
+                Path.Combine(dir, stem + ".aq.json"),
+                Path.Combine(dir, stem + "_airquality.csv"),
+                Path.Combine(dir, "mission.json"),
+                Path.Combine(dir, "flight_log.json"),
+                Path.Combine(dir, "sensors.json")
+            ];
+
+            foreach (string path in candidates)
+            {
+                if (!File.Exists(path)) continue;
+                string text;
+                try
+                {
+                    text = File.ReadAllText(path);
+                    if (text.Length > 512_000) text = text[..512_000];
+                }
+                catch
+                {
+                    continue;
+                }
+
+                string n = Normalize(text);
+                if (n.Contains("pm2.5", StringComparison.Ordinal)
+                    || n.Contains("pm10", StringComparison.Ordinal)
+                    || n.Contains("airquality", StringComparison.Ordinal)
+                    || n.Contains("air_quality", StringComparison.Ordinal)
+                    || n.Contains("sniffer4d", StringComparison.Ordinal)
+                    || n.Contains("scentroid", StringComparison.Ordinal)
+                    || n.Contains("\"no2\"", StringComparison.Ordinal)
+                    || n.Contains("\"o3\"", StringComparison.Ordinal)
+                    || n.Contains("\"co2\"", StringComparison.Ordinal)
+                    || n.Contains("\"so2\"", StringComparison.Ordinal))
+                {
+                    hits.Add(new DroneAuxiliarySensorHit
+                    {
+                        Id = "aq-sidecar-" + Path.GetFileName(path).ToLowerInvariant(),
+                        DisplayName = "Air quality (sidecar/mission)",
+                        Kind = DroneAuxiliarySensorKind.AirQuality,
+                        Source = Path.GetFileName(path),
+                        Detail = path
+                    });
+                }
+
+                if (n.Contains("rededge", StringComparison.Ordinal)
+                    || n.Contains("micasense", StringComparison.Ordinal)
+                    || n.Contains("sequoia", StringComparison.Ordinal)
+                    || n.Contains("multispectral", StringComparison.Ordinal))
+                {
+                    hits.Add(new DroneAuxiliarySensorHit
+                    {
+                        Id = "ms-sidecar-" + Path.GetFileName(path).ToLowerInvariant(),
+                        DisplayName = "Multispectral payload (mission meta)",
+                        Kind = DroneAuxiliarySensorKind.MultispectralPayload,
+                        Source = Path.GetFileName(path),
+                        Detail = path
+                    });
+                }
+            }
+        }
+        catch
+        {
+            // sidecary opcjonalne
+        }
+    }
+
+    private static string Normalize(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return "";
+        var sb = new StringBuilder(s.Length);
+        foreach (char c in s.ToLowerInvariant())
+        {
+            if (char.IsLetterOrDigit(c) || c == '.' || c == '+')
+                sb.Append(c);
+            else
+                sb.Append(' ');
+        }
+        return Regex.Replace(sb.ToString(), @"\s+", " ").Trim();
+    }
+}

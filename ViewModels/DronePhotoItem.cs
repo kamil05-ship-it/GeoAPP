@@ -28,12 +28,22 @@ public partial class DronePhotoItem : ObservableObject
     {
         get
         {
-            if (!Photo.HasExif) return "brak EXIF";
+            if (!Photo.HasExif && string.IsNullOrWhiteSpace(Photo.CameraPresetName))
+                return "brak EXIF";
             var fl = Photo.FocalLengthMm is double f ? $"{f:F1} mm" : "? mm";
             var size = Photo.WidthPx > 0 ? $"{Photo.WidthPx}×{Photo.HeightPx}" : "?";
-            return $"{size} · {fl}";
+            var sw = Photo.SensorWidthMm is double s ? $" · sensor {s:F1} mm" : "";
+            return $"{size} · {fl}{sw}";
         }
     }
+
+    public string CalibrationLabel => Photo.CalibrationLabel;
+    public string ImagingLabel => Photo.ImagingKind switch
+    {
+        DroneImagingKind.Multispectral => "MS" + (string.IsNullOrWhiteSpace(Photo.BandSummary) ? "" : $" · {Photo.BandSummary}"),
+        DroneImagingKind.Thermal => "IR",
+        _ => Photo.AuxiliarySensors.Count > 0 ? $"RGB · AQ×{Photo.AuxiliarySensors.Count}" : "RGB"
+    };
 
     partial void OnIsRejectedChanged(bool value)
     {
@@ -47,5 +57,7 @@ public partial class DronePhotoItem : ObservableObject
         OnPropertyChanged(nameof(StatusNotes));
         OnPropertyChanged(nameof(GnssLabel));
         OnPropertyChanged(nameof(ExifLabel));
+        OnPropertyChanged(nameof(CalibrationLabel));
+        OnPropertyChanged(nameof(ImagingLabel));
     }
 }

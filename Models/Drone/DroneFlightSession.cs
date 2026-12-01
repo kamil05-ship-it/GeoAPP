@@ -22,6 +22,9 @@ public sealed class DroneFlightSession
     public DroneDenseSummary? LastDense { get; set; }
     public DroneQaSummary? LastQa { get; set; }
     public List<DronePhotoFootprint> Footprints { get; set; } = new();
+    /// <summary>Dominujący / wybrany preset kalibracji kamery (nie skaner).</summary>
+    public string? CameraPresetId { get; set; }
+    public string? CameraPresetName { get; set; }
     public string Notes { get; set; } = "";
 }
 

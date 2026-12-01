@@ -1,8 +1,9 @@
 using System;
+using System.Collections.Generic;
 
 namespace GeoAPP.Models.Drone;
 
-/// <summary>Metadane pojedynczego zdjęcia nalotu (ścieżka + EXIF/GNSS).</summary>
+/// <summary>Metadane pojedynczego zdjęcia nalotu (ścieżka + EXIF/GNSS + kalibracja kamery).</summary>
 public sealed class DronePhoto
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -13,6 +14,19 @@ public sealed class DronePhoto
     public double? FocalLengthMm { get; set; }
     public double? FocalLength35mm { get; set; }
     public double? SensorWidthMm { get; set; }
+    public double? SensorHeightMm { get; set; }
+    public double? PixelPitchUm { get; set; }
+    public double? PrincipalPointXPx { get; set; }
+    public double? PrincipalPointYPx { get; set; }
+    public DroneDistortionModel DistortionModel { get; set; } = DroneDistortionModel.BrownConrady;
+    public double? DistortionK1 { get; set; }
+    public double? DistortionK2 { get; set; }
+    public double? DistortionK3 { get; set; }
+    public double? DistortionP1 { get; set; }
+    public double? DistortionP2 { get; set; }
+    public bool? RollingShutter { get; set; }
+    public double? RollingShutterReadoutMs { get; set; }
+
     public DateTimeOffset? CapturedAt { get; set; }
     public int Orientation { get; set; } = 1;
     public bool HasExif { get; set; }
@@ -23,6 +37,22 @@ public sealed class DronePhoto
     public string? GnssSource { get; set; }
     public string? Make { get; set; }
     public string? Model { get; set; }
+    public string? LensModel { get; set; }
+    public string? XmpCameraModel { get; set; }
+
+    /// <summary>Id rozpoznanego presetu kalibracji (katalog kamer), null jeśli nieznany.</summary>
+    public string? CameraPresetId { get; set; }
+    public string? CameraPresetName { get; set; }
+    public DroneImagingKind ImagingKind { get; set; } = DroneImagingKind.Rgb;
+    /// <summary>true gdy kalibracja pochodzi z presetu (nie tylko z surowego EXIF).</summary>
+    public bool CalibrationFromPreset { get; set; }
+    /// <summary>Użytkownik nadpisał kalibrację ręcznie — nie nadpisuj przy re-detekcji.</summary>
+    public bool CalibrationManuallyOverridden { get; set; }
+    public string? BandSummary { get; set; }
+
+    /// <summary>Wykryte sensory pomocnicze (AQ itd.) — osobno od skanerów LiDAR.</summary>
+    public List<DroneAuxiliarySensorHit> AuxiliarySensors { get; set; } = new();
+
     public bool Rejected { get; set; }
     public string StatusNotes { get; set; } = "";
 
@@ -35,6 +65,22 @@ public sealed class DronePhoto
             if (HasExif) return "EXIF (bez GNSS)";
             if (HasGnss) return "GNSS (bez EXIF)";
             return "Brak metadanych";
+        }
+    }
+
+    public string CalibrationLabel
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(CameraPresetName))
+            {
+                string src = CalibrationManuallyOverridden ? "ręcznie" :
+                    CalibrationFromPreset ? "preset" : "EXIF+preset";
+                return $"{CameraPresetName} ({src})";
+            }
+            if (FocalLengthMm is double f && SensorWidthMm is double sw)
+                return $"f={f:0.##} mm · sensor {sw:0.##} mm (EXIF)";
+            return "brak kalibracji";
         }
     }
 }
