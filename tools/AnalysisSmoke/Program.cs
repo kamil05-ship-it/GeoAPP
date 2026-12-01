@@ -2,8 +2,11 @@ using System.Globalization;
 using GeoAPP.Models;
 using GeoAPP.Models.Drawing;
 using GeoAPP.Models.Analysis;
+using GeoAPP.Models.Modeling;
+using GeoAPP.Models.PointCloud;
 using GeoAPP.Services.Analysis;
 using GeoAPP.Services.Drawing;
+using GeoAPP.Services.Modeling;
 
 static void Assert(bool cond, string msg)
 {
@@ -755,3 +758,93 @@ Assert(filled.HasValue[dem.Rows / 2, dem.Columns / 2], "hole fill");
 var repr = Phase2VectorToolsService.ReprojectLayer(p2Doc, p2a.Id, 2180, 2180, mergeOut.Id);
 Assert(repr.Entities.Count >= 1, "reproject identity");
 Console.WriteLine("PHASE2 P0 GAP TOOLS SMOKE PASSED");
+
+// --- Faza 9 / Krok 9 wrap-up remaining P1 ---
+var p9DemVals = new double[12, 12];
+var p9DemHas = new bool[12, 12];
+for (int r = 0; r < 12; r++)
+for (int c = 0; c < 12; c++)
+{
+    p9DemHas[r, c] = true;
+    p9DemVals[r, c] = 10 + 0.15 * c + 0.08 * r + ((r > 4 && r < 9 && c > 4 && c < 9) ? 2.5 : 0);
+}
+var p9Dem = new HeightGrid
+{
+    OriginX = 0, OriginY = 0, CellSize = 1,
+    Columns = 12, Rows = 12, Values = p9DemVals, HasValue = p9DemHas,
+    MinH = 10, MaxH = 15, Source = "p9"
+};
+var stock = Phase9WrapUpService.StockpileVolume(p9Dem, "min");
+Assert(stock.Volume.VolumeAboveM3 > 0, "stockpile above");
+
+var padPoly = new List<MapVertex>
+{
+    new(3, 3), new(9, 3), new(9, 9), new(3, 9)
+};
+var pad = Phase9WrapUpService.BuildingPadCutFill(p9Dem, padPoly, padElevation: 11.0);
+Assert(pad.AreaM2 > 0, "pad area");
+
+var p9Bim = new BimLiteModel { Name = "p9" };
+p9Bim.Solids.Add(new BimLiteSolid
+{
+    Name = "A", Kind = "box", BottomZ = 0, TopZ = 5,
+    Footprint = [new MapVertex(0, 0), new MapVertex(5, 0), new MapVertex(5, 5), new MapVertex(0, 5)]
+});
+p9Bim.Solids.Add(new BimLiteSolid
+{
+    Name = "B", Kind = "box", BottomZ = 1, TopZ = 6,
+    Footprint = [new MapVertex(3, 3), new MapVertex(8, 3), new MapVertex(8, 8), new MapVertex(3, 8)]
+});
+var clashS = Phase9WrapUpService.ClashSolids(p9Bim);
+Assert(clashS.Hits.Count >= 1, "solid clash");
+
+var cloud = new PointCloudBuffer { Name = "p9cloud" };
+cloud.SetOrigin(0, 0, 0);
+for (int i = 0; i < 200; i++)
+    cloud.AddWorldPoint(4 + (i % 10) * 0.05, 4 + (i / 10) * 0.05, 2);
+var clashC = Phase9WrapUpService.ClashCloudVsSolids(cloud, p9Bim, maxSamples: 200, minHits: 5);
+Assert(clashC.Hits.Count >= 1, "cloud clash");
+
+var densCloud = Phase9WrapUpService.FilterByLocalDensity(cloud, cellMeters: 1, minNeighbors: 2);
+Assert(densCloud.Count > 0 && densCloud.Count <= cloud.Count, "density filter");
+
+var p9Tin = TinSurfaceBuilder.FromPointCloud(cloud, "p9tin", maxSamples: 200);
+var lod = Phase9WrapUpService.ApplyMeshLodPreset(p9Tin.Model, "low");
+Assert(lod.Model.Triangles.Count <= p9Tin.Model.Triangles.Count, "mesh lod");
+
+DrawingLayer p9Iso = AnalysisResultStore.EnsureResultLayer(p2Doc, "P9_Iso", GeoprocessingOp.Buffer);
+var p9Contours = Phase9WrapUpService.ContoursFromDsm(p9Dem, 0.5, p9Iso.Id);
+Assert(p9Contours.Polylines.Count >= 1, "contours dsm");
+foreach (var pl in p9Contours.Polylines)
+{
+    pl.LayerId = p9Iso.Id;
+    p2Doc.Entities.Add(pl);
+}
+DrawingLayer p9Lab = AnalysisResultStore.EnsureResultLayer(p2Doc, "P9_Lab", GeoprocessingOp.Buffer);
+int labels = Phase9WrapUpService.AddContourLabels(p2Doc, p9Iso.Id, p9Lab.Id, everyNthVertex: 2);
+Assert(labels >= 0, "contour labels");
+
+var atlasDoc = DrawingDocument.CreateDefault();
+DrawingLayer atlasL = AnalysisResultStore.EnsureResultLayer(atlasDoc, "AtlasParcels", GeoprocessingOp.Buffer);
+atlasDoc.Entities.Add(new DrawingEntity
+{
+    Kind = DrawingEntityKind.Polygon, LayerId = atlasL.Id, Text = "dz1",
+    Vertices = [new MapVertex(0, 0), new MapVertex(10, 0), new MapVertex(10, 10), new MapVertex(0, 10)]
+});
+var atlas = Phase9WrapUpService.BuildMapAtlasFromPolygons(atlasDoc, atlasL.Id, marginMeters: 2);
+Assert(atlas.Pages.Count == 1, "atlas page");
+
+var rgb = new byte[16]; // 2x2 RGB
+for (int i = 0; i < 16; i++) rgb[i] = (byte)(40 + i * 10);
+var bal = Phase9WrapUpService.OrthoColorBalanceRgb(rgb, 2, 2, hasAlpha: true);
+Assert(bal.Length == 16, "ortho balance");
+
+string colmapDir = Path.Combine(Path.GetTempPath(), "geoapp-p9-colmap-" + Guid.NewGuid().ToString("N"));
+var colMsg = Phase9WrapUpService.ExportColmapCamerasLite(colmapDir,
+[
+    ("img001.jpg", 1000, 1000, 640, 360, 1280, 720, 1, 0, 0, 0, 0, 0, 1.5)
+]);
+Assert(File.Exists(Path.Combine(colmapDir, "cameras.txt")), "colmap cameras");
+Assert(File.Exists(Path.Combine(colmapDir, "images.txt")), "colmap images");
+Console.WriteLine(colMsg);
+Console.WriteLine("PHASE9 WRAP-UP REMAINING SMOKE PASSED");

@@ -1,3 +1,10 @@
+Nowości w wersji 0.7.15:
+• Krok 9 wrap-up (fala P1): clash solid↔solid / cloud↔solid, stockpile wizard, building pad cut-fill
+• Contours-from-DSM + etykiety, map atlas z poligonów, mesh LOD presets, density filter dense
+• Ortho color-balance lite, eksport COLMAP cameras/images lite
+• UI Analizy: Stock / Pad / DSM↦C / Atlas; smoke AnalysisSmoke PHASE9
+
+
 Nowości w wersji 0.7.14:
 • Viewport Skanery / Modelowanie 3D: spektra koloru z polskimi etykietami — elewacja, intensywność, RGB, klasyfikacja, stanowisko, epoka, czas GPS, numer powrotu, kąt skanowania, gęstość lokalna, jednolity
 • SoA: kanały station / epoch / return / scanAngle + gęstość (hash); LAS/LAZ ingest point source, return, scan angle; TLS/MLS tagują stanowisko/epokę przy składaniu

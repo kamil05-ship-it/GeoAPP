@@ -1,0 +1,392 @@
+{
+  "Name": "GeoAPP MLS Urban v1",
+  "TrainedUtc": "2026-11-30T19:55:13.3056048Z",
+  "SampleCount": 23000,
+  "TrainAccuracy": 0.45852173913043476,
+  "Trees": [
+    {
+      "Feature": 1,
+      "Threshold": 169.98343,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 3,
+      "Threshold": 0.49457836,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 0,
+      "Threshold": 1.0421039,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 2,
+      "Threshold": 0.90535223,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 2,
+      "Threshold": 1.0560241,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 3,
+      "Threshold": 3.9118133,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 1,
+      "Threshold": 168.3694,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 1,
+      "Threshold": 162.28021,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 2,
+      "Threshold": 1.033466,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 1,
+      "Threshold": 150.53905,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 1,
+      "Threshold": 140.58849,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 1,
+      "Threshold": 170.081,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 2,
+      "Threshold": 0.9638809,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 2,
+      "Threshold": 1.0478213,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 1,
+      "Threshold": 169.48734,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 0,
+      "Threshold": 1.7603277,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 0,
+      "Threshold": 0.6687466,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 1,
+      "Threshold": 163.28224,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 1,
+      "Threshold": 174.02293,
+      "Left": 2,
+      "Right": 11
+    },
+    {
+      "Feature": 0,
+      "Threshold": 3.6176271,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 1,
+      "Threshold": 168.2792,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 2,
+      "Threshold": 1.070127,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 3,
+      "Threshold": 2.710247,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 2,
+      "Threshold": 0.99719244,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 1,
+      "Threshold": 154.55229,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 0,
+      "Threshold": 3.5623577,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 1,
+      "Threshold": 166.3255,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 2,
+      "Threshold": 1.0770625,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 1,
+      "Threshold": 173.96465,
+      "Left": 2,
+      "Right": 11
+    },
+    {
+      "Feature": 3,
+      "Threshold": 0.07283432,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 1,
+      "Threshold": 161.22328,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 2,
+      "Threshold": 0.9840489,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 1,
+      "Threshold": 171.87276,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 0,
+      "Threshold": 0.9077002,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 1,
+      "Threshold": 166.59065,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 2,
+      "Threshold": 1.0284607,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 1,
+      "Threshold": 146.91096,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 1,
+      "Threshold": 164.23146,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 0,
+      "Threshold": 0.95145833,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 0,
+      "Threshold": 1.0807958,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 3,
+      "Threshold": 3.6115193,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 0,
+      "Threshold": 3.7994869,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 3,
+      "Threshold": 2.3078349,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 2,
+      "Threshold": 0.9727505,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 0,
+      "Threshold": 0.069563285,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 3,
+      "Threshold": 1.7182766,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 1,
+      "Threshold": 174.31763,
+      "Left": 2,
+      "Right": 11
+    },
+    {
+      "Feature": 0,
+      "Threshold": 2.0661366,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 1,
+      "Threshold": 157.28358,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 3,
+      "Threshold": 2.2177463,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 1,
+      "Threshold": 152.53699,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 2,
+      "Threshold": 1.0451652,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 1,
+      "Threshold": 148.23807,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 3,
+      "Threshold": 3.877168,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 1,
+      "Threshold": 164.1779,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 3,
+      "Threshold": 2.473836,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 3,
+      "Threshold": 2.9734657,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 3,
+      "Threshold": 2.8899078,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 2,
+      "Threshold": 0.9345027,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 3,
+      "Threshold": 2.9659874,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 1,
+      "Threshold": 161.70755,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 1,
+      "Threshold": 167.91132,
+      "Left": 3,
+      "Right": 11
+    },
+    {
+      "Feature": 0,
+      "Threshold": 0.6396684,
+      "Left": 11,
+      "Right": 6
+    },
+    {
+      "Feature": 2,
+      "Threshold": 0.9711883,
+      "Left": 3,
+      "Right": 11
+    }
+  ]
+}
