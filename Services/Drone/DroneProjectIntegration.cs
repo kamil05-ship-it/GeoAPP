@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using GeoAPP.Models.Drawing;
 using GeoAPP.Models.Drone;
+using GeoAPP.Models.PointCloud;
 using GeoAPP.Services.Drawing;
 
 namespace GeoAPP.Services.Drone;
@@ -18,6 +19,7 @@ public static class DroneProjectIntegration
 {
     public const string FootprintsLayerName = "Drony footprinty";
     public const string TrajectoryLayerName = "Drony trajektoria";
+    public const string GpsTrajectoryLayerName = "Drony trajektoria GPS";
 
     public static async Task<string> PublishOrthoToDrawingAsync(
         string projectPath,
@@ -113,6 +115,34 @@ public static class DroneProjectIntegration
 
         DrawingDocumentStore.SaveToProject(projectPath, doc);
         return added;
+    }
+
+    /// <summary>Publikuje polilinię trajektorii (po GPS align) na warstwę mapy 2D.</summary>
+    public static int PublishTrajectoryPoses(
+        string projectPath,
+        IReadOnlyList<TrajectoryPose> poses,
+        string layerName = GpsTrajectoryLayerName,
+        string strokeColor = "#69F0AE")
+    {
+        if (string.IsNullOrWhiteSpace(projectPath) || !File.Exists(projectPath))
+            throw new InvalidOperationException("Brak otwartego projektu (.prj).");
+        if (poses.Count < 2) return 0;
+
+        var doc = DrawingDocumentStore.LoadFromProject(projectPath);
+        DrawingDocumentStore.EnsureDefaults(doc);
+        var layer = EnsureLayer(doc, layerName, DrawingGeometryKind.Line, strokeColor, 42);
+        doc.Entities.RemoveAll(e => e.LayerId == layer.Id);
+
+        doc.Entities.Add(new DrawingEntity
+        {
+            LayerId = layer.Id,
+            Kind = DrawingEntityKind.Polyline,
+            // X=north (Y pose), Y=east (X pose) — jak footprinty ENU
+            Vertices = poses.Select(p => new MapVertex(p.Y, p.X)).ToList(),
+            Text = "trajektoria GPS"
+        });
+        DrawingDocumentStore.SaveToProject(projectPath, doc);
+        return 1;
     }
 
     private static DrawingLayer EnsureLayer(

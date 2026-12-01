@@ -41,6 +41,8 @@ public partial class DronyViewModel : ViewModelBase
     private List<DroneCameraPose> _cameras = new();
     private List<DroneSparsePoint> _sparsePoints = new();
     private List<DronePhotoFootprint> _footprints = new();
+    private List<GpsTrackSample> _gpsTrack = new();
+    private List<TrajectoryPose> _gpsAlignedTrajectory = new();
 
     public ObservableCollection<DronePhotoItem> PhotoItems { get; } = new();
     public ObservableCollection<DroneGcpItem> GcpItems { get; } = new();
@@ -99,6 +101,12 @@ public partial class DronyViewModel : ViewModelBase
     [ObservableProperty] private Bitmap? _hoveredPhotoThumbnail;
     [ObservableProperty] private string _methodHint =
         "Po dense: pakiet DSM/DTM/NMPT/TIN/mesh. Panel kalibracji: EXIF / plik drona / szachownica. MS + LiDAR osobno.";
+    [ObservableProperty] private int _gpsTrackCount;
+    [ObservableProperty] private string _gpsTrackSummary = "";
+    [ObservableProperty] private double _gpsTimeOffsetSeconds;
+    [ObservableProperty] private double _gpsTimeScale = 1.0;
+    [ObservableProperty] private bool _gpsAutoTimeOffset = true;
+    [ObservableProperty] private bool _gpsSnapMode;
 
     public DenseQualityTier SelectedDenseQuality => SelectedDenseQualityIndex switch
     {
@@ -217,6 +225,135 @@ public partial class DronyViewModel : ViewModelBase
         catch (Exception ex)
         {
             StatusText = "Błąd GNSS: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally { EndJob(); }
+    }
+
+    public async Task ImportGpsTrackFileAsync(string path)
+    {
+        if (IsBusy) return;
+        BeginJob(out var ct);
+        try
+        {
+            PointCloudProgress.Report(CreateProgress(), "Import śladu GPS…", 0.2, "gps");
+            var result = await GpsTrackImporter.ImportAsync(path, ct).ConfigureAwait(true);
+            _gpsTrack = result.Samples.ToList();
+            GpsTrackCount = _gpsTrack.Count;
+            GpsTrackSummary = result.Summary;
+            StatusText = result.Summary;
+            foreach (var line in result.LogLines)
+                AppendLog(line);
+            JobProgress = 1;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd śladu GPS: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally { EndJob(); }
+    }
+
+    [RelayCommand]
+    private async Task AlignGpsAsync()
+    {
+        if (IsBusy) return;
+        if (_gpsTrack.Count < 2)
+        {
+            StatusText = "Najpierw wczytaj ślad GPS (NMEA / GPX / CSV).";
+            return;
+        }
+
+        // Prefer aligned cameras; fallback to GNSS ENU trajectory from photos
+        List<TrajectoryPose> local;
+        if (_cameras.Count >= 2)
+        {
+            local = GpsTrajectoryAligner.FromCameraPoses(_cameras, _photos);
+        }
+        else
+        {
+            var markers = DroneTrajectoryCleanBuilder.Build(_photos, _cameras);
+            local = DroneTrajectoryCleanBuilder.ToTrajectoryPoses(markers).ToList();
+        }
+
+        if (local.Count < 2)
+        {
+            StatusText = "Brak trajektorii kamer/GNSS — wyrównaj zdjęcia lub dodaj GNSS.";
+            return;
+        }
+
+        BeginJob(out var ct);
+        try
+        {
+            var opts = new GpsTrajectoryAligner.Options
+            {
+                Mode = GpsSnapMode
+                    ? GpsTrajectoryAligner.AlignMode.SnapGps
+                    : GpsTrajectoryAligner.AlignMode.Similarity,
+                TimeOffsetSeconds = GpsTimeOffsetSeconds,
+                TimeScale = GpsTimeScale <= 0 ? 1.0 : GpsTimeScale,
+                AutoTimeOffset = GpsAutoTimeOffset,
+                TransformCloud = false
+            };
+            var progress = CreateProgress();
+            var result = await GpsTrajectoryAligner
+                .AlignAsync(local, _gpsTrack, opts, cloud: null, progress, ct)
+                .ConfigureAwait(true);
+
+            _gpsAlignedTrajectory = result.AlignedTrajectory.ToList();
+            GpsTimeOffsetSeconds = result.TimeOffsetSeconds;
+            GpsTrackSummary = result.Summary;
+
+            if (result.Transform is { } xf && _cameras.Count > 0
+                && opts.Mode == GpsTrajectoryAligner.AlignMode.Similarity)
+            {
+                GpsTrajectoryAligner.ApplyTransformToCameras(_cameras, xf);
+                if (_sparseCloud is { Count: > 0 })
+                {
+                    _sparseCloud = PointCloudCompute.TransformParallel(_sparseCloud, (x, y, z) =>
+                    {
+                        xf.Apply(x, y, z, out double ox, out double oy, out double oz);
+                        return (ox, oy, oz);
+                    }, progress, ct);
+                    _sparseCloud.Name = (_sparseCloud.Name ?? "sparse") + "_gps";
+                    await ShowSparseAsync(_sparseCloud).ConfigureAwait(true);
+                }
+            }
+            else if (opts.Mode == GpsTrajectoryAligner.AlignMode.SnapGps && _cameras.Count > 0)
+            {
+                // Snap camera XYZ to GPS-aligned trajectory by order
+                int n = Math.Min(_cameras.Count, _gpsAlignedTrajectory.Count);
+                var ordered = _cameras
+                    .OrderBy(c => c.FileName, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                for (int i = 0; i < n && i < ordered.Count; i++)
+                {
+                    ordered[i].X = _gpsAlignedTrajectory[i].X;
+                    ordered[i].Y = _gpsAlignedTrajectory[i].Y;
+                    ordered[i].Z = _gpsAlignedTrajectory[i].Z;
+                    ordered[i].YawRad = _gpsAlignedTrajectory[i].Yaw;
+                }
+            }
+
+            var engine = GetEngine?.Invoke();
+            engine?.SetTrajectory(_gpsAlignedTrajectory);
+            engine?.MarkCameraDirty();
+            RequestViewportRefresh?.Invoke();
+            RefreshTrajectoryMarkers();
+
+            foreach (var line in result.LogLines)
+                AppendLog(line);
+            StatusText = result.Summary;
+            AlignSummary = result.Summary;
+            JobProgress = 1;
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "GPS align anulowany.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd GPS align: " + ex.Message;
             AppendLog(StatusText);
         }
         finally { EndJob(); }
@@ -594,9 +731,10 @@ public partial class DronyViewModel : ViewModelBase
             StatusText = "Otwórz projekt .prj przed publikacją do Rysowania.";
             return;
         }
-        if (_lastDense?.Ortho is null && _footprints.Count == 0 && _lastQa is null)
+        if (_lastDense?.Ortho is null && _footprints.Count == 0 && _lastQa is null
+            && _gpsAlignedTrajectory.Count < 2 && _cameras.Count < 2)
         {
-            StatusText = "Brak orto/footprintów — Dense + QA.";
+            StatusText = "Brak orto/footprintów/trajektorii — Dense + QA albo GPS align.";
             return;
         }
         BeginJob(out var ct);
@@ -619,7 +757,16 @@ public partial class DronyViewModel : ViewModelBase
             int n = 0;
             if (_footprints.Count > 0)
                 n = DroneProjectIntegration.PublishFootprintsAndTrajectory(_projectPath, _footprints, _cameras);
-            StatusText = $"Do projektu: orto={(orthoPath is null ? "—" : Path.GetFileName(orthoPath))} · warstwy +{n}";
+            if (_gpsAlignedTrajectory.Count >= 2)
+                n += DroneProjectIntegration.PublishTrajectoryPoses(_projectPath, _gpsAlignedTrajectory);
+            else if (_cameras.Count >= 2 && _footprints.Count == 0)
+            {
+                var poses = GpsTrajectoryAligner.FromCameraPoses(_cameras, _photos);
+                if (poses.Count >= 2)
+                    n += DroneProjectIntegration.PublishTrajectoryPoses(
+                        _projectPath, poses, DroneProjectIntegration.TrajectoryLayerName, "#FFD54F");
+            }
+            StatusText = $"Do mapy: orto={(orthoPath is null ? "—" : Path.GetFileName(orthoPath))} · warstwy +{n}";
             AppendLog(StatusText);
             JobProgress = 1;
         }

@@ -1,3 +1,10 @@
+Nowości w wersji 0.7.17:
+• Trajektoria ↔ GPS: import NMEA (RMC/GGA), GPX, CSV time+lat+lon+alt
+• Wyrównanie MLS/skanera/drona do śladu GPS — auto/ręczny Δt, skala t, pary czasowe lub po łuku
+• Tryby Similarity (Umeyama) oraz Snap GPS; wynik w trajektorii projektu / „Do mapy”
+• UI Skanery + Drony (PL): GPS ślad · GPS align · Demo GPS · Auto Δt / Snap
+• Smoke: FDriveSmoke --gps-track
+
 Nowości w wersji 0.7.16:
 • Krok 9 wrap-up (fala P1): clash solid↔solid / cloud↔solid, stockpile wizard, building pad cut-fill
 • Contours-from-DSM + etykiety, map atlas z poligonów, mesh LOD presets, density filter dense

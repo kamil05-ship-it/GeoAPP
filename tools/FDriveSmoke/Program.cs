@@ -38,6 +38,107 @@ PointCloudBuffer MakeDemoCloud(string name)
     return cloud;
 }
 
+// GPS track import (NMEA/GPX/CSV) + trajectory alignment
+if (args.Any(a => a.Equals("--gps-track", StringComparison.OrdinalIgnoreCase)))
+{
+    Log($"GeoAPP GPS track align smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+    string tmp = Path.Combine(Path.GetTempPath(), "GeoAPP", "gps-track-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(tmp);
+
+    // NMEA RMC+GGA
+    string nmeaPath = Path.Combine(tmp, "track.nmea");
+    var nmea = new StringBuilder();
+    for (int i = 0; i < 20; i++)
+    {
+        double sec = 12 * 3600 + 30 * 60 + i; // 12:30:00 + i
+        int hh = (int)(sec / 3600), mm = (int)((sec % 3600) / 60), ss = (int)(sec % 60);
+        string t = $"{hh:00}{mm:00}{ss:00}.00";
+        // Warsaw-ish: 52°13.782' N, 21°00.732' E → DM
+        double latDm = 5213.782 + i * 0.01;
+        double lonDm = 2100.732 + i * 0.012;
+        nmea.AppendLine($"$GPRMC,{t},A,{latDm:F3},N,{lonDm:F3},E,0.5,45.0,010126,,,A*00");
+        nmea.AppendLine($"$GPGGA,{t},{latDm:F3},N,{lonDm:F3},E,1,08,1.0,{110 + i * 0.05:F2},M,0.0,M,,*00");
+    }
+    await File.WriteAllTextAsync(nmeaPath, nmea.ToString());
+    var nmeaImp = GpsTrackImporter.Import(nmeaPath);
+    Log(nmeaImp.Summary);
+    if (nmeaImp.Samples.Count < 15) throw new Exception("NMEA sample count low: " + nmeaImp.Samples.Count);
+    if (!nmeaImp.Format.Equals("NMEA", StringComparison.OrdinalIgnoreCase))
+        throw new Exception("expected NMEA format");
+
+    // GPX
+    string gpxPath = Path.Combine(tmp, "track.gpx");
+    var gpx = new StringBuilder();
+    gpx.AppendLine("""<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1"><trk><name>t</name><trkseg>""");
+    for (int i = 0; i < 12; i++)
+    {
+        var utc = new DateTimeOffset(2026, 1, 1, 12, 30, i, TimeSpan.Zero);
+        gpx.AppendLine(
+            $"<trkpt lat=\"{52.2297 + i * 0.00001:F8}\" lon=\"{21.0122 + i * 0.000012:F8}\">" +
+            $"<ele>{110 + i * 0.1:F2}</ele><time>{utc:yyyy-MM-ddTHH:mm:ssZ}</time></trkpt>");
+    }
+    gpx.AppendLine("</trkseg></trk></gpx>");
+    await File.WriteAllTextAsync(gpxPath, gpx.ToString());
+    var gpxImp = GpsTrackImporter.Import(gpxPath);
+    Log(gpxImp.Summary);
+    if (gpxImp.Samples.Count != 12) throw new Exception("GPX count mismatch");
+
+    // CSV
+    string csvPath = Path.Combine(tmp, "track.csv");
+    var csv = new StringBuilder();
+    csv.AppendLine("time,lat,lon,alt");
+    for (int i = 0; i < 10; i++)
+        csv.AppendLine($"{1700000000 + i},52.23{i:00},21.01{i:00},{100 + i}");
+    await File.WriteAllTextAsync(csvPath, csv.ToString());
+    var csvImp = GpsTrackImporter.Import(csvPath);
+    Log(csvImp.Summary);
+    if (csvImp.Samples.Count != 10) throw new Exception("CSV count mismatch");
+
+    // Headerless CSV
+    string csv2 = Path.Combine(tmp, "track_raw.csv");
+    await File.WriteAllTextAsync(csv2, "1700000100,52.23,21.01,105\n1700000101,52.2301,21.0101,105.1\n");
+    var csv2Imp = GpsTrackImporter.Import(csv2);
+    if (csv2Imp.Samples.Count != 2) throw new Exception("headerless CSV failed");
+
+    // Synthetic align
+    var (local, gps, opts, expected) = GpsTrajectoryAligner.CreateSyntheticDemo(40, 7.5);
+    var align = GpsTrajectoryAligner.Align(local, gps, opts);
+    Log(align.Summary);
+    if (align.AlignedTrajectory.Count != local.Count)
+        throw new Exception("aligned pose count mismatch");
+    if (Math.Abs(align.TimeOffsetSeconds - expected) > 1.0)
+        throw new Exception($"auto Δt={align.TimeOffsetSeconds:F2} expected≈{expected:F1}");
+    if (align.RmseMeters > 0.25)
+        throw new Exception($"RMSE too high: {align.RmseMeters:F3}");
+    if (align.Transform is null) throw new Exception("expected Umeyama transform");
+
+    // Snap mode
+    var snapOpts = new GpsTrajectoryAligner.Options
+    {
+        Mode = GpsTrajectoryAligner.AlignMode.SnapGps,
+        AutoTimeOffset = true
+    };
+    var snap = GpsTrajectoryAligner.Align(local, gps, snapOpts);
+    Log(snap.Summary);
+    if (snap.AlignedTrajectory.Count != local.Count)
+        throw new Exception("snap pose count mismatch");
+
+    // Manual offset
+    var manual = GpsTrajectoryAligner.Align(local, gps, new GpsTrajectoryAligner.Options
+    {
+        AutoTimeOffset = false,
+        TimeOffsetSeconds = expected,
+        Mode = GpsTrajectoryAligner.AlignMode.Similarity
+    });
+    Log(manual.Summary);
+    if (manual.RmseMeters > 0.25) throw new Exception("manual offset RMSE high");
+
+    try { Directory.Delete(tmp, recursive: true); } catch { /* ignore */ }
+    Log($"GPS_TRACK_OK nmea={nmeaImp.Samples.Count} gpx={gpxImp.Samples.Count} csv={csvImp.Samples.Count} " +
+        $"Δt={align.TimeOffsetSeconds:F2} RMSE={align.RmseMeters:F4} snap={snap.Mode}");
+    return 0;
+}
+
 // Point-cloud color spectra + RGB pipelines (no F: drive)
 if (args.Any(a => a.Equals("--color-rgb", StringComparison.OrdinalIgnoreCase)))
 {
