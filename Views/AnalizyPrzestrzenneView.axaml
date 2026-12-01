@@ -880,6 +880,34 @@
                                         <TextBlock Text="P→Path" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Drape_Click" ToolTip.Tip="Drape on DEM — H z rastra na obiektach">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⤵H" FontSize="12" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Drape" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ShortenL_Click" ToolTip.Tip="Skróć linie (oba końce)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⊣⊢" FontSize="12" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="Short" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="RotateC_Click" ToolTip.Tip="Obróć wokół centroidu obiektu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↻c" FontSize="14" HorizontalAlignment="Center" Foreground="#B39DDB"/>
+                                        <TextBlock Text="RotC" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="MergeAdj_Click" ToolTip.Tip="Scal sąsiednie linie (wspólne końce)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="━+" FontSize="14" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="MrgL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -917,9 +945,14 @@
                                         <NumericUpDown Width="56" Minimum="0.01" Maximum="1e5" Increment="0.5"
                                                        FormatString="0.##" Value="{Binding ExtendMeters}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="RotC°" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-360" Maximum="360" Increment="5"
+                                                       FormatString="0.#" Value="{Binding RotateCentroidDeg}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–D" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–E" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

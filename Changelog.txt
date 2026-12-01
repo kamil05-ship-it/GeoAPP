@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.28:
+• Analizy overnight Fala E: Drape on DEM, Shorten lines, Rotate around centroid, Merge adjacent lines
+• Modelowanie CAD/MS Fala E (+4 → 32): TORUS, PYRAMID, ARRAY 3D path, MIRROR solid
+• UI Analizy: Drape · Short · RotC · MrgL + RotC°; Smoke MS 32
+• Smoke: AnalysisSmoke OVERNIGHT A–E; ModelingSmoke CAD/MS 32/32
+
 Nowości w wersji 0.7.27:
 • Analizy overnight Fala D: Orthogonalize, Smooth Chaikin, Extend lines, Points to path
 • Modelowanie CAD/MS Fala D (+4 → 28): TAPER extrude, WEDGE, Level filter set, SPHERE

@@ -219,6 +219,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void Smooth_Click(object? sender, RoutedEventArgs e) => Vm?.RunSmoothChaikin();
     private void ExtendL_Click(object? sender, RoutedEventArgs e) => Vm?.RunExtendLines();
     private void PointsPath_Click(object? sender, RoutedEventArgs e) => Vm?.RunPointsToPath();
+    private void Drape_Click(object? sender, RoutedEventArgs e) => Vm?.RunDrapeOnDem();
+    private void ShortenL_Click(object? sender, RoutedEventArgs e) => Vm?.RunShortenLines();
+    private void RotateC_Click(object? sender, RoutedEventArgs e) => Vm?.RunRotateAroundCentroid();
+    private void MergeAdj_Click(object? sender, RoutedEventArgs e) => Vm?.RunMergeAdjacentLines();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

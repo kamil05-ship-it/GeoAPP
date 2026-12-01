@@ -71,6 +71,13 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _extendMeters, Math.Max(0.01, value));
     }
 
+    private double _rotateCentroidDeg = 45;
+    public double RotateCentroidDeg
+    {
+        get => _rotateCentroidDeg;
+        set => SetProperty(ref _rotateCentroidDeg, value);
+    }
+
     public void RunHexGrid()
     {
         try
@@ -395,6 +402,73 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Points to path: {ex.Message}"; }
+    }
+
+    public void RunDrapeOnDem()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do drape na DEM."; return; }
+            HeightGrid? dem = _lastDem;
+            if (dem is null)
+            {
+                if (ProjectPoints.Count < 3)
+                {
+                    StatusMessage = "Drape: zbuduj DEM lub wczytaj punkty z H.";
+                    return;
+                }
+
+                dem = DemHeightService.BuildIdwGrid(ProjectPoints.ToList(), cellSizeMeters: 2);
+                _lastDem = dem;
+            }
+
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Drape", GeoprocessingOp.Buffer);
+            result.Name = "Drape on DEM";
+            var r = OvernightQgisService.DrapeOnDem(
+                Document, InputLayer.Id, dem, result.Id, ProjectPoints.ToList());
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Drape on DEM: {ex.Message}"; }
+    }
+
+    public void RunShortenLines()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę linii do skrócenia."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Shorten", GeoprocessingOp.Buffer);
+            result.Name = "Shorten lines";
+            var r = OvernightQgisService.ShortenLines(Document, InputLayer.Id, ExtendMeters, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Shorten lines: {ex.Message}"; }
+    }
+
+    public void RunRotateAroundCentroid()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do obrotu wokół centroidu."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "RotateC", GeoprocessingOp.Union);
+            result.Name = "Rotate around centroid";
+            var r = OvernightQgisService.RotateAroundCentroid(
+                Document, InputLayer.Id, RotateCentroidDeg, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Rotate around centroid: {ex.Message}"; }
+    }
+
+    public void RunMergeAdjacentLines()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę linii do scalenia."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MergeLines", GeoprocessingOp.Buffer);
+            result.Name = "Merge adjacent lines";
+            var r = OvernightQgisService.MergeAdjacentLines(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Merge adjacent lines: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

@@ -63,6 +63,10 @@ public static class CadMsToolkit
             CadMsToolId.WedgeSolid => WedgeSolid(cad),
             CadMsToolId.LevelFilterSet => LevelFilterSet(cad, drawing),
             CadMsToolId.SphereSolid => SphereSolid(cad),
+            CadMsToolId.TorusSolid => TorusSolid(cad),
+            CadMsToolId.PyramidSolid => PyramidSolid(cad),
+            CadMsToolId.ArrayAlong3dPath => ArrayAlong3dPath(cad, drawing),
+            CadMsToolId.MirrorSolidLite => MirrorSolidLite(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -934,6 +938,106 @@ public static class CadMsToolkit
         };
         cad.Solids.Add(sphere);
         return Ok(CadMsToolId.SphereSolid, $"SPHERE: R={r:F2} m, V≈{vol:F2} m³.", sphere);
+    }
+
+    private static ToolResult TorusSolid(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        const double R = 5, r = 1.2;
+        var fp = CircleRing(new MapVertex(20, 5), R, 32);
+        double vol = 2 * Math.PI * Math.PI * R * r * r;
+        var torus = new ExtraCadSolid
+        {
+            Name = "Torus",
+            Kind = "torus",
+            Footprint = fp,
+            BottomZ = 100 - r,
+            TopZ = 100 + r,
+            VolumeM3 = vol,
+            Attributes =
+            {
+                ["cadms"] = "TorusSolid",
+                ["R"] = R.ToString("F2", Inv),
+                ["r"] = r.ToString("F2", Inv)
+            }
+        };
+        cad.Solids.Add(torus);
+        return Ok(CadMsToolId.TorusSolid, $"TORUS: R={R:F1}/r={r:F1} m, V≈{vol:F2} m³.", torus);
+    }
+
+    private static ToolResult PyramidSolid(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(6, 0), new(6, 6), new(0, 6) };
+        double area = DrawingGeometry.PolygonArea(fp);
+        const double h = 5;
+        var pyr = new ExtraCadSolid
+        {
+            Name = "Pyramid",
+            Kind = "pyramid",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = area * h / 3.0,
+            Attributes = { ["cadms"] = "PyramidSolid", ["apex"] = "center" }
+        };
+        cad.Solids.Add(pyr);
+        return Ok(CadMsToolId.PyramidSolid, $"PYRAMID: V≈{pyr.VolumeM3:F2} m³ (⅓×{area:F1}×{h:F1}).", pyr);
+    }
+
+    private static ToolResult ArrayAlong3dPath(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        EnsureSeedSolids(cad);
+        DrawingEntity? path = drawing.Entities.FirstOrDefault(e =>
+            (e.Kind is DrawingEntityKind.Polyline or DrawingEntityKind.Line) && e.Vertices.Count >= 2);
+        if (path is null) return Fail(CadMsToolId.ArrayAlong3dPath, "Brak ścieżki do ARRAY 3D.");
+
+        ExtraCadSolid seed = cad.Solids[0];
+        const int count = 4;
+        double total = DrawingGeometry.PolylineLength(path.Vertices);
+        int added = 0;
+        for (int i = 0; i < count; i++)
+        {
+            double d = total * (i + 0.5) / count;
+            MapVertex p = PointAlong(path.Vertices, d);
+            double z = 100 + i * 0.5;
+            var copy = new ExtraCadSolid
+            {
+                Name = $"{seed.Name}_A{i + 1}",
+                Kind = seed.Kind + "+array3d",
+                Footprint = seed.Footprint.Select(v => new MapVertex(v.X - seed.Footprint[0].X + p.X, v.Y - seed.Footprint[0].Y + p.Y)).ToList(),
+                BottomZ = z,
+                TopZ = z + (seed.TopZ - seed.BottomZ),
+                VolumeM3 = seed.VolumeM3,
+                Attributes = { ["cadms"] = "ArrayAlong3dPath", ["i"] = (i + 1).ToString(Inv) }
+            };
+            cad.Solids.Add(copy);
+            added++;
+        }
+
+        return Ok(CadMsToolId.ArrayAlong3dPath, $"ARRAY 3D path: +{added} brył wzdłuż L={total:F1} m.");
+    }
+
+    private static ToolResult MirrorSolidLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        // mirror across Y axis (X → −X) about footprint centroid X
+        double cx = src.Footprint.Count > 0 ? src.Footprint.Average(v => v.X) : 0;
+        var mirrored = new ExtraCadSolid
+        {
+            Name = src.Name + "_mir",
+            Kind = src.Kind + "+mirror",
+            Footprint = src.Footprint.Select(v => new MapVertex(2 * cx - v.X, v.Y)).ToList(),
+            BottomZ = src.BottomZ,
+            TopZ = src.TopZ,
+            VolumeM3 = src.VolumeM3,
+            Attributes = { ["cadms"] = "MirrorSolid", ["axis"] = "Y@cx" }
+        };
+        cad.Solids.Add(mirrored);
+        return Ok(CadMsToolId.MirrorSolidLite, $"MIRROR solid: „{src.Name}” → „{mirrored.Name}”.", mirrored);
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

@@ -1020,4 +1020,25 @@ DrawingLayer onPathOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnPathOut
 var onPath = OvernightQgisService.PointsToPath(onDoc, ptsSrc.Id, onPathOut.Id);
 Assert(onPath.Entities.Count == 1 && onPath.Entities[0].Vertices.Count == 3, "points to path");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A+C+D)");
+// Fala E
+DrawingLayer drapeOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Drape", GeoprocessingOp.Buffer);
+var drape = OvernightQgisService.DrapeOnDem(onDoc, onSketch.Id, triDem, drapeOut.Id);
+Assert(drape.Entities.Count >= 1, "drape on dem");
+
+DrawingLayer shortOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Short", GeoprocessingOp.Buffer);
+var shortened = OvernightQgisService.ShortenLines(onDoc, onSketch.Id, 1.0, shortOut.Id);
+Assert(shortened.Entities.Count >= 1, "shorten lines");
+
+DrawingLayer rotOut = AnalysisResultStore.EnsureResultLayer(onDoc, "RotC", GeoprocessingOp.Union);
+var rot = OvernightQgisService.RotateAroundCentroid(onDoc, holesSrc.Id, 45, rotOut.Id);
+Assert(rot.Entities.Count >= 1, "rotate around centroid");
+
+DrawingLayer adjSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "AdjSrc", GeoprocessingOp.Buffer);
+onDoc.Entities.Add(new DrawingEntity { LayerId = adjSrc.Id, Kind = DrawingEntityKind.Line, Vertices = [new MapVertex(0, 0), new MapVertex(5, 0)] });
+onDoc.Entities.Add(new DrawingEntity { LayerId = adjSrc.Id, Kind = DrawingEntityKind.Line, Vertices = [new MapVertex(5, 0), new MapVertex(10, 2)] });
+onDoc.Entities.Add(new DrawingEntity { LayerId = adjSrc.Id, Kind = DrawingEntityKind.Line, Vertices = [new MapVertex(20, 0), new MapVertex(25, 0)] });
+DrawingLayer adjOut = AnalysisResultStore.EnsureResultLayer(onDoc, "AdjOut", GeoprocessingOp.Buffer);
+var adjMerged = OvernightQgisService.MergeAdjacentLines(onDoc, adjSrc.Id, adjOut.Id);
+Assert(adjMerged.Entities.Count == 2, $"merge adjacent lines count={adjMerged.Entities.Count}");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A+C+D+E)");

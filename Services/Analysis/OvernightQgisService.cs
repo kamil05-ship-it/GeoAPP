@@ -1394,6 +1394,298 @@ public static class OvernightQgisService
         return pts;
     }
 
+    // ── Fala E: 22. Drape on DEM ───────────────────────────────────────────
+
+    public static ToolboxResult DrapeOnDem(
+        DrawingDocument document,
+        string sourceLayerId,
+        HeightGrid dem,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int miss = 0;
+
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count == 0) continue;
+            var draped = new List<MapVertex>();
+            var hs = new List<double>();
+            foreach (MapVertex v in src.Vertices)
+            {
+                if (!dem.TrySample(v.X, v.Y, out double h) || !double.IsFinite(h))
+                {
+                    miss++;
+                    draped.Add(v.Clone());
+                    continue;
+                }
+
+                draped.Add(v.Clone());
+                hs.Add(h);
+            }
+
+            if (draped.Count == 0) continue;
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = draped;
+            clone.Attributes["analysis"] = "DrapeOnDem";
+            if (hs.Count > 0)
+            {
+                clone.Attributes["H_min"] = hs.Min().ToString("F3", Inv);
+                clone.Attributes["H_max"] = hs.Max().ToString("F3", Inv);
+                clone.Attributes["H_mean"] = hs.Average().ToString("F3", Inv);
+            }
+
+            entities.Add(clone);
+            double mean = hs.Count > 0 ? hs.Average() : double.NaN;
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "DrapeOnDem",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = hs.Count > 0 ? mean.ToString("F3", Inv) : "—",
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = hs.Count > 0 ? mean : 0,
+                Details = $"samples={hs.Count}"
+            });
+        }
+
+        DrawingLayer? layer = document.FindLayer(sourceLayerId);
+        if (layer?.IsProjectPointsLayer == true && projectPoints is not null)
+        {
+            foreach (SurveyPoint sp in projectPoints)
+            {
+                if (!SpatialAnalysisEngine.TryParsePoint(sp, out MapVertex v)) continue;
+                if (!dem.TrySample(v.X, v.Y, out double h) || !double.IsFinite(h)) { miss++; continue; }
+                var e = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Point,
+                    Vertices = [v.Clone()],
+                    Text = sp.Number,
+                    ObjectCode = "DRAPE",
+                    Attributes = { ["analysis"] = "DrapeOnDem", ["H"] = h.ToString("F3", Inv) }
+                };
+                entities.Add(e);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "DrapeOnDem",
+                    Name = sp.Number,
+                    Value = h.ToString("F3", Inv),
+                    Unit = "m",
+                    EntityId = e.Id,
+                    NumericValue = h
+                });
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? $"Drape on DEM: brak obiektów na „{sourceName}” (miss={miss})."
+            : $"Drape on DEM: {entities.Count} obiekt(ów) z „{sourceName}” (miss={miss}).";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── Fala E: 23. Shorten lines ──────────────────────────────────────────
+
+    public static ToolboxResult ShortenLines(
+        DrawingDocument document,
+        string sourceLayerId,
+        double shortenMeters,
+        string resultLayerId)
+    {
+        if (shortenMeters <= 0)
+            throw new ArgumentOutOfRangeException(nameof(shortenMeters), "Skrócenie > 0.");
+
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Kind is not (DrawingEntityKind.Line or DrawingEntityKind.Polyline or DrawingEntityKind.Dimension))
+                continue;
+            if (src.Vertices.Count < 2) continue;
+            double total = DrawingGeometry.PolylineLength(src.Vertices);
+            if (total <= 2 * shortenMeters + 1e-6) continue;
+
+            List<MapVertex> verts = ExtractSubpolyline(src.Vertices, shortenMeters, total - shortenMeters);
+            if (verts.Count < 2) continue;
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = verts;
+            clone.Attributes["analysis"] = "ShortenLines";
+            clone.Attributes["shorten_m"] = shortenMeters.ToString("F3", Inv);
+            entities.Add(clone);
+            double newLen = DrawingGeometry.PolylineLength(verts);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ShortenLines",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = newLen.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = newLen
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Shorten lines: brak linii na „{sourceName}”."
+            : $"Shorten lines (−{shortenMeters:F2} m ×2): {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── Fala E: 24. Rotate around centroid ─────────────────────────────────
+
+    public static ToolboxResult RotateAroundCentroid(
+        DrawingDocument document,
+        string sourceLayerId,
+        double angleDeg,
+        string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double rad = angleDeg * Math.PI / 180.0;
+        double cos = Math.Cos(rad), sin = Math.Sin(rad);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count == 0) continue;
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            var rotated = src.Vertices.Select(v =>
+            {
+                double dx = v.X - cx, dy = v.Y - cy;
+                return new MapVertex(cx + dx * cos - dy * sin, cy + dx * sin + dy * cos);
+            }).ToList();
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = rotated;
+            clone.Attributes["analysis"] = "RotateAroundCentroid";
+            clone.Attributes["angle_deg"] = angleDeg.ToString("F2", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "RotateAroundCentroid",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = angleDeg.ToString("F1", Inv),
+                Unit = "°",
+                EntityId = clone.Id,
+                NumericValue = angleDeg
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Rotate around centroid: brak obiektów na „{sourceName}”."
+            : $"Rotate around centroid ({angleDeg:F1}°): {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── Fala E: 25. Merge adjacent lines ───────────────────────────────────
+
+    public static ToolboxResult MergeAdjacentLines(
+        DrawingDocument document,
+        string sourceLayerId,
+        string resultLayerId,
+        double snapTolMeters = 0.05)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var segs = new List<List<MapVertex>>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Kind is not (DrawingEntityKind.Line or DrawingEntityKind.Polyline))
+                continue;
+            if (src.Vertices.Count < 2) continue;
+            segs.Add(src.Vertices.Select(v => v.Clone()).ToList());
+        }
+
+        if (segs.Count == 0)
+            return new ToolboxResult([], [], $"Merge adjacent lines: brak linii na „{sourceName}”.");
+
+        var used = new bool[segs.Count];
+        var chains = new List<List<MapVertex>>();
+        for (int i = 0; i < segs.Count; i++)
+        {
+            if (used[i]) continue;
+            used[i] = true;
+            var chain = new List<MapVertex>(segs[i]);
+            bool grew;
+            do
+            {
+                grew = false;
+                for (int j = 0; j < segs.Count; j++)
+                {
+                    if (used[j]) continue;
+                    var s = segs[j];
+                    if (Dist(chain[^1], s[0]) <= snapTolMeters)
+                    {
+                        chain.AddRange(s.Skip(1));
+                        used[j] = true; grew = true;
+                    }
+                    else if (Dist(chain[^1], s[^1]) <= snapTolMeters)
+                    {
+                        chain.AddRange(s.AsEnumerable().Reverse().Skip(1));
+                        used[j] = true; grew = true;
+                    }
+                    else if (Dist(chain[0], s[^1]) <= snapTolMeters)
+                    {
+                        var prefix = s.Take(s.Count - 1).ToList();
+                        prefix.AddRange(chain);
+                        chain = prefix;
+                        used[j] = true; grew = true;
+                    }
+                    else if (Dist(chain[0], s[0]) <= snapTolMeters)
+                    {
+                        var prefix = s.AsEnumerable().Reverse().Skip(1).ToList();
+                        prefix.AddRange(chain);
+                        chain = prefix;
+                        used[j] = true; grew = true;
+                    }
+                }
+            } while (grew);
+
+            chains.Add(chain);
+        }
+
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        for (int i = 0; i < chains.Count; i++)
+        {
+            double len = DrawingGeometry.PolylineLength(chains[i]);
+            var e = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Polyline,
+                Vertices = chains[i],
+                Text = $"M{i + 1}",
+                ObjectCode = "MERGE_LINES",
+                Attributes =
+                {
+                    ["analysis"] = "MergeAdjacentLines",
+                    ["length_m"] = len.ToString("F3", Inv)
+                }
+            };
+            entities.Add(e);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "MergeAdjacentLines",
+                Name = e.Text,
+                Value = len.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = e.Id,
+                NumericValue = len
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Merge adjacent lines: {segs.Count} → {entities.Count} łańcuch(ów) („{sourceName}”).");
+    }
+
     private static List<MapVertex> DensifyVerticesByCount(
         IReadOnlyList<MapVertex> vertices, int nPerSeg, bool closed)
     {

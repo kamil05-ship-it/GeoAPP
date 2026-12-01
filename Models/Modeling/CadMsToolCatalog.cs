@@ -37,7 +37,12 @@ public enum CadMsToolId
     TaperExtrudeLite = 25,
     WedgeSolid = 26,
     LevelFilterSet = 27,
-    SphereSolid = 28
+    SphereSolid = 28,
+    // Fala E
+    TorusSolid = 29,
+    PyramidSolid = 30,
+    ArrayAlong3dPath = 31,
+    MirrorSolidLite = 32
 }
 
 public static class CadMsToolCatalog
@@ -73,7 +78,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.TaperExtrudeLite, "TAPER extrude", "AutoCAD/Revit", "wyciągnięcie ze stożkowaniem"),
         new(CadMsToolId.WedgeSolid, "WEDGE bryła", "AutoCAD", "klin / wedge"),
         new(CadMsToolId.LevelFilterSet, "Level filter set", "MicroStation", "filtr warstw/level"),
-        new(CadMsToolId.SphereSolid, "SPHERE bryła", "AutoCAD", "kula")
+        new(CadMsToolId.SphereSolid, "SPHERE bryła", "AutoCAD", "kula"),
+        new(CadMsToolId.TorusSolid, "TORUS bryła", "AutoCAD", "torus"),
+        new(CadMsToolId.PyramidSolid, "PYRAMID bryła", "AutoCAD/Revit", "ostrosłup"),
+        new(CadMsToolId.ArrayAlong3dPath, "ARRAY 3D path", "AutoCAD", "szyk wzdłuż ścieżki 3D"),
+        new(CadMsToolId.MirrorSolidLite, "MIRROR solid", "AutoCAD", "odbij bryłę")
     ];
 
     public static int Count => All.Count;
