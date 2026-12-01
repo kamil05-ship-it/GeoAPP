@@ -908,6 +908,34 @@
                                         <TextBlock Text="MrgL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ScaleC_Click" ToolTip.Tip="Skaluj wokół centroidu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⤢c" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="SclC" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="TranslBear_Click" ToolTip.Tip="Przesuń o dystans @ azymut">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↗az" FontSize="12" HorizontalAlignment="Center" Foreground="#81D4FA"/>
+                                        <TextBlock Text="TrAz" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="FilterArea_Click" ToolTip.Tip="Filtr poligonów po min. powierzchni">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="≥A" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="MinA" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SegAngles_Click" ToolTip.Tip="Kąty / azymuty odcinków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="∠" FontSize="16" HorizontalAlignment="Center" Foreground="#F48FB1"/>
+                                        <TextBlock Text="Ang" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -949,10 +977,24 @@
                                         <TextBlock Text="RotC°" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <NumericUpDown Width="56" Minimum="-360" Maximum="360" Increment="5"
                                                        FormatString="0.#" Value="{Binding RotateCentroidDeg}"/>
+                                        <TextBlock Text="SclC" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.000001" Maximum="1000" Increment="0.1"
+                                                       FormatString="0.###" Value="{Binding ScaleCentroid}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Az°" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-360" Maximum="360" Increment="5"
+                                                       FormatString="0.#" Value="{Binding TranslateBearingDeg}"/>
+                                        <TextBlock Text="D m" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e6" Increment="1"
+                                                       FormatString="0.##" Value="{Binding TranslateDistanceMeters}"/>
+                                        <TextBlock Text="MinA" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e12" Increment="1"
+                                                       FormatString="0.#" Value="{Binding FilterMinAreaM2}"/>
                                     </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–E" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–F" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

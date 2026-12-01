@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.29:
+• Analizy overnight Fala F: Scale around centroid, Translate by bearing, Filter by min area, Segment angles
+• Modelowanie CAD/MS Fala F (+4 → 36): ELLIPSOID, FRUSTUM, ARRAY prost. brył, Align footprint do osi
+• UI Analizy: SclC · TrAz · MinA · Ang + parametry SclC/Az/D/MinA; Smoke MS 36
+• Smoke: AnalysisSmoke OVERNIGHT A–F; ModelingSmoke CAD/MS 36/36
+
 Nowości w wersji 0.7.28:
 • Analizy overnight Fala E: Drape on DEM, Shorten lines, Rotate around centroid, Merge adjacent lines
 • Modelowanie CAD/MS Fala E (+4 → 32): TORUS, PYRAMID, ARRAY 3D path, MIRROR solid

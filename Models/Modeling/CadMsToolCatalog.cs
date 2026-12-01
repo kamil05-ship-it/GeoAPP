@@ -42,7 +42,12 @@ public enum CadMsToolId
     TorusSolid = 29,
     PyramidSolid = 30,
     ArrayAlong3dPath = 31,
-    MirrorSolidLite = 32
+    MirrorSolidLite = 32,
+    // Fala F
+    EllipsoidSolid = 33,
+    FrustumSolid = 34,
+    RectArraySolid = 35,
+    AlignFootprintAxis = 36
 }
 
 public static class CadMsToolCatalog
@@ -82,7 +87,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.TorusSolid, "TORUS bryła", "AutoCAD", "torus"),
         new(CadMsToolId.PyramidSolid, "PYRAMID bryła", "AutoCAD/Revit", "ostrosłup"),
         new(CadMsToolId.ArrayAlong3dPath, "ARRAY 3D path", "AutoCAD", "szyk wzdłuż ścieżki 3D"),
-        new(CadMsToolId.MirrorSolidLite, "MIRROR solid", "AutoCAD", "odbij bryłę")
+        new(CadMsToolId.MirrorSolidLite, "MIRROR solid", "AutoCAD", "odbij bryłę"),
+        new(CadMsToolId.EllipsoidSolid, "ELLIPSOID bryła", "AutoCAD", "elipsoida"),
+        new(CadMsToolId.FrustumSolid, "FRUSTUM bryła", "AutoCAD", "stożek ścięty"),
+        new(CadMsToolId.RectArraySolid, "ARRAY prost. brył", "AutoCAD", "szyk prostokątny brył"),
+        new(CadMsToolId.AlignFootprintAxis, "Align footprint", "Civil/MS", "wyrównaj footprint do osi")
     ];
 
     public static int Count => All.Count;

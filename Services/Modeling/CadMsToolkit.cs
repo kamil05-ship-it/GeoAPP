@@ -67,6 +67,10 @@ public static class CadMsToolkit
             CadMsToolId.PyramidSolid => PyramidSolid(cad),
             CadMsToolId.ArrayAlong3dPath => ArrayAlong3dPath(cad, drawing),
             CadMsToolId.MirrorSolidLite => MirrorSolidLite(cad),
+            CadMsToolId.EllipsoidSolid => EllipsoidSolid(cad),
+            CadMsToolId.FrustumSolid => FrustumSolid(cad),
+            CadMsToolId.RectArraySolid => RectArraySolid(cad),
+            CadMsToolId.AlignFootprintAxis => AlignFootprintAxis(cad, drawing),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -1038,6 +1042,123 @@ public static class CadMsToolkit
         };
         cad.Solids.Add(mirrored);
         return Ok(CadMsToolId.MirrorSolidLite, $"MIRROR solid: „{src.Name}” → „{mirrored.Name}”.", mirrored);
+    }
+
+    private static ToolResult EllipsoidSolid(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        const double a = 4, b = 2.5, c = 1.8;
+        var fp = new List<MapVertex>();
+        for (int i = 0; i < 24; i++)
+        {
+            double t = 2 * Math.PI * i / 24;
+            fp.Add(new MapVertex(10 + a * Math.Cos(t), 10 + b * Math.Sin(t)));
+        }
+
+        double vol = 4.0 / 3.0 * Math.PI * a * b * c;
+        var ell = new ExtraCadSolid
+        {
+            Name = "Ellipsoid",
+            Kind = "ellipsoid",
+            Footprint = fp,
+            BottomZ = 100 - c,
+            TopZ = 100 + c,
+            VolumeM3 = vol,
+            Attributes =
+            {
+                ["cadms"] = "EllipsoidSolid",
+                ["a"] = a.ToString("F2", Inv),
+                ["b"] = b.ToString("F2", Inv),
+                ["c"] = c.ToString("F2", Inv)
+            }
+        };
+        cad.Solids.Add(ell);
+        return Ok(CadMsToolId.EllipsoidSolid, $"ELLIPSOID: a={a}/b={b}/c={c}, V≈{vol:F2} m³.", ell);
+    }
+
+    private static ToolResult FrustumSolid(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        const double r0 = 3, r1 = 1.5, h = 4;
+        var fp = CircleRing(new MapVertex(5, 20), r0, 20);
+        double vol = Math.PI * h / 3.0 * (r0 * r0 + r0 * r1 + r1 * r1);
+        var frustum = new ExtraCadSolid
+        {
+            Name = "Frustum",
+            Kind = "frustum",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = vol,
+            Attributes =
+            {
+                ["cadms"] = "FrustumSolid",
+                ["r0"] = r0.ToString("F2", Inv),
+                ["r1"] = r1.ToString("F2", Inv)
+            }
+        };
+        cad.Solids.Add(frustum);
+        return Ok(CadMsToolId.FrustumSolid, $"FRUSTUM: r={r0:F1}→{r1:F1}, H={h:F1}, V≈{vol:F2} m³.", frustum);
+    }
+
+    private static ToolResult RectArraySolid(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid seed = cad.Solids[0];
+        const int cols = 3, rows = 2;
+        const double dx = 6, dy = 5;
+        int added = 0;
+        for (int r = 0; r < rows; r++)
+        for (int c = 0; c < cols; c++)
+        {
+            if (r == 0 && c == 0) continue;
+            var copy = new ExtraCadSolid
+            {
+                Name = $"{seed.Name}_R{r + 1}C{c + 1}",
+                Kind = seed.Kind + "+rect",
+                Footprint = seed.Footprint.Select(v => new MapVertex(v.X + c * dx, v.Y + r * dy)).ToList(),
+                BottomZ = seed.BottomZ,
+                TopZ = seed.TopZ,
+                VolumeM3 = seed.VolumeM3,
+                Attributes = { ["cadms"] = "RectArraySolid", ["r"] = (r + 1).ToString(Inv), ["c"] = (c + 1).ToString(Inv) }
+            };
+            cad.Solids.Add(copy);
+            added++;
+        }
+
+        return Ok(CadMsToolId.RectArraySolid, $"ARRAY prost. brył: +{added} ({cols}×{rows}).");
+    }
+
+    private static ToolResult AlignFootprintAxis(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        EnsureSeedSolids(cad);
+        var (a, b) = FirstSegment(drawing);
+        double ang = Math.Atan2(b.Y - a.Y, b.X - a.X);
+        double cos = Math.Cos(-ang), sin = Math.Sin(-ang);
+        ExtraCadSolid src = cad.Solids[0];
+        double cx = src.Footprint.Average(v => v.X);
+        double cy = src.Footprint.Average(v => v.Y);
+        var aligned = src.Footprint.Select(v =>
+        {
+            double dx = v.X - cx, dy = v.Y - cy;
+            return new MapVertex(cx + dx * cos - dy * sin, cy + dx * sin + dy * cos);
+        }).ToList();
+        src.Footprint = aligned;
+        src.Attributes["aligned_deg"] = (-ang * 180 / Math.PI).ToString("F2", Inv);
+        src.Attributes["cadms_align"] = "AlignFootprintAxis";
+        drawing.Entities.Add(new DrawingEntity
+        {
+            Kind = DrawingEntityKind.Polygon,
+            LayerId = drawing.ActiveLayerId,
+            Vertices = aligned.Select(v => v.Clone()).ToList(),
+            Text = "ALIGNED FP",
+            ObjectCode = "CADMS_ALIGN",
+            Attributes = { ["cadms"] = "AlignFootprintAxis" }
+        });
+        return Ok(CadMsToolId.AlignFootprintAxis,
+            $"Align footprint: „{src.Name}” do osi θ={-ang * 180 / Math.PI:F1}°.");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

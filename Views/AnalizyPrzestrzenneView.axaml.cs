@@ -223,6 +223,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void ShortenL_Click(object? sender, RoutedEventArgs e) => Vm?.RunShortenLines();
     private void RotateC_Click(object? sender, RoutedEventArgs e) => Vm?.RunRotateAroundCentroid();
     private void MergeAdj_Click(object? sender, RoutedEventArgs e) => Vm?.RunMergeAdjacentLines();
+    private void ScaleC_Click(object? sender, RoutedEventArgs e) => Vm?.RunScaleAroundCentroid();
+    private void TranslBear_Click(object? sender, RoutedEventArgs e) => Vm?.RunTranslateByBearing();
+    private void FilterArea_Click(object? sender, RoutedEventArgs e) => Vm?.RunFilterByMinArea();
+    private void SegAngles_Click(object? sender, RoutedEventArgs e) => Vm?.RunSegmentAngles();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

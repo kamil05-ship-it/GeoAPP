@@ -78,6 +78,34 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _rotateCentroidDeg, value);
     }
 
+    private double _scaleCentroid = 1.2;
+    public double ScaleCentroid
+    {
+        get => _scaleCentroid;
+        set => SetProperty(ref _scaleCentroid, Math.Max(1e-6, value));
+    }
+
+    private double _translateBearingDeg = 45;
+    public double TranslateBearingDeg
+    {
+        get => _translateBearingDeg;
+        set => SetProperty(ref _translateBearingDeg, value);
+    }
+
+    private double _translateDistanceMeters = 5;
+    public double TranslateDistanceMeters
+    {
+        get => _translateDistanceMeters;
+        set => SetProperty(ref _translateDistanceMeters, Math.Max(0, value));
+    }
+
+    private double _filterMinAreaM2 = 10;
+    public double FilterMinAreaM2
+    {
+        get => _filterMinAreaM2;
+        set => SetProperty(ref _filterMinAreaM2, Math.Max(0, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -469,6 +497,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Merge adjacent lines: {ex.Message}"; }
+    }
+
+    public void RunScaleAroundCentroid()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do skalowania."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ScaleC", GeoprocessingOp.Union);
+            result.Name = "Scale around centroid";
+            var r = OvernightQgisService.ScaleAroundCentroid(Document, InputLayer.Id, ScaleCentroid, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Scale around centroid: {ex.Message}"; }
+    }
+
+    public void RunTranslateByBearing()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do translacji."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Translate", GeoprocessingOp.Buffer);
+            result.Name = "Translate by bearing";
+            var r = OvernightQgisService.TranslateByBearing(
+                Document, InputLayer.Id, TranslateDistanceMeters, TranslateBearingDeg, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Translate by bearing: {ex.Message}"; }
+    }
+
+    public void RunFilterByMinArea()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę poligonów (filtr powierzchni)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MinArea", GeoprocessingOp.Union);
+            result.Name = "Filter by min area";
+            var r = OvernightQgisService.FilterByMinArea(
+                Document, InputLayer.Id, FilterMinAreaM2, result.Id, ProjectPoints.ToList());
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter by min area: {ex.Message}"; }
+    }
+
+    public void RunSegmentAngles()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę linii/poligonów (kąty odcinków)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "SegAngles", GeoprocessingOp.Buffer);
+            result.Name = "Segment angles";
+            var r = OvernightQgisService.SegmentAngles(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Segment angles: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

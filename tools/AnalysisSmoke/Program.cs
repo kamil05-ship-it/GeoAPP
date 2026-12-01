@@ -1041,4 +1041,21 @@ DrawingLayer adjOut = AnalysisResultStore.EnsureResultLayer(onDoc, "AdjOut", Geo
 var adjMerged = OvernightQgisService.MergeAdjacentLines(onDoc, adjSrc.Id, adjOut.Id);
 Assert(adjMerged.Entities.Count == 2, $"merge adjacent lines count={adjMerged.Entities.Count}");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A+C+D+E)");
+// Fala F
+DrawingLayer sclOut = AnalysisResultStore.EnsureResultLayer(onDoc, "SclC", GeoprocessingOp.Union);
+var scl = OvernightQgisService.ScaleAroundCentroid(onDoc, holesSrc.Id, 1.5, sclOut.Id);
+Assert(scl.Entities.Count >= 1, "scale around centroid");
+
+DrawingLayer trOut = AnalysisResultStore.EnsureResultLayer(onDoc, "TrAz", GeoprocessingOp.Buffer);
+var tr = OvernightQgisService.TranslateByBearing(onDoc, onSketch.Id, 5, 45, trOut.Id);
+Assert(tr.Entities.Count >= 1, "translate by bearing");
+
+DrawingLayer minAOut = AnalysisResultStore.EnsureResultLayer(onDoc, "MinA", GeoprocessingOp.Union);
+var minA = OvernightQgisService.FilterByMinArea(onDoc, keepSrc.Id, 50, minAOut.Id);
+Assert(minA.Entities.Count >= 1, "filter by min area");
+
+DrawingLayer angOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Ang", GeoprocessingOp.Buffer);
+var ang = OvernightQgisService.SegmentAngles(onDoc, onSketch.Id, angOut.Id);
+Assert(ang.Entities.Count >= 1, "segment angles");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A+C+D+E+F)");

@@ -1686,6 +1686,205 @@ public static class OvernightQgisService
             $"Merge adjacent lines: {segs.Count} → {entities.Count} łańcuch(ów) („{sourceName}”).");
     }
 
+    // ── Fala F: 26. Scale around centroid ──────────────────────────────────
+
+    public static ToolboxResult ScaleAroundCentroid(
+        DrawingDocument document,
+        string sourceLayerId,
+        double scale,
+        string resultLayerId)
+    {
+        if (scale <= 0)
+            throw new ArgumentOutOfRangeException(nameof(scale), "Skala > 0.");
+
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count == 0) continue;
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            var scaled = src.Vertices.Select(v => new MapVertex(
+                cx + (v.X - cx) * scale,
+                cy + (v.Y - cy) * scale)).ToList();
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = scaled;
+            clone.Attributes["analysis"] = "ScaleAroundCentroid";
+            clone.Attributes["scale"] = scale.ToString("F4", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ScaleAroundCentroid",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = scale.ToString("F3", Inv),
+                Unit = "×",
+                EntityId = clone.Id,
+                NumericValue = scale
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Scale around centroid: brak obiektów na „{sourceName}”."
+            : $"Scale around centroid (×{scale:F3}): {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── Fala F: 27. Translate by bearing ────────────────────────────────────
+
+    public static ToolboxResult TranslateByBearing(
+        DrawingDocument document,
+        string sourceLayerId,
+        double distanceMeters,
+        double bearingDeg,
+        string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        // bearing: 0=N, 90=E (geodetic-like in local XY where Y=N, X=E)
+        double rad = bearingDeg * Math.PI / 180.0;
+        double dx = distanceMeters * Math.Sin(rad);
+        double dy = distanceMeters * Math.Cos(rad);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count == 0) continue;
+            var moved = src.Vertices.Select(v => new MapVertex(v.X + dx, v.Y + dy)).ToList();
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = moved;
+            clone.Attributes["analysis"] = "TranslateByBearing";
+            clone.Attributes["dist_m"] = distanceMeters.ToString("F3", Inv);
+            clone.Attributes["bearing_deg"] = bearingDeg.ToString("F2", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "TranslateByBearing",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = distanceMeters.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = distanceMeters,
+                Details = $"az={bearingDeg:F1}°"
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Translate by bearing: brak obiektów na „{sourceName}”."
+            : $"Translate by bearing ({distanceMeters:F2} m @ {bearingDeg:F1}°): {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── Fala F: 28. Filter by min area ─────────────────────────────────────
+
+    public static ToolboxResult FilterByMinArea(
+        DrawingDocument document,
+        string sourceLayerId,
+        double minAreaM2,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        if (minAreaM2 < 0)
+            throw new ArgumentOutOfRangeException(nameof(minAreaM2));
+
+        AnalysisGeometry.EnsureGdal();
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+
+        foreach ((string label, Geometry geom) in AnalysisGeometry.EnumerateLayerFeatures(
+                     document, sourceLayerId, projectPoints))
+        {
+            using (geom)
+            {
+                foreach (DrawingEntity e in AnalysisGeometry.ToPolygonEntities(
+                             geom, resultLayerId, "FilterByMinArea", label))
+                {
+                    double area = DrawingGeometry.PolygonArea(e.Vertices);
+                    if (area < minAreaM2) { dropped++; continue; }
+                    entities.Add(e);
+                    rows.Add(new AnalysisResultRow
+                    {
+                        Category = "FilterByMinArea",
+                        Name = label,
+                        Value = area.ToString("F3", Inv),
+                        Unit = "m²",
+                        EntityId = e.Id,
+                        NumericValue = area
+                    });
+                }
+            }
+        }
+
+        string summary =
+            $"Filter by min area (≥{minAreaM2:F1} m²): zachowano {entities.Count}, odrzucono {dropped} („{sourceName}”).";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── Fala F: 29. Segment angles ─────────────────────────────────────────
+
+    public static ToolboxResult SegmentAngles(
+        DrawingDocument document,
+        string sourceLayerId,
+        string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count < 2) continue;
+            for (int i = 0; i + 1 < src.Vertices.Count; i++)
+            {
+                MapVertex a = src.Vertices[i], b = src.Vertices[i + 1];
+                double dx = b.X - a.X, dy = b.Y - a.Y;
+                double len = Math.Sqrt(dx * dx + dy * dy);
+                if (len < 1e-12) continue;
+                double bearing = Math.Atan2(dx, dy) * 180.0 / Math.PI;
+                if (bearing < 0) bearing += 360;
+                MapVertex mid = new((a.X + b.X) * 0.5, (a.Y + b.Y) * 0.5);
+                var e = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Point,
+                    Vertices = [mid],
+                    Text = $"{bearing:F1}°",
+                    ObjectCode = "SEG_ANGLE",
+                    Attributes =
+                    {
+                        ["analysis"] = "SegmentAngles",
+                        ["bearing_deg"] = bearing.ToString("F2", Inv),
+                        ["length_m"] = len.ToString("F3", Inv),
+                        ["source"] = src.Text ?? src.Kind.ToString()
+                    }
+                };
+                entities.Add(e);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "SegmentAngles",
+                    Name = e.Text,
+                    Value = bearing.ToString("F2", Inv),
+                    Unit = "°",
+                    EntityId = e.Id,
+                    NumericValue = bearing,
+                    Details = $"L={len:F2} m"
+                });
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? $"Segment angles: brak odcinków na „{sourceName}”."
+            : $"Segment angles: {entities.Count} odcink(ów) z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
     private static List<MapVertex> DensifyVerticesByCount(
         IReadOnlyList<MapVertex> vertices, int nPerSeg, bool closed)
     {
