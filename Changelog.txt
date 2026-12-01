@@ -1,3 +1,11 @@
+Nowości w wersji 0.7.13:
+• Drony: detekcja kanałów multispektralnych (filename/preset) + indeksy NDVI/NDRE/GNDVI/SAVI/OSAVI/EVI/SR
+• Drony: pipeline produktów LiDAR z payloadu (L1/L2/YellowScan/…) → DSM/DTM/TIN/mesh — osobno od TLS/MLS, reuse ALS/classify/TIN
+• Drony: analizy strumieni lux / jakości powietrza (CSV/JSON: PM2.5/PM10/NO2/CO2, exceedance, hotspoty)
+• Drony: kalibracja radiometryczna kamery vs sensor światła + panel refleksyjny (workflow łączony → gainy na stos MS)
+• UI Drony: MS Indeksy · LiDAR→3D · AQ/Lux · Rad.calib; smoke DroneSmoke rozszerzony
+• Katalog payloadów LiDAR ≠ katalog kalibracji kamery (bez przecieku „lidar” do presetów kamery)
+
 Nowości w wersji 0.7.12:
 • Drony: czyszczenie trajektorii z miniaturami zdjęć na ścieżce (hover/klik, Ctrl+klik = odrzuć)
 • Podgląd 2D trajektorii + polilinia w viewportcie 3D (współdzielone dane projektu mapa/chmura/drony)

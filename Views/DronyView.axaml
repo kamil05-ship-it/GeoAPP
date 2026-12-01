@@ -236,6 +236,62 @@
                         </Grid>
                     </Border>
 
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunMsIndicesCommand}"
+                                        ToolTip.Tip="Detekcja kanałów MS + indeksy NDVI/NDRE/GNDVI/SAVI/OSAVI/EVI">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="MS" FontSize="16" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Indeksy" FontSize="10" Foreground="#A5D6A7" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ProcessDroneLidarCommand}"
+                                        ToolTip.Tip="Payload LiDAR na dronie → DSM/DTM/TIN/mesh (nie TLS/MLS)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⌁" FontSize="18" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="LiDAR→3D" FontSize="10" Foreground="#80DEEA" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ImportLidar_Click"
+                                        ToolTip.Tip="Import LAZ/LAS z payloadu LiDAR drona">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="LAZ" FontSize="14" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="Import" FontSize="10" Foreground="#80DEEA" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding AnalyseSensorStreamCommand}"
+                                        ToolTip.Tip="Analiza strumienia lux / jakości powietrza">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="AQ" FontSize="16" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Lux/AQ" FontSize="10" Foreground="#FFCC80" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ImportSensor_Click"
+                                        ToolTip.Tip="Import CSV/JSON strumienia lux lub AQ">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📥" FontSize="16" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Sensor" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="80" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunRadiometricCalibrationCommand}"
+                                        ToolTip.Tip="Kalibracja radiometryczna: panel + sensor światła">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▣%" FontSize="16" HorizontalAlignment="Center" Foreground="#F48FB1"/>
+                                        <TextBlock Text="Rad.calib" FontSize="10" Foreground="#F48FB1" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="MS / LiDAR / sensory" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
                     <Border BorderBrush="#333333" BorderThickness="0,0,0,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" Margin="8,0">
@@ -402,6 +458,10 @@
                         <TextBlock Text="{Binding MeshSummary}" Foreground="#B39DDB" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding ChunkSummary}" Foreground="#A5D6A7" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding PlanSummary}" Foreground="#FFE082" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding MsSummary}" Foreground="#A5D6A7" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding LidarSummary}" Foreground="#80DEEA" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding SensorSummary}" Foreground="#FFCC80" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding RadiometricSummary}" Foreground="#F48FB1" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding MethodHint}" Foreground="#78909C" FontSize="10" TextWrapping="Wrap"/>
                         <TextBox Text="{Binding ReportText}" AcceptsReturn="True" IsReadOnly="True"
                                  Height="220" TextWrapping="Wrap"
@@ -419,7 +479,7 @@
 
         <Border Grid.Row="2" Background="#18181A" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="8,4">
             <TextBlock Foreground="#607D8B" FontSize="11"
-                       Text="Drony — trajektoria z miniaturami (czyszczenie) · preset kamery · wyrównanie / dense / GCP / QA · udostępnianie 2D/3D"/>
+                       Text="Drony — trajektoria+miniatury · MS/LiDAR/AQ/lux · radiometria · wyrównanie / dense / GCP / QA"/>
         </Border>
     </Grid>
 </UserControl>

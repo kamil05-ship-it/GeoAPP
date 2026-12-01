@@ -30,6 +30,10 @@ public partial class DronyViewModel : ViewModelBase
     private DroneGcpResidualReport? _lastGcpResidualReport;
     private DroneChunkMergeResult? _lastChunkMerge;
     private DroneTextureAtlasResult? _lastAtlas;
+    private DroneLidarProductResult? _lastLidarProduct;
+    private DroneSensorStreamAnalysis? _lastSensorAnalysis;
+    private DroneRadiometricCalibrationResult? _lastRadiometric;
+    private List<DroneMsIndexResult> _lastMsIndices = new();
     private List<DronePhoto> _photos = new();
     private List<DroneGcp> _gcps = new();
     private List<DroneCameraPose> _cameras = new();
@@ -63,6 +67,10 @@ public partial class DronyViewModel : ViewModelBase
     [ObservableProperty] private string _planSummary = "";
     [ObservableProperty] private string _meshSummary = "";
     [ObservableProperty] private string _chunkSummary = "";
+    [ObservableProperty] private string _msSummary = "";
+    [ObservableProperty] private string _lidarSummary = "";
+    [ObservableProperty] private string _sensorSummary = "";
+    [ObservableProperty] private string _radiometricSummary = "";
     [ObservableProperty] private string _reportText = "";
     [ObservableProperty] private string _sessionSummary = "Brak sesji";
     [ObservableProperty] private string _cameraPresetSummary = "Kamera: —";
@@ -86,7 +94,7 @@ public partial class DronyViewModel : ViewModelBase
     [ObservableProperty] private string _hoveredPhotoLabel = "";
     [ObservableProperty] private Bitmap? _hoveredPhotoThumbnail;
     [ObservableProperty] private string _methodHint =
-        "Kalibracja kamery z EXIF/XMP + katalog presetów (DJI/Autel/Skydio/Parrot/senseFly/Wingtra/MicaSense…). Skaner LiDAR = osobny model.";
+        "Kalibracja kamery + MS indeksy + AQ/lux + radiometria panel/lux. LiDAR na dronie → modele (osobno od TLS/MLS).";
 
     public DenseQualityTier SelectedDenseQuality => SelectedDenseQualityIndex switch
     {
@@ -980,6 +988,221 @@ public partial class DronyViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private async Task RunMsIndicesAsync()
+    {
+        BeginJob(out var ct);
+        var progress = CreateProgress();
+        try
+        {
+            PointCloudProgress.Report(progress, "MS: detekcja kanałów…", 0.1, "ms");
+            var assignments = DroneMsChannelDetector.DetectMany(_photos);
+            MsSummary = DroneMsChannelDetector.Summarize(assignments);
+            foreach (var item in PhotoItems) item.RefreshLabels();
+
+            PointCloudProgress.Report(progress, "MS: stos + indeksy…", 0.35, "ms");
+            DroneMsBandStack stack;
+            var withFiles = assignments
+                .Where(a => a.Band != DroneSpectralBandKind.Unknown
+                            && !string.IsNullOrWhiteSpace(a.FilePath)
+                            && File.Exists(a.FilePath))
+                .ToList();
+            if (withFiles.Count >= 2)
+            {
+                stack = await DroneMsIndexService.BuildStackFromAssignmentsAsync(withFiles, maxSide: 128, ct)
+                    .ConfigureAwait(true);
+            }
+            else
+            {
+                stack = DroneMsIndexService.CreateSyntheticStack(48);
+                AppendLog("MS: za mało plików kanałów — użyto stosu syntetycznego do indeksów.");
+            }
+
+            if (_lastRadiometric is { Success: true })
+                stack = DroneRadiometricCalibrationService.ApplyGains(stack, _lastRadiometric);
+
+            var results = await DroneMsIndexService.ComputeAllAvailableAsync(stack, ct).ConfigureAwait(true);
+            _lastMsIndices = results.ToList();
+            var ok = results.Where(r => r.Success).ToList();
+            MsSummary = ok.Count == 0
+                ? "MS: brak indeksów (pasma)."
+                : "MS: " + string.Join(" · ", ok.Select(r => $"{r.IndexName}={r.Mean:F2}"));
+            ReportText = string.Join("\n", ok.Select(r => r.ReportText));
+            StatusText = MsSummary;
+            AppendLog(StatusText);
+            RefreshCameraPresetSummary();
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "MS anulowane.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "MS: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            EndJob();
+        }
+    }
+
+    [RelayCommand]
+    private async Task ProcessDroneLidarAsync()
+    {
+        BeginJob(out var ct);
+        var progress = CreateProgress();
+        try
+        {
+            PointCloudProgress.Report(progress, "LiDAR drona: pipeline…", 0.1, "drone-lidar");
+            // Demo syntetyczny — import LAZ przez UI picker osobno (ProcessDroneLidarFileAsync)
+            var cloud = DroneLidarProductPipeline.CreateSyntheticPayloadCloud(2000);
+            var result = await DroneLidarProductPipeline.ProcessCloudAsync(
+                cloud, payloadHint: "Zenmuse L2 lidar", cellSizeMeters: 1.0, progress, ct)
+                .ConfigureAwait(true);
+            ApplyLidarResult(result);
+            StatusText = result.Success ? result.Summary : "LiDAR drona nieudane.";
+            AppendLog(StatusText);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "LiDAR drona anulowany.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "LiDAR drona: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            EndJob();
+        }
+    }
+
+    public async Task ProcessDroneLidarFileAsync(string path)
+    {
+        BeginJob(out var ct);
+        var progress = CreateProgress();
+        try
+        {
+            var result = await DroneLidarProductPipeline.ProcessFileAsync(path, progress: progress, ct: ct)
+                .ConfigureAwait(true);
+            ApplyLidarResult(result);
+            StatusText = result.Success ? result.Summary : "LiDAR drona nieudane.";
+            AppendLog(StatusText);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "LiDAR drona anulowany.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "LiDAR drona: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            EndJob();
+        }
+    }
+
+    [RelayCommand]
+    private async Task AnalyseSensorStreamAsync()
+    {
+        BeginJob(out var ct);
+        try
+        {
+            // Prefer sidecary z importu; inaczej demo
+            DroneSensorStream stream;
+            string? sidecar = _photos
+                .SelectMany(p => p.AuxiliarySensors)
+                .Where(a => a.Kind is DroneAuxiliarySensorKind.AirQuality or DroneAuxiliarySensorKind.LightIntensity)
+                .Select(a => a.Detail)
+                .FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p));
+            if (sidecar is not null
+                && (sidecar.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+                    || sidecar.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)))
+            {
+                stream = await DroneSensorStreamService.LoadAsync(sidecar, ct).ConfigureAwait(true);
+            }
+            else
+            {
+                stream = DroneSensorStreamService.CreateSyntheticDemo();
+                AppendLog("AQ/lux: brak sidecara — analiza syntetyczna.");
+            }
+
+            var analysis = DroneSensorStreamService.Analyse(stream);
+            _lastSensorAnalysis = analysis;
+            SensorSummary = analysis.Summary;
+            ReportText = analysis.ReportText;
+            StatusText = analysis.Summary;
+            AppendLog(StatusText);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Analiza sensora anulowana.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Sensor: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            EndJob();
+        }
+    }
+
+    public async Task AnalyseSensorStreamFileAsync(string path)
+    {
+        BeginJob(out var ct);
+        try
+        {
+            var stream = await DroneSensorStreamService.LoadAsync(path, ct).ConfigureAwait(true);
+            var analysis = DroneSensorStreamService.Analyse(stream);
+            _lastSensorAnalysis = analysis;
+            SensorSummary = analysis.Summary;
+            ReportText = analysis.ReportText;
+            StatusText = analysis.Summary;
+            AppendLog(StatusText);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Sensor: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            EndJob();
+        }
+    }
+
+    [RelayCommand]
+    private void RunRadiometricCalibration()
+    {
+        var (patches, light) = DroneRadiometricCalibrationService.CreateSyntheticDemo();
+        var result = DroneRadiometricCalibrationService.CalibrateCombined(patches, light);
+        _lastRadiometric = result;
+        RadiometricSummary = result.Summary;
+        ReportText = result.ReportText;
+        StatusText = result.Summary;
+        AppendLog(StatusText);
+    }
+
+    private void ApplyLidarResult(DroneLidarProductResult result)
+    {
+        _lastLidarProduct = result;
+        LidarSummary = result.Summary;
+        ReportText = result.ReportText;
+        if (result.Success && result.Cloud is not null)
+            _ = ShowSparseAsync(result.Cloud);
+        if (result.Mesh is { Success: true })
+        {
+            _lastMesh = result.Mesh;
+            MeshSummary = result.Mesh.Summary;
+        }
+    }
+
+    [RelayCommand]
     private void ApplySelectedCameraPreset()
     {
         var preset = SelectedCameraPreset;
@@ -1117,7 +1340,10 @@ public partial class DronyViewModel : ViewModelBase
             .OrderByDescending(g => g.Count())
             .First();
         int ms = _photos.Count(p => p.ImagingKind == DroneImagingKind.Multispectral);
+        int msBands = _photos.Count(p => p.DetectedBand != DroneSpectralBandKind.Unknown);
         int aq = _photos.Sum(p => p.AuxiliarySensors.Count(a => a.Kind == DroneAuxiliarySensorKind.AirQuality));
+        int lux = _photos.Sum(p => p.AuxiliarySensors.Count(a => a.Kind == DroneAuxiliarySensorKind.LightIntensity));
+        int lidar = _photos.Sum(p => p.AuxiliarySensors.Count(a => a.Kind == DroneAuxiliarySensorKind.LidarPayload));
         var sample = top.First();
         string calib =
             sample.FocalLengthMm is double f && sample.SensorWidthMm is double sw
@@ -1125,7 +1351,10 @@ public partial class DronyViewModel : ViewModelBase
                 : "kalibracja";
         string extra = "";
         if (ms > 0) extra += $" · MS={ms}";
-        if (aq > 0) extra += $" · AQ hits={aq}";
+        if (msBands > 0) extra += $" · kanały={msBands}";
+        if (aq > 0) extra += $" · AQ={aq}";
+        if (lux > 0) extra += $" · lux={lux}";
+        if (lidar > 0) extra += $" · LiDAR-payload={lidar}";
         CameraPresetSummary = $"Kamera: {top.Key} ({top.Count()}/{_photos.Count}) · {calib}{extra}{aircraftPart}";
     }
 

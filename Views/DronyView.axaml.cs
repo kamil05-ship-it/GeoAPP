@@ -175,4 +175,46 @@ public partial class DronyView : UserControl
         if (!string.IsNullOrWhiteSpace(path))
             await Vm.ExportProductsAsync(path);
     }
+
+    private async void ImportLidar_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Produkt LiDAR z payloadu drona (LAZ/LAS)",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("LAZ / LAS") { Patterns = ["*.laz", "*.las"] },
+                new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }
+            ]
+        });
+        string? path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.ProcessDroneLidarFileAsync(path);
+    }
+
+    private async void ImportSensor_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Strumień lux / AQ (CSV / JSON)",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("CSV / JSON") { Patterns = ["*.csv", "*.json", "*.txt"] },
+                new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }
+            ]
+        });
+        string? path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.AnalyseSensorStreamFileAsync(path);
+    }
 }

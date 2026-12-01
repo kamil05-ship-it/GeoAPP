@@ -326,6 +326,9 @@ public static class DroneCameraPresetCatalog
             RollingShutterReadoutMs = rsMs,
             DefaultFlightAltitudeM = alt,
             BandSummary = bands,
+            SpectralBands = kind == DroneImagingKind.Multispectral
+                ? DroneMsChannelDetector.ParseBandSummary(bands)
+                : Array.Empty<DroneSpectralBandDef>(),
             Notes = notes
         };
     }

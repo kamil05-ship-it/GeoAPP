@@ -135,6 +135,89 @@ if (DroneAircraftCatalog.All.Count < 8)
     throw new Exception("Aircraft catalog too small.");
 Log("Camera preset / Enterprise·Matrice / MS / AQ checks OK (scanner model excluded).");
 
+// 0b) MS channel detection + indices
+var msPhotos = new List<DronePhoto>
+{
+    new() { FileName = "IMG_0001_NIR.tif", FilePath = "IMG_0001_NIR.tif", ImagingKind = DroneImagingKind.Multispectral },
+    new() { FileName = "IMG_0001_RED.tif", FilePath = "IMG_0001_RED.tif", ImagingKind = DroneImagingKind.Multispectral },
+    new() { FileName = "IMG_0001_RE.tif", FilePath = "IMG_0001_RE.tif", ImagingKind = DroneImagingKind.Multispectral },
+    new() { FileName = "IMG_0001_GRE.tif", FilePath = "IMG_0001_GRE.tif", ImagingKind = DroneImagingKind.Multispectral }
+};
+var msAssign = DroneMsChannelDetector.DetectMany(msPhotos);
+Log($"MS channels: {DroneMsChannelDetector.Summarize(msAssign)}");
+if (msAssign.All(a => a.Band == DroneSpectralBandKind.Unknown))
+    throw new Exception("MS channel detection failed on filename tokens.");
+if (msPhotos.Count(p => p.DetectedBand == DroneSpectralBandKind.Nir) != 1
+    || msPhotos.Count(p => p.DetectedBand == DroneSpectralBandKind.Red) != 1
+    || msPhotos.Count(p => p.DetectedBand == DroneSpectralBandKind.RedEdge) != 1)
+    throw new Exception("MS NIR/RED/RE channel mismatch.");
+var stack = DroneMsIndexService.CreateSyntheticStack(32);
+var ndvi = DroneMsIndexService.Compute(stack, DroneMsIndexKind.Ndvi);
+var ndre = DroneMsIndexService.Compute(stack, DroneMsIndexKind.Ndre);
+Log($"NDVI mean={ndvi.Mean:F3} · NDRE mean={ndre.Mean:F3}");
+if (!ndvi.Success || ndvi.Mean is < 0 or > 1)
+    throw new Exception($"Unexpected NDVI: success={ndvi.Success} mean={ndvi.Mean}");
+var allIdx = await DroneMsIndexService.ComputeAllAvailableAsync(stack);
+if (allIdx.Count < 4 || allIdx.Count(r => r.Success) < 4)
+    throw new Exception("Expected ≥4 successful MS indices on synthetic stack.");
+var reBands = DroneMsChannelDetector.BandsForPreset(rededge);
+Log($"RedEdge preset bands: {string.Join("/", reBands.Select(b => b.Label))}");
+if (reBands.Count < 4)
+    throw new Exception("RedEdge preset spectral bands incomplete.");
+
+// 0c) Drone LiDAR payload → models (not TLS/MLS)
+if (DroneLidarPayloadCatalog.All.Count < 4)
+    throw new Exception("Drone LiDAR payload catalog too small.");
+var l2 = DroneLidarPayloadCatalog.Match("Zenmuse L2 lidar");
+Log($"LiDAR payload L2 → {l2?.Id}");
+if (l2 is null || l2.Id != "dji-zenmuse-l2-lidar")
+    throw new Exception("Failed to match Zenmuse L2 LiDAR payload preset.");
+if (DroneCameraPresetCatalog.All.Any(c => c.Id.Contains("lidar", StringComparison.OrdinalIgnoreCase)))
+    throw new Exception("LiDAR payload leaked into camera calibration catalog.");
+var lidarCloud = DroneLidarProductPipeline.CreateSyntheticPayloadCloud(1800);
+var lidarProd = await DroneLidarProductPipeline.ProcessCloudAsync(
+    lidarCloud, payloadHint: "zenmuse l2", cellSizeMeters: 1.5);
+Log($"LiDAR→model: {lidarProd.Summary}");
+if (!lidarProd.Success || !lidarProd.IsDroneMountedPayload
+    || lidarProd.Dsm is null || lidarProd.Tin is null || lidarProd.Mesh is null
+    || lidarProd.Mesh.TriangleCount < 10)
+    throw new Exception("Drone LiDAR product pipeline failed.");
+if (lidarProd.PayloadPresetId != "dji-zenmuse-l2-lidar")
+    throw new Exception("LiDAR product missing payload preset id.");
+
+// 0d) AQ / lux stream analysis
+var sensorStream = DroneSensorStreamService.CreateSyntheticDemo();
+var sensorAn = DroneSensorStreamService.Analyse(sensorStream);
+Log($"Sensor analysis: {sensorAn.Summary}");
+if (!sensorAn.Success || sensorAn.SampleCount < 10 || sensorAn.Pm25Exceedances < 1)
+    throw new Exception("AQ/lux stream analysis unexpected.");
+string sensorCsv = Path.Combine(Path.GetTempPath(), "geoapp_sensor_" + Guid.NewGuid().ToString("N")[..8] + ".csv");
+await File.WriteAllTextAsync(sensorCsv,
+    "time,x,y,lux,irradiance,pm2.5,pm10,no2\n" +
+    "2026-12-01T10:00:00Z,1,2,50000,800,12.5,18,9\n" +
+    "2026-12-01T10:01:00Z,3,4,48000,780,28.0,55,11\n");
+var loadedSensor = await DroneSensorStreamService.LoadAsync(sensorCsv);
+var loadedAn = DroneSensorStreamService.Analyse(loadedSensor);
+Log($"Sensor CSV: n={loadedAn.SampleCount} PM2.5 exceed={loadedAn.Pm25Exceedances}");
+if (loadedAn.SampleCount != 2 || loadedAn.Pm25Exceedances != 1)
+    throw new Exception("Sensor CSV parse/analyse failed.");
+
+// 0e) Radiometric calib panel + light (+ combined) + apply to MS stack
+var (patches, light) = DroneRadiometricCalibrationService.CreateSyntheticDemo();
+var panelOnly = DroneRadiometricCalibrationService.CalibrateFromPanel(patches);
+var lightOnly = DroneRadiometricCalibrationService.CalibrateFromLightSensor(light);
+var combined = DroneRadiometricCalibrationService.CalibrateCombined(patches, light);
+Log($"Radiometric: panel={panelOnly.Summary} · light={lightOnly.Summary} · combined={combined.Summary}");
+if (!panelOnly.Success || !lightOnly.Success || !combined.Success
+    || combined.BandGains.Count < 2 || combined.GlobalIrradianceScale is null)
+    throw new Exception("Radiometric calibration workflow failed.");
+var calibratedStack = DroneRadiometricCalibrationService.ApplyGains(stack, combined);
+var ndviCal = DroneMsIndexService.Compute(calibratedStack, DroneMsIndexKind.Ndvi);
+if (!ndviCal.Success)
+    throw new Exception("NDVI after radiometric gains failed.");
+Log($"NDVI after radiometric mean={ndviCal.Mean:F3}");
+Log("MS / LiDAR-payload / AQ·lux / radiometric checks OK.");
+
 // 1) Synthetic demo (no files)
 var demo = PhotogrammetryAligner.CreateSyntheticDemo();
 Log($"Demo: success={demo.Success} cameras={demo.AlignedPhotoCount} sparse={demo.SparsePointCount}");

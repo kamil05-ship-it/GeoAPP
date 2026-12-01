@@ -47,6 +47,8 @@ public sealed class DroneCameraPreset
     public double? DefaultFlightAltitudeM { get; init; }
     /// <summary>Opis pasm dla kamer multispektralnych.</summary>
     public string? BandSummary { get; init; }
+    /// <summary>Ustrukturyzowane pasma MS (opcjonalnie; wykrywane też z BandSummary).</summary>
+    public IReadOnlyList<DroneSpectralBandDef> SpectralBands { get; init; } = Array.Empty<DroneSpectralBandDef>();
     public string Notes { get; init; } = "";
 
     public string SummaryLabel
@@ -98,7 +100,10 @@ public enum DroneAuxiliarySensorKind
     Unknown = 0,
     AirQuality = 1,
     MultispectralPayload = 2,
-    ThermalPayload = 3
+    ThermalPayload = 3,
+    LightIntensity = 4,
+    /// <summary>Wykryty payload LiDAR na dronie — osobny katalog/preset od kamery i TLS/MLS.</summary>
+    LidarPayload = 5
 }
 
 /// <summary>
