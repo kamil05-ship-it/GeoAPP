@@ -998,4 +998,26 @@ DrawingLayer smplOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Smpl", Geop
 var smpl = OvernightQgisService.SampleRasterBatch(onDoc, onSketch.Id, triDem, smplOut.Id);
 Assert(smpl.Entities.Count >= 1, $"sample raster batch={smpl.Entities.Count}");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A+C)");
+// Fala D
+DrawingLayer orthoOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Ortho", GeoprocessingOp.Union);
+var ortho = OvernightQgisService.Orthogonalize(onDoc, holesSrc.Id, orthoOut.Id);
+Assert(ortho.Entities.Count >= 1, "orthogonalize");
+
+DrawingLayer smthOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Smth", GeoprocessingOp.Buffer);
+var smth = OvernightQgisService.SmoothChaikin(onDoc, onSketch.Id, 2, smthOut.Id);
+Assert(smth.Entities.Count >= 1, "smooth chaikin");
+Assert(smth.Entities.Any(e => e.Vertices.Count > 2), "smooth grew vertices");
+
+DrawingLayer onExtOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExt", GeoprocessingOp.Buffer);
+var onExt = OvernightQgisService.ExtendLines(onDoc, onSketch.Id, 2.0, onExtOut.Id);
+Assert(onExt.Entities.Count >= 1, "extend lines");
+
+DrawingLayer ptsSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "PtsSrc", GeoprocessingOp.Buffer);
+onDoc.Entities.Add(new DrawingEntity { LayerId = ptsSrc.Id, Kind = DrawingEntityKind.Point, Text = "P1", Vertices = [new MapVertex(0, 0)] });
+onDoc.Entities.Add(new DrawingEntity { LayerId = ptsSrc.Id, Kind = DrawingEntityKind.Point, Text = "P2", Vertices = [new MapVertex(10, 5)] });
+onDoc.Entities.Add(new DrawingEntity { LayerId = ptsSrc.Id, Kind = DrawingEntityKind.Point, Text = "P3", Vertices = [new MapVertex(5, 12)] });
+DrawingLayer onPathOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnPathOut", GeoprocessingOp.Buffer);
+var onPath = OvernightQgisService.PointsToPath(onDoc, ptsSrc.Id, onPathOut.Id);
+Assert(onPath.Entities.Count == 1 && onPath.Entities[0].Vertices.Count == 3, "points to path");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A+C+D)");

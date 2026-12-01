@@ -203,7 +203,7 @@
                                         Click="Densify_Click" ToolTip.Tip="Densify geometrii">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="⋯" FontSize="18" HorizontalAlignment="Center" Foreground="#90A4AE"/>
-                                        <TextBlock Text="Densify" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Densyf." FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
@@ -852,6 +852,34 @@
                                         <TextBlock Text="SmplH" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Orthogonalize_Click" ToolTip.Tip="Orthogonalize — kąty proste (H/V)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⊥□" FontSize="12" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Ortho" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Smooth_Click" ToolTip.Tip="Wygładź Chaikin">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="∿" FontSize="16" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="Smth" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ExtendL_Click" ToolTip.Tip="Wydłuż linie (oba końce)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⟷" FontSize="16" HorizontalAlignment="Center" Foreground="#FFAB91"/>
+                                        <TextBlock Text="Ext" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="PointsPath_Click" ToolTip.Tip="Punkty → ścieżka (polyline)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="•→" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="P→Path" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -881,9 +909,17 @@
                                         <NumericUpDown Width="48" Minimum="1" Maximum="1000" Increment="1"
                                                        FormatString="0" Value="{Binding KeepNLargest}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Smth" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="1" Maximum="8" Increment="1"
+                                                       FormatString="0" Value="{Binding SmoothIterations}"/>
+                                        <TextBlock Text="Ext m" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e5" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding ExtendMeters}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS-parity + Fala C" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–D" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -894,35 +930,35 @@
                                         Click="FieldCalc_Click" ToolTip.Tip="Field calculator — P, L, $x, $y">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="ƒ" FontSize="20" HorizontalAlignment="Center" Foreground="#CE93D8"/>
-                                        <TextBlock Text="Field" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Pole" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="Expression_Click" ToolTip.Tip="Select by expression (area_m2 > 100)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="ε" FontSize="20" HorizontalAlignment="Center" Foreground="#BA68C8"/>
-                                        <TextBlock Text="Expr" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Wyraż." FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="JoinLoc_Click" ToolTip.Tip="Join attributes by location">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="⋈" FontSize="18" HorizontalAlignment="Center" Foreground="#AB47BC"/>
-                                        <TextBlock Text="Join" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Połącz" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="Merge_Click" ToolTip.Tip="Merge vector layers (wejście + overlay)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="⋃+" FontSize="14" HorizontalAlignment="Center" Foreground="#9575CD"/>
-                                        <TextBlock Text="Merge" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Scal" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="FixGeom_Click" ToolTip.Tip="Fix geometries / validity (OGR MakeValid)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="✓" FontSize="18" HorizontalAlignment="Center" Foreground="#81C784"/>
-                                        <TextBlock Text="Fix" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Napraw" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"

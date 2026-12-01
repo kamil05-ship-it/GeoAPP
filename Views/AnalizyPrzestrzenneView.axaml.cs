@@ -215,6 +215,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void DeleteHoles_Click(object? sender, RoutedEventArgs e) => Vm?.RunDeleteHoles();
     private void KeepN_Click(object? sender, RoutedEventArgs e) => Vm?.RunKeepNLargest();
     private void SampleRaster_Click(object? sender, RoutedEventArgs e) => Vm?.RunSampleRasterBatch();
+    private void Orthogonalize_Click(object? sender, RoutedEventArgs e) => Vm?.RunOrthogonalize();
+    private void Smooth_Click(object? sender, RoutedEventArgs e) => Vm?.RunSmoothChaikin();
+    private void ExtendL_Click(object? sender, RoutedEventArgs e) => Vm?.RunExtendLines();
+    private void PointsPath_Click(object? sender, RoutedEventArgs e) => Vm?.RunPointsToPath();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

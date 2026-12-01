@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.27:
+• Analizy overnight Fala D: Orthogonalize, Smooth Chaikin, Extend lines, Points to path
+• Modelowanie CAD/MS Fala D (+4 → 28): TAPER extrude, WEDGE, Level filter set, SPHERE
+• UI Analizy: Ortho · Smth · Ext · P→Path + parametry Smth/Ext; etykiety PL (Densyf./Pole/Wyraż./Połącz/Scal/Napraw)
+• Smoke: AnalysisSmoke OVERNIGHT A+C+D; ModelingSmoke CAD/MS 28/28
+
 Nowości w wersji 0.7.26:
 • Analizy overnight Fala C (QGIS-parity): Densify by count, Rectangularize (AABB), Delete holes, Keep N largest, Sample raster batch
 • Modelowanie CAD/MS Fala C (+4 → 24): LOFT lite, HELIX, UCS save/restore, Reference attach (xref lite)

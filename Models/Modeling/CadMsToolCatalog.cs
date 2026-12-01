@@ -32,7 +32,12 @@ public enum CadMsToolId
     LoftLite = 21,
     Helix = 22,
     UcsSaveRestore = 23,
-    ReferenceAttachLite = 24
+    ReferenceAttachLite = 24,
+    // Fala D
+    TaperExtrudeLite = 25,
+    WedgeSolid = 26,
+    LevelFilterSet = 27,
+    SphereSolid = 28
 }
 
 public static class CadMsToolCatalog
@@ -64,7 +69,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.LoftLite, "LOFT lite", "AutoCAD/Revit", "loft między profilami"),
         new(CadMsToolId.Helix, "HELIX", "AutoCAD", "spirala 3D lite"),
         new(CadMsToolId.UcsSaveRestore, "UCS save/restore", "AutoCAD", "zapis/przywróć UCS"),
-        new(CadMsToolId.ReferenceAttachLite, "Reference attach", "MicroStation", "podkład / xref lite")
+        new(CadMsToolId.ReferenceAttachLite, "Reference attach", "MicroStation", "podkład / xref lite"),
+        new(CadMsToolId.TaperExtrudeLite, "TAPER extrude", "AutoCAD/Revit", "wyciągnięcie ze stożkowaniem"),
+        new(CadMsToolId.WedgeSolid, "WEDGE bryła", "AutoCAD", "klin / wedge"),
+        new(CadMsToolId.LevelFilterSet, "Level filter set", "MicroStation", "filtr warstw/level"),
+        new(CadMsToolId.SphereSolid, "SPHERE bryła", "AutoCAD", "kula")
     ];
 
     public static int Count => All.Count;

@@ -23,6 +23,7 @@ public sealed class CadMsModel
     public List<CadMsAcs> SavedUcs { get; set; } = new();
     public List<CadMsReference> References { get; set; } = new();
     public List<CadMsLevelStyle> LevelStyles { get; set; } = new();
+    public List<string> LevelFilterActive { get; set; } = new();
     public List<string> DroppedComplexIds { get; set; } = new();
     public string LastTool { get; set; } = "";
     public string Notes { get; set; } = "";

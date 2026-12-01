@@ -57,6 +57,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _keepNLargest, Math.Max(1, value));
     }
 
+    private int _smoothIterations = 2;
+    public int SmoothIterations
+    {
+        get => _smoothIterations;
+        set => SetProperty(ref _smoothIterations, Math.Max(1, value));
+    }
+
+    private double _extendMeters = 2;
+    public double ExtendMeters
+    {
+        get => _extendMeters;
+        set => SetProperty(ref _extendMeters, Math.Max(0.01, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -329,6 +343,58 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Sample raster batch: {ex.Message}"; }
+    }
+
+    public void RunOrthogonalize()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do orthogonalize."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Orthogonalize", GeoprocessingOp.Union);
+            result.Name = "Orthogonalize";
+            var r = OvernightQgisService.Orthogonalize(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Orthogonalize: {ex.Message}"; }
+    }
+
+    public void RunSmoothChaikin()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do wygładzenia."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Smooth", GeoprocessingOp.Buffer);
+            result.Name = "Smooth Chaikin";
+            var r = OvernightQgisService.SmoothChaikin(Document, InputLayer.Id, SmoothIterations, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Smooth Chaikin: {ex.Message}"; }
+    }
+
+    public void RunExtendLines()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę linii do wydłużenia."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Extend", GeoprocessingOp.Buffer);
+            result.Name = "Extend lines";
+            var r = OvernightQgisService.ExtendLines(Document, InputLayer.Id, ExtendMeters, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Extend lines: {ex.Message}"; }
+    }
+
+    public void RunPointsToPath()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę punktów / wierzchołków."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Path", GeoprocessingOp.Buffer);
+            result.Name = "Points to path";
+            var r = OvernightQgisService.PointsToPath(Document, InputLayer.Id, result.Id, ProjectPoints.ToList());
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Points to path: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

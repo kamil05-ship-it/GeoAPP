@@ -59,6 +59,10 @@ public static class CadMsToolkit
             CadMsToolId.Helix => Helix(cad, drawing),
             CadMsToolId.UcsSaveRestore => UcsSaveRestore(cad, points),
             CadMsToolId.ReferenceAttachLite => ReferenceAttachLite(cad, drawing),
+            CadMsToolId.TaperExtrudeLite => TaperExtrudeLite(cad, drawing),
+            CadMsToolId.WedgeSolid => WedgeSolid(cad),
+            CadMsToolId.LevelFilterSet => LevelFilterSet(cad, drawing),
+            CadMsToolId.SphereSolid => SphereSolid(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -817,6 +821,119 @@ public static class CadMsToolkit
         return Ok(CadMsToolId.ReferenceAttachLite,
             $"Reference attach: „{reference.Name}” entities={reference.EntityCount} @ ({ox},{oy}).",
             reference);
+    }
+
+    private static ToolResult TaperExtrudeLite(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        DrawingEntity? poly = drawing.Entities.FirstOrDefault(e =>
+            (e.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle) && e.Vertices.Count >= 3);
+        if (poly is null) return Fail(CadMsToolId.TaperExtrudeLite, "Brak footprintu do taper extrude.");
+
+        const double h = 3.5, taper = 0.7;
+        MapVertex c = new(
+            poly.Vertices.Average(v => v.X),
+            poly.Vertices.Average(v => v.Y));
+        var top = poly.Vertices.Select(v => new MapVertex(
+            c.X + (v.X - c.X) * taper,
+            c.Y + (v.Y - c.Y) * taper)).ToList();
+        double a0 = DrawingGeometry.PolygonArea(poly.Vertices);
+        double a1 = DrawingGeometry.PolygonArea(top);
+        double vol = (a0 + a1) * 0.5 * h;
+        var solid = new ExtraCadSolid
+        {
+            Name = "TaperExtrude",
+            Kind = "taper_extrude",
+            Footprint = top,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = vol,
+            Attributes =
+            {
+                ["cadms"] = "TaperExtrude",
+                ["taper"] = taper.ToString("F2", Inv),
+                ["a0"] = a0.ToString("F3", Inv),
+                ["a1"] = a1.ToString("F3", Inv)
+            }
+        };
+        cad.Solids.Add(solid);
+        drawing.Entities.Add(new DrawingEntity
+        {
+            Kind = DrawingEntityKind.Polygon,
+            LayerId = drawing.ActiveLayerId,
+            Vertices = top,
+            Text = "TAPER top",
+            ObjectCode = "CADMS_TAPER",
+            Attributes = { ["cadms"] = "TaperExtrude" }
+        });
+        return Ok(CadMsToolId.TaperExtrudeLite, $"TAPER extrude: V≈{vol:F2} m³ (taper={taper:F2}, H={h:F1}).", solid);
+    }
+
+    private static ToolResult WedgeSolid(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(8, 0), new(8, 4), new(0, 4) };
+        double area = DrawingGeometry.PolygonArea(fp);
+        const double h = 3;
+        var wedge = new ExtraCadSolid
+        {
+            Name = "Wedge",
+            Kind = "wedge",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = area * h * 0.5,
+            Attributes = { ["cadms"] = "WedgeSolid", ["slope"] = "1:2" }
+        };
+        cad.Solids.Add(wedge);
+        return Ok(CadMsToolId.WedgeSolid, $"WEDGE: V≈{wedge.VolumeM3:F2} m³ (½×{area:F1}×{h:F1}).", wedge);
+    }
+
+    private static ToolResult LevelFilterSet(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        cad.LevelFilterActive.Clear();
+        // filtr: warstwy zawierające „CAD” lub pierwsze 2
+        foreach (DrawingLayer layer in drawing.Layers)
+        {
+            bool match = layer.Name.Contains("CAD", StringComparison.OrdinalIgnoreCase)
+                         || layer.Name.Contains("MS", StringComparison.OrdinalIgnoreCase)
+                         || cad.LevelFilterActive.Count < 2;
+            if (!match) continue;
+            cad.LevelFilterActive.Add(layer.Id);
+            layer.IsVisible = true;
+        }
+
+        foreach (DrawingLayer layer in drawing.Layers)
+        {
+            if (!cad.LevelFilterActive.Contains(layer.Id))
+                layer.IsVisible = false;
+        }
+
+        return Ok(CadMsToolId.LevelFilterSet,
+            $"Level filter: aktywne {cad.LevelFilterActive.Count}/{drawing.Layers.Count} warstw.");
+    }
+
+    private static ToolResult SphereSolid(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        const double r = 2.5;
+        var fp = CircleRing(new MapVertex(15, 15), r, 24);
+        double vol = 4.0 / 3.0 * Math.PI * r * r * r;
+        var sphere = new ExtraCadSolid
+        {
+            Name = "Sphere",
+            Kind = "sphere",
+            Footprint = fp,
+            BottomZ = 100 - r,
+            TopZ = 100 + r,
+            VolumeM3 = vol,
+            Attributes = { ["cadms"] = "SphereSolid", ["r"] = r.ToString("F2", Inv) }
+        };
+        cad.Solids.Add(sphere);
+        return Ok(CadMsToolId.SphereSolid, $"SPHERE: R={r:F2} m, V≈{vol:F2} m³.", sphere);
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

@@ -1103,6 +1103,297 @@ public static class OvernightQgisService
         return new ToolboxResult(entities, rows, summary);
     }
 
+    // ── Fala D: 18. Orthogonalize ──────────────────────────────────────────
+
+    public static ToolboxResult Orthogonalize(
+        DrawingDocument document,
+        string sourceLayerId,
+        string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Kind is not (DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle or DrawingEntityKind.Polyline))
+                continue;
+            if (src.Vertices.Count < 3) continue;
+
+            List<MapVertex> ortho = OrthogonalizeRing(src.Vertices);
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = ortho;
+            clone.Attributes["analysis"] = "Orthogonalize";
+            entities.Add(clone);
+            double area = src.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle
+                ? DrawingGeometry.PolygonArea(ortho)
+                : DrawingGeometry.PolylineLength(ortho);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "Orthogonalize",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = area.ToString("F3", Inv),
+                Unit = src.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle ? "m²" : "m",
+                EntityId = clone.Id,
+                NumericValue = area
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Orthogonalize: brak geometrii na „{sourceName}”."
+            : $"Orthogonalize: {entities.Count} obiekt(ów) z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── Fala D: 19. Smooth (Chaikin) ───────────────────────────────────────
+
+    public static ToolboxResult SmoothChaikin(
+        DrawingDocument document,
+        string sourceLayerId,
+        int iterations,
+        string resultLayerId)
+    {
+        if (iterations < 1)
+            throw new ArgumentOutOfRangeException(nameof(iterations), "Iteracje ≥ 1.");
+
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count < 2) continue;
+            bool closed = src.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle;
+            List<MapVertex> smooth = Chaikin(src.Vertices, iterations, closed);
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = smooth;
+            clone.Attributes["analysis"] = "SmoothChaikin";
+            clone.Attributes["iters"] = iterations.ToString(Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "SmoothChaikin",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = smooth.Count.ToString(Inv),
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = smooth.Count
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Smooth Chaikin: brak geometrii na „{sourceName}”."
+            : $"Smooth Chaikin (×{iterations}): {entities.Count} obiekt(ów) z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── Fala D: 20. Extend lines ───────────────────────────────────────────
+
+    public static ToolboxResult ExtendLines(
+        DrawingDocument document,
+        string sourceLayerId,
+        double extendMeters,
+        string resultLayerId)
+    {
+        if (extendMeters <= 0)
+            throw new ArgumentOutOfRangeException(nameof(extendMeters), "Wydłużenie > 0.");
+
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Kind is not (DrawingEntityKind.Line or DrawingEntityKind.Polyline or DrawingEntityKind.Dimension))
+                continue;
+            if (src.Vertices.Count < 2) continue;
+
+            List<MapVertex> verts = src.Vertices.Select(v => v.Clone()).ToList();
+            // start
+            {
+                MapVertex a = verts[0], b = verts[1];
+                double dx = a.X - b.X, dy = a.Y - b.Y;
+                double len = Math.Sqrt(dx * dx + dy * dy);
+                if (len > 1e-12)
+                {
+                    dx /= len; dy /= len;
+                    verts[0] = new MapVertex(a.X + dx * extendMeters, a.Y + dy * extendMeters);
+                }
+            }
+            // end
+            {
+                MapVertex a = verts[^2], b = verts[^1];
+                double dx = b.X - a.X, dy = b.Y - a.Y;
+                double len = Math.Sqrt(dx * dx + dy * dy);
+                if (len > 1e-12)
+                {
+                    dx /= len; dy /= len;
+                    verts[^1] = new MapVertex(b.X + dx * extendMeters, b.Y + dy * extendMeters);
+                }
+            }
+
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = verts;
+            clone.Attributes["analysis"] = "ExtendLines";
+            clone.Attributes["extend_m"] = extendMeters.ToString("F3", Inv);
+            entities.Add(clone);
+            double newLen = DrawingGeometry.PolylineLength(verts);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ExtendLines",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = newLen.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = newLen
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Extend lines: brak linii na „{sourceName}”."
+            : $"Extend lines (+{extendMeters:F2} m ×2): {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── Fala D: 21. Points to path ─────────────────────────────────────────
+
+    public static ToolboxResult PointsToPath(
+        DrawingDocument document,
+        string sourceLayerId,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var pts = new List<(string Label, MapVertex V)>();
+
+        foreach (DrawingEntity e in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (e.Kind == DrawingEntityKind.Point && e.Vertices.Count >= 1)
+                pts.Add((e.Text ?? e.Id[..Math.Min(6, e.Id.Length)], e.Vertices[0].Clone()));
+            else
+            {
+                foreach (MapVertex v in e.Vertices)
+                    pts.Add((e.Text ?? "vt", v.Clone()));
+            }
+        }
+
+        DrawingLayer? layer = document.FindLayer(sourceLayerId);
+        if (layer?.IsProjectPointsLayer == true && projectPoints is not null)
+        {
+            foreach (SurveyPoint sp in projectPoints)
+            {
+                if (!SpatialAnalysisEngine.TryParsePoint(sp, out MapVertex v)) continue;
+                pts.Add((sp.Number, v));
+            }
+        }
+
+        if (pts.Count < 2)
+            return new ToolboxResult([], [], $"Points to path: za mało punktów na „{sourceName}”.");
+
+        // sort by X then Y (stable path)
+        var ordered = pts.OrderBy(p => p.V.X).ThenBy(p => p.V.Y).ToList();
+        var path = ordered.Select(p => p.V).ToList();
+        double len = DrawingGeometry.PolylineLength(path);
+        var entity = new DrawingEntity
+        {
+            LayerId = resultLayerId,
+            Kind = DrawingEntityKind.Polyline,
+            Vertices = path,
+            Text = "PATH",
+            ObjectCode = "POINTS_TO_PATH",
+            Attributes =
+            {
+                ["analysis"] = "PointsToPath",
+                ["n"] = path.Count.ToString(Inv),
+                ["length_m"] = len.ToString("F3", Inv)
+            }
+        };
+        var rows = new List<AnalysisResultRow>
+        {
+            new()
+            {
+                Category = "PointsToPath",
+                Name = sourceName,
+                Value = len.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = entity.Id,
+                NumericValue = len,
+                Details = $"n={path.Count}"
+            }
+        };
+        return new ToolboxResult([entity], rows, $"Points to path: {path.Count} punktów → L={len:F2} m („{sourceName}”).");
+    }
+
+    private static List<MapVertex> OrthogonalizeRing(IReadOnlyList<MapVertex> ring)
+    {
+        if (ring.Count < 3) return ring.Select(v => v.Clone()).ToList();
+        // Project successive edges onto nearest axis-aligned or previous-edge-orthogonal direction
+        var result = new List<MapVertex> { ring[0].Clone() };
+        for (int i = 1; i < ring.Count; i++)
+        {
+            MapVertex prev = result[^1];
+            MapVertex cur = ring[i];
+            double dx = cur.X - prev.X, dy = cur.Y - prev.Y;
+            if (Math.Abs(dx) >= Math.Abs(dy))
+                result.Add(new MapVertex(cur.X, prev.Y)); // horizontal
+            else
+                result.Add(new MapVertex(prev.X, cur.Y)); // vertical
+        }
+
+        // close if original nearly closed
+        if (Dist(ring[0], ring[^1]) < 1e-6 && result.Count >= 3)
+        {
+            // force last ≈ first along ortho
+            result[^1] = result[0].Clone();
+        }
+
+        return result;
+    }
+
+    private static List<MapVertex> Chaikin(IReadOnlyList<MapVertex> verts, int iterations, bool closed)
+    {
+        var pts = verts.Select(v => v.Clone()).ToList();
+        if (closed && pts.Count >= 3 && Dist(pts[0], pts[^1]) > 1e-9)
+            pts.Add(pts[0].Clone());
+
+        for (int iter = 0; iter < iterations; iter++)
+        {
+            var next = new List<MapVertex>();
+            int n = pts.Count;
+            int last = closed ? n - 1 : n - 1;
+            for (int i = 0; i < last; i++)
+            {
+                MapVertex a = pts[i], b = pts[(i + 1) % n];
+                next.Add(new MapVertex(0.75 * a.X + 0.25 * b.X, 0.75 * a.Y + 0.25 * b.Y));
+                next.Add(new MapVertex(0.25 * a.X + 0.75 * b.X, 0.25 * a.Y + 0.75 * b.Y));
+            }
+
+            if (!closed && pts.Count >= 2)
+            {
+                // keep endpoints by replacing first/last
+                if (next.Count >= 2)
+                {
+                    next[0] = pts[0].Clone();
+                    next[^1] = pts[^1].Clone();
+                }
+            }
+
+            pts = next;
+            if (closed && pts.Count >= 2)
+                pts.Add(pts[0].Clone());
+        }
+
+        if (closed && pts.Count >= 2 && Dist(pts[0], pts[^1]) <= 1e-9)
+            pts.RemoveAt(pts.Count - 1);
+        return pts;
+    }
+
     private static List<MapVertex> DensifyVerticesByCount(
         IReadOnlyList<MapVertex> vertices, int nPerSeg, bool closed)
     {
