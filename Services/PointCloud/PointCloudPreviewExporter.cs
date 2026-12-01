@@ -100,6 +100,8 @@ public static class PointCloudPreviewExporter
         double minZ = cloud.Bounds.MinZ;
         double zRange = Math.Max(1e-6, cloud.Bounds.MaxZ - minZ);
         double ox = cloud.OriginX, oy = cloud.OriginY, oz = cloud.OriginZ;
+        if (colorMode == PointCloudColorMode.Density)
+            cloud.EnsureDensity();
 
         for (int n = 0; n < count; n++)
         {
@@ -116,15 +118,7 @@ public static class PointCloudPreviewExporter
             if (depth[p] > 0 && z >= depth[p]) continue;
             depth[p] = z;
 
-            Heat((float)((wz - minZ) / zRange), out byte r, out byte g, out byte b);
-            if (colorMode == PointCloudColorMode.Rgb && cloud.HasRgb)
-            {
-                r = cloud.R[i]; g = cloud.G[i]; b = cloud.B[i];
-            }
-            else if (colorMode == PointCloudColorMode.Uniform)
-            {
-                r = 120; g = 200; b = 255;
-            }
+            SamplePreviewColor(cloud, colorMode, i, wz, minZ, zRange, out byte r, out byte g, out byte b);
 
             int o = p * 4;
             bgra[o] = b;
@@ -134,6 +128,65 @@ public static class PointCloudPreviewExporter
         }
 
         return bgra;
+    }
+
+    private static void SamplePreviewColor(
+        PointCloudBuffer cloud, PointCloudColorMode colorMode, int i, double wz, double minZ, double zRange,
+        out byte r, out byte g, out byte b)
+    {
+        switch (colorMode)
+        {
+            case PointCloudColorMode.Rgb when cloud.HasRgb:
+                r = cloud.R[i]; g = cloud.G[i]; b = cloud.B[i];
+                return;
+            case PointCloudColorMode.Uniform:
+                r = 120; g = 200; b = 255;
+                return;
+            case PointCloudColorMode.Classification when cloud.HasClassification:
+                (r, g, b) = AsprsClassification.ColorFor(cloud.Classification[i]);
+                return;
+            case PointCloudColorMode.Station when cloud.HasStation && cloud.Station is not null:
+                Discrete(cloud.Station[i], out r, out g, out b);
+                return;
+            case PointCloudColorMode.Epoch when cloud.HasEpoch && cloud.Epoch is not null:
+                Discrete(cloud.Epoch[i], out r, out g, out b);
+                return;
+            case PointCloudColorMode.ReturnNumber when cloud.HasReturnNumber && cloud.ReturnNumber is not null:
+                Discrete(cloud.ReturnNumber[i], out r, out g, out b);
+                return;
+            case PointCloudColorMode.Intensity when cloud.HasIntensity:
+                Heat(cloud.Intensity[i] / 255f, out r, out g, out b);
+                return;
+            case PointCloudColorMode.GpsTime when cloud.HasTime && cloud.Time is not null:
+                Heat(0.5f, out r, out g, out b); // pełny zakres w silniku viewportu
+                return;
+            case PointCloudColorMode.ScanAngle when cloud.HasScanAngle && cloud.ScanAngle is not null:
+                Heat(Math.Clamp(MathF.Abs(cloud.ScanAngle[i]) / 90f, 0f, 1f), out r, out g, out b);
+                return;
+            case PointCloudColorMode.Density when cloud.HasDensity && cloud.Density is not null:
+                Heat(Math.Clamp(cloud.Density[i] / 32f, 0f, 1f), out r, out g, out b);
+                return;
+            default:
+                Heat((float)((wz - minZ) / zRange), out r, out g, out b);
+                return;
+        }
+    }
+
+    private static void Discrete(int id, out byte r, out byte g, out byte b)
+    {
+        float hue = (id * 0.6180339887f) % 1f;
+        float x = hue * 6f;
+        int band = (int)x;
+        float f = x - band;
+        switch (band)
+        {
+            case 0: r = 255; g = (byte)(f * 255); b = 0; break;
+            case 1: r = (byte)((1 - f) * 255); g = 255; b = 0; break;
+            case 2: r = 0; g = 255; b = (byte)(f * 255); break;
+            case 3: r = 0; g = (byte)((1 - f) * 255); b = 255; break;
+            case 4: r = (byte)(f * 255); g = 0; b = 255; break;
+            default: r = 255; g = 0; b = (byte)((1 - f) * 255); break;
+        }
     }
 
     private static void Heat(float t, out byte r, out byte g, out byte b)

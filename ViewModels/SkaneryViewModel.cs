@@ -38,7 +38,7 @@ public partial class SkaneryViewModel : ViewModelBase
     public ObservableCollection<UserClassificationModelItem> UserClassificationModels { get; } = new();
     public IReadOnlyList<string> TrainDataSourceOptions { get; } = ["Aktywna chmura", "Plik LAZ/LAS"];
     public Array ScannerKinds { get; } = Enum.GetValues(typeof(ScannerKind));
-    public Array ColorModes { get; } = Enum.GetValues(typeof(PointCloudColorMode));
+    public IReadOnlyList<PointCloudColorModeOption> ColorModeOptions { get; } = PointCloudColorModeCatalog.Modes;
     public Array TlsRegistrationModes { get; } = Enum.GetValues(typeof(TlsRegistrationMode));
     public IReadOnlyList<ClassificationMethodOption> ClassificationMethodOptions { get; } = ClassificationMethodCatalog.Methods;
     public IReadOnlyList<ClassificationPaletteItem> ClassPalette { get; } = AsprsClassification.Palette;
@@ -59,6 +59,13 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private PipelineMethodOption _selectedSlamMethod = PipelineMethodCatalog.DefaultSlam;
     [ObservableProperty] private TlsRegistrationMode _selectedTlsMode = TlsRegistrationMode.IcpMultiView;
     [ObservableProperty] private PointCloudColorMode _colorMode = PointCloudColorMode.Height;
+    [ObservableProperty] private PointCloudColorModeOption _selectedColorMode = PointCloudColorModeCatalog.Default;
+    [ObservableProperty] private string _rgbColorizeSummary = "";
+    [ObservableProperty] private int _manualStationId;
+    [ObservableProperty] private double _manualYawDeg;
+    [ObservableProperty] private double _manualPitchDeg;
+    [ObservableProperty] private double _manualRollDeg;
+    [ObservableProperty] private bool _manualSpherical = true;
     [ObservableProperty] private bool _enableDisplayThinning;
     [ObservableProperty] private int _displayThinningN = 1000;
     [ObservableProperty] private int _maxPointsPerFrame = 450_000;
@@ -108,7 +115,22 @@ public partial class SkaneryViewModel : ViewModelBase
         RefreshProjectScanSummary();
     }
 
-    partial void OnColorModeChanged(PointCloudColorMode value) => ApplyRenderSettings();
+    partial void OnColorModeChanged(PointCloudColorMode value)
+    {
+        var opt = PointCloudColorModeCatalog.Find(value);
+        if (!ReferenceEquals(SelectedColorMode, opt) && SelectedColorMode.Mode != value)
+            SelectedColorMode = opt;
+        ApplyRenderSettings();
+    }
+
+    partial void OnSelectedColorModeChanged(PointCloudColorModeOption value)
+    {
+        if (ColorMode != value.Mode)
+            ColorMode = value.Mode;
+        else
+            ApplyRenderSettings();
+    }
+
     partial void OnEnableDisplayThinningChanged(bool value) => ApplyRenderSettings();
     partial void OnDisplayThinningNChanged(int value) => ApplyRenderSettings();
     partial void OnMaxPointsPerFrameChanged(int value) => ApplyRenderSettings();
@@ -1393,7 +1415,11 @@ public partial class SkaneryViewModel : ViewModelBase
         for (int i = 0; i < src.Count; i++)
             dest.AddWorldPoint(src.OriginX + src.X[i], src.OriginY + src.Y[i], src.OriginZ + src.Z[i],
                 src.Intensity[i], src.R[i], src.G[i], src.B[i], src.HasTime ? src.Time![i] : null,
-                src.HasClassification ? src.Classification[i] : null);
+                src.HasClassification ? src.Classification[i] : null,
+                src.HasStation ? src.Station![i] : null,
+                src.HasEpoch ? src.Epoch![i] : null,
+                src.HasReturnNumber ? src.ReturnNumber![i] : null,
+                src.HasScanAngle ? src.ScanAngle![i] : null);
     }
 
     private async Task SetRawCloudAsync(PointCloudBuffer cloud, CancellationToken ct = default)
@@ -1572,10 +1598,14 @@ public partial class SkaneryViewModel : ViewModelBase
         m.SetOrigin(a.OriginX, a.OriginY, a.OriginZ);
         for (int i = 0; i < a.Count; i++)
             m.AddWorldPoint(a.OriginX + a.X[i], a.OriginY + a.Y[i], a.OriginZ + a.Z[i], a.Intensity[i], a.R[i], a.G[i], a.B[i],
-                a.HasTime ? a.Time![i] : null, a.HasClassification ? a.Classification[i] : null);
+                a.HasTime ? a.Time![i] : null, a.HasClassification ? a.Classification[i] : null,
+                a.HasStation ? a.Station![i] : null, a.HasEpoch ? a.Epoch![i] : null,
+                a.HasReturnNumber ? a.ReturnNumber![i] : null, a.HasScanAngle ? a.ScanAngle![i] : null);
         for (int i = 0; i < b.Count; i++)
             m.AddWorldPoint(b.OriginX + b.X[i], b.OriginY + b.Y[i], b.OriginZ + b.Z[i], b.Intensity[i], b.R[i], b.G[i], b.B[i],
-                b.HasTime ? b.Time![i] : null, b.HasClassification ? b.Classification[i] : null);
+                b.HasTime ? b.Time![i] : null, b.HasClassification ? b.Classification[i] : null,
+                b.HasStation ? b.Station![i] : null, b.HasEpoch ? b.Epoch![i] : null,
+                b.HasReturnNumber ? b.ReturnNumber![i] : null, b.HasScanAngle ? b.ScanAngle![i] : null);
         m.Trim();
         return m;
     }
@@ -1600,4 +1630,176 @@ public partial class SkaneryViewModel : ViewModelBase
 
     public PointCloudBuffer? GetActiveCloudForModeling() =>
         ShowProcessed && _processedCloud is not null ? _processedCloud : _rawCloud;
+
+    public async Task ColorizeAlsFromImagesAsync(IReadOnlyList<string> imagePaths)
+    {
+        var cloud = GetActiveCloudForModeling();
+        if (cloud is null || imagePaths.Count == 0) { StatusText = "ALS RGB: brak chmury lub obrazów."; return; }
+        if (IsBusy) return;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
+        try
+        {
+            StatusText = "ALS RGB: koloryzacja z orto/zdjęć…";
+            var progress = CreateJobProgress(false);
+            var result = await PointCloudRgbColorizer.ColorizeAlsFromImageryAsync(cloud, imagePaths, progress: progress, ct: ct)
+                .ConfigureAwait(true);
+            ApplyColorizeResult(result);
+        }
+        catch (OperationCanceledException) { StatusText = "ALS RGB anulowane."; }
+        catch (Exception ex) { StatusText = "ALS RGB: " + ex.Message; AppendLog(StatusText); }
+        finally { EndJob(); }
+    }
+
+    public async Task ColorizeTlsFromPanoramaAsync(string panoramaPath)
+    {
+        var cloud = GetActiveCloudForModeling();
+        if (cloud is null || string.IsNullOrWhiteSpace(panoramaPath))
+        {
+            StatusText = "TLS RGB: brak chmury lub panoramy.";
+            return;
+        }
+        if (IsBusy) return;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
+        try
+        {
+            StatusText = "TLS RGB: panorama 360…";
+            TrajectoryPose? pose = _lastTrajectory.Count > 0
+                ? _lastTrajectory[Math.Clamp(ManualStationId, 0, _lastTrajectory.Count - 1)]
+                : null;
+            ushort? stationFilter = cloud.HasStation ? (ushort)Math.Max(0, ManualStationId) : null;
+            var manual = BuildManualOrientationOrNull(force: false);
+            var progress = CreateJobProgress(false);
+            var result = await PointCloudRgbColorizer.ColorizeTlsFromPanoramaAsync(
+                    cloud, panoramaPath, pose, stationFilter, manual, progress, ct)
+                .ConfigureAwait(true);
+            ApplyColorizeResult(result);
+        }
+        catch (OperationCanceledException) { StatusText = "TLS RGB anulowane."; }
+        catch (Exception ex) { StatusText = "TLS RGB: " + ex.Message; AppendLog(StatusText); }
+        finally { EndJob(); }
+    }
+
+    public async Task ColorizeMlsFromMediaAsync(IReadOnlyList<string> framePaths, string? videoPath)
+    {
+        var cloud = GetActiveCloudForModeling();
+        if (cloud is null)
+        {
+            StatusText = "MLS RGB: brak chmury.";
+            return;
+        }
+        if (IsBusy) return;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
+        try
+        {
+            StatusText = "MLS RGB: trajektoria + 360/MP4…";
+            var progress = CreateJobProgress(false);
+            var result = await PointCloudRgbColorizer.ColorizeMlsFromTrajectoryMediaAsync(
+                    cloud, _lastTrajectory, framePaths, videoPath,
+                    BuildManualOrientationOrNull(force: false),
+                    cloud.HasStation ? (ushort)Math.Max(0, ManualStationId) : null,
+                    progress, ct)
+                .ConfigureAwait(true);
+            ApplyColorizeResult(result);
+        }
+        catch (OperationCanceledException) { StatusText = "MLS RGB anulowane."; }
+        catch (Exception ex) { StatusText = "MLS RGB: " + ex.Message; AppendLog(StatusText); }
+        finally { EndJob(); }
+    }
+
+    public async Task ColorizeManualAsync(string imagePath)
+    {
+        var cloud = GetActiveCloudForModeling();
+        if (cloud is null || string.IsNullOrWhiteSpace(imagePath))
+        {
+            StatusText = "RGB ręczny: brak chmury lub klatki.";
+            return;
+        }
+        if (IsBusy) return;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
+        try
+        {
+            StatusText = "RGB ręczny: orientacja…";
+            TrajectoryPose? pose = _lastTrajectory.Count > 0
+                ? _lastTrajectory[Math.Clamp(ManualStationId, 0, _lastTrajectory.Count - 1)]
+                : null;
+            var orient = BuildManualOrientationOrNull(force: true)!;
+            var progress = CreateJobProgress(false);
+            var result = await PointCloudRgbColorizer.ColorizeManualAsync(
+                    cloud, imagePath, pose, orient,
+                    cloud.HasStation ? (ushort)Math.Max(0, ManualStationId) : null,
+                    treatAsSpherical: ManualSpherical,
+                    progress: progress, ct: ct)
+                .ConfigureAwait(true);
+            ApplyColorizeResult(result);
+        }
+        catch (OperationCanceledException) { StatusText = "RGB ręczny anulowany."; }
+        catch (Exception ex) { StatusText = "RGB ręczny: " + ex.Message; AppendLog(StatusText); }
+        finally { EndJob(); }
+    }
+
+    public async Task BuildVideoPointCloudAsync(string videoOrFramesPath)
+    {
+        if (IsBusy) return;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
+        try
+        {
+            if (_lastTrajectory.Count == 0)
+            {
+                StatusText = "Video→chmura: najpierw pipeline z trajektorią (MLS/TLS).";
+                return;
+            }
+            StatusText = "EKSPERYMENTALNE: video/360 → chmura…";
+            var progress = CreateJobProgress(false);
+            var result = await VideoToPointCloudService.BuildAsync(
+                    _lastTrajectory, videoOrFramesPath, GetActiveCloudForModeling(),
+                    progress: progress, ct: ct)
+                .ConfigureAwait(true);
+            foreach (var line in result.LogLines) AppendLog(line);
+            RgbColorizeSummary = result.Summary;
+            await SetRawCloudAsync(result.Cloud, ct).ConfigureAwait(true);
+            ColorMode = PointCloudColorMode.Rgb;
+            StatusText = result.Summary;
+            AppendLog(StatusText);
+        }
+        catch (OperationCanceledException) { StatusText = "Video→chmura anulowane."; }
+        catch (Exception ex) { StatusText = "Video→chmura: " + ex.Message; AppendLog(StatusText); }
+        finally { EndJob(); }
+    }
+
+    private void ApplyColorizeResult(PointCloudRgbColorizer.ColorizeResult result)
+    {
+        foreach (var line in result.LogLines) AppendLog(line);
+        RgbColorizeSummary = result.Summary;
+        StatusText = result.Summary;
+        if (result.ColoredPoints > 0)
+        {
+            ColorMode = PointCloudColorMode.Rgb;
+            var engine = GetEngine?.Invoke();
+            engine?.MarkCameraDirty();
+            RequestViewportRefresh?.Invoke();
+        }
+    }
+
+    private PointCloudRgbColorizer.ManualOrientation? BuildManualOrientationOrNull(bool force)
+    {
+        bool any = force || Math.Abs(ManualYawDeg) > 1e-6 || Math.Abs(ManualPitchDeg) > 1e-6 || Math.Abs(ManualRollDeg) > 1e-6;
+        if (!any) return null;
+        const double d2r = Math.PI / 180.0;
+        return new PointCloudRgbColorizer.ManualOrientation
+        {
+            YawRad = ManualYawDeg * d2r,
+            PitchRad = ManualPitchDeg * d2r,
+            RollRad = ManualRollDeg * d2r
+        };
+    }
 }

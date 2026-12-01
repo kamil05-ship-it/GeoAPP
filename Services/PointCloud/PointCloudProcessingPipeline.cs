@@ -200,7 +200,11 @@ public static class PointCloudProcessingPipeline
         PointCloudProgress.Report(progress, "TLS: składanie chmury (CPU Parallel)…", 0.92, "tls");
         var world = new PointCloudBuffer { Name = cloud.Name + "_tls", ScannerKind = ScannerKind.Tls };
         for (int i = 0; i < stations.Count; i++)
+        {
+            int start = world.Count;
             AppendTransformed(world, stations[i], poses[i], ct);
+            world.FillStationRange(start, world.Count, (ushort)i);
+        }
         world.Trim();
         world.RecalculateBounds();
 

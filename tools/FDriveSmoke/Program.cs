@@ -8,6 +8,7 @@ using GeoAPP.Models;
 using GeoAPP.Models.PointCloud;
 using GeoAPP.Services;
 using GeoAPP.Services.PointCloud;
+using SkiaSharp;
 
 static string Arg(string[] args, string name, string fallback)
 {
@@ -35,6 +36,94 @@ PointCloudBuffer MakeDemoCloud(string name)
     for (int i = 0; i < 2000; i++)
         cloud.AddWorldPoint(25 + rng.NextDouble() * 10, 20 + rng.NextDouble() * 10, 0.5 + rng.NextDouble() * 8, intensity: 50);
     return cloud;
+}
+
+// Point-cloud color spectra + RGB pipelines (no F: drive)
+if (args.Any(a => a.Equals("--color-rgb", StringComparison.OrdinalIgnoreCase)))
+{
+    Log($"GeoAPP color spectra + RGB smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+    if (PointCloudColorModeCatalog.Modes.Count < 10)
+        throw new Exception("expected ≥10 color modes");
+    foreach (var m in PointCloudColorModeCatalog.Modes)
+        Log($"mode {m.Mode} → {m.DisplayName}");
+
+    var cloud = PointCloudBuffer.CreateSynthetic(12_000, kind: ScannerKind.Mls);
+    if (!cloud.HasStation || !cloud.HasEpoch || !cloud.HasReturnNumber || !cloud.HasScanAngle || !cloud.HasTime)
+        throw new Exception("synthetic cloud missing attribute channels");
+    cloud.EnsureDensity();
+    if (!cloud.HasDensity) throw new Exception("density channel missing");
+
+    string tmp = Path.Combine(Path.GetTempPath(), "GeoAPP", "color-rgb-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(tmp);
+    string ortho = Path.Combine(tmp, "ortho.png");
+    string pano = Path.Combine(tmp, "pano.png");
+    using (var bmp = new SKBitmap(64, 64))
+    {
+        for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 64; x++)
+            bmp.SetPixel(x, y, new SKColor((byte)(x * 4), (byte)(y * 4), 180));
+        using var img = SKImage.FromBitmap(bmp);
+        using var data = img.Encode(SKEncodedImageFormat.Png, 90);
+        File.WriteAllBytes(ortho, data.ToArray());
+    }
+    using (var bmp = new SKBitmap(128, 64))
+    {
+        for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 128; x++)
+            bmp.SetPixel(x, y, new SKColor((byte)(x * 2), 40, (byte)(y * 4)));
+        using var img = SKImage.FromBitmap(bmp);
+        using var data = img.Encode(SKEncodedImageFormat.Png, 90);
+        File.WriteAllBytes(pano, data.ToArray());
+    }
+
+    var b = cloud.Bounds;
+    var als = await PointCloudRgbColorizer.ColorizeAlsFromImageryAsync(
+        cloud, [ortho], orthoMinX: b.MinX, orthoMinY: b.MinY, orthoMaxX: b.MaxX, orthoMaxY: b.MaxY);
+    Log(als.Summary);
+    if (als.ColoredPoints < cloud.Count / 2) throw new Exception("ALS colorize too few points");
+    if (!cloud.HasRgb) throw new Exception("HasRgb not set after ALS");
+
+    var tlsCloud = PointCloudBuffer.CreateSynthetic(4_000, kind: ScannerKind.Tls);
+    tlsCloud.FillStation(1);
+    var tls = await PointCloudRgbColorizer.ColorizeTlsFromPanoramaAsync(
+        tlsCloud, pano, stationFilter: 1,
+        manual: new PointCloudRgbColorizer.ManualOrientation { YawRad = 0.2, PitchRad = 0, RollRad = 0 });
+    Log(tls.Summary);
+    if (tls.ColoredPoints <= 0) throw new Exception("TLS 360 colorize failed");
+
+    var traj = new List<TrajectoryPose>();
+    for (int i = 0; i < 8; i++)
+        traj.Add(new TrajectoryPose { Time = i, X = i * 5, Y = 0, Z = 1.5, Yaw = i * 0.05, Label = $"p{i}" });
+    var mlsCloud = PointCloudBuffer.CreateSynthetic(6_000, kind: ScannerKind.Mls);
+    var mls = await PointCloudRgbColorizer.ColorizeMlsFromTrajectoryMediaAsync(mlsCloud, traj, [pano, ortho]);
+    Log(mls.Summary);
+    if (mls.ColoredPoints <= 0) throw new Exception("MLS RGB failed");
+
+    string framesDir = Path.Combine(tmp, "frames");
+    Directory.CreateDirectory(framesDir);
+    File.Copy(ortho, Path.Combine(framesDir, "0001.png"));
+    File.Copy(pano, Path.Combine(framesDir, "0002.png"));
+    var videoCloud = await VideoToPointCloudService.BuildAsync(traj, framesDir, depthProxyCloud: mlsCloud, maxFrames: 4, raysPerFrame: 800);
+    Log(videoCloud.Summary);
+    if (videoCloud.Cloud.Count < 100) throw new Exception("video→cloud too sparse");
+    if (!videoCloud.Experimental) throw new Exception("expected experimental flag");
+
+    // render all modes headless
+    var octree = new PointCloudOctree(cloud);
+    await octree.BuildAsync();
+    var camera = new PointCloudCamera();
+    camera.ViewportWidth = 320;
+    camera.ViewportHeight = 180;
+    camera.Fit(cloud.Bounds);
+    foreach (var mode in PointCloudColorModeCatalog.Modes)
+    {
+        var bgra = PointCloudPreviewExporter.RenderSoftware(cloud, octree, camera, 320, 180, mode.Mode, 50_000, 1);
+        if (bgra.Length != 320 * 180 * 4) throw new Exception("bad preview buffer for " + mode.Mode);
+    }
+
+    try { Directory.Delete(tmp, recursive: true); } catch { /* ignore */ }
+    Log($"COLOR_RGB_OK modes={PointCloudColorModeCatalog.Modes.Count} als={als.ColoredPoints} tls={tls.ColoredPoints} mls={mls.ColoredPoints} videoPts={videoCloud.Cloud.Count}");
+    return 0;
 }
 
 // Open-weights catalog / cache / inference (no F: drive needed)

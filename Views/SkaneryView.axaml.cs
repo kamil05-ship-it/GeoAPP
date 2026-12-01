@@ -229,4 +229,130 @@ public partial class SkaneryView : UserControl
         if (!string.IsNullOrWhiteSpace(path))
             await Vm.AssembleContinuousFolderAsync(path, fromHdMappingPoses: true);
     }
+
+    private static FilePickerFileType ImageryType { get; } = new("Obrazy / orto")
+    {
+        Patterns = ["*.jpg", "*.jpeg", "*.png", "*.tif", "*.tiff", "*.bmp", "*.webp"]
+    };
+
+    private static FilePickerFileType PanoramaType { get; } = new("Panorama 360 / klatka")
+    {
+        Patterns = ["*.jpg", "*.jpeg", "*.png", "*.bmp", "*.webp"]
+    };
+
+    private static FilePickerFileType VideoType { get; } = new("Wideo MP4")
+    {
+        Patterns = ["*.mp4", "*.mov", "*.mkv", "*.avi"]
+    };
+
+    private async void ColorizeAls_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "ALS RGB — orto / zdjęcia nadir",
+            AllowMultiple = true,
+            FileTypeFilter = [ImageryType, new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }]
+        });
+        string[] paths = files.Select(f => f.TryGetLocalPath()).Where(p => !string.IsNullOrWhiteSpace(p)).Cast<string>().ToArray();
+        if (paths.Length > 0)
+            await Vm.ColorizeAlsFromImagesAsync(paths);
+    }
+
+    private async void ColorizeTls_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "TLS RGB — panorama 360°",
+            AllowMultiple = false,
+            FileTypeFilter = [PanoramaType, new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }]
+        });
+        string? path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.ColorizeTlsFromPanoramaAsync(path);
+    }
+
+    private async void ColorizeMls_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "MLS RGB — panoramy / klatki / MP4",
+            AllowMultiple = true,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Media")
+                {
+                    Patterns = ["*.jpg", "*.jpeg", "*.png", "*.mp4", "*.mov", "*.mkv", "*.avi", "*.bmp", "*.webp"]
+                },
+                VideoType,
+                PanoramaType,
+                new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }
+            ]
+        });
+        var paths = files.Select(f => f.TryGetLocalPath()).Where(p => !string.IsNullOrWhiteSpace(p)).Cast<string>().ToList();
+        if (paths.Count == 0) return;
+        string? video = paths.FirstOrDefault(p =>
+        {
+            string e2 = System.IO.Path.GetExtension(p).ToLowerInvariant();
+            return e2 is ".mp4" or ".mov" or ".mkv" or ".avi";
+        });
+        var frames = paths.Where(p => !string.Equals(p, video, StringComparison.OrdinalIgnoreCase)).ToList();
+        await Vm.ColorizeMlsFromMediaAsync(frames, video);
+    }
+
+    private async void ColorizeManual_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "RGB ręczny — klatka 360 / perspektywiczna",
+            AllowMultiple = false,
+            FileTypeFilter = [PanoramaType, ImageryType, new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }]
+        });
+        string? path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.ColorizeManualAsync(path);
+    }
+
+    private async void VideoToCloud_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "EKSPERYMENTALNE: wideo / klatka → chmura",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                VideoType,
+                PanoramaType,
+                new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }
+            ]
+        });
+        string? path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.BuildVideoPointCloudAsync(path);
+        else
+        {
+            var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = "Lub katalog sekwencji klatek",
+                AllowMultiple = false
+            });
+            string? dir = folders.FirstOrDefault()?.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(dir))
+                await Vm.BuildVideoPointCloudAsync(dir);
+        }
+    }
 }

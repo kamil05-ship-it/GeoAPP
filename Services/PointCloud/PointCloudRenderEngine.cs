@@ -191,18 +191,20 @@ public sealed class PointCloudRenderEngine : IDisposable
                     double maxZ = _cloud.Bounds.MaxZ;
                     double zRange = Math.Max(1e-6, maxZ - minZ);
                     float minI = 0, maxI = 1;
+                    double minT = 0, maxT = 1;
+                    float minA = 0, maxA = 1;
+                    float minD = 0, maxD = 1;
                     if (ColorMode == PointCloudColorMode.Intensity && _cloud.HasIntensity)
+                        SampleScalarRange(_cloud.Intensity, _cloud.Count, out minI, out maxI);
+                    if (ColorMode == PointCloudColorMode.GpsTime && _cloud.HasTime && _cloud.Time is not null)
+                        SampleScalarRange(_cloud.Time, _cloud.Count, out minT, out maxT);
+                    if (ColorMode == PointCloudColorMode.ScanAngle && _cloud.HasScanAngle && _cloud.ScanAngle is not null)
+                        SampleAbsScalarRange(_cloud.ScanAngle, _cloud.Count, out minA, out maxA);
+                    if (ColorMode == PointCloudColorMode.Density)
                     {
-                        minI = float.PositiveInfinity;
-                        maxI = float.NegativeInfinity;
-                        int step = Math.Max(1, _cloud.Count / 2048);
-                        for (int i = 0; i < _cloud.Count; i += step)
-                        {
-                            float v = _cloud.Intensity[i];
-                            if (v < minI) minI = v;
-                            if (v > maxI) maxI = v;
-                        }
-                        if (maxI <= minI) { minI = 0; maxI = 1; }
+                        _cloud.EnsureDensity();
+                        if (_cloud.HasDensity && _cloud.Density is not null)
+                            SampleScalarRange(_cloud.Density, _cloud.Count, out minD, out maxD);
                     }
 
                     double ox = _cloud.OriginX, oy = _cloud.OriginY, oz = _cloud.OriginZ;
@@ -234,7 +236,7 @@ public sealed class PointCloudRenderEngine : IDisposable
                         }
                         else
                         {
-                            SampleColor(i, wz, minZ, zRange, minI, maxI, out r, out g, out b);
+                            SampleColor(i, wz, minZ, zRange, minI, maxI, minT, maxT, minA, maxA, minD, maxD, out r, out g, out b);
                         }
                         byte* pix = basePtr + py * rowBytes + px * 4;
                         pix[0] = b;
@@ -391,7 +393,13 @@ public sealed class PointCloudRenderEngine : IDisposable
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void SampleColor(int i, double wz, double minZ, double zRange, float minI, float maxI, out byte r, out byte g, out byte b)
+    private void SampleColor(
+        int i, double wz, double minZ, double zRange,
+        float minI, float maxI,
+        double minT, double maxT,
+        float minA, float maxA,
+        float minD, float maxD,
+        out byte r, out byte g, out byte b)
     {
         switch (ColorMode)
         {
@@ -413,12 +421,100 @@ public sealed class PointCloudRenderEngine : IDisposable
                 r = cr; g = cg; b = cb;
                 return;
             }
+            case PointCloudColorMode.Station when _cloud!.HasStation && _cloud.Station is not null:
+                DiscreteIdColor(_cloud.Station[i], out r, out g, out b);
+                return;
+            case PointCloudColorMode.Epoch when _cloud!.HasEpoch && _cloud.Epoch is not null:
+                DiscreteIdColor(_cloud.Epoch[i], out r, out g, out b);
+                return;
+            case PointCloudColorMode.GpsTime when _cloud!.HasTime && _cloud.Time is not null:
+            {
+                float t = (float)((_cloud.Time[i] - minT) / Math.Max(1e-9, maxT - minT));
+                Heat(t, out r, out g, out b);
+                return;
+            }
+            case PointCloudColorMode.ReturnNumber when _cloud!.HasReturnNumber && _cloud.ReturnNumber is not null:
+                DiscreteIdColor(_cloud.ReturnNumber[i], out r, out g, out b);
+                return;
+            case PointCloudColorMode.ScanAngle when _cloud!.HasScanAngle && _cloud.ScanAngle is not null:
+            {
+                float t = (MathF.Abs(_cloud.ScanAngle[i]) - minA) / Math.Max(1e-6f, maxA - minA);
+                Heat(t, out r, out g, out b);
+                return;
+            }
+            case PointCloudColorMode.Density when _cloud!.HasDensity && _cloud.Density is not null:
+            {
+                float t = (_cloud.Density[i] - minD) / Math.Max(1e-6f, maxD - minD);
+                Heat(t, out r, out g, out b);
+                return;
+            }
             default:
             {
                 float t = (float)((wz - minZ) / zRange);
                 Heat(t, out r, out g, out b);
                 return;
             }
+        }
+    }
+
+    private static void SampleScalarRange(float[] values, int count, out float min, out float max)
+    {
+        min = float.PositiveInfinity;
+        max = float.NegativeInfinity;
+        int step = Math.Max(1, count / 2048);
+        for (int i = 0; i < count; i += step)
+        {
+            float v = values[i];
+            if (v < min) min = v;
+            if (v > max) max = v;
+        }
+        if (!(max > min)) { min = 0; max = 1; }
+    }
+
+    private static void SampleScalarRange(double[] values, int count, out double min, out double max)
+    {
+        min = double.PositiveInfinity;
+        max = double.NegativeInfinity;
+        int step = Math.Max(1, count / 2048);
+        for (int i = 0; i < count; i += step)
+        {
+            double v = values[i];
+            if (v < min) min = v;
+            if (v > max) max = v;
+        }
+        if (!(max > min)) { min = 0; max = 1; }
+    }
+
+    private static void SampleAbsScalarRange(float[] values, int count, out float min, out float max)
+    {
+        min = float.PositiveInfinity;
+        max = float.NegativeInfinity;
+        int step = Math.Max(1, count / 2048);
+        for (int i = 0; i < count; i += step)
+        {
+            float v = MathF.Abs(values[i]);
+            if (v < min) min = v;
+            if (v > max) max = v;
+        }
+        if (!(max > min)) { min = 0; max = 1; }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void DiscreteIdColor(int id, out byte r, out byte g, out byte b)
+    {
+        // stabilna paleta HSV-ish po ID (bez alokacji)
+        float hue = (id * 0.6180339887f) % 1f;
+        float x = hue * 6f;
+        int band = (int)x;
+        float f = x - band;
+        switch (band)
+        {
+            case 0: r = 255; g = (byte)(f * 255); b = 0; break;
+            case 1: r = (byte)((1 - f) * 255); g = 255; b = 0; break;
+            case 2: r = 0; g = 255; b = (byte)(f * 255); break;
+            case 3: r = 0; g = (byte)((1 - f) * 255); b = 255; break;
+            case 4: r = (byte)(f * 255); g = 0; b = 255; break;
+            default: r = 255; g = 0; b = (byte)((1 - f) * 255); break;
         }
     }
 
