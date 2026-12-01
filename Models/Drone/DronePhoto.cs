@@ -40,6 +40,11 @@ public sealed class DronePhoto
     public string? LensModel { get; set; }
     public string? XmpCameraModel { get; set; }
 
+    /// <summary>
+    /// Model płatowca z XMP drone-dji:DroneModel (np. Matrice 300 RTK) — osobno od kalibracji kamery.
+    /// </summary>
+    public string? AircraftModel { get; set; }
+
     /// <summary>Id rozpoznanego presetu kalibracji (katalog kamer), null jeśli nieznany.</summary>
     public string? CameraPresetId { get; set; }
     public string? CameraPresetName { get; set; }

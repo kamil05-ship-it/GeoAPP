@@ -100,3 +100,15 @@ public enum DroneAuxiliarySensorKind
     MultispectralPayload = 2,
     ThermalPayload = 3
 }
+
+/// <summary>
+/// Wykryty płatowiec Enterprise / Matrice z EXIF/XMP — nie jest presetem kalibracji kamery ani skanera.
+/// </summary>
+public sealed class DroneAircraftHit
+{
+    public string Id { get; init; } = "";
+    public string DisplayName { get; init; } = "";
+    public string Family { get; init; } = "";
+    public string Source { get; init; } = "";
+    public IReadOnlyList<string> MatchTokens { get; init; } = Array.Empty<string>();
+}

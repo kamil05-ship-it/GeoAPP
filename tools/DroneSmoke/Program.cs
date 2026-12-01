@@ -11,8 +11,8 @@ Log($"GeoAPP Drones camera-presets smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}"
 // 0) Camera preset catalog + detection (calibration only — not LiDAR scanner)
 var catalog = DroneCameraPresetCatalog.All;
 Log($"Camera presets catalog: {catalog.Count}");
-if (catalog.Count < 20)
-    throw new Exception("Camera preset catalog too small.");
+if (catalog.Count < 40)
+    throw new Exception("Camera preset catalog too small (expected Enterprise/Matrice expansion).");
 var p4p = DroneCameraPresetDetector.Match("DJI", "FC6310");
 Log($"Detect FC6310 → {p4p?.Id} · {p4p?.SummaryLabel}");
 if (p4p is null || p4p.Id != "dji-fc6310")
@@ -27,6 +27,49 @@ if (sequoia is null || sequoia.Id != "parrot-sequoia")
 var wingtra = DroneCameraPresetDetector.Match("Wingtra", "WingtraOne RX1R II");
 if (wingtra is null || wingtra.SensorWidthMm is not > 30)
     throw new Exception("Failed to detect Wingtra full-frame preset.");
+
+// Enterprise / Matrice payloads (EXIF Model codes)
+var p1 = DroneCameraPresetDetector.Match("DJI", "ZenmuseP1", lensModel: "DJI DL 35mm F2.8 LS ASPH",
+    xmpCameraModel: "Matrice 300 RTK", focalLengthMm: 35);
+Log($"Detect ZenmuseP1@35 → {p1?.Id}");
+if (p1 is null || p1.Id != "dji-zenmuse-p1-35")
+    throw new Exception("Failed to detect Zenmuse P1 35 mm (zenmusep1 + focal).");
+var p1_24 = DroneCameraPresetDetector.Match("DJI", "ZenmuseP1", focalLengthMm: 24);
+if (p1_24 is null || p1_24.Id != "dji-zenmuse-p1-24")
+    throw new Exception("Failed to disambiguate P1 24 mm by focal length.");
+var h20t = DroneCameraPresetDetector.Match("DJI", "ZH20T");
+Log($"Detect ZH20T → {h20t?.Id}");
+if (h20t is null || h20t.Id != "dji-zenmuse-h20t-wide")
+    throw new Exception("Failed to detect H20T wide RGB.");
+var l1rgb = DroneCameraPresetDetector.Match("DJI", "EP800");
+Log($"Detect EP800 (L1 RGB) → {l1rgb?.Id}");
+if (l1rgb is null || l1rgb.Id != "dji-zenmuse-l1-rgb")
+    throw new Exception("Failed to detect L1 RGB mapping camera (EP800).");
+var l2rgb = DroneCameraPresetDetector.Match("DJI", "ZenmuseL2");
+if (l2rgb is null || l2rgb.Id != "dji-zenmuse-l2-rgb")
+    throw new Exception("Failed to detect L2 RGB mapping camera.");
+var h30 = DroneCameraPresetDetector.Match("DJI", "ZH30");
+if (h30 is null || h30.Id != "dji-zenmuse-h30-wide")
+    throw new Exception("Failed to detect H30 wide.");
+var m30t = DroneCameraPresetDetector.Match("DJI", "M30T");
+if (m30t is null || m30t.Id != "dji-m30t-wide")
+    throw new Exception("Failed to detect Matrice 30T wide camera.");
+var m3t = DroneCameraPresetDetector.Match("DJI", "M3T");
+if (m3t is null || m3t.Id != "dji-m3t")
+    throw new Exception("Failed to detect Mavic 3 Thermal RGB.");
+
+// Aircraft detection (not camera calib)
+var ac300 = DroneCameraPresetDetector.MatchAircraft("DJI", "ZenmuseP1", "Matrice 300 RTK");
+Log($"Aircraft Matrice 300 RTK → {ac300?.Id}");
+if (ac300 is null || ac300.Id != "dji-matrice-300-rtk")
+    throw new Exception("Failed to detect Matrice 300 RTK aircraft.");
+var ac400 = DroneCameraPresetDetector.MatchAircraft("DJI", null, "Matrice 400");
+if (ac400 is null || ac400.Id != "dji-matrice-400")
+    throw new Exception("Failed to detect Matrice 400 aircraft.");
+// m300 must not collapse to M30 camera
+var noM30FromM300 = DroneCameraPresetDetector.Match("DJI", null, xmpCameraModel: "Matrice 300 RTK");
+if (noM30FromM300?.Id is "dji-m30-wide" or "dji-m30t-wide")
+    throw new Exception("Matrice 300 RTK incorrectly matched as Matrice 30 camera.");
 
 var calibPhoto = new DronePhoto
 {
@@ -45,6 +88,25 @@ double gsd = DroneCameraPresetDetector.EstimateGsdCm(calibPhoto, 80);
 Log($"GSD @80 m AGL ≈ {gsd:F2} cm");
 if (gsd is <= 0 or > 10)
     throw new Exception($"Unexpected GSD estimate: {gsd}");
+
+// P1 + Matrice 300 RTK end-to-end
+var p1Photo = new DronePhoto
+{
+    Make = "DJI",
+    Model = "ZenmuseP1",
+    AircraftModel = "Matrice 300 RTK",
+    XmpCameraModel = "Matrice 300 RTK",
+    WidthPx = 8192,
+    HeightPx = 5460,
+    FocalLengthMm = 35
+};
+DroneCameraPresetDetector.DetectAndApply(p1Photo);
+Log($"P1+M300: preset={p1Photo.CameraPresetId} aircraft={p1Photo.AircraftModel}");
+if (p1Photo.CameraPresetId != "dji-zenmuse-p1-35")
+    throw new Exception("P1+M300 calibration preset mismatch.");
+if (p1Photo.AircraftModel is null
+    || !p1Photo.AircraftModel.Contains("Matrice 300", StringComparison.OrdinalIgnoreCase))
+    throw new Exception("P1+M300 aircraft not recorded.");
 
 // Manual override
 var overridePreset = DroneCameraPresetCatalog.FindById("dji-zenmuse-p1-35")
@@ -69,7 +131,9 @@ if (aqHits.Count < 1 || aqHits.All(h => h.Kind != DroneAuxiliarySensorKind.AirQu
 if (catalog.Any(c => c.Id.Contains("lidar", StringComparison.OrdinalIgnoreCase)
                      || c.DisplayName.Contains("LiDAR", StringComparison.OrdinalIgnoreCase)))
     throw new Exception("Scanner/LiDAR preset leaked into camera calibration catalog.");
-Log("Camera preset / MS / AQ checks OK (scanner model excluded).");
+if (DroneAircraftCatalog.All.Count < 8)
+    throw new Exception("Aircraft catalog too small.");
+Log("Camera preset / Enterprise·Matrice / MS / AQ checks OK (scanner model excluded).");
 
 // 1) Synthetic demo (no files)
 var demo = PhotogrammetryAligner.CreateSyntheticDemo();

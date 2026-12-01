@@ -161,8 +161,13 @@ public static class ExifGnssReader
 
                 string? droneModel = TryXmpString(xmp, "http://www.dji.com/drone-dji/1.0/", "DroneModel")
                                      ?? TryXmpString(xmp, "drone-dji:", "DroneModel");
-                if (!string.IsNullOrWhiteSpace(droneModel) && string.IsNullOrWhiteSpace(photo.XmpCameraModel))
-                    photo.XmpCameraModel = droneModel.Trim();
+                if (!string.IsNullOrWhiteSpace(droneModel))
+                {
+                    if (string.IsNullOrWhiteSpace(photo.AircraftModel))
+                        photo.AircraftModel = droneModel.Trim();
+                    if (string.IsNullOrWhiteSpace(photo.XmpCameraModel))
+                        photo.XmpCameraModel = droneModel.Trim();
+                }
             }
             catch
             {
@@ -196,8 +201,12 @@ public static class ExifGnssReader
             parts.Add("kamera: " + photo.CameraPresetName);
         else if (photo.Make is not null || photo.Model is not null)
             parts.Add("brak presetu");
+        if (!string.IsNullOrWhiteSpace(photo.AircraftModel))
+            parts.Add("płatowiec: " + photo.AircraftModel);
         if (photo.ImagingKind == DroneImagingKind.Multispectral)
             parts.Add("MS");
+        if (photo.ImagingKind == DroneImagingKind.Thermal)
+            parts.Add("IR");
         if (photo.AuxiliarySensors.Count > 0)
             parts.Add("AQ×" + photo.AuxiliarySensors.Count);
         photo.StatusNotes = parts.Count == 0 ? "OK" : string.Join("; ", parts);
