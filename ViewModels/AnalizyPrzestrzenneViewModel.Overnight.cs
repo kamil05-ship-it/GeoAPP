@@ -1,0 +1,242 @@
+using System;
+using System.Linq;
+using GeoAPP.Models.Analysis;
+using GeoAPP.Models.Drawing;
+using GeoAPP.Services.Analysis;
+
+namespace GeoAPP.ViewModels;
+
+public partial class AnalizyPrzestrzenneViewModel
+{
+    private double _overnightHexSizeMeters = 5;
+    public double OvernightHexSizeMeters
+    {
+        get => _overnightHexSizeMeters;
+        set => SetProperty(ref _overnightHexSizeMeters, Math.Max(0.1, value));
+    }
+
+    private double _affineDx;
+    public double AffineDx
+    {
+        get => _affineDx;
+        set => SetProperty(ref _affineDx, value);
+    }
+
+    private double _affineDy;
+    public double AffineDy
+    {
+        get => _affineDy;
+        set => SetProperty(ref _affineDy, value);
+    }
+
+    private double _affineAngleDeg;
+    public double AffineAngleDeg
+    {
+        get => _affineAngleDeg;
+        set => SetProperty(ref _affineAngleDeg, value);
+    }
+
+    private double _affineScale = 1;
+    public double AffineScale
+    {
+        get => _affineScale;
+        set => SetProperty(ref _affineScale, Math.Max(1e-6, value));
+    }
+
+    public void RunHexGrid()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (zasięg) do siatki hex."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Siatka hex", GeoprocessingOp.Union);
+            result.Name = "Siatka hex";
+            var r = OvernightQgisService.CreateHexGridFromLayer(
+                Document, InputLayer.Id, OvernightHexSizeMeters, result.Id, ProjectPoints.ToList());
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Siatka hex: {ex.Message}"; }
+    }
+
+    public void RunTri()
+    {
+        try
+        {
+            HeightGrid? dem = _lastDem;
+            if (dem is null)
+            {
+                if (ProjectPoints.Count < 3)
+                {
+                    StatusMessage = "TRI: zbuduj DEM lub wczytaj punkty z H.";
+                    return;
+                }
+
+                dem = DemHeightService.BuildIdwGrid(ProjectPoints.ToList(), cellSizeMeters: 2);
+            }
+
+            var r = OvernightQgisService.ComputeTri(dem);
+            _lastDem = r.Tri;
+            Results.Clear();
+            ClearHighlights();
+            foreach (AnalysisResultRow row in r.Rows)
+            {
+                row.IsHighlighted = true;
+                Results.Add(row);
+            }
+
+            SummaryText = r.Summary;
+            StatusMessage = r.Summary;
+            SelectedResult = Results.FirstOrDefault();
+            RequestMapInvalidate();
+        }
+        catch (Exception ex) { StatusMessage = $"TRI: {ex.Message}"; }
+    }
+
+    public void RunHubLines()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do linii hub."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Hub", GeoprocessingOp.Buffer);
+            result.Name = "Hub";
+            var r = OvernightQgisService.HubLines(Document, InputLayer.Id, result.Id, ProjectPoints.ToList());
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Hub: {ex.Message}"; }
+    }
+
+    public void RunSplitWithLines()
+    {
+        try
+        {
+            if (InputLayer is null || OverlayLayer is null)
+            {
+                StatusMessage = "Wejście = obiekty, overlay = linie-ostrza.";
+                return;
+            }
+
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Podział liniami", GeoprocessingOp.Clip);
+            result.Name = "Podział liniami";
+            var r = OvernightQgisService.SplitWithLines(
+                Document, InputLayer.Id, OverlayLayer.Id, result.Id, ProjectPoints.ToList());
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Podział liniami: {ex.Message}"; }
+    }
+
+    public void RunAffine()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do affine."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Affine", GeoprocessingOp.Union);
+            result.Name = "Affine";
+            var r = OvernightQgisService.AffineTransform(
+                Document, InputLayer.Id, result.Id,
+                AffineDx, AffineDy, AffineAngleDeg, AffineScale,
+                projectPoints: ProjectPoints.ToList());
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Affine: {ex.Message}"; }
+    }
+
+    public void RunConvexHull()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do otoczki wypukłej."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Otoczka wypukła", GeoprocessingOp.Union);
+            result.Name = "Otoczka wypukła";
+            var r = OvernightQgisService.ConvexHull(Document, InputLayer.Id, result.Id, ProjectPoints.ToList());
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Otoczka: {ex.Message}"; }
+    }
+
+    public void RunMinCircle()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do min. okręgu."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Min. okrąg", GeoprocessingOp.Buffer);
+            result.Name = "Min. okrąg";
+            var r = OvernightQgisService.MinimumEnclosingCircle(
+                Document, InputLayer.Id, result.Id, ProjectPoints.ToList());
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Min. okrąg: {ex.Message}"; }
+    }
+
+    public void RunPolygonToLines()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę poligonów."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Poligon→linie", GeoprocessingOp.Buffer);
+            result.Name = "Poligon→linie";
+            var r = OvernightQgisService.PolygonToLines(Document, InputLayer.Id, result.Id, ProjectPoints.ToList());
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Poligon→linie: {ex.Message}"; }
+    }
+
+    public void RunLinesToPolygons()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę linii (zamkniętych)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Linie→poligony", GeoprocessingOp.Union);
+            result.Name = "Linie→poligony";
+            var r = OvernightQgisService.LinesToPolygons(Document, InputLayer.Id, result.Id, ProjectPoints.ToList());
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Linie→poligony: {ex.Message}"; }
+    }
+
+    public void RunLineIntersections()
+    {
+        try
+        {
+            if (InputLayer is null || OverlayLayer is null)
+            {
+                StatusMessage = "Wybierz dwie warstwy linii (wejście + overlay).";
+                return;
+            }
+
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Skrzyżowania", GeoprocessingOp.Buffer);
+            result.Name = "Skrzyżowania";
+            var r = OvernightQgisService.LineIntersections(
+                Document, InputLayer.Id, OverlayLayer.Id, result.Id, ProjectPoints.ToList());
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Skrzyżowania: {ex.Message}"; }
+    }
+
+    public void RunBoundary()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do granicy."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Granica", GeoprocessingOp.Buffer);
+            result.Name = "Granica";
+            var r = OvernightQgisService.Boundary(Document, InputLayer.Id, result.Id, ProjectPoints.ToList());
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Granica: {ex.Message}"; }
+    }
+
+    public void RunReverseLines()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę linii do odwrócenia."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Odwróć linie", GeoprocessingOp.Buffer);
+            result.Name = "Odwróć linie";
+            var r = OvernightQgisService.ReverseLines(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Odwróć linie: {ex.Message}"; }
+    }
+
+    private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>
+        new(r.Entities, r.Rows, r.Summary);
+}

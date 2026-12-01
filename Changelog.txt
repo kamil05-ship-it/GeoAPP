@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.22:
+• Analizy overnight QGIS-parity: siatka heksagonalna, TRI (ruggedness), linie hub, podział liniami
+• Affine (przesuń/obróć/skala), otoczka wypukła, min. okrąg opisany, poligon↔linie, skrzyżowania, granica, odwróć linie
+• UI Analizy (PL): sekcja Overnight — Hex · TRI · Hub · SplitL · Aff · Conv · MCirc · P→L · L→P · L∩ · Bnd · Rev
+• Smoke: AnalysisSmoke OVERNIGHT QGIS
+
 Nowości w wersji 0.7.20:
 • Drony — luki Pix4D / Agisoft Metashape (poza post-flight): depth maps quality report
 • Ortho seamline / feather polish; scale bars + marker accuracy (RMSE)

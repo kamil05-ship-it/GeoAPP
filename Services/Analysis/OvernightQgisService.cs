@@ -1,0 +1,1207 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using GeoAPP.Models;
+using GeoAPP.Models.Analysis;
+using GeoAPP.Models.Drawing;
+using GeoAPP.Services.Drawing;
+using OSGeo.OGR;
+
+namespace GeoAPP.Services.Analysis;
+
+/// <summary>
+/// Overnight fala A — dodatkowe narzędzia QGIS-parity (nie duplikuje Phase2/6/Wrap-up/Phase9).
+/// Własna implementacja C# + OGR.
+/// </summary>
+public static class OvernightQgisService
+{
+    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+    private const int HexSegments = 6;
+
+    public readonly record struct ToolboxResult(
+        IReadOnlyList<DrawingEntity> Entities,
+        IReadOnlyList<AnalysisResultRow> Rows,
+        string Summary);
+
+    public readonly record struct MorphResult(
+        HeightGrid Tri,
+        IReadOnlyList<AnalysisResultRow> Rows,
+        string Summary);
+
+    // ── 1. Hex grid ────────────────────────────────────────────────────────
+
+    public static ToolboxResult CreateHexGrid(
+        double minX, double minY, double maxX, double maxY,
+        double hexSizeMeters,
+        string resultLayerId)
+    {
+        if (hexSizeMeters <= 0)
+            throw new ArgumentOutOfRangeException(nameof(hexSizeMeters));
+        if (maxX <= minX || maxY <= minY)
+            throw new InvalidOperationException("Zasięg siatki heksagonalnej jest pusty.");
+
+        // Flat-top hex: width = 2*r, height = √3*r, horizontal step = 1.5*r, vertical = √3*r
+        double r = hexSizeMeters;
+        double h = Math.Sqrt(3.0) * r;
+        double stepX = 1.5 * r;
+        double stepY = h;
+
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int col = 0;
+        for (double cx = minX; cx <= maxX + r; cx += stepX, col++)
+        {
+            double y0 = minY + ((col & 1) == 0 ? 0 : stepY * 0.5);
+            int row = 0;
+            for (double cy = y0; cy <= maxY + h; cy += stepY, row++)
+            {
+                var ring = new List<MapVertex>(7);
+                for (int i = 0; i < HexSegments; i++)
+                {
+                    double a = Math.PI / 180.0 * (60.0 * i);
+                    ring.Add(new MapVertex(cx + r * Math.Cos(a), cy + r * Math.Sin(a)));
+                }
+
+                var e = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Polygon,
+                    Vertices = ring,
+                    Text = $"H{col}_{row}",
+                    ObjectCode = "HEX_GRID",
+                    Attributes =
+                    {
+                        ["analysis"] = "HexGrid",
+                        ["col"] = col.ToString(Inv),
+                        ["row"] = row.ToString(Inv),
+                        ["size_m"] = r.ToString("F3", Inv)
+                    }
+                };
+                entities.Add(e);
+                double area = DrawingGeometry.PolygonArea(ring);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "Siatka hex",
+                    Name = e.Text,
+                    Value = area.ToString("F3", Inv),
+                    Unit = "m²",
+                    EntityId = e.Id,
+                    NumericValue = area
+                });
+            }
+        }
+
+        string summary = $"Siatka heksagonalna: {entities.Count} komórek (r={r:F2} m).";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult CreateHexGridFromLayer(
+        DrawingDocument document,
+        string sourceLayerId,
+        double hexSizeMeters,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        var verts = new List<MapVertex>();
+        foreach ((_, Geometry geom) in AnalysisGeometry.EnumerateLayerFeatures(document, sourceLayerId, projectPoints))
+        {
+            using (geom)
+                verts.AddRange(CollectVertices(geom));
+        }
+
+        if (!DrawingGeometry.TryGetExtent(verts, out double minX, out double minY, out double maxX, out double maxY))
+            throw new InvalidOperationException("Brak zasięgu warstwy do siatki heksagonalnej.");
+
+        return CreateHexGrid(minX, minY, maxX, maxY, hexSizeMeters, resultLayerId);
+    }
+
+    // ── 2. TRI ─────────────────────────────────────────────────────────────
+
+    /// <summary>Terrain Ruggedness Index (Riley) — RMS różnic sąsiadów w oknie 3×3.</summary>
+    public static MorphResult ComputeTri(HeightGrid dem)
+    {
+        if (dem.Columns < 3 || dem.Rows < 3)
+            throw new InvalidOperationException("TRI wymaga siatki ≥3×3.");
+
+        var vals = new double[dem.Rows, dem.Columns];
+        var has = new bool[dem.Rows, dem.Columns];
+        double min = double.PositiveInfinity, max = double.NegativeInfinity;
+        int count = 0;
+
+        for (int r = 0; r < dem.Rows; r++)
+        for (int c = 0; c < dem.Columns; c++)
+        {
+            if (!dem.HasValue[r, c]) continue;
+            double center = dem.Values[r, c];
+            double sumSq = 0;
+            int n = 0;
+            for (int dr = -1; dr <= 1; dr++)
+            for (int dc = -1; dc <= 1; dc++)
+            {
+                if (dr == 0 && dc == 0) continue;
+                int rr = r + dr, cc = c + dc;
+                if (rr < 0 || cc < 0 || rr >= dem.Rows || cc >= dem.Columns) continue;
+                if (!dem.HasValue[rr, cc]) continue;
+                double d = dem.Values[rr, cc] - center;
+                sumSq += d * d;
+                n++;
+            }
+
+            if (n == 0) continue;
+            double tri = Math.Sqrt(sumSq);
+            vals[r, c] = tri;
+            has[r, c] = true;
+            count++;
+            if (tri < min) min = tri;
+            if (tri > max) max = tri;
+        }
+
+        if (count == 0)
+            throw new InvalidOperationException("TRI: brak komórek z sąsiadami.");
+
+        var grid = new HeightGrid
+        {
+            OriginX = dem.OriginX,
+            OriginY = dem.OriginY,
+            CellSize = dem.CellSize,
+            Columns = dem.Columns,
+            Rows = dem.Rows,
+            Values = vals,
+            HasValue = has,
+            MinH = min,
+            MaxH = max,
+            Source = $"TRI from {dem.Source}"
+        };
+
+        var rows = new List<AnalysisResultRow>
+        {
+            Row("TRI", "Min", min),
+            Row("TRI", "Max", max),
+            new()
+            {
+                Category = "TRI",
+                Name = "Komórki",
+                Value = count.ToString(Inv),
+                NumericValue = count
+            }
+        };
+
+        string summary = $"TRI [{min:F3}…{max:F3}] (n={count}).";
+        return new MorphResult(grid, rows, summary);
+    }
+
+    // ── 3. Hub lines ───────────────────────────────────────────────────────
+
+    public static ToolboxResult HubLines(
+        DrawingDocument document,
+        string sourceLayerId,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        AnalysisGeometry.EnsureGdal();
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+
+        var hubs = new List<(string Label, MapVertex Hub, string FeatureLabel)>();
+        foreach ((string label, Geometry geom) in AnalysisGeometry.EnumerateLayerFeatures(
+                     document, sourceLayerId, projectPoints))
+        {
+            using (geom)
+            {
+                using Geometry? c = geom.Centroid();
+                if (c is null || c.IsEmpty()) continue;
+                hubs.Add((label, new MapVertex(c.GetX(0), c.GetY(0)), label));
+            }
+        }
+
+        if (hubs.Count == 0)
+            return new ToolboxResult([], [], $"Linie hub: brak obiektów na „{sourceName}”.");
+
+        double meanX = hubs.Average(h => h.Hub.X);
+        double meanY = hubs.Average(h => h.Hub.Y);
+        var center = new MapVertex(meanX, meanY);
+
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach ((string label, MapVertex hub, _) in hubs)
+        {
+            double dx = hub.X - center.X, dy = hub.Y - center.Y;
+            double dist = Math.Sqrt(dx * dx + dy * dy);
+            var e = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Line,
+                Vertices = [center.Clone(), hub.Clone()],
+                Text = label,
+                ObjectCode = "HUB_LINE",
+                Attributes =
+                {
+                    ["analysis"] = "HubLines",
+                    ["dist_m"] = dist.ToString("F3", Inv),
+                    ["source"] = sourceName
+                }
+            };
+            entities.Add(e);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "Hub",
+                Name = label,
+                Value = dist.ToString("F3", Inv),
+                Unit = "m",
+                Details = $"→ ({hub.X:F2},{hub.Y:F2})",
+                EntityId = e.Id,
+                NumericValue = dist
+            });
+        }
+
+        // Punkt środka jako hub
+        entities.Add(new DrawingEntity
+        {
+            LayerId = resultLayerId,
+            Kind = DrawingEntityKind.Point,
+            Vertices = [center.Clone()],
+            Text = "HUB",
+            ObjectCode = "HUB_CENTER",
+            Attributes = { ["analysis"] = "HubLines" }
+        });
+
+        string summary =
+            $"Linie hub: {hubs.Count} połączeń do środka ({meanX:F2},{meanY:F2}) z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── 4. Split with lines ────────────────────────────────────────────────
+
+    public static ToolboxResult SplitWithLines(
+        DrawingDocument document,
+        string inputLayerId,
+        string bladeLayerId,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        AnalysisGeometry.EnsureGdal();
+        string inName = document.FindLayer(inputLayerId)?.Name ?? inputLayerId;
+        string bladeName = document.FindLayer(bladeLayerId)?.Name ?? bladeLayerId;
+
+        var blades = new List<Geometry>();
+        foreach ((_, Geometry g) in AnalysisGeometry.EnumerateLayerFeatures(document, bladeLayerId, projectPoints))
+        {
+            wkbGeometryType t = Flatten(g.GetGeometryType());
+            if (t is wkbGeometryType.wkbLineString or wkbGeometryType.wkbMultiLineString)
+                blades.Add(g);
+            else
+                g.Dispose();
+        }
+
+        if (blades.Count == 0)
+        {
+            foreach (Geometry b in blades) b.Dispose();
+            throw new InvalidOperationException($"Warstwa ostrzy „{bladeName}” nie zawiera linii.");
+        }
+
+        Geometry? bladeUnion = null;
+        try
+        {
+            foreach (Geometry b in blades)
+            {
+                if (bladeUnion is null) bladeUnion = b.Clone();
+                else
+                {
+                    Geometry? next = bladeUnion.Union(b);
+                    bladeUnion.Dispose();
+                    bladeUnion = next;
+                }
+            }
+        }
+        finally
+        {
+            foreach (Geometry b in blades) b.Dispose();
+        }
+
+        if (bladeUnion is null || bladeUnion.IsEmpty())
+            throw new InvalidOperationException("Brak geometrii ostrzy do podziału.");
+
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        using (bladeUnion)
+        {
+            foreach ((string label, Geometry geom) in AnalysisGeometry.EnumerateLayerFeatures(
+                         document, inputLayerId, projectPoints))
+            {
+                using (geom)
+                {
+                    wkbGeometryType t = Flatten(geom.GetGeometryType());
+                    if (t is wkbGeometryType.wkbLineString or wkbGeometryType.wkbMultiLineString)
+                        SplitLineFeature(geom, bladeUnion, resultLayerId, label, entities, rows);
+                    else if (t is wkbGeometryType.wkbPolygon or wkbGeometryType.wkbMultiPolygon)
+                        SplitPolygonFeature(geom, bladeUnion, resultLayerId, label, entities, rows);
+                }
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? $"Podział liniami: brak wyniku („{inName}” × „{bladeName}”)."
+            : $"Podział liniami: {entities.Count} części („{inName}” × „{bladeName}”).";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── 5. Affine ──────────────────────────────────────────────────────────
+
+    public static ToolboxResult AffineTransform(
+        DrawingDocument document,
+        string sourceLayerId,
+        string resultLayerId,
+        double dx, double dy,
+        double angleDeg,
+        double scale,
+        double? pivotX = null,
+        double? pivotY = null,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        if (scale <= 0) throw new ArgumentOutOfRangeException(nameof(scale));
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double rad = angleDeg * Math.PI / 180.0;
+        double cos = Math.Cos(rad), sin = Math.Sin(rad);
+
+        var srcPts = new List<MapVertex>();
+        foreach (DrawingEntity e in document.Entities.Where(e => e.LayerId == sourceLayerId))
+            srcPts.AddRange(e.Vertices);
+        foreach (DrawingParcel p in document.Parcels.Where(p => p.LayerId == sourceLayerId))
+            srcPts.AddRange(p.Vertices);
+
+        double px = pivotX ?? (srcPts.Count == 0 ? 0 : srcPts.Average(v => v.X));
+        double py = pivotY ?? (srcPts.Count == 0 ? 0 : srcPts.Average(v => v.Y));
+
+        MapVertex Xform(MapVertex v)
+        {
+            double x = v.X - px, y = v.Y - py;
+            double xr = scale * (x * cos - y * sin);
+            double yr = scale * (x * sin + y * cos);
+            return new MapVertex(xr + px + dx, yr + py + dy);
+        }
+
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count == 0) continue;
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(Xform).ToList();
+            if (clone.Radius is double r)
+                clone.Radius = r * scale;
+            clone.Attributes["analysis"] = "Affine";
+            clone.Attributes["dx"] = dx.ToString("F3", Inv);
+            clone.Attributes["dy"] = dy.ToString("F3", Inv);
+            clone.Attributes["angle_deg"] = angleDeg.ToString("F3", Inv);
+            clone.Attributes["scale"] = scale.ToString("F6", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "Affine",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = scale.ToString("F3", Inv),
+                Unit = "×",
+                Details = $"Δ=({dx:F2},{dy:F2}) θ={angleDeg:F1}°",
+                EntityId = clone.Id,
+                NumericValue = scale
+            });
+        }
+
+        foreach (DrawingParcel p in document.Parcels.Where(p => p.LayerId == sourceLayerId))
+        {
+            if (p.Vertices.Count < 3) continue;
+            var e = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Polygon,
+                Vertices = p.Vertices.Select(Xform).ToList(),
+                Text = p.Number,
+                ObjectCode = "AFFINE_PARCEL",
+                Attributes = { ["analysis"] = "Affine", ["parcel"] = p.Number }
+            };
+            entities.Add(e);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "Affine",
+                Name = p.Number,
+                Value = DrawingGeometry.PolygonArea(e.Vertices).ToString("F3", Inv),
+                Unit = "m²",
+                EntityId = e.Id
+            });
+        }
+
+        // Punkty projektu na warstwie punktów
+        if (document.FindLayer(sourceLayerId)?.IsProjectPointsLayer == true && projectPoints is not null)
+        {
+            foreach (SurveyPoint sp in projectPoints)
+            {
+                if (!SpatialAnalysisEngine.TryParsePoint(sp, out MapVertex v)) continue;
+                MapVertex t = Xform(v);
+                var e = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Point,
+                    Vertices = [t],
+                    Text = sp.Number,
+                    ObjectCode = "AFFINE_PT",
+                    Attributes = { ["analysis"] = "Affine" }
+                };
+                entities.Add(e);
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? $"Affine: brak obiektów na „{sourceName}”."
+            : $"Affine: {entities.Count} obiekt(ów) Δ=({dx:F2},{dy:F2}) θ={angleDeg:F1}° s={scale:F3}.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── 6. Convex hull ─────────────────────────────────────────────────────
+
+    public static ToolboxResult ConvexHull(
+        DrawingDocument document,
+        string sourceLayerId,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        AnalysisGeometry.EnsureGdal();
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        using Geometry? collected = AnalysisGeometry.CollectLayerGeometries(document, sourceLayerId, projectPoints);
+        if (collected is null || collected.IsEmpty())
+            return new ToolboxResult([], [], $"Otoczka wypukła: brak geometrii na „{sourceName}”.");
+
+        using Geometry? hull = collected.ConvexHull();
+        if (hull is null || hull.IsEmpty())
+            return new ToolboxResult([], [], "Otoczka wypukła: wynik pusty.");
+
+        List<DrawingEntity> entities = AnalysisGeometry.ToPolygonEntities(hull, resultLayerId, "ConvexHull", sourceName);
+        var rows = entities.Select(e => new AnalysisResultRow
+        {
+            Category = "ConvexHull",
+            Name = e.Text ?? "hull",
+            Value = DrawingGeometry.PolygonArea(e.Vertices).ToString("F3", Inv),
+            Unit = "m²",
+            EntityId = e.Id,
+            NumericValue = DrawingGeometry.PolygonArea(e.Vertices)
+        }).ToList();
+
+        string summary = $"Otoczka wypukła: {entities.Count} poligon(ów) z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── 7. Minimum enclosing circle ────────────────────────────────────────
+
+    public static ToolboxResult MinimumEnclosingCircle(
+        DrawingDocument document,
+        string sourceLayerId,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach ((string label, Geometry geom) in AnalysisGeometry.EnumerateLayerFeatures(
+                     document, sourceLayerId, projectPoints))
+        {
+            using (geom)
+            {
+                List<MapVertex> pts = CollectVertices(geom);
+                if (pts.Count == 0) continue;
+                var (center, radius) = SmallestCircle(pts);
+                if (radius < 0) continue;
+
+                var ring = new List<MapVertex>();
+                const int segs = 64;
+                for (int i = 0; i < segs; i++)
+                {
+                    double a = 2 * Math.PI * i / segs;
+                    ring.Add(new MapVertex(center.X + radius * Math.Cos(a), center.Y + radius * Math.Sin(a)));
+                }
+
+                var e = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Polygon,
+                    Vertices = ring,
+                    Text = label,
+                    ObjectCode = "MIN_CIRCLE",
+                    Attributes =
+                    {
+                        ["analysis"] = "MinCircle",
+                        ["radius_m"] = radius.ToString("F3", Inv),
+                        ["cx"] = center.X.ToString("F3", Inv),
+                        ["cy"] = center.Y.ToString("F3", Inv)
+                    }
+                };
+                entities.Add(e);
+                entities.Add(new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Point,
+                    Vertices = [center.Clone()],
+                    Text = label + "_C",
+                    ObjectCode = "MIN_CIRCLE_C",
+                    Attributes = { ["analysis"] = "MinCircle" }
+                });
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "MinCircle",
+                    Name = label,
+                    Value = radius.ToString("F3", Inv),
+                    Unit = "m",
+                    Details = $"śr=({center.X:F2},{center.Y:F2})",
+                    EntityId = e.Id,
+                    NumericValue = radius
+                });
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? "Min. okrąg: brak obiektów."
+            : $"Min. okrąg opisany: {rows.Count} obiekt(ów).";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── 8. Polygon → lines ─────────────────────────────────────────────────
+
+    public static ToolboxResult PolygonToLines(
+        DrawingDocument document,
+        string sourceLayerId,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        AnalysisGeometry.EnsureGdal();
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach ((string label, Geometry geom) in AnalysisGeometry.EnumerateLayerFeatures(
+                     document, sourceLayerId, projectPoints))
+        {
+            using (geom)
+            {
+                wkbGeometryType t = Flatten(geom.GetGeometryType());
+                if (t is not (wkbGeometryType.wkbPolygon or wkbGeometryType.wkbMultiPolygon))
+                    continue;
+
+                using Geometry? boundary = geom.GetBoundary();
+                if (boundary is null || boundary.IsEmpty()) continue;
+                AppendLineGeometries(boundary, resultLayerId, "PolygonToLines", label, entities, rows);
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? $"Poligon→linie: brak poligonów na „{sourceName}”."
+            : $"Poligon→linie: {entities.Count} linii z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── 9. Lines → polygons ────────────────────────────────────────────────
+
+    public static ToolboxResult LinesToPolygons(
+        DrawingDocument document,
+        string sourceLayerId,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        AnalysisGeometry.EnsureGdal();
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach ((string label, Geometry geom) in AnalysisGeometry.EnumerateLayerFeatures(
+                     document, sourceLayerId, projectPoints))
+        {
+            using (geom)
+            {
+                wkbGeometryType t = Flatten(geom.GetGeometryType());
+                if (t is not (wkbGeometryType.wkbLineString or wkbGeometryType.wkbMultiLineString))
+                    continue;
+
+                List<MapVertex> pts = CollectLinePoints(geom);
+                if (pts.Count < 3) continue;
+
+                // Zamknij pierścień jeśli końce blisko
+                if (Dist(pts[0], pts[^1]) > 1e-6)
+                    pts.Add(pts[0].Clone());
+                if (pts.Count < 4) continue;
+
+                var ring = pts.Take(pts.Count - 1).Select(v => v.Clone()).ToList();
+                if (ring.Count < 3) continue;
+                var e = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Polygon,
+                    Vertices = ring,
+                    Text = label,
+                    ObjectCode = "LINES_TO_POLY",
+                    Attributes = { ["analysis"] = "LinesToPolygons", ["source"] = sourceName }
+                };
+                entities.Add(e);
+                double area = DrawingGeometry.PolygonArea(ring);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "LinesToPolygons",
+                    Name = label,
+                    Value = area.ToString("F3", Inv),
+                    Unit = "m²",
+                    EntityId = e.Id,
+                    NumericValue = area
+                });
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? $"Linie→poligony: brak zamkniętych linii na „{sourceName}”."
+            : $"Linie→poligony: {entities.Count} poligon(ów) z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── 10. Line intersections ─────────────────────────────────────────────
+
+    public static ToolboxResult LineIntersections(
+        DrawingDocument document,
+        string layerAId,
+        string layerBId,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        AnalysisGeometry.EnsureGdal();
+        string nameA = document.FindLayer(layerAId)?.Name ?? layerAId;
+        string nameB = document.FindLayer(layerBId)?.Name ?? layerBId;
+
+        var linesA = CollectLineGeoms(document, layerAId, projectPoints);
+        var linesB = CollectLineGeoms(document, layerBId, projectPoints);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        var seen = new HashSet<string>();
+
+        try
+        {
+            for (int i = 0; i < linesA.Count; i++)
+            for (int j = 0; j < linesB.Count; j++)
+            {
+                using Geometry? inter = linesA[i].Intersection(linesB[j]);
+                if (inter is null || inter.IsEmpty()) continue;
+                AppendPointGeometries(inter, resultLayerId, "LineIntersect", $"{nameA}∩{nameB}", entities, rows, seen);
+            }
+        }
+        finally
+        {
+            foreach (Geometry g in linesA) g.Dispose();
+            foreach (Geometry g in linesB) g.Dispose();
+        }
+
+        string summary = entities.Count == 0
+            ? $"Skrzyżowania: brak („{nameA}” × „{nameB}”)."
+            : $"Skrzyżowania linii: {entities.Count} punkt(ów) („{nameA}” × „{nameB}”).";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── 11. Boundary ───────────────────────────────────────────────────────
+
+    public static ToolboxResult Boundary(
+        DrawingDocument document,
+        string sourceLayerId,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        AnalysisGeometry.EnsureGdal();
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach ((string label, Geometry geom) in AnalysisGeometry.EnumerateLayerFeatures(
+                     document, sourceLayerId, projectPoints))
+        {
+            using (geom)
+            {
+                using Geometry? b = geom.GetBoundary();
+                if (b is null || b.IsEmpty()) continue;
+                wkbGeometryType t = Flatten(b.GetGeometryType());
+                if (t is wkbGeometryType.wkbPoint or wkbGeometryType.wkbMultiPoint)
+                    AppendPointGeometries(b, resultLayerId, "Boundary", label, entities, rows, null);
+                else
+                    AppendLineGeometries(b, resultLayerId, "Boundary", label, entities, rows);
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? $"Granica: brak wyniku na „{sourceName}”."
+            : $"Granica geometrii: {entities.Count} obiekt(ów) z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── 12. Reverse lines ──────────────────────────────────────────────────
+
+    public static ToolboxResult ReverseLines(
+        DrawingDocument document,
+        string sourceLayerId,
+        string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Kind is not (DrawingEntityKind.Line or DrawingEntityKind.Polyline or DrawingEntityKind.Dimension))
+                continue;
+            if (src.Vertices.Count < 2) continue;
+
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.AsEnumerable().Reverse().Select(v => v.Clone()).ToList();
+            clone.Attributes["analysis"] = "ReverseLines";
+            entities.Add(clone);
+            double len = DrawingGeometry.PolylineLength(clone.Vertices);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ReverseLines",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = len.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = len
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Odwróć linie: brak linii na „{sourceName}”."
+            : $"Odwróć kierunek: {entities.Count} linii z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── helpers ────────────────────────────────────────────────────────────
+
+    private static void SplitLineFeature(
+        Geometry geom, Geometry blades, string resultLayerId, string label,
+        List<DrawingEntity> entities, List<AnalysisResultRow> rows)
+    {
+        List<MapVertex> pts = CollectLinePoints(geom);
+        if (pts.Count < 2) return;
+
+        using Geometry? inter = geom.Intersection(blades);
+        var cuts = new List<double> { 0, PolyLen(pts) };
+        if (inter is not null && !inter.IsEmpty())
+        {
+            foreach (MapVertex p in CollectVertices(inter))
+            {
+                double d = ProjectOnPolyline(pts, p);
+                if (d > 1e-6 && d < PolyLen(pts) - 1e-6)
+                    cuts.Add(d);
+            }
+        }
+
+        cuts = cuts.Distinct().OrderBy(x => x).ToList();
+        for (int i = 0; i < cuts.Count - 1; i++)
+        {
+            List<MapVertex> seg = ExtractSubpolyline(pts, cuts[i], cuts[i + 1]);
+            if (seg.Count < 2) continue;
+            var e = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Polyline,
+                Vertices = seg,
+                Text = $"{label}:{i + 1}",
+                ObjectCode = "SPLIT_LINE",
+                Attributes = { ["analysis"] = "SplitWithLines", ["part"] = (i + 1).ToString(Inv) }
+            };
+            entities.Add(e);
+            double len = DrawingGeometry.PolylineLength(seg);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "SplitWithLines",
+                Name = e.Text,
+                Value = len.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = e.Id,
+                NumericValue = len
+            });
+        }
+    }
+
+    private static void SplitPolygonFeature(
+        Geometry geom, Geometry blades, string resultLayerId, string label,
+        List<DrawingEntity> entities, List<AnalysisResultRow> rows)
+    {
+        // Cięcie półpłaszczyznami wzdłuż segmentów ostrza przecinających poligon.
+        var parts = new List<Geometry> { geom.Clone() };
+        foreach ((MapVertex a, MapVertex b) in EnumerateLineSegments(blades))
+        {
+            double dx = b.X - a.X, dy = b.Y - a.Y;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-9) continue;
+            dx /= len; dy /= len;
+            double nx = -dy, ny = dx;
+            const double big = 1e6;
+            var halfRing = new List<MapVertex>
+            {
+                new(a.X - dx * big, a.Y - dy * big),
+                new(b.X + dx * big, b.Y + dy * big),
+                new(b.X + dx * big + nx * big, b.Y + dy * big + ny * big),
+                new(a.X - dx * big + nx * big, a.Y - dy * big + ny * big)
+            };
+            using Geometry half = AnalysisGeometry.PolygonFromRing(halfRing);
+
+            var next = new List<Geometry>();
+            foreach (Geometry part in parts)
+            {
+                using Geometry? left = part.Intersection(half);
+                using Geometry? right = part.Difference(half);
+                if (left is not null && !left.IsEmpty())
+                    next.Add(left.Clone());
+                if (right is not null && !right.IsEmpty())
+                    next.Add(right.Clone());
+                part.Dispose();
+            }
+
+            parts = next;
+            if (parts.Count > 64) break;
+        }
+
+        int idx = 0;
+        foreach (Geometry part in parts)
+        {
+            using (part)
+            {
+                foreach (DrawingEntity e in AnalysisGeometry.ToPolygonEntities(
+                             part, resultLayerId, "SplitWithLines", $"{label}:{++idx}"))
+                {
+                    entities.Add(e);
+                    double area = DrawingGeometry.PolygonArea(e.Vertices);
+                    rows.Add(new AnalysisResultRow
+                    {
+                        Category = "SplitWithLines",
+                        Name = e.Attributes.TryGetValue("source", out string? s) ? s : label,
+                        Value = area.ToString("F3", Inv),
+                        Unit = "m²",
+                        EntityId = e.Id,
+                        NumericValue = area
+                    });
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<(MapVertex A, MapVertex B)> EnumerateLineSegments(Geometry geom)
+    {
+        wkbGeometryType t = Flatten(geom.GetGeometryType());
+        if (t is wkbGeometryType.wkbLineString or wkbGeometryType.wkbLinearRing)
+        {
+            int n = geom.GetPointCount();
+            for (int i = 0; i + 1 < n; i++)
+                yield return (new MapVertex(geom.GetX(i), geom.GetY(i)), new MapVertex(geom.GetX(i + 1), geom.GetY(i + 1)));
+        }
+        else
+        {
+            for (int i = 0; i < geom.GetGeometryCount(); i++)
+            {
+                foreach (var seg in EnumerateLineSegments(geom.GetGeometryRef(i)))
+                    yield return seg;
+            }
+        }
+    }
+
+    private static void AppendLineGeometries(
+        Geometry geom, string layerId, string op, string label,
+        List<DrawingEntity> entities, List<AnalysisResultRow> rows)
+    {
+        wkbGeometryType t = Flatten(geom.GetGeometryType());
+        if (t == wkbGeometryType.wkbLineString)
+        {
+            List<MapVertex> pts = CollectLinePoints(geom);
+            if (pts.Count < 2) return;
+            var e = new DrawingEntity
+            {
+                LayerId = layerId,
+                Kind = DrawingEntityKind.Polyline,
+                Vertices = pts,
+                Text = label,
+                ObjectCode = "ANALIZA_" + op.ToUpperInvariant(),
+                Attributes = { ["analysis"] = op, ["source"] = label }
+            };
+            entities.Add(e);
+            double len = DrawingGeometry.PolylineLength(pts);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = op,
+                Name = label,
+                Value = len.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = e.Id,
+                NumericValue = len
+            });
+        }
+        else if (t is wkbGeometryType.wkbMultiLineString or wkbGeometryType.wkbGeometryCollection)
+        {
+            for (int i = 0; i < geom.GetGeometryCount(); i++)
+                AppendLineGeometries(geom.GetGeometryRef(i), layerId, op, $"{label}:{i + 1}", entities, rows);
+        }
+    }
+
+    private static void AppendPointGeometries(
+        Geometry geom, string layerId, string op, string label,
+        List<DrawingEntity> entities, List<AnalysisResultRow> rows, HashSet<string>? seen)
+    {
+        wkbGeometryType t = Flatten(geom.GetGeometryType());
+        if (t == wkbGeometryType.wkbPoint)
+        {
+            double x = geom.GetX(0), y = geom.GetY(0);
+            string key = $"{x:F4}:{y:F4}";
+            if (seen is not null && !seen.Add(key)) return;
+            var e = new DrawingEntity
+            {
+                LayerId = layerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex(x, y)],
+                Text = label,
+                ObjectCode = "ANALIZA_" + op.ToUpperInvariant(),
+                Attributes = { ["analysis"] = op }
+            };
+            entities.Add(e);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = op,
+                Name = label,
+                Value = $"({x:F3},{y:F3})",
+                Unit = "m",
+                EntityId = e.Id,
+                NumericValue = x
+            });
+        }
+        else if (t is wkbGeometryType.wkbMultiPoint or wkbGeometryType.wkbGeometryCollection
+                 or wkbGeometryType.wkbLineString or wkbGeometryType.wkbMultiLineString)
+        {
+            // Intersection of lines can return MultiPoint or even short lines — extract points
+            if (t is wkbGeometryType.wkbLineString or wkbGeometryType.wkbMultiLineString)
+            {
+                foreach (MapVertex p in CollectVertices(geom))
+                {
+                    using var pt = new Geometry(wkbGeometryType.wkbPoint);
+                    pt.AddPoint_2D(p.X, p.Y);
+                    AppendPointGeometries(pt, layerId, op, label, entities, rows, seen);
+                }
+            }
+            else
+            {
+                for (int i = 0; i < geom.GetGeometryCount(); i++)
+                    AppendPointGeometries(geom.GetGeometryRef(i), layerId, op, label, entities, rows, seen);
+            }
+        }
+    }
+
+    private static List<Geometry> CollectLineGeoms(
+        DrawingDocument document, string layerId, IReadOnlyList<SurveyPoint>? projectPoints)
+    {
+        var list = new List<Geometry>();
+        foreach ((_, Geometry g) in AnalysisGeometry.EnumerateLayerFeatures(document, layerId, projectPoints))
+        {
+            wkbGeometryType t = Flatten(g.GetGeometryType());
+            if (t is wkbGeometryType.wkbLineString or wkbGeometryType.wkbMultiLineString)
+                list.Add(g);
+            else
+                g.Dispose();
+        }
+
+        return list;
+    }
+
+    private static List<MapVertex> CollectVertices(Geometry geom)
+    {
+        var pts = new List<MapVertex>();
+        wkbGeometryType t = Flatten(geom.GetGeometryType());
+        if (t == wkbGeometryType.wkbPoint)
+        {
+            pts.Add(new MapVertex(geom.GetX(0), geom.GetY(0)));
+        }
+        else if (t is wkbGeometryType.wkbLineString or wkbGeometryType.wkbLinearRing)
+        {
+            pts.AddRange(CollectLinePoints(geom));
+        }
+        else if (t == wkbGeometryType.wkbPolygon)
+        {
+            if (geom.GetGeometryCount() > 0)
+                pts.AddRange(CollectLinePoints(geom.GetGeometryRef(0)));
+        }
+        else
+        {
+            for (int i = 0; i < geom.GetGeometryCount(); i++)
+                pts.AddRange(CollectVertices(geom.GetGeometryRef(i)));
+        }
+
+        return pts;
+    }
+
+    private static List<MapVertex> CollectLinePoints(Geometry line)
+    {
+        wkbGeometryType t = Flatten(line.GetGeometryType());
+        if (t is wkbGeometryType.wkbMultiLineString or wkbGeometryType.wkbGeometryCollection)
+        {
+            var all = new List<MapVertex>();
+            for (int i = 0; i < line.GetGeometryCount(); i++)
+                all.AddRange(CollectLinePoints(line.GetGeometryRef(i)));
+            return all;
+        }
+
+        int n = line.GetPointCount();
+        var pts = new List<MapVertex>(n);
+        for (int i = 0; i < n; i++)
+            pts.Add(new MapVertex(line.GetX(i), line.GetY(i)));
+        return pts;
+    }
+
+    private static double PolyLen(IReadOnlyList<MapVertex> pts) => DrawingGeometry.PolylineLength(pts);
+
+    private static double ProjectOnPolyline(IReadOnlyList<MapVertex> pts, MapVertex p)
+    {
+        double best = 0, bestD = double.PositiveInfinity, acc = 0;
+        for (int i = 0; i + 1 < pts.Count; i++)
+        {
+            MapVertex a = pts[i], b = pts[i + 1];
+            double dx = b.X - a.X, dy = b.Y - a.Y;
+            double len2 = dx * dx + dy * dy;
+            double t = len2 < 1e-18 ? 0 : Math.Clamp(((p.X - a.X) * dx + (p.Y - a.Y) * dy) / len2, 0, 1);
+            double qx = a.X + t * dx, qy = a.Y + t * dy;
+            double d = (p.X - qx) * (p.X - qx) + (p.Y - qy) * (p.Y - qy);
+            double along = acc + Math.Sqrt(len2) * t;
+            if (d < bestD) { bestD = d; best = along; }
+            acc += Math.Sqrt(len2);
+        }
+
+        return best;
+    }
+
+    private static List<MapVertex> ExtractSubpolyline(IReadOnlyList<MapVertex> pts, double from, double to)
+    {
+        var result = new List<MapVertex>();
+        if (to <= from) return result;
+        result.Add(PointAt(pts, from));
+        double acc = 0;
+        for (int i = 0; i + 1 < pts.Count; i++)
+        {
+            MapVertex a = pts[i], b = pts[i + 1];
+            double seg = Dist(a, b);
+            double next = acc + seg;
+            if (next > from + 1e-9 && acc < to - 1e-9)
+            {
+                if (acc >= from - 1e-9 && next <= to + 1e-9)
+                {
+                    if (result.Count == 0 || Dist(result[^1], b) > 1e-9)
+                        result.Add(b.Clone());
+                }
+                else if (acc < from && next > from && next < to)
+                {
+                    if (Dist(result[^1], b) > 1e-9)
+                        result.Add(b.Clone());
+                }
+                else if (acc > from && acc < to && next > to)
+                {
+                    // end handled below
+                }
+            }
+
+            acc = next;
+        }
+
+        MapVertex end = PointAt(pts, to);
+        if (result.Count == 0 || Dist(result[^1], end) > 1e-9)
+            result.Add(end);
+        return result;
+    }
+
+    private static MapVertex PointAt(IReadOnlyList<MapVertex> pts, double dist)
+    {
+        if (pts.Count == 0) return new MapVertex(0, 0);
+        if (dist <= 0) return pts[0].Clone();
+        double acc = 0;
+        for (int i = 0; i + 1 < pts.Count; i++)
+        {
+            MapVertex a = pts[i], b = pts[i + 1];
+            double seg = Dist(a, b);
+            if (acc + seg >= dist - 1e-12)
+            {
+                double t = seg < 1e-12 ? 0 : (dist - acc) / seg;
+                return new MapVertex(a.X + t * (b.X - a.X), a.Y + t * (b.Y - a.Y));
+            }
+
+            acc += seg;
+        }
+
+        return pts[^1].Clone();
+    }
+
+    private static (MapVertex Center, double Radius) SmallestCircle(List<MapVertex> pts)
+    {
+        // Welzl-lite: shuffle + incremental (n small in CAD/GIS features)
+        var rnd = new Random(7);
+        var shuffled = pts.OrderBy(_ => rnd.Next()).ToList();
+        MapVertex c = shuffled[0];
+        double r = 0;
+        for (int i = 1; i < shuffled.Count; i++)
+        {
+            if (Dist(c, shuffled[i]) <= r + 1e-9) continue;
+            c = shuffled[i];
+            r = 0;
+            for (int j = 0; j < i; j++)
+            {
+                if (Dist(c, shuffled[j]) <= r + 1e-9) continue;
+                c = Mid(shuffled[i], shuffled[j]);
+                r = Dist(c, shuffled[i]);
+                for (int k = 0; k < j; k++)
+                {
+                    if (Dist(c, shuffled[k]) <= r + 1e-9) continue;
+                    var circ = Circumcircle(shuffled[i], shuffled[j], shuffled[k]);
+                    c = circ.Center;
+                    r = circ.Radius;
+                }
+            }
+        }
+
+        return (c, r);
+    }
+
+    private static (MapVertex Center, double Radius) Circumcircle(MapVertex a, MapVertex b, MapVertex c)
+    {
+        double d = 2 * (a.X * (b.Y - c.Y) + b.X * (c.Y - a.Y) + c.X * (a.Y - b.Y));
+        if (Math.Abs(d) < 1e-12)
+        {
+            MapVertex mid = Mid(a, b);
+            return (mid, Dist(mid, a));
+        }
+
+        double a2 = a.X * a.X + a.Y * a.Y;
+        double b2 = b.X * b.X + b.Y * b.Y;
+        double c2 = c.X * c.X + c.Y * c.Y;
+        double ux = (a2 * (b.Y - c.Y) + b2 * (c.Y - a.Y) + c2 * (a.Y - b.Y)) / d;
+        double uy = (a2 * (c.X - b.X) + b2 * (a.X - c.X) + c2 * (b.X - a.X)) / d;
+        var center = new MapVertex(ux, uy);
+        return (center, Dist(center, a));
+    }
+
+    private static MapVertex Mid(MapVertex a, MapVertex b) =>
+        new((a.X + b.X) * 0.5, (a.Y + b.Y) * 0.5);
+
+    private static double Dist(MapVertex a, MapVertex b)
+    {
+        double dx = a.X - b.X, dy = a.Y - b.Y;
+        return Math.Sqrt(dx * dx + dy * dy);
+    }
+
+    private static wkbGeometryType Flatten(wkbGeometryType t) =>
+        (wkbGeometryType)((int)t % 1000);
+
+    private static AnalysisResultRow Row(string cat, string name, double v) => new()
+    {
+        Category = cat,
+        Name = name,
+        Value = v.ToString("F3", Inv),
+        Unit = "",
+        NumericValue = v
+    };
+}

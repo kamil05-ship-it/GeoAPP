@@ -711,23 +711,137 @@
                             <TextBlock Text="Faza 9 / wrap-up P1" FontSize="10" Foreground="#90A4AE"/>
                             <StackPanel Orientation="Horizontal" Spacing="4">
                                 <Button Width="56" Height="48" Background="Transparent" BorderThickness="0"
-                                        Click="Stockpile_Click" ToolTip.Tip="Stockpile volume wizard (min base)">
-                                    <TextBlock Text="Stock" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        Click="Stockpile_Click" ToolTip.Tip="Kreator objętości hałdy (baza min)">
+                                    <TextBlock Text="Hałda" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                 </Button>
                                 <Button Width="56" Height="48" Background="Transparent" BorderThickness="0"
-                                        Click="Pad_Click" ToolTip.Tip="Building pad cut/fill">
+                                        Click="Pad_Click" ToolTip.Tip="Pad budowlany — nasyp/wykop">
                                     <TextBlock Text="Pad" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                 </Button>
                                 <Button Width="56" Height="48" Background="Transparent" BorderThickness="0"
-                                        Click="DsmCtr_Click" ToolTip.Tip="Contours from DSM + labels">
-                                    <TextBlock Text="DSM↦C" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        Click="DsmCtr_Click" ToolTip.Tip="Warstwice z DSM + etykiety">
+                                    <TextBlock Text="DSM↦W" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                 </Button>
                                 <Button Width="56" Height="48" Background="Transparent" BorderThickness="0"
-                                        Click="Atlas_Click" ToolTip.Tip="Map atlas / series from polygons">
+                                        Click="Atlas_Click" ToolTip.Tip="Atlas map z poligonów">
                                     <TextBlock Text="Atlas" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                 </Button>
                             </StackPanel>
                         </StackPanel>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="HexGrid_Click" ToolTip.Tip="Siatka heksagonalna (jak QGIS Create grid hex)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⬡" FontSize="16" HorizontalAlignment="Center" Foreground="#7E57C2"/>
+                                        <TextBlock Text="Hex" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Tri_Click" ToolTip.Tip="TRI — Terrain Ruggedness Index z DEM">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="TRI" FontSize="12" HorizontalAlignment="Center" Foreground="#8D6E63"/>
+                                        <TextBlock Text="TRI" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="HubLines_Click" ToolTip.Tip="Linie hub: środek → obiekty">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="✱" FontSize="16" HorizontalAlignment="Center" Foreground="#42A5F5"/>
+                                        <TextBlock Text="Hub" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SplitLines_Click" ToolTip.Tip="Podziel obiektami linii (wejście × overlay-ostrza)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="✂" FontSize="14" HorizontalAlignment="Center" Foreground="#EF5350"/>
+                                        <TextBlock Text="SplitL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Affine_Click" ToolTip.Tip="Affine: przesuń / obróć / skala">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⇄θ" FontSize="12" HorizontalAlignment="Center" Foreground="#26C6DA"/>
+                                        <TextBlock Text="Aff" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Convex_Click" ToolTip.Tip="Otoczka wypukła">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="◈" FontSize="16" HorizontalAlignment="Center" Foreground="#66BB6A"/>
+                                        <TextBlock Text="Conv" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="MinCircle_Click" ToolTip.Tip="Minimalny okrąg opisany">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="◯" FontSize="16" HorizontalAlignment="Center" Foreground="#FFA726"/>
+                                        <TextBlock Text="MCirc" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Poly2Lines_Click" ToolTip.Tip="Poligon → linie (granica)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="▣→" FontSize="12" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="P→L" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Lines2Poly_Click" ToolTip.Tip="Linie zamknięte → poligony">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="→▣" FontSize="12" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="L→P" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="LineX_Click" ToolTip.Tip="Skrzyżowania linii (wejście × overlay)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="✕" FontSize="16" HorizontalAlignment="Center" Foreground="#F48FB1"/>
+                                        <TextBlock Text="L∩" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Boundary_Click" ToolTip.Tip="Granica geometrii (Boundary)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="▭" FontSize="16" HorizontalAlignment="Center" Foreground="#B0BEC5"/>
+                                        <TextBlock Text="Bnd" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ReverseL_Click" ToolTip.Tip="Odwróć kierunek linii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↺" FontSize="16" HorizontalAlignment="Center" Foreground="#A1887F"/>
+                                        <TextBlock Text="Rev" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
+                                    <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Hex r" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.1" Maximum="1e6" Increment="1"
+                                                       FormatString="0.#" Value="{Binding OvernightHexSizeMeters}"/>
+                                        <TextBlock Text="ΔX" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-1e7" Maximum="1e7" Increment="1"
+                                                       FormatString="0.##" Value="{Binding AffineDx}"/>
+                                        <TextBlock Text="ΔY" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-1e7" Maximum="1e7" Increment="1"
+                                                       FormatString="0.##" Value="{Binding AffineDy}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="θ°" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-360" Maximum="360" Increment="1"
+                                                       FormatString="0.#" Value="{Binding AffineAngleDeg}"/>
+                                        <TextBlock Text="Skala" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.000001" Maximum="1000" Increment="0.1"
+                                                       FormatString="0.###" Value="{Binding AffineScale}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS-parity" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
                     </Border>
 
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">

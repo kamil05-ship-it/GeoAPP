@@ -848,3 +848,102 @@ Assert(File.Exists(Path.Combine(colmapDir, "cameras.txt")), "colmap cameras");
 Assert(File.Exists(Path.Combine(colmapDir, "images.txt")), "colmap images");
 Console.WriteLine(colMsg);
 Console.WriteLine("PHASE9 WRAP-UP REMAINING SMOKE PASSED");
+
+// --- Overnight QGIS-parity (0.7.22) ---
+var onDoc = DrawingDocument.CreateDefault();
+DrawingLayer onSketch = onDoc.Layers.First(l => l.Name == "Szkic");
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = onSketch.Id,
+    Kind = DrawingEntityKind.Polygon,
+    Text = "P",
+    Vertices = [new MapVertex(0, 0), new MapVertex(20, 0), new MapVertex(20, 10), new MapVertex(0, 10)]
+});
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = onSketch.Id,
+    Kind = DrawingEntityKind.Polyline,
+    Text = "L1",
+    Vertices = [new MapVertex(0, 0), new MapVertex(20, 10)]
+});
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = onSketch.Id,
+    Kind = DrawingEntityKind.Polyline,
+    Text = "L2",
+    Vertices = [new MapVertex(0, 10), new MapVertex(20, 0)]
+});
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = onSketch.Id,
+    Kind = DrawingEntityKind.Polyline,
+    Text = "closed",
+    Vertices = [new MapVertex(30, 0), new MapVertex(40, 0), new MapVertex(40, 10), new MapVertex(30, 10), new MapVertex(30, 0)]
+});
+
+DrawingLayer hexOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Hex", GeoprocessingOp.Union);
+var hex = OvernightQgisService.CreateHexGrid(0, 0, 20, 10, 5, hexOut.Id);
+Assert(hex.Entities.Count >= 4, $"hex cells={hex.Entities.Count}");
+
+DrawingLayer hubOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Hub", GeoprocessingOp.Buffer);
+var hub = OvernightQgisService.HubLines(onDoc, onSketch.Id, hubOut.Id);
+Assert(hub.Entities.Count >= 2, $"hub entities={hub.Entities.Count}");
+
+DrawingLayer blade = AnalysisResultStore.EnsureResultLayer(onDoc, "Blade", GeoprocessingOp.Buffer);
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = blade.Id,
+    Kind = DrawingEntityKind.Line,
+    Text = "cut",
+    Vertices = [new MapVertex(10, -1), new MapVertex(10, 11)]
+});
+DrawingLayer onSplitOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSplit", GeoprocessingOp.Clip);
+var splitOn = OvernightQgisService.SplitWithLines(onDoc, onSketch.Id, blade.Id, onSplitOut.Id);
+Assert(splitOn.Entities.Count >= 2, $"split parts={splitOn.Entities.Count}");
+
+DrawingLayer affOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Aff", GeoprocessingOp.Union);
+var aff = OvernightQgisService.AffineTransform(onDoc, onSketch.Id, affOut.Id, dx: 1, dy: 2, angleDeg: 90, scale: 1);
+Assert(aff.Entities.Count >= 1, "affine");
+
+DrawingLayer convOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Conv", GeoprocessingOp.Union);
+var conv = OvernightQgisService.ConvexHull(onDoc, onSketch.Id, convOut.Id);
+Assert(conv.Entities.Count >= 1, "convex hull");
+
+DrawingLayer circOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Circ", GeoprocessingOp.Buffer);
+var circ = OvernightQgisService.MinimumEnclosingCircle(onDoc, onSketch.Id, circOut.Id);
+Assert(circ.Rows.Count >= 1, "min circle");
+
+DrawingLayer p2lOut = AnalysisResultStore.EnsureResultLayer(onDoc, "P2L", GeoprocessingOp.Buffer);
+var p2l = OvernightQgisService.PolygonToLines(onDoc, onSketch.Id, p2lOut.Id);
+Assert(p2l.Entities.Count >= 1, "polygon to lines");
+
+DrawingLayer l2pOut = AnalysisResultStore.EnsureResultLayer(onDoc, "L2P", GeoprocessingOp.Union);
+var l2p = OvernightQgisService.LinesToPolygons(onDoc, onSketch.Id, l2pOut.Id);
+Assert(l2p.Entities.Count >= 1, "lines to polygons");
+
+DrawingLayer lxOut = AnalysisResultStore.EnsureResultLayer(onDoc, "LX", GeoprocessingOp.Buffer);
+var lx = OvernightQgisService.LineIntersections(onDoc, onSketch.Id, onSketch.Id, lxOut.Id);
+Assert(lx.Entities.Count >= 1, $"line intersections={lx.Entities.Count}");
+
+DrawingLayer bndOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Bnd", GeoprocessingOp.Buffer);
+var bnd = OvernightQgisService.Boundary(onDoc, onSketch.Id, bndOut.Id);
+Assert(bnd.Entities.Count >= 1, "boundary");
+
+DrawingLayer revOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Rev", GeoprocessingOp.Buffer);
+var rev = OvernightQgisService.ReverseLines(onDoc, onSketch.Id, revOut.Id);
+Assert(rev.Entities.Count >= 1, "reverse lines");
+
+var triPts = new[]
+{
+    new SurveyPoint("A", "0", "0", "10", ""),
+    new SurveyPoint("B", "20", "0", "12", ""),
+    new SurveyPoint("C", "0", "20", "11", ""),
+    new SurveyPoint("D", "20", "20", "13", ""),
+    new SurveyPoint("E", "10", "10", "18", "")
+};
+var triDem = DemHeightService.BuildIdwGrid(triPts, cellSizeMeters: 2);
+var tri = OvernightQgisService.ComputeTri(triDem);
+Assert(tri.Tri.MaxH >= tri.Tri.MinH, "TRI range");
+Assert(tri.Tri.MaxH > 0, "TRI has relief");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED");

@@ -198,6 +198,19 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void DsmCtr_Click(object? sender, RoutedEventArgs e) => Vm?.RunContoursFromDsmOneClick();
     private void Atlas_Click(object? sender, RoutedEventArgs e) => Vm?.RunMapAtlas();
 
+    private void HexGrid_Click(object? sender, RoutedEventArgs e) => Vm?.RunHexGrid();
+    private void Tri_Click(object? sender, RoutedEventArgs e) => Vm?.RunTri();
+    private void HubLines_Click(object? sender, RoutedEventArgs e) => Vm?.RunHubLines();
+    private void SplitLines_Click(object? sender, RoutedEventArgs e) => Vm?.RunSplitWithLines();
+    private void Affine_Click(object? sender, RoutedEventArgs e) => Vm?.RunAffine();
+    private void Convex_Click(object? sender, RoutedEventArgs e) => Vm?.RunConvexHull();
+    private void MinCircle_Click(object? sender, RoutedEventArgs e) => Vm?.RunMinCircle();
+    private void Poly2Lines_Click(object? sender, RoutedEventArgs e) => Vm?.RunPolygonToLines();
+    private void Lines2Poly_Click(object? sender, RoutedEventArgs e) => Vm?.RunLinesToPolygons();
+    private void LineX_Click(object? sender, RoutedEventArgs e) => Vm?.RunLineIntersections();
+    private void Boundary_Click(object? sender, RoutedEventArgs e) => Vm?.RunBoundary();
+    private void ReverseL_Click(object? sender, RoutedEventArgs e) => Vm?.RunReverseLines();
+
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {
         if (Vm is null) return;
