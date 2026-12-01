@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:GeoAPP.ViewModels"
+             xmlns:drone="using:GeoAPP.Models.Drone"
              xmlns:ctrl="using:GeoAPP.Views.Controls"
              x:Class="GeoAPP.Views.DronyView"
              x:DataType="vm:DronyViewModel">
@@ -255,6 +256,23 @@
                         <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,8">
                             <TextBlock Text="Zdjęcia nalotu" Foreground="White" FontSize="13" FontWeight="SemiBold"/>
                             <TextBlock Text="{Binding SessionSummary}" Foreground="#90A4AE" FontSize="11" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding CameraPresetSummary}" Foreground="#FFE082" FontSize="11" TextWrapping="Wrap"/>
+                            <TextBlock Text="Preset kamery (kalibracja)" Foreground="#B0BEC5" FontSize="10"/>
+                            <ComboBox ItemsSource="{Binding KnownCameraPresets}"
+                                      SelectedIndex="{Binding SelectedCameraPresetIndex}"
+                                      MinHeight="28"
+                                      FontSize="11"
+                                      Background="#1A1F24" Foreground="White" BorderBrush="#333333">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="drone:DroneCameraPreset">
+                                        <TextBlock Text="{Binding SummaryLabel}" TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Button Content="Zastosuj preset" HorizontalAlignment="Stretch"
+                                    Command="{Binding ApplySelectedCameraPresetCommand}"
+                                    Background="#263238" Foreground="#FFE082" FontSize="11" Height="28"
+                                    ToolTip.Tip="Nadpisz kalibrację zaznaczonych (lub wszystkich) zdjęć wybranym presetem"/>
                         </StackPanel>
                         <ListBox ItemsSource="{Binding PhotoItems}"
                                  Background="Transparent"
@@ -273,6 +291,8 @@
                                                            HorizontalAlignment="Right"/>
                                             </DockPanel>
                                             <TextBlock Text="{Binding ExifLabel}" Foreground="#90A4AE" FontSize="10"/>
+                                            <TextBlock Text="{Binding CalibrationLabel}" Foreground="#FFE082" FontSize="10" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding ImagingLabel}" Foreground="#CE93D8" FontSize="10"/>
                                             <TextBlock Text="{Binding GnssLabel}" Foreground="#80CBC4" FontSize="10" TextWrapping="Wrap"/>
                                         </StackPanel>
                                     </Border>
@@ -376,7 +396,7 @@
 
         <Border Grid.Row="2" Background="#18181A" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="8,4">
             <TextBlock Foreground="#607D8B" FontSize="11"
-                       Text="Drony 0.4.4 / Faza 7 — quality tiers · mesh cleanup+atlas · GCP residuals · multi-chunk merge-lite"/>
+                       Text="Drony — preset kalibracji kamery (RGB/MS) · AQ sidecar · wyrównanie / dense / GCP / QA"/>
         </Border>
     </Grid>
 </UserControl>

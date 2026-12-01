@@ -6,7 +6,70 @@ using SkiaSharp;
 
 static void Log(string m) => Console.WriteLine(m);
 
-Log($"GeoAPP Drones 0.4.4 / Phase 7 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+Log($"GeoAPP Drones camera-presets smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+
+// 0) Camera preset catalog + detection (calibration only — not LiDAR scanner)
+var catalog = DroneCameraPresetCatalog.All;
+Log($"Camera presets catalog: {catalog.Count}");
+if (catalog.Count < 20)
+    throw new Exception("Camera preset catalog too small.");
+var p4p = DroneCameraPresetDetector.Match("DJI", "FC6310");
+Log($"Detect FC6310 → {p4p?.Id} · {p4p?.SummaryLabel}");
+if (p4p is null || p4p.Id != "dji-fc6310")
+    throw new Exception("Failed to detect Phantom 4 Pro FC6310 preset.");
+var rededge = DroneCameraPresetDetector.Match("MicaSense", "RedEdge-MX");
+Log($"Detect RedEdge-MX → {rededge?.Id} · kind={rededge?.ImagingKind}");
+if (rededge is null || rededge.ImagingKind != DroneImagingKind.Multispectral)
+    throw new Exception("Failed to detect MicaSense multispectral preset.");
+var sequoia = DroneCameraPresetDetector.Match("Parrot", "Sequoia+");
+if (sequoia is null || sequoia.Id != "parrot-sequoia")
+    throw new Exception("Failed to detect Sequoia preset.");
+var wingtra = DroneCameraPresetDetector.Match("Wingtra", "WingtraOne RX1R II");
+if (wingtra is null || wingtra.SensorWidthMm is not > 30)
+    throw new Exception("Failed to detect Wingtra full-frame preset.");
+
+var calibPhoto = new DronePhoto
+{
+    Make = "DJI",
+    Model = "FC6310R",
+    WidthPx = 5472,
+    HeightPx = 3648,
+    FocalLengthMm = 8.8
+};
+DroneCameraPresetDetector.DetectAndApply(calibPhoto);
+Log($"Apply FC6310R: preset={calibPhoto.CameraPresetId} sensor={calibPhoto.SensorWidthMm} pitch={calibPhoto.PixelPitchUm} cx={calibPhoto.PrincipalPointXPx}");
+if (calibPhoto.CameraPresetId != "dji-fc6310r" || calibPhoto.SensorWidthMm is not > 10
+    || calibPhoto.PrincipalPointXPx is null || calibPhoto.DistortionK1 is null)
+    throw new Exception("Calibration apply incomplete for FC6310R.");
+double gsd = DroneCameraPresetDetector.EstimateGsdCm(calibPhoto, 80);
+Log($"GSD @80 m AGL ≈ {gsd:F2} cm");
+if (gsd is <= 0 or > 10)
+    throw new Exception($"Unexpected GSD estimate: {gsd}");
+
+// Manual override
+var overridePreset = DroneCameraPresetCatalog.FindById("dji-zenmuse-p1-35")
+    ?? throw new Exception("P1 preset missing.");
+DroneCameraPresetDetector.ApplyCalibration(calibPhoto, overridePreset, forceOverwrite: true);
+calibPhoto.CalibrationManuallyOverridden = true;
+if (calibPhoto.CameraPresetId != "dji-zenmuse-p1-35" || calibPhoto.FocalLengthMm != 35)
+    throw new Exception("Manual preset override failed.");
+
+// AQ sidecar detection (not scanner)
+string aqDir = Path.Combine(Path.GetTempPath(), "geoapp_drone_aq_" + Guid.NewGuid().ToString("N")[..8]);
+Directory.CreateDirectory(aqDir);
+string aqImg = Path.Combine(aqDir, "IMG_AQ_001.jpg");
+File.WriteAllBytes(aqImg, [0xFF, 0xD8, 0xFF, 0xD9]); // minimal JPEG stub — EXIF may fail, sidecar still scanned
+File.WriteAllText(Path.Combine(aqDir, "mission.json"), """{"sensors":[{"type":"air_quality","pm2.5":12.4,"no2":18}]}""");
+var aqHits = DroneCameraPresetDetector.DetectAuxiliarySensors(
+    new DronePhoto { FilePath = aqImg, Make = "DJI", Model = "Mavic 3" }, null, aqImg);
+Log($"AQ sidecar hits: {aqHits.Count} · {string.Join(", ", aqHits.Select(h => h.DisplayName))}");
+if (aqHits.Count < 1 || aqHits.All(h => h.Kind != DroneAuxiliarySensorKind.AirQuality))
+    throw new Exception("Air-quality sidecar not detected.");
+// Ensure catalog has no LiDAR/scanner conflation ids
+if (catalog.Any(c => c.Id.Contains("lidar", StringComparison.OrdinalIgnoreCase)
+                     || c.DisplayName.Contains("LiDAR", StringComparison.OrdinalIgnoreCase)))
+    throw new Exception("Scanner/LiDAR preset leaked into camera calibration catalog.");
+Log("Camera preset / MS / AQ checks OK (scanner model excluded).");
 
 // 1) Synthetic demo (no files)
 var demo = PhotogrammetryAligner.CreateSyntheticDemo();

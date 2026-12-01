@@ -14,7 +14,7 @@ namespace GeoAPP.Services.Drone;
 
 /// <summary>
 /// Odczyt EXIF + GNSS z JPG/TIFF/PNG (MetadataExtractor).
-/// Udoskonalenia: fallback XMP DJI, estymacja szerokości sensora z 35mm equiv.
+/// Udoskonalenia: fallback XMP DJI, estymacja szerokości sensora, detekcja presetu kamery.
 /// </summary>
 public static class ExifGnssReader
 {
@@ -60,6 +60,14 @@ public static class ExifGnssReader
                     photo.WidthPx = w;
                 if (subIfd.TryGetInt32(ExifDirectoryBase.TagExifImageHeight, out int h))
                     photo.HeightPx = h;
+                try
+                {
+                    photo.LensModel = subIfd.GetDescription(ExifDirectoryBase.TagLensModel)?.Trim();
+                }
+                catch
+                {
+                    // TagLensModel nie zawsze dostępny
+                }
             }
 
             if (photo.WidthPx <= 0 || photo.HeightPx <= 0)
@@ -69,6 +77,7 @@ public static class ExifGnssReader
                     if (jpeg.TryGetInt32(JpegDirectory.TagImageWidth, out int jw)) photo.WidthPx = jw;
                     if (jpeg.TryGetInt32(JpegDirectory.TagImageHeight, out int jh)) photo.HeightPx = jh;
                 }
+                _ = png; // PNG size często w IHDR — MetadataExtractor PngDirectory bywa ograniczone
             }
 
             if (gps is not null)
@@ -83,7 +92,6 @@ public static class ExifGnssReader
 
                 if (gps.TryGetDouble(GpsDirectory.TagAltitude, out double alt))
                 {
-                    // TagAltitudeRef: 0 = above sea level, 1 = below
                     bool below = gps.TryGetByte(GpsDirectory.TagAltitudeRef, out byte aref) && aref == 1;
                     photo.AltitudeM = below ? -alt : alt;
                     photo.HasGnss = true;
@@ -91,19 +99,19 @@ public static class ExifGnssReader
                 }
             }
 
-            // XMP DJI / gimbal fallback (często AbsoluteAltitude w drone-dji)
             TryApplyXmpDji(directories, photo);
 
             if (photo.FocalLengthMm is > 0 && photo.FocalLength35mm is > 0 && photo.WidthPx > 0)
             {
-                // Sensor width ≈ 36 * focal / focal35
                 photo.SensorWidthMm = 36.0 * photo.FocalLengthMm.Value / photo.FocalLength35mm.Value;
             }
             else if (photo.FocalLengthMm is > 0)
             {
-                // Typowy 1" / 4/3" / Micro — fallback 13.2 mm (1")
                 photo.SensorWidthMm = 13.2;
             }
+
+            // Preset kalibracji kamery (+ MS / AQ) — po estymacji EXIF, żeby mógł nadpisać sensor
+            DroneCameraPresetDetector.DetectAndApply(photo, directories);
 
             BuildStatusNotes(photo);
         }
@@ -150,6 +158,11 @@ public static class ExifGnssReader
                     photo.HasGnss = true;
                     photo.GnssSource = string.IsNullOrEmpty(photo.GnssSource) ? "XMP DJI" : photo.GnssSource + "+XMP";
                 }
+
+                string? droneModel = TryXmpString(xmp, "http://www.dji.com/drone-dji/1.0/", "DroneModel")
+                                     ?? TryXmpString(xmp, "drone-dji:", "DroneModel");
+                if (!string.IsNullOrWhiteSpace(droneModel) && string.IsNullOrWhiteSpace(photo.XmpCameraModel))
+                    photo.XmpCameraModel = droneModel.Trim();
             }
             catch
             {
@@ -164,8 +177,6 @@ public static class ExifGnssReader
         {
             if (nsOrPrefix.StartsWith("http", StringComparison.Ordinal))
                 return xmp.GetPropertyString(nsOrPrefix, prop);
-            // prefix form — iterate
-            string full = nsOrPrefix.TrimEnd(':') + ":" + prop;
             return xmp.GetPropertyString("http://www.dji.com/drone-dji/1.0/", prop);
         }
         catch
@@ -181,6 +192,14 @@ public static class ExifGnssReader
         if (!photo.HasGnss) parts.Add("brak GNSS");
         if (photo.WidthPx <= 0) parts.Add("brak rozmiaru");
         if (photo.FocalLengthMm is null) parts.Add("brak ogniskowej");
+        if (!string.IsNullOrWhiteSpace(photo.CameraPresetName))
+            parts.Add("kamera: " + photo.CameraPresetName);
+        else if (photo.Make is not null || photo.Model is not null)
+            parts.Add("brak presetu");
+        if (photo.ImagingKind == DroneImagingKind.Multispectral)
+            parts.Add("MS");
+        if (photo.AuxiliarySensors.Count > 0)
+            parts.Add("AQ×" + photo.AuxiliarySensors.Count);
         photo.StatusNotes = parts.Count == 0 ? "OK" : string.Join("; ", parts);
     }
 }
