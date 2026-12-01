@@ -23,11 +23,12 @@ public static class DroneDenseReconstruction
         IReadOnlyList<DroneSparsePoint> sparse,
         IReadOnlyList<DronePhoto> photos,
         double? cellSizeMeters = null,
+        DenseQualityTier quality = DenseQualityTier.Medium,
         IProgress<PointCloudJobProgress>? progress = null,
         CancellationToken ct = default)
     {
         return await Task.Run(
-                () => Build(cameras, sparse, photos, cellSizeMeters, progress, ct), ct)
+                () => Build(cameras, sparse, photos, cellSizeMeters, quality, progress, ct), ct)
             .ConfigureAwait(false);
     }
 
@@ -36,14 +37,16 @@ public static class DroneDenseReconstruction
         IReadOnlyList<DroneSparsePoint> sparse,
         IReadOnlyList<DronePhoto> photos,
         double? cellSizeMeters = null,
+        DenseQualityTier quality = DenseQualityTier.Medium,
         IProgress<PointCloudJobProgress>? progress = null,
         CancellationToken ct = default)
     {
+        var settings = DenseQualitySettings.For(quality);
         var aligned = cameras.Where(c => c.Aligned).ToList();
         if (sparse.Count < 20 || aligned.Count < 2)
             return Fail("Dense wymaga sparse (≥20 pkt) i ≥2 wyrównanych kamer.");
 
-        PointCloudProgress.Report(progress, "Dense: zakres…", 0.05, "dense");
+        PointCloudProgress.Report(progress, $"Dense [{settings.Label}]: zakres…", 0.05, "dense");
         double minX = sparse.Min(p => p.X), maxX = sparse.Max(p => p.X);
         double minY = sparse.Min(p => p.Y), maxY = sparse.Max(p => p.Y);
         double minZ = sparse.Min(p => p.Z), maxZ = sparse.Max(p => p.Z);
@@ -53,12 +56,13 @@ public static class DroneDenseReconstruction
             minY = Math.Min(minY, c.Y); maxY = Math.Max(maxY, c.Y);
         }
         double span = Math.Max(maxX - minX, maxY - minY);
-        double cell = cellSizeMeters ?? Math.Clamp(span / 80.0, 0.25, 2.0);
+        double baseCell = cellSizeMeters ?? Math.Clamp(span / 80.0, 0.25, 2.0);
+        double cell = Math.Clamp(baseCell * settings.CellScale, 0.08, 8.0);
         minX -= cell * 2; maxX += cell * 2;
         minY -= cell * 2; maxY += cell * 2;
 
-        int cols = Math.Clamp((int)Math.Ceiling((maxX - minX) / cell) + 1, 8, 400);
-        int rows = Math.Clamp((int)Math.Ceiling((maxY - minY) / cell) + 1, 8, 400);
+        int cols = Math.Clamp((int)Math.Ceiling((maxX - minX) / cell) + 1, 8, settings.MaxGridSide);
+        int rows = Math.Clamp((int)Math.Ceiling((maxY - minY) / cell) + 1, 8, settings.MaxGridSide);
 
         // IDW height surface from sparse (DSM seed)
         PointCloudProgress.Report(progress, $"Dense MVS-lite {cols}×{rows}…", 0.15, "dense");
@@ -101,7 +105,7 @@ public static class DroneDenseReconstruction
                 double y = minY + r * cell;
                 double z = seed.Values[r, c];
 
-                // Multi-view consistency: require ≥1 camera that sees the point
+                // Multi-view consistency + confidence (tier MinViews / ConfidenceFloor)
                 byte pr = 180, pg = 180, pb = 190;
                 int views = 0;
                 double bestScore = double.NegativeInfinity;
@@ -130,14 +134,21 @@ public static class DroneDenseReconstruction
                         NearestSparseRgb(sparse, x, y, out pr, out pg, out pb);
                     }
                 }
+
                 if (views == 0)
                 {
-                    // Still keep cell if within sparse convex footprint
+                    if (settings.MinViews > 0) continue;
                     if (!InsideSparseFootprint(sparse, x, y, span * 0.05)) continue;
                     NearestSparseRgb(sparse, x, y, out pr, out pg, out pb);
                 }
+                else if (views < settings.MinViews)
+                    continue;
 
-                dense.AddWorldPoint(x, y, z, intensity: (float)views, r: pr, g: pg, b: pb);
+                double confidence = views == 0 ? 0.05 : Math.Clamp(views / 4.0, 0, 1.0);
+                if (confidence < settings.ConfidenceFloor)
+                    continue;
+
+                dense.AddWorldPoint(x, y, z, intensity: (float)(views + confidence), r: pr, g: pg, b: pb);
                 denseCount++;
             }
         }
@@ -172,7 +183,8 @@ public static class DroneDenseReconstruction
 
         var report = new StringBuilder();
         report.AppendLine("=== Produkty gęste (dense / DSM / DTM / orto) ===");
-        report.AppendLine($"Komórka: {cell:F3} m · siatka {cols}×{rows}");
+        report.AppendLine($"Jakość: {settings.Label} · minViews={settings.MinViews} · conf≥{settings.ConfidenceFloor:F2}");
+        report.AppendLine($"Komórka: {cell:F3} m · siatka {cols}×{rows} (max {settings.MaxGridSide})");
         report.AppendLine($"Dense: {denseCount:N0} pkt · grunt (ASPRS 2): {groundN:N0} ({cls.GroundFraction:P0})");
         report.AppendLine($"DSM: H {dsm.MinH:F2}…{dsm.MaxH:F2} m · DTM: H {dtm.MinH:F2}…{dtm.MaxH:F2} m");
         report.AppendLine($"Orto: {ortho.Width}×{ortho.Height} px · GSD≈{ortho.PixelSizeX:F3} m");
@@ -185,17 +197,21 @@ public static class DroneDenseReconstruction
             DensePointCount = denseCount,
             GroundPointCount = groundN,
             CellSizeM = cell,
+            Quality = quality,
+            QualityLabel = settings.Label,
             DenseCloud = dense,
             Dsm = dsm,
             Dtm = dtm,
             Ortho = ortho,
-            Summary = $"Dense {denseCount:N0} · DSM/DTM {cols}×{rows} @ {cell:F2} m · orto {ortho.Width}×{ortho.Height}",
+            Summary =
+                $"Dense [{settings.Label}] {denseCount:N0} · DSM/DTM {cols}×{rows} @ {cell:F2} m · orto {ortho.Width}×{ortho.Height}",
             ReportText = report.ToString()
         };
     }
 
     /// <summary>Demo: sparse z CreateSyntheticDemo → dense/DSM/DTM/orto bez plików zdjęć.</summary>
-    public static DroneDenseProductResult CreateSyntheticDenseDemo()
+    public static DroneDenseProductResult CreateSyntheticDenseDemo(
+        DenseQualityTier quality = DenseQualityTier.Medium)
     {
         var align = PhotogrammetryAligner.CreateSyntheticDemo();
         var photos = PhotogrammetryAligner.CreateSyntheticDemoPhotos();
@@ -218,7 +234,7 @@ public static class DroneDenseReconstruction
                 TrackLength = 4
             });
         }
-        return Build(align.Cameras, sparse, photos, cellSizeMeters: 1.0);
+        return Build(align.Cameras, sparse, photos, cellSizeMeters: 1.0, quality: quality);
     }
 
     private static HeightGrid BuildIdwSurface(

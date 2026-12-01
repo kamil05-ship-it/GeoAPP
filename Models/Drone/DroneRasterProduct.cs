@@ -14,6 +14,8 @@ public sealed class DroneDenseProductResult
     public int DensePointCount { get; set; }
     public int GroundPointCount { get; set; }
     public double CellSizeM { get; set; }
+    public DenseQualityTier Quality { get; set; } = DenseQualityTier.Medium;
+    public string QualityLabel { get; set; } = "Medium";
     public PointCloudBuffer? DenseCloud { get; set; }
     public HeightGrid? Dsm { get; set; }
     public HeightGrid? Dtm { get; set; }

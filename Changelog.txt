@@ -1,3 +1,12 @@
+Nowości w wersji 0.7.7:
+• Faza 7 — photogrammetry/mesh deepen (Metashape-inspired, własny C# Avalonia)
+• Dense quality tiers: Preview / Medium / High (komórka, max siatka, minViews, confidence)
+• Mesh cleanup: degenerate / spike / tiny components; texture atlas orto→OBJ/MTL/PNG
+• Raport residuali GCP: RMSE XYZ, CE90/LE90-lite, histogram, TXT/CSV
+• Multi-chunk merge-lite: podział XY 2×2 + Umeyama overlap kamer/sparse
+• UI Drony: Combo jakości, Mesh+, Residua, Chunki; smoke DroneSmoke rozszerzony
+
+
 Nowości w wersji 0.7.6 (Faza 6 — GIS deep tools):
 • Topologia: TopologyChecker (valid / overlap / gaps / dangles / endpoints covered)
 • Network-lite: shortest path (Dijkstra) + service area z linii rysunku
