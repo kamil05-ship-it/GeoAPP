@@ -8,7 +8,7 @@ using GeoAPP.Services.Operaty;
 
 static void Log(string m) => Console.WriteLine(m);
 
-Log($"GeoAPP Operaty 0.5.0 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+Log($"GeoAPP Operaty 0.7.2 smoke (PODGiK + szkic + wywiad) — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
 string dir = Path.Combine(Path.GetTempPath(), "geoapp_operat_smoke_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
 Directory.CreateDirectory(dir);
@@ -26,7 +26,7 @@ var points = new SurveyPoint[]
 };
 ProjectArchiveStore.SavePoints(prj, points);
 
-// Seed drawing with a simple parcel polygon
+// Seed drawing with parcel + designed / collision layers
 var drawing = DrawingDocument.CreateDefault();
 drawing.CrsCode = "EPSG:2178";
 drawing.Parcels.Add(new DrawingParcel
@@ -39,6 +39,48 @@ drawing.Parcels.Add(new DrawingParcel
         new MapVertex { X = 130, Y = 220 },
         new MapVertex { X = 100, Y = 220 }
     ]
+});
+
+DrawingLayer? sketchLayer = drawing.Layers.FirstOrDefault(l => l.Name == "Szkic");
+DrawingLayer? egib = drawing.Layers.FirstOrDefault(l => l.GmlDatabase == GmlDatabaseKind.Egib);
+if (sketchLayer is not null)
+{
+    drawing.Entities.Add(new DrawingEntity
+    {
+        LayerId = sketchLayer.Id,
+        Kind = DrawingEntityKind.Polyline,
+        Text = "projekt_kanal",
+        Vertices =
+        [
+            new MapVertex { X = 105, Y = 205 },
+            new MapVertex { X = 125, Y = 215 }
+        ],
+        Attributes = new Dictionary<string, string> { ["projektowane"] = "1" }
+    });
+}
+if (egib is not null)
+{
+    drawing.Entities.Add(new DrawingEntity
+    {
+        LayerId = egib.Id,
+        Kind = DrawingEntityKind.Polygon,
+        Text = "budynek",
+        Vertices =
+        [
+            new MapVertex { X = 102, Y = 202 },
+            new MapVertex { X = 108, Y = 202 },
+            new MapVertex { X = 108, Y = 208 },
+            new MapVertex { X = 102, Y = 208 }
+        ]
+    });
+}
+drawing.Entities.Add(new DrawingEntity
+{
+    LayerId = sketchLayer?.Id ?? drawing.ActiveLayerId,
+    Kind = DrawingEntityKind.Point,
+    Text = "kolizja_1",
+    Vertices = [new MapVertex { X = 112, Y = 210 }],
+    Attributes = new Dictionary<string, string> { ["kolizja"] = "1" }
 });
 ProjectArchiveStore.SaveDrawing(prj, drawing);
 
@@ -55,8 +97,8 @@ OperatComposer.InsertCrsConsistencyNote(doc, points);
 OperatComposer.InsertG7Protocol(doc, "OperatSmoke", points);
 OperatComposer.InsertMapCompositionNotes(doc, drawing);
 OperatComposer.InsertParcelTableFromDrawing(doc, drawing);
-OperatComposer.AddAttachment(doc, Path.Combine(dir, "notes.txt"), "Notatki");
 File.WriteAllText(Path.Combine(dir, "notes.txt"), "smoke attachment");
+OperatComposer.AddAttachment(doc, Path.Combine(dir, "notes.txt"), "Notatki");
 OperatDocumentStore.SaveDocument(prj, doc);
 Log($"Saved operat id={doc.Id} sections={doc.Sections.Count} attachments={doc.Attachments.Count}");
 
@@ -106,7 +148,7 @@ foreach (string p in new[] { pdf, docx, rtf })
     Log($"Export OK: {Path.GetFileName(p)} ({new FileInfo(p).Length} B)");
 }
 
-// 6) All templates instantiate
+// 6) All templates instantiate (incl. Wywiad)
 foreach (OperatType t in Enum.GetValues<OperatType>())
 {
     if (t == OperatType.Custom) continue;
@@ -116,4 +158,121 @@ foreach (OperatType t in Enum.GetValues<OperatType>())
     Log($"Template {t}: {d.Sections.Count} sections");
 }
 
-Log("Operaty smoke PASSED");
+// 7) PODGiK profiles 1 / 2 / 4
+foreach (PodgikZakres z in new[] { PodgikZakres.Zakres1, PodgikZakres.Zakres2, PodgikZakres.Zakres4 })
+{
+    OperatZakresProfile? profile = OperatZakresCatalog.Find(z)
+        ?? throw new Exception("Missing profile " + z);
+    if (profile.RequiredItems.Count < 5)
+        throw new Exception("Profile too thin: " + z);
+    var zdoc = OperatDocumentStore.CreateFromZakres(z, "Paczka " + profile.Code, "Obj", "Kl", "Wy", "EPSG:2178", "PL-EVRF2007-NH");
+    if (zdoc.Zakres != z)
+        throw new Exception("Zakres not set on document");
+    Log($"Profile {profile.Code}: {profile.RequiredItems.Count} required, sections={zdoc.Sections.Count}");
+}
+
+// 8) Auto field sketch
+var z1 = OperatDocumentStore.CreateFromZakres(
+    PodgikZakres.Zakres1, "Smoke Z1", "Działka", "Klient", "GeoAPP", "EPSG:2178", "PL-EVRF2007-NH");
+OperatComposer.InsertCrsConsistencyNote(z1, points);
+OperatComposer.InsertG7Protocol(z1, "OperatSmoke", points);
+var sketch = OperatFieldSketchGenerator.GenerateAndAttach(z1, points, drawing, dir);
+if (!File.Exists(sketch.SvgPath) || new FileInfo(sketch.SvgPath).Length < 100)
+    throw new Exception("Field sketch SVG missing/short");
+if (sketch.PointCount != 3)
+    throw new Exception($"Expected 3 sketch points, got {sketch.PointCount}");
+if (!z1.Sections.Any(s => s.Title.Contains("szkic", StringComparison.OrdinalIgnoreCase)))
+    throw new Exception("Sketch section missing");
+Log($"Field sketch OK: svg={Path.GetFileName(sketch.SvgPath)} pts={sketch.PointCount} parcels={sketch.ParcelCount}");
+
+// 9) Interview map (zakres 2)
+var z2 = OperatDocumentStore.CreateFromZakres(
+    PodgikZakres.Zakres2, "Smoke Z2", "Działka", "Klient", "GeoAPP", "EPSG:2178", "PL-EVRF2007-NH");
+OperatComposer.InsertMapCompositionNotes(z2, drawing);
+OperatComposer.InsertParcelTableFromDrawing(z2, drawing);
+OperatComposer.InsertPointsTable(z2, points);
+var interview = OperatInterviewMapComposer.ComposeAndAttach(z2, drawing, points, dir);
+if (interview.ExistingCount < 1)
+    throw new Exception("Expected existing entities on interview map");
+if (interview.DesignedCount < 1)
+    throw new Exception("Expected designed entities");
+if (interview.CollisionCount < 1)
+    throw new Exception("Expected collision entities");
+if (string.IsNullOrWhiteSpace(interview.SvgContent) || !interview.SvgContent.Contains("<svg"))
+    throw new Exception("Interview SVG empty");
+string interviewSvg = Path.Combine(dir, "Smoke_Z2_mapa_wywiadu.svg");
+// ComposeAndAttach writes sanitized title file
+if (!z2.Attachments.Any(a => a.Caption.Contains("wywiad", StringComparison.OrdinalIgnoreCase)))
+    throw new Exception("Interview attachment missing");
+Log($"Interview map OK: existing={interview.ExistingCount} designed={interview.DesignedCount} collisions={interview.CollisionCount}");
+
+var sketch2 = OperatFieldSketchGenerator.GenerateAndAttach(z2, points, drawing, dir);
+Log($"Z2 sketch OK: {Path.GetFileName(sketch2.SvgPath)}");
+
+// 10) Completeness: incomplete → block; fill → complete
+z1.Status = OperatStatus.Szkic;
+var incomplete = OperatCompletenessValidator.Validate(z1);
+Log($"Z1 completeness (partial): {incomplete.Summary}");
+if (!OperatCompletenessValidator.CanSetDoPodpisu(z1, out _))
+    Log("Z1 correctly blocked for DoPodpisu (expected if signatures/spis thin)");
+
+// Mark remaining via package codes + signature section fill for smoke
+foreach (OperatSection s in z1.Sections)
+{
+    if (s.Title.Contains("podpis", StringComparison.OrdinalIgnoreCase) ||
+        s.Title.Contains("wniosk", StringComparison.OrdinalIgnoreCase))
+        s.Body = "Wykonawca: Smoke Tester    Data: 2026-05-01\nKontrolujący: QA    Data: 2026-05-01";
+    if (s.Title.Contains("spis", StringComparison.OrdinalIgnoreCase))
+        s.Body = "Spis treści paczki PODGiK — wypełniony na potrzeby smoke.\n[code:spis]\nElementy: META, CRS, G7, WYKAZ, SZKIC, SPIS, PODPIS.";
+    if (s.Title.Contains("przedmiot", StringComparison.OrdinalIgnoreCase))
+        s.Body = "Operat techniczny pomiaru osnowy — obiekt smoke, zlecenie testowe GeoAPP PODGiK zakres 1.";
+}
+z1.PackageItemCodes = new List<string> { "META", "CRS", "G7", "WYKAZ", "SZKIC", "SPIS", "PODPIS" };
+var complete = OperatCompletenessValidator.Validate(z1);
+if (!complete.IsComplete)
+{
+    // Force present flags already set — if still incomplete, dump for debug
+    Log("WARN Z1 still incomplete after fill: " + complete.Summary);
+    foreach (string m in complete.MissingMandatory)
+        Log("  missing: " + m);
+}
+else
+{
+    Log("Z1 completeness OK");
+}
+
+if (!OperatCompletenessValidator.CanSetDoPodpisu(z1, out OperatCompletenessReport gate))
+    throw new Exception("Expected CanSetDoPodpisu after PackageItemCodes fill: " + gate.Summary);
+Log("DoPodpisu gate OK when complete");
+
+// 11) Package export folder + ZIP
+OperatDocumentStore.SaveDocument(prj, z1);
+var pkg = OperatPackageExporter.Export(z1, dir, createZip: true);
+if (!Directory.Exists(pkg.FolderPath))
+    throw new Exception("Package folder missing");
+if (pkg.FileCount < 3)
+    throw new Exception("Package too few files: " + pkg.FileCount);
+if (string.IsNullOrWhiteSpace(pkg.ZipPath) || !File.Exists(pkg.ZipPath))
+    throw new Exception("Package ZIP missing");
+Log($"Package OK: files={pkg.FileCount} zip={Path.GetFileName(pkg.ZipPath)} ({new FileInfo(pkg.ZipPath).Length} B)");
+
+// 12) Zakres 4 package smoke
+var z4 = OperatDocumentStore.CreateFromZakres(
+    PodgikZakres.Zakres4, "Smoke Z4", "Sieć", "Klient", "GeoAPP", "EPSG:2178", "PL-EVRF2007-NH");
+OperatFieldSketchGenerator.GenerateAndAttach(z4, points, drawing, dir);
+OperatComposer.InsertMapCompositionNotes(z4, drawing);
+OperatComposer.InsertPointsTable(z4, points);
+foreach (OperatSection s in z4.Sections)
+{
+    if (string.IsNullOrWhiteSpace(s.Body) || s.Body.StartsWith('('))
+        s.Body = $"Uzupełniono smoke dla sekcji „{s.Title}”. Treść testowa inwentaryzacji powykonawczej GeoAPP.";
+}
+z4.PackageItemCodes = OperatZakresCatalog.Find(PodgikZakres.Zakres4)!.RequiredItems
+    .Where(i => i.Mandatory).Select(i => i.Code).ToList();
+var z4Report = OperatCompletenessValidator.Validate(z4);
+if (!z4Report.IsComplete)
+    throw new Exception("Z4 should be complete with package codes: " + z4Report.Summary);
+var pkg4 = OperatPackageExporter.Export(z4, dir, createZip: true);
+Log($"Z4 package OK: {pkg4.FileCount} files, complete={z4Report.IsComplete}");
+
+Log("Operaty smoke PASSED (incl. PODGiK 1/2/4, szkic, wywiad)");

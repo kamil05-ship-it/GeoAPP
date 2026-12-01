@@ -22,11 +22,13 @@ public partial class OperatyViewModel : ViewModelBase
     public ObservableCollection<OperatAttachmentItem> AttachmentItems { get; } = new();
     public ObservableCollection<string> VersionLines { get; } = new();
     public ObservableCollection<string> TypeOptions { get; } = new(
-        ["Osnowa", "Mapa sytuacyjna", "Inwentaryzacja", "Fotogrametria"]);
+        ["Osnowa", "Mapa sytuacyjna", "Inwentaryzacja", "Fotogrametria", "Mapa wywiadu"]);
     public ObservableCollection<string> StatusOptions { get; } = new(
         ["Szkic", "Do podpisu", "Archiwum"]);
+    public ObservableCollection<string> ZakresOptions { get; } = new(
+        ["Bez profilu PODGiK", "Zakres 1 — osnowa", "Zakres 2 — mapa sytuacyjno-wysokościowa", "Zakres 4 — inwentaryzacja powykonawcza"]);
 
-    [ObservableProperty] private string _statusText = "Operaty — dokumentacja techniczna + workflow automatyzacji (0.7.1).";
+    [ObservableProperty] private string _statusText = "Operaty — PODGiK zakresy 1/2/4, auto-szkic, mapa wywiadu (0.7.2).";
     [ObservableProperty] private string _previewText = "";
     [ObservableProperty] private string _newTitle = "Operat techniczny";
     [ObservableProperty] private string _newObjectName = "";
@@ -34,6 +36,9 @@ public partial class OperatyViewModel : ViewModelBase
     [ObservableProperty] private string _newContractor = "";
     [ObservableProperty] private string _selectedType = "Osnowa";
     [ObservableProperty] private string _selectedStatus = "Szkic";
+    [ObservableProperty] private string _selectedZakres = "Bez profilu PODGiK";
+    [ObservableProperty] private string _workNoticeNumber = "";
+    [ObservableProperty] private string _completenessText = "";
     [ObservableProperty] private string _metaCrs = "PL-2000";
     [ObservableProperty] private string _metaHeight = "PL-EVRF2007-NH";
     [ObservableProperty] private string _metaScale = "1:500";
@@ -80,17 +85,30 @@ public partial class OperatyViewModel : ViewModelBase
     private void CreateOperat()
     {
         if (!EnsureProject()) return;
-        OperatType type = ParseType(SelectedType);
-        var doc = OperatDocumentStore.CreateFromTemplate(
-            type, NewTitle, NewObjectName, NewClient, NewContractor, MetaCrs, MetaHeight);
+        PodgikZakres zakres = ParseZakres(SelectedZakres);
+        OperatDocument doc;
+        if (zakres != PodgikZakres.None)
+        {
+            doc = OperatDocumentStore.CreateFromZakres(
+                zakres, NewTitle, NewObjectName, NewClient, NewContractor, MetaCrs, MetaHeight);
+        }
+        else
+        {
+            OperatType type = ParseType(SelectedType);
+            doc = OperatDocumentStore.CreateFromTemplate(
+                type, NewTitle, NewObjectName, NewClient, NewContractor, MetaCrs, MetaHeight);
+        }
         doc.SurveyDate = MetaSurveyDate;
         doc.MapScale = MetaScale;
+        doc.WorkNoticeNumber = WorkNoticeNumber ?? "";
         ApplyProjectCrs(doc);
         OperatDocumentStore.SaveDocument(_projectPath, doc);
         AppendHistory("Utworzono operat: " + doc.Title);
         ReloadList();
         SelectedOperat = OperatItems.FirstOrDefault(i => i.Id == doc.Id);
-        StatusText = $"Utworzono operat „{doc.Title}” (v{doc.Version}).";
+        StatusText = zakres == PodgikZakres.None
+            ? $"Utworzono operat „{doc.Title}” (v{doc.Version})."
+            : $"Utworzono operat „{doc.Title}” · {OperatZakresCatalog.Label(zakres)} (v{doc.Version}).";
     }
 
     [RelayCommand]
@@ -114,12 +132,101 @@ public partial class OperatyViewModel : ViewModelBase
         if (_current is null || !EnsureProject()) return;
         OperatStatus st = ParseStatus(SelectedStatus);
         ApplyMetaToCurrent();
+        if (st == OperatStatus.DoPodpisu &&
+            !OperatCompletenessValidator.CanSetDoPodpisu(_current, out OperatCompletenessReport report))
+        {
+            CompletenessText = report.Summary;
+            StatusText = "Nie można ustawić „Do podpisu”: " + report.Summary;
+            return;
+        }
         OperatComposer.BumpVersion(_current, "Zmiana statusu → " + OperatDocumentStore.StatusLabel(st), st);
         OperatDocumentStore.SaveDocument(_projectPath, _current);
         ReloadList();
         SelectedOperat = OperatItems.FirstOrDefault(i => i.Id == _current.Id);
         BindVersionHistory();
+        RefreshCompleteness();
         StatusText = $"Status: {OperatDocumentStore.StatusLabel(st)}";
+    }
+
+    [RelayCommand]
+    private void ValidateCompleteness()
+    {
+        if (_current is null) { StatusText = "Brak wybranego operatu."; return; }
+        ApplyMetaToCurrent();
+        RefreshCompleteness();
+        StatusText = CompletenessText;
+    }
+
+    [RelayCommand]
+    private void GenerateFieldSketch()
+    {
+        if (_current is null || !EnsureProject()) return;
+        try
+        {
+            ProjectData data = ProjectArchiveStore.ReadArchive(_projectPath);
+            DrawingDocument drawing = ProjectArchiveStore.ReadDrawing(_projectPath);
+            string outDir = Path.Combine(Path.GetDirectoryName(_projectPath) ?? Path.GetTempPath(), "operaty_export");
+            var sketch = OperatFieldSketchGenerator.GenerateAndAttach(_current, data.Points, drawing, outDir);
+            RefreshSections();
+            BindAttachments();
+            RefreshPreview();
+            RefreshCompleteness();
+            StatusText = $"Szkic polowy: {sketch.PointCount} pkt, {sketch.ParcelCount} działek → {Path.GetFileName(sketch.SvgPath)}";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd auto-szkicu: " + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void ComposeInterviewMap()
+    {
+        if (_current is null || !EnsureProject()) return;
+        try
+        {
+            ProjectData data = ProjectArchiveStore.ReadArchive(_projectPath);
+            DrawingDocument drawing = ProjectArchiveStore.ReadDrawing(_projectPath);
+            string outDir = Path.Combine(Path.GetDirectoryName(_projectPath) ?? Path.GetTempPath(), "operaty_export");
+            var map = OperatInterviewMapComposer.ComposeAndAttach(_current, drawing, data.Points, outDir);
+            MetaScale = _current.MapScale;
+            RefreshSections();
+            BindAttachments();
+            RefreshPreview();
+            RefreshCompleteness();
+            StatusText =
+                $"Mapa wywiadu: istniejące={map.ExistingCount}, projektowane={map.DesignedCount}, kolizje={map.CollisionCount}";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd mapy wywiadu: " + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void ExportPodgikPackage()
+    {
+        if (_current is null || !EnsureProject()) return;
+        try
+        {
+            ApplyMetaToCurrent();
+            ApplySectionEdit();
+            string outDir = Path.Combine(Path.GetDirectoryName(_projectPath) ?? Path.GetTempPath(), "operaty_export");
+            var result = OperatPackageExporter.Export(_current, outDir, createZip: true);
+            CompletenessText = result.Completeness.Summary;
+            StatusText = result.ZipPath is not null
+                ? $"Paczka PODGiK: {result.FileCount} plików → {result.ZipPath}"
+                : $"Paczka PODGiK: {result.FileCount} plików → {result.FolderPath}";
+            if (!string.IsNullOrWhiteSpace(result.ZipPath) && File.Exists(result.ZipPath))
+            {
+                OperatComposer.AddAttachment(_current, result.ZipPath, "Paczka PODGiK (ZIP)");
+                BindAttachments();
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Eksport paczki: " + ex.Message;
+        }
     }
 
     [RelayCommand]
@@ -291,10 +398,13 @@ public partial class OperatyViewModel : ViewModelBase
         MetaHeight = _current.HeightSystem;
         MetaScale = _current.MapScale;
         MetaSurveyDate = _current.SurveyDate;
+        WorkNoticeNumber = _current.WorkNoticeNumber;
+        SelectedZakres = ZakresLabel(_current.Zakres);
         RefreshSections();
         BindAttachments();
         BindVersionHistory();
         RefreshPreview();
+        RefreshCompleteness();
         StatusText = $"Otwarto „{_current.Title}” v{_current.Version} · {OperatDocumentStore.StatusLabel(_current.Status)}";
     }
 
@@ -372,6 +482,21 @@ public partial class OperatyViewModel : ViewModelBase
         _current.HeightSystem = MetaHeight ?? "";
         _current.MapScale = MetaScale ?? "";
         _current.SurveyDate = MetaSurveyDate ?? "";
+        _current.WorkNoticeNumber = WorkNoticeNumber ?? "";
+        _current.Zakres = ParseZakres(SelectedZakres);
+    }
+
+    private void RefreshCompleteness()
+    {
+        if (_current is null)
+        {
+            CompletenessText = "";
+            return;
+        }
+        OperatCompletenessReport report = OperatCompletenessValidator.Validate(_current);
+        CompletenessText = report.Summary;
+        if (report.MissingMandatory.Count > 0)
+            CompletenessText += "\nBraki: " + string.Join("; ", report.MissingMandatory);
     }
 
     private void ApplyProjectCrs(OperatDocument doc)
@@ -417,6 +542,7 @@ public partial class OperatyViewModel : ViewModelBase
         "Mapa sytuacyjna" => OperatType.MapaSytuacyjna,
         "Inwentaryzacja" => OperatType.Inwentaryzacja,
         "Fotogrametria" => OperatType.Fotogrametria,
+        "Mapa wywiadu" => OperatType.Wywiad,
         _ => OperatType.Osnowa
     };
 
@@ -425,6 +551,22 @@ public partial class OperatyViewModel : ViewModelBase
         "Do podpisu" => OperatStatus.DoPodpisu,
         "Archiwum" => OperatStatus.Archiwum,
         _ => OperatStatus.Szkic
+    };
+
+    private static PodgikZakres ParseZakres(string? s) => s switch
+    {
+        "Zakres 1 — osnowa" => PodgikZakres.Zakres1,
+        "Zakres 2 — mapa sytuacyjno-wysokościowa" => PodgikZakres.Zakres2,
+        "Zakres 4 — inwentaryzacja powykonawcza" => PodgikZakres.Zakres4,
+        _ => PodgikZakres.None
+    };
+
+    private static string ZakresLabel(PodgikZakres z) => z switch
+    {
+        PodgikZakres.Zakres1 => "Zakres 1 — osnowa",
+        PodgikZakres.Zakres2 => "Zakres 2 — mapa sytuacyjno-wysokościowa",
+        PodgikZakres.Zakres4 => "Zakres 4 — inwentaryzacja powykonawcza",
+        _ => "Bez profilu PODGiK"
     };
 }
 

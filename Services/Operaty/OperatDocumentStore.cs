@@ -154,12 +154,87 @@ public static class OperatDocumentStore
                     "Raport QA, kamery CSV, GeoTIFF.");
                 break;
 
+            case OperatType.Wywiad:
+                AddSection(doc, "1. Przedmiot wywiadu",
+                    $"Mapa wywiadu / wywiad terenowy — obiekt: {doc.ObjectName}.\n" +
+                    $"Zleceniodawca: {doc.ClientName}\nWykonawca: {doc.ContractorName}");
+                AddSection(doc, "2. Układ i skala",
+                    $"CRS: {doc.CrsName}\nH: {doc.HeightSystem}\nSkala: {doc.MapScale}");
+                AddSection(doc, "3. Mapa wywiadu",
+                    "(Wstaw kompozycję: istniejące / projektowane / kolizje z Rysowania.)");
+                AddSection(doc, "4. Szkic polowy",
+                    "(Auto-szkic z punktów i działek projektu.)");
+                AddSection(doc, "5. Wnioski wywiadu",
+                    "Kolizje do wyjaśnienia, braki w zasobie, ustalenia terenowe.");
+                AddSection(doc, "6. Podpisy",
+                    "Wykonawca: ........................    Data: ............");
+                break;
+
             default:
                 AddSection(doc, "1. Wstęp", "Własny szablon operatu.");
                 break;
         }
 
         return doc;
+    }
+
+    /// <summary>Tworzy operat z profilu zakresu PODGiK (1 / 2 / 4).</summary>
+    public static OperatDocument CreateFromZakres(
+        PodgikZakres zakres,
+        string title,
+        string objectName,
+        string client,
+        string contractor,
+        string crs,
+        string heightSystem)
+    {
+        OperatZakresProfile? profile = OperatZakresCatalog.Find(zakres)
+            ?? throw new ArgumentException("Nieobsługiwany zakres PODGiK: " + zakres);
+
+        OperatDocument doc = CreateFromTemplate(
+            profile.PreferredOperatType,
+            string.IsNullOrWhiteSpace(title) ? profile.Name : title,
+            objectName, client, contractor, crs, heightSystem);
+        doc.Zakres = zakres;
+        doc.Notes = (doc.Notes + "\n" + profile.Description).Trim();
+
+        // Uzupełnij sekcje typowe dla profilu, jeśli szablon ich nie ma
+        EnsureSection(doc, "Spis treści paczki PODGiK",
+            BuildPackageToc(profile));
+        if (zakres == PodgikZakres.Zakres2)
+            EnsureSection(doc, "Mapa wywiadu",
+                "(Wstaw mapę wywiadu — istniejące / projektowane / kolizje.)");
+        if (zakres is PodgikZakres.Zakres1 or PodgikZakres.Zakres2 or PodgikZakres.Zakres4)
+            EnsureSection(doc, "Szkic polowy (auto)",
+                "(Wygeneruj auto-szkic z punktów i działek.)");
+        if (zakres == PodgikZakres.Zakres4)
+            EnsureSection(doc, "Porównanie z projektem",
+                "Porównanie stanu pomierzonego z dokumentacją projektową (do uzupełnienia).");
+
+        return doc;
+    }
+
+    private static string BuildPackageToc(OperatZakresProfile profile)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"Profil: {profile.Name} ({profile.Code})");
+        sb.AppendLine(profile.Description);
+        sb.AppendLine();
+        sb.AppendLine("Wymagane elementy paczki:");
+        foreach (OperatRequiredItem item in profile.RequiredItems.OrderBy(i => i.Order))
+        {
+            string flag = item.Mandatory ? "[obowiązkowy]" : "[opcjonalny]";
+            sb.AppendLine($"  {item.Order}. {item.Code} — {item.Title} {flag} → {item.SuggestedFileName}");
+        }
+        return sb.ToString();
+    }
+
+    private static void EnsureSection(OperatDocument doc, string title, string body)
+    {
+        if (doc.Sections.Any(s => string.Equals(s.Title, title, StringComparison.OrdinalIgnoreCase) ||
+                                  s.Title.Contains(title, StringComparison.OrdinalIgnoreCase)))
+            return;
+        AddSection(doc, title, body);
     }
 
     public static OperatDocument CloneAsCustomTemplate(OperatDocument source, string newTitle)
@@ -189,6 +264,9 @@ public static class OperatDocumentStore
         sb.AppendLine($"Typ:          {TypeLabel(doc.Type)}");
         sb.AppendLine($"Status:       {StatusLabel(doc.Status)}");
         sb.AppendLine($"Wersja:       {doc.Version}");
+        sb.AppendLine($"Zakres PODGiK:{OperatZakresCatalog.Label(doc.Zakres)}");
+        if (!string.IsNullOrWhiteSpace(doc.WorkNoticeNumber))
+            sb.AppendLine($"Zgłoszenie:   {doc.WorkNoticeNumber}");
         sb.AppendLine($"Data pomiaru: {doc.SurveyDate}");
         sb.AppendLine($"Obiekt:       {doc.ObjectName}");
         sb.AppendLine($"Zleceniodawca:{doc.ClientName}");
@@ -253,6 +331,7 @@ public static class OperatDocumentStore
         OperatType.MapaSytuacyjna => "Mapa sytuacyjna",
         OperatType.Inwentaryzacja => "Inwentaryzacja",
         OperatType.Fotogrametria => "Fotogrametria / nalot",
+        OperatType.Wywiad => "Mapa wywiadu",
         _ => "Własny"
     };
 
@@ -269,6 +348,7 @@ public static class OperatDocumentStore
         OperatType.MapaSytuacyjna => "Operat mapy sytuacyjnej",
         OperatType.Inwentaryzacja => "Operat inwentaryzacji",
         OperatType.Fotogrametria => "Operat fotogrametryczny",
+        OperatType.Wywiad => "Mapa wywiadu",
         _ => "Operat techniczny"
     };
 

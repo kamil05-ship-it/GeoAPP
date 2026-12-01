@@ -126,6 +126,46 @@
                         </Grid>
                     </Border>
 
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="80" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding GenerateFieldSketchCommand}"
+                                        ToolTip.Tip="Auto szkic polowy z punktów i działek">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="✎" FontSize="20" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Szkic" FontSize="10" Foreground="#FFCC80" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ComposeInterviewMapCommand}"
+                                        ToolTip.Tip="Mapa wywiadu: istniejące / projektowane / kolizje">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="◎" FontSize="20" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Wywiad" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ValidateCompletenessCommand}"
+                                        ToolTip.Tip="Walidacja kompletności paczki PODGiK">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="✓" FontSize="20" HorizontalAlignment="Center" Foreground="#AED581"/>
+                                        <TextBlock Text="Kompletność" FontSize="10" Foreground="#AED581" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ExportPodgikPackageCommand}"
+                                        ToolTip.Tip="Eksport paczki ośrodkowej (folder + ZIP)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="ZIP" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="PODGiK" FontSize="10" Foreground="#CE93D8" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="PODGiK / szkic" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
                     <Border BorderBrush="#333333" BorderThickness="0,0,0,0" Padding="0,0,0,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -179,6 +219,8 @@
                         </ListBox>
 
                         <TextBlock Text="Nowy operat" Foreground="White" FontWeight="Bold" Margin="0,8,0,0"/>
+                        <TextBlock Text="Zakres PODGiK" Foreground="Gray" FontSize="11"/>
+                        <ComboBox ItemsSource="{Binding ZakresOptions}" SelectedItem="{Binding SelectedZakres}" Width="240"/>
                         <TextBlock Text="Typ" Foreground="Gray" FontSize="11"/>
                         <ComboBox ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding SelectedType}" Width="240"/>
                         <TextBlock Text="Tytuł" Foreground="Gray" FontSize="11"/>
@@ -189,6 +231,8 @@
                         <TextBox Text="{Binding NewClient}" Width="240"/>
                         <TextBlock Text="Wykonawca" Foreground="Gray" FontSize="11"/>
                         <TextBox Text="{Binding NewContractor}" Width="240"/>
+                        <TextBlock Text="Nr zgłoszenia" Foreground="Gray" FontSize="11"/>
+                        <TextBox Text="{Binding WorkNoticeNumber}" Width="240" PlaceholderText="opcjonalnie"/>
                         <TextBlock Text="Data pomiaru" Foreground="Gray" FontSize="11"/>
                         <TextBox Text="{Binding MetaSurveyDate}" Width="240"/>
                         <TextBlock Text="CRS / H / skala" Foreground="Gray" FontSize="11"/>
@@ -199,6 +243,8 @@
                         <ComboBox ItemsSource="{Binding StatusOptions}" SelectedItem="{Binding SelectedStatus}" Width="240"/>
                         <TextBlock Text="Nazwa własnego szablonu" Foreground="Gray" FontSize="11" Margin="0,8,0,0"/>
                         <TextBox Text="{Binding CustomTemplateName}" Width="240" PlaceholderText="np. Osnowa firmowa"/>
+                        <TextBlock Text="Kompletność PODGiK" Foreground="White" FontWeight="Bold" Margin="0,10,0,0"/>
+                        <TextBlock Text="{Binding CompletenessText}" Foreground="#B0BEC5" FontSize="11" TextWrapping="Wrap"/>
                     </StackPanel>
                 </ScrollViewer>
             </Border>
@@ -267,7 +313,7 @@
                         </ItemsControl>
 
                         <TextBlock Foreground="#90A4AE" FontSize="11" Margin="0,16,0,0" TextWrapping="Wrap"
-                                   Text="Wskazówka: inspiracja C-Geo/Geonet — nie word-processor. Wstawki biorą dane z .prj (Obliczenia / Rysowanie / Analizy)."/>
+                                   Text="Wskazówka: zakresy PODGiK 1/2/4 + auto-szkic + mapa wywiadu. Wstawki z .prj (Obliczenia / Rysowanie). Walidacja blokuje „Do podpisu” przy brakach."/>
                     </StackPanel>
                 </ScrollViewer>
             </Border>
