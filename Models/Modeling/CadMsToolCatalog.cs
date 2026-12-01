@@ -62,7 +62,12 @@ public enum CadMsToolId
     BalconySolid = 45,
     SlabOpeningLite = 46,
     SolidFacesExport = 47,
-    LevelElevationSet = 48
+    LevelElevationSet = 48,
+    // Fala J
+    ParapetSolid = 49,
+    FoundationPad = 50,
+    SolidRenameBatch = 51,
+    ClearEmptyLevels = 52
 }
 
 public static class CadMsToolCatalog
@@ -118,7 +123,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.BalconySolid, "BALCONY bryła", "Revit", "balkon lite"),
         new(CadMsToolId.SlabOpeningLite, "SLAB opening", "Revit", "otwór w płycie"),
         new(CadMsToolId.SolidFacesExport, "Solid faces", "ACAD", "eksport ścian footprint"),
-        new(CadMsToolId.LevelElevationSet, "Level elevations", "Revit/MS", "zestaw rzędnych poziomów")
+        new(CadMsToolId.LevelElevationSet, "Level elevations", "Revit/MS", "zestaw rzędnych poziomów"),
+        new(CadMsToolId.ParapetSolid, "PARAPET bryła", "Revit", "parapet / attyka"),
+        new(CadMsToolId.FoundationPad, "FOUNDATION pad", "Revit/Civil", "stopa fundamentowa"),
+        new(CadMsToolId.SolidRenameBatch, "Rename solids", "ACAD", "wsadowa zmiana nazw"),
+        new(CadMsToolId.ClearEmptyLevels, "Clear empty levels", "MS/Revit", "czyść puste poziomy")
     ];
 
     public static int Count => All.Count;

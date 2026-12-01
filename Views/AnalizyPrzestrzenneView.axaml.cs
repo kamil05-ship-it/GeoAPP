@@ -239,6 +239,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void Endpoints_Click(object? sender, RoutedEventArgs e) => Vm?.RunExtractEndpoints();
     private void DupOff_Click(object? sender, RoutedEventArgs e) => Vm?.RunDuplicateWithOffset();
     private void VtxCount_Click(object? sender, RoutedEventArgs e) => Vm?.RunCountVertices();
+    private void RandSub_Click(object? sender, RoutedEventArgs e) => Vm?.RunRandomSubset();
+    private void JoinCnt_Click(object? sender, RoutedEventArgs e) => Vm?.RunSpatialJoinCount();
+    private void BearStat_Click(object? sender, RoutedEventArgs e) => Vm?.RunLineBearingStats();
+    private void CloseRing_Click(object? sender, RoutedEventArgs e) => Vm?.RunCloseRings();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

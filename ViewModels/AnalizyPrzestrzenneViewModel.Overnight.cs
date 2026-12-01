@@ -135,6 +135,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _duplicateDy, value);
     }
 
+    private int _randomSubsetN = 5;
+    public int RandomSubsetN
+    {
+        get => _randomSubsetN;
+        set => SetProperty(ref _randomSubsetN, Math.Max(1, value));
+    }
+
+    private double _spatialJoinDistance = 0;
+    public double SpatialJoinDistance
+    {
+        get => _spatialJoinDistance;
+        set => SetProperty(ref _spatialJoinDistance, Math.Max(0, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -752,6 +766,64 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Count vertices: {ex.Message}"; }
+    }
+
+    public void RunRandomSubset()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do subsetu."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Random", GeoprocessingOp.Buffer);
+            result.Name = "Random subset";
+            var r = OvernightQgisService.RandomSubset(Document, InputLayer.Id, RandomSubsetN, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Random subset: {ex.Message}"; }
+    }
+
+    public void RunSpatialJoinCount()
+    {
+        try
+        {
+            if (InputLayer is null || OverlayLayer is null)
+            {
+                StatusMessage = "Wybierz poligony (wejście) + punkty (overlay).";
+                return;
+            }
+
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "JoinCount", GeoprocessingOp.Union);
+            result.Name = "Spatial join count";
+            var r = OvernightQgisService.SpatialJoinCount(
+                Document, InputLayer.Id, OverlayLayer.Id, SpatialJoinDistance, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Spatial join count: {ex.Message}"; }
+    }
+
+    public void RunLineBearingStats()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę linii (bearing stats)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "BearStats", GeoprocessingOp.Buffer);
+            result.Name = "Bearing stats";
+            var r = OvernightQgisService.LineBearingStats(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Bearing stats: {ex.Message}"; }
+    }
+
+    public void RunCloseRings()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do zamknięcia pierścieni."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "CloseRings", GeoprocessingOp.Union);
+            result.Name = "Close rings";
+            var r = OvernightQgisService.CloseRings(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Close rings: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

@@ -2482,6 +2482,188 @@ public static class OvernightQgisService
         return new ToolboxResult(entities, rows, summary);
     }
 
+    // ── Fala J: 42–45 ──────────────────────────────────────────────────────
+
+    public static ToolboxResult RandomSubset(
+        DrawingDocument document, string sourceLayerId, int count, string resultLayerId, int seed = 42)
+    {
+        if (count < 1) throw new ArgumentOutOfRangeException(nameof(count));
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var src = document.Entities.Where(e => e.LayerId == sourceLayerId).ToList();
+        if (src.Count == 0)
+            return new ToolboxResult([], [], $"Random subset: brak obiektów na „{sourceName}”.");
+
+        var rnd = new Random(seed);
+        var picked = src.OrderBy(_ => rnd.Next()).Take(Math.Min(count, src.Count)).ToList();
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity s in picked)
+        {
+            var clone = s.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "RandomSubset";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "RandomSubset",
+                Name = s.Text ?? s.Kind.ToString(),
+                Value = "1",
+                Unit = "",
+                EntityId = clone.Id,
+                NumericValue = 1
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Random subset: {entities.Count}/{src.Count} z „{sourceName}” (seed={seed}).");
+    }
+
+    public static ToolboxResult SpatialJoinCount(
+        DrawingDocument document,
+        string polygonLayerId,
+        string pointLayerId,
+        double distanceMeters,
+        string resultLayerId)
+    {
+        string polyName = document.FindLayer(polygonLayerId)?.Name ?? polygonLayerId;
+        var points = document.Entities
+            .Where(e => e.LayerId == pointLayerId && e.Vertices.Count >= 1)
+            .Select(e => e.Vertices[0])
+            .ToList();
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach (DrawingEntity poly in document.Entities.Where(e =>
+                     e.LayerId == polygonLayerId &&
+                     (e.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle) &&
+                     e.Vertices.Count >= 3))
+        {
+            int n = 0;
+            foreach (MapVertex p in points)
+            {
+                if (DrawingGeometry.PointInPolygon(p, poly.Vertices)) { n++; continue; }
+                if (distanceMeters > 0)
+                {
+                    double best = double.PositiveInfinity;
+                    foreach (MapVertex v in poly.Vertices)
+                        best = Math.Min(best, Dist(p, v));
+                    if (best <= distanceMeters) n++;
+                }
+            }
+
+            var clone = poly.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "SpatialJoinCount";
+            clone.Attributes["join_count"] = n.ToString(Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "SpatialJoinCount",
+                Name = poly.Text ?? "poly",
+                Value = n.ToString(Inv),
+                Unit = "pkt",
+                EntityId = clone.Id,
+                NumericValue = n
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Spatial join count: brak poligonów na „{polyName}”."
+            : $"Spatial join count: {entities.Count} poligon(ów), punkty={points.Count} („{polyName}”).";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult LineBearingStats(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var bearings = new List<double>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count < 2) continue;
+            for (int i = 0; i + 1 < src.Vertices.Count; i++)
+            {
+                MapVertex a = src.Vertices[i], b = src.Vertices[i + 1];
+                double dx = b.X - a.X, dy = b.Y - a.Y;
+                if (Math.Abs(dx) < 1e-12 && Math.Abs(dy) < 1e-12) continue;
+                double bearing = Math.Atan2(dx, dy) * 180.0 / Math.PI;
+                if (bearing < 0) bearing += 360;
+                bearings.Add(bearing);
+            }
+        }
+
+        if (bearings.Count == 0)
+            return new ToolboxResult([], [], $"Line bearing stats: brak odcinków na „{sourceName}”.");
+
+        double mean = bearings.Average(), min = bearings.Min(), max = bearings.Max();
+        var rows = new List<AnalysisResultRow>
+        {
+            new() { Category = "LineBearingStats", Name = "n", Value = bearings.Count.ToString(Inv), Unit = "", NumericValue = bearings.Count },
+            new() { Category = "LineBearingStats", Name = "mean", Value = mean.ToString("F2", Inv), Unit = "°", NumericValue = mean },
+            new() { Category = "LineBearingStats", Name = "min", Value = min.ToString("F2", Inv), Unit = "°", NumericValue = min },
+            new() { Category = "LineBearingStats", Name = "max", Value = max.ToString("F2", Inv), Unit = "°", NumericValue = max }
+        };
+        var marker = new DrawingEntity
+        {
+            LayerId = resultLayerId,
+            Kind = DrawingEntityKind.Point,
+            Vertices = [new MapVertex(0, 0)],
+            Text = $"θ̄={mean:F1}°",
+            ObjectCode = "BEARING_STATS",
+            Attributes =
+            {
+                ["analysis"] = "LineBearingStats",
+                ["mean"] = mean.ToString("F3", Inv),
+                ["min"] = min.ToString("F3", Inv),
+                ["max"] = max.ToString("F3", Inv),
+                ["n"] = bearings.Count.ToString(Inv)
+            }
+        };
+        return new ToolboxResult([marker], rows,
+            $"Line bearing stats: n={bearings.Count}, mean={mean:F1}°, min={min:F1}°, max={max:F1}° („{sourceName}”).");
+    }
+
+    public static ToolboxResult CloseRings(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Kind is not (DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle or DrawingEntityKind.Polyline))
+                continue;
+            if (src.Vertices.Count < 3) continue;
+            var verts = src.Vertices.Select(v => v.Clone()).ToList();
+            bool closed = Dist(verts[0], verts[^1]) <= 1e-9;
+            if (!closed) verts.Add(verts[0].Clone());
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Kind = DrawingEntityKind.Polygon;
+            clone.Vertices = verts;
+            clone.Attributes["analysis"] = "CloseRings";
+            clone.Attributes["was_closed"] = closed ? "1" : "0";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "CloseRings",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = closed ? "ok" : "closed",
+                Unit = "",
+                EntityId = clone.Id,
+                NumericValue = closed ? 0 : 1
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Close rings: brak poligonów/polilinii na „{sourceName}”."
+            : $"Close rings: {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
     private static List<MapVertex> DensifyVerticesByCount(
         IReadOnlyList<MapVertex> vertices, int nPerSeg, bool closed)
     {

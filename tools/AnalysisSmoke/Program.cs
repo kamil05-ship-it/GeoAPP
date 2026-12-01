@@ -1153,4 +1153,24 @@ DrawingLayer vtxOut = AnalysisResultStore.EnsureResultLayer(onDoc, "VtxN", Geopr
 var vtx = OvernightQgisService.CountVertices(onDoc, onSketch.Id, vtxOut.Id);
 Assert(vtx.Entities.Count >= 1, "count vertices");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–I)");
+// Fala J
+DrawingLayer randOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Rand", GeoprocessingOp.Buffer);
+var rand = OvernightQgisService.RandomSubset(onDoc, onSketch.Id, 2, randOut.Id);
+Assert(rand.Entities.Count == 2, "random subset");
+
+DrawingLayer ptJoin = AnalysisResultStore.EnsureResultLayer(onDoc, "PtJoin", GeoprocessingOp.Buffer);
+onDoc.Entities.Add(new DrawingEntity { LayerId = ptJoin.Id, Kind = DrawingEntityKind.Point, Vertices = [new MapVertex(5, 5)] });
+onDoc.Entities.Add(new DrawingEntity { LayerId = ptJoin.Id, Kind = DrawingEntityKind.Point, Vertices = [new MapVertex(50, 50)] });
+DrawingLayer jCntOut = AnalysisResultStore.EnsureResultLayer(onDoc, "JCnt", GeoprocessingOp.Union);
+var jCnt = OvernightQgisService.SpatialJoinCount(onDoc, ovlSrc.Id, ptJoin.Id, 0, jCntOut.Id);
+Assert(jCnt.Entities.Count >= 1, "spatial join count");
+
+DrawingLayer bearOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Bear", GeoprocessingOp.Buffer);
+var bear = OvernightQgisService.LineBearingStats(onDoc, onSketch.Id, bearOut.Id);
+Assert(bear.Rows.Count >= 4, "bearing stats");
+
+DrawingLayer closeOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Close", GeoprocessingOp.Union);
+var close = OvernightQgisService.CloseRings(onDoc, holesSrc.Id, closeOut.Id);
+Assert(close.Entities.Count >= 1, "close rings");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–J)");

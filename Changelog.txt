@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.33:
+• Analizy overnight Fala J: Random subset, Spatial join count, Line bearing stats, Close rings
+• Modelowanie CAD/MS Fala J (+4 → 52): PARAPET, FOUNDATION pad, Rename solids, Clear empty levels
+• UI Analizy: Rand · JCnt · Bear · Close + RandN/JCnt m; Smoke MS 52
+• Smoke: AnalysisSmoke OVERNIGHT A–J; ModelingSmoke CAD/MS 52/52
+
 Nowości w wersji 0.7.32:
 • Analizy overnight Fala I: Extract midpoints/endpoints, Duplicate with offset, Count vertices
 • Modelowanie CAD/MS Fala I (+4 → 48): BALCONY, SLAB opening, Solid faces, Level elevations

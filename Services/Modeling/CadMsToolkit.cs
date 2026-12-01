@@ -83,6 +83,10 @@ public static class CadMsToolkit
             CadMsToolId.SlabOpeningLite => SlabOpeningLite(cad),
             CadMsToolId.SolidFacesExport => SolidFacesExport(cad, drawing),
             CadMsToolId.LevelElevationSet => LevelElevationSet(cad),
+            CadMsToolId.ParapetSolid => ParapetSolid(cad),
+            CadMsToolId.FoundationPad => FoundationPad(cad),
+            CadMsToolId.SolidRenameBatch => SolidRenameBatch(cad),
+            CadMsToolId.ClearEmptyLevels => ClearEmptyLevels(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -1412,6 +1416,80 @@ public static class CadMsToolkit
         ];
         return Ok(CadMsToolId.LevelElevationSet,
             $"Level elevations: {cad.LevelElevations.Count} poziomów ({cad.LevelElevations[0].ElevationM:F1}…{cad.LevelElevations[^1].ElevationM:F1} m).");
+    }
+
+    private static ToolResult ParapetSolid(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(6, 0), new(6, 0.25), new(0, 0.25) };
+        const double h = 0.9;
+        double area = DrawingGeometry.PolygonArea(fp);
+        var parapet = new ExtraCadSolid
+        {
+            Name = "Parapet",
+            Kind = "parapet",
+            Footprint = fp,
+            BottomZ = 106.4,
+            TopZ = 106.4 + h,
+            VolumeM3 = area * h,
+            Attributes = { ["cadms"] = "ParapetSolid" }
+        };
+        cad.Solids.Add(parapet);
+        return Ok(CadMsToolId.ParapetSolid, $"PARAPET: V≈{parapet.VolumeM3:F3} m³.", parapet);
+    }
+
+    private static ToolResult FoundationPad(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(-0.5, -0.5), new(1.5, -0.5), new(1.5, 1.5), new(-0.5, 1.5) };
+        const double h = 0.4;
+        double area = DrawingGeometry.PolygonArea(fp);
+        var pad = new ExtraCadSolid
+        {
+            Name = "FoundationPad",
+            Kind = "foundation",
+            Footprint = fp,
+            BottomZ = 99.2,
+            TopZ = 99.2 + h,
+            VolumeM3 = area * h,
+            Attributes = { ["cadms"] = "FoundationPad" }
+        };
+        cad.Solids.Add(pad);
+        return Ok(CadMsToolId.FoundationPad, $"FOUNDATION pad: V≈{pad.VolumeM3:F3} m³.", pad);
+    }
+
+    private static ToolResult SolidRenameBatch(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        int i = 1;
+        foreach (ExtraCadSolid s in cad.Solids)
+        {
+            s.Name = $"S{i:00}_{s.Kind}";
+            s.Attributes["renamed"] = "1";
+            i++;
+        }
+
+        return Ok(CadMsToolId.SolidRenameBatch, $"Rename solids: {cad.Solids.Count} nazw zaktualizowanych.");
+    }
+
+    private static ToolResult ClearEmptyLevels(CadMsModel cad)
+    {
+        if (cad.LevelElevations.Count == 0)
+            LevelElevationSet(cad);
+        int before = cad.LevelElevations.Count;
+        // „puste” = poziomy bez brył w ±0.5 m
+        cad.LevelElevations = cad.LevelElevations
+            .Where(l => cad.Solids.Any(s => Math.Abs(s.BottomZ - l.ElevationM) <= 0.5 || Math.Abs(s.TopZ - l.ElevationM) <= 0.5))
+            .ToList();
+        if (cad.LevelElevations.Count == 0 && cad.Solids.Count > 0)
+        {
+            // keep nearest to mean Z
+            double z = cad.Solids.Average(s => (s.BottomZ + s.TopZ) * 0.5);
+            cad.LevelElevations.Add(new CadMsLevelElevation { Name = "L*", ElevationM = z });
+        }
+
+        return Ok(CadMsToolId.ClearEmptyLevels,
+            $"Clear empty levels: {before} → {cad.LevelElevations.Count}.");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

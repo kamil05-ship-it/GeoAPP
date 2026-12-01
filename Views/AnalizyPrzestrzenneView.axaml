@@ -1020,6 +1020,34 @@
                                         <TextBlock Text="VtxN" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="RandSub_Click" ToolTip.Tip="Losowy podzbiór obiektów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="🎲" FontSize="14" HorizontalAlignment="Center" Foreground="#F48FB1"/>
+                                        <TextBlock Text="Rand" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="JoinCnt_Click" ToolTip.Tip="Spatial join count (poligony × punkty)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⋈#" FontSize="14" HorizontalAlignment="Center" Foreground="#81D4FA"/>
+                                        <TextBlock Text="JCnt" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="BearStat_Click" ToolTip.Tip="Statystyki azymutów odcinków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="θ̄" FontSize="16" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="Bear" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="CloseRing_Click" ToolTip.Tip="Zamknij pierścienie poligonów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="◯+" FontSize="14" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Close" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1092,9 +1120,17 @@
                                         <NumericUpDown Width="56" Minimum="-1e7" Maximum="1e7" Increment="1"
                                                        FormatString="0.##" Value="{Binding DuplicateDy}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="RandN" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="1" Maximum="10000" Increment="1"
+                                                       FormatString="0" Value="{Binding RandomSubsetN}"/>
+                                        <TextBlock Text="JCnt m" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e5" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding SpatialJoinDistance}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–I" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–J" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
