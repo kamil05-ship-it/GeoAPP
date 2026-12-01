@@ -126,6 +126,109 @@ if (args.Any(a => a.Equals("--color-rgb", StringComparison.OrdinalIgnoreCase)))
     return 0;
 }
 
+// Scene AI video→cloud (classical cues + catalog; no large ONNX download by default)
+if (args.Any(a => a.Equals("--scene-ai", StringComparison.OrdinalIgnoreCase)))
+{
+    Log($"GeoAPP scene AI video→cloud smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+    var catalog = await SceneAiModelCatalogService.LoadCatalogAsync(preferRemote: false);
+    Log($"scene catalog source={catalog.Source} count={catalog.Models.Count} v={catalog.CatalogVersion}");
+    if (catalog.Models.Count < 3)
+        throw new Exception("expected ≥3 scene AI presets, got " + catalog.Models.Count);
+    foreach (var m in catalog.Models)
+        Log($"  preset {m.Id} kind={m.Kind} license={m.License} adapter={m.Adapter}");
+
+    var classical = catalog.Models.FirstOrDefault(m => m.IsClassical)
+                    ?? throw new Exception("missing classical preset");
+    if (!SceneAiModelCatalogService.IsCached(classical))
+        throw new Exception("classical should be cached/builtin");
+
+    var traj = new List<TrajectoryPose>();
+    for (int i = 0; i < 6; i++)
+        traj.Add(new TrajectoryPose { Time = i, X = i * 4, Y = 0.2 * i, Z = 1.6, Yaw = i * 0.04, Label = $"p{i}" });
+
+    string tmp = Path.Combine(Path.GetTempPath(), "GeoAPP", "scene-ai-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(tmp);
+    string framesDir = Path.Combine(tmp, "frames");
+    Directory.CreateDirectory(framesDir);
+    for (int i = 0; i < 3; i++)
+    {
+        using var bmp = new SKBitmap(96, 64);
+        for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 96; x++)
+        {
+            // top = sky-ish, bottom = ground-ish, mid = green veg
+            byte r = y < 22 ? (byte)180 : (y > 44 ? (byte)110 : (byte)40);
+            byte g = y < 22 ? (byte)200 : (y > 44 ? (byte)100 : (byte)160);
+            byte b = y < 22 ? (byte)230 : (y > 44 ? (byte)70 : (byte)40);
+            bmp.SetPixel(x, y, new SKColor(r, g, b));
+        }
+        using var img = SKImage.FromBitmap(bmp);
+        using var data = img.Encode(SKEncodedImageFormat.Png, 90);
+        File.WriteAllBytes(Path.Combine(framesDir, $"{i:0000}.png"), data.ToArray());
+    }
+
+    var proxy = PointCloudBuffer.CreateSynthetic(3_000, kind: ScannerKind.Mls);
+    var ai = await VideoAiPointCloudService.BuildAsync(
+        traj, framesDir,
+        new VideoAiPointCloudService.Options
+        {
+            Model = classical,
+            Densify = true,
+            Stabilize = true,
+            DropSky = true,
+            MaxFrames = 3,
+            RaysPerFrame = 1200,
+            DepthProxyCloud = proxy,
+            AutoDownload = false
+        });
+    Log(ai.Summary);
+    if (!ai.Experimental) throw new Exception("AI video cloud must stay experimental");
+    if (ai.Cloud.Count < 80) throw new Exception("AI video cloud too sparse: " + ai.Cloud.Count);
+    if (!string.Equals(ai.ModelId, classical.Id, StringComparison.OrdinalIgnoreCase))
+        throw new Exception("model id mismatch");
+
+    // train custom .geoapp-v2c from labeled cloud + local path wiring
+    var labeled = PointCloudBuffer.CreateSynthetic(8_000, kind: ScannerKind.Mls);
+    labeled.EnableClassificationChannel();
+    for (int i = 0; i < labeled.Count; i++)
+    {
+        labeled.Classification[i] = (i % 5) switch
+        {
+            0 => AsprsClassification.Ground,
+            1 => AsprsClassification.Building,
+            2 => AsprsClassification.MediumVegetation,
+            3 => AsprsClassification.RoadSurface,
+            _ => AsprsClassification.Unclassified
+        };
+        labeled.R[i] = (byte)(40 + (i % 200));
+        labeled.G[i] = (byte)(60 + (i % 180));
+        labeled.B[i] = (byte)(30 + (i % 150));
+    }
+    var trained = SceneAiCustomModelTrainer.TrainFromLabeledCloud(labeled, "scene-smoke", treeCount: 24, maxSamples: 5_000);
+    Log(trained.Summary);
+    if (trained.Model.Trees.Count < 8) throw new Exception("too few trees");
+    string modelPath = Path.Combine(tmp, "scene-smoke.geoapp-v2c.json");
+    await SceneAiCustomModelTrainer.SaveAsync(trained.Model, modelPath);
+    var local = SceneAiModelCatalogService.CreateLocalCustom(modelPath);
+    var ai2 = await VideoAiPointCloudService.BuildAsync(
+        traj, framesDir,
+        new VideoAiPointCloudService.Options
+        {
+            Model = local,
+            Densify = true,
+            Stabilize = true,
+            MaxFrames = 2,
+            RaysPerFrame = 800,
+            AutoDownload = false
+        });
+    Log(ai2.Summary);
+    if (ai2.Cloud.Count < 40) throw new Exception("custom model cloud too sparse");
+
+    try { Directory.Delete(tmp, recursive: true); } catch { /* ignore */ }
+    Log($"SCENE_AI_OK presets={catalog.Models.Count} classicalPts={ai.Cloud.Count} customPts={ai2.Cloud.Count} acc≈{trained.Model.TrainAccuracy:P0}");
+    return 0;
+}
+
 // Open-weights catalog / cache / inference (no F: drive needed)
 if (args.Any(a => a.Equals("--remote-cls", StringComparison.OrdinalIgnoreCase)))
 {

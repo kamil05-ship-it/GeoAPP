@@ -552,12 +552,56 @@
                                 </Button>
                                 <Button Width="84" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="VideoToCloud_Click"
-                                        ToolTip.Tip="EKSPERYMENTALNE: wideo/360 → kolorowa chmura (jakość ≈ jakość poz)">
+                                        ToolTip.Tip="EKSPERYMENTALNE: wideo/360 → kolorowa chmura (jakość ≈ jakość poz; AI scene gdy włączone)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="🧪" FontSize="18" HorizontalAlignment="Center"/>
                                         <TextBlock Text="Video→chmura" FontSize="10" Foreground="#EF9A9A" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <StackPanel Spacing="2" Width="210">
+                                    <TextBlock Text="AI scena (eksperymentalne)" Foreground="#EF9A9A" FontSize="10"/>
+                                    <ComboBox ItemsSource="{Binding SceneAiModels}"
+                                              SelectedItem="{Binding SelectedSceneAiModel}"
+                                              Height="28" MinWidth="200"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"
+                                              ToolTip.Tip="{Binding SceneAiLicenseSummary}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:SceneAiModelItem">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding DisplayName}" Foreground="White"/>
+                                                    <TextBlock Text="{Binding KindBadge}" Foreground="#90A4AE" FontSize="10"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <CheckBox Content="AI video→chmura"
+                                              IsChecked="{Binding UseSceneAiForVideoCloud}"
+                                              Foreground="#EF9A9A" FontSize="11"
+                                              ToolTip.Tip="Użyj presetu scene AI (depth/semantic/classical) przy Video→chmura"/>
+                                    <CheckBox Content="Zagęszczaj" IsChecked="{Binding SceneAiDensify}"
+                                              Foreground="LightGray" FontSize="11"/>
+                                    <CheckBox Content="Stabilizuj" IsChecked="{Binding SceneAiStabilize}"
+                                              Foreground="LightGray" FontSize="11"/>
+                                </StackPanel>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <CheckBox Content="Odrzuć niebo" IsChecked="{Binding SceneAiDropSky}"
+                                              Foreground="LightGray" FontSize="11"/>
+                                    <Button Content="Pobierz model" Height="28" Padding="8,0"
+                                            Command="{Binding DownloadSelectedSceneAiModelCommand}"
+                                            ToolTip.Tip="Pobierz wybrany ONNX do cache lokalnego"/>
+                                    <Button Content="Lokalny…" Height="28" Padding="8,0"
+                                            Click="SceneAiLocalModel_Click"
+                                            ToolTip.Tip="Wskaż lokalny .onnx lub .geoapp-v2c.json"/>
+                                </StackPanel>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <Button Content="Trenuj AI" Height="28" Padding="8,0"
+                                            Command="{Binding TrainSceneAiFromActiveCloudCommand}"
+                                            ToolTip.Tip="Trening .geoapp-v2c z oznaczonej chmury (RF C#; ONNX NN zewnętrznie)"/>
+                                    <Button Content="Odśwież katalog" Height="28" Padding="8,0"
+                                            Command="{Binding RefreshSceneAiCatalogCommand}"/>
+                                </StackPanel>
                                 <StackPanel Spacing="2" Width="70">
                                     <TextBlock Text="Stacja #" Foreground="Gray" FontSize="10"/>
                                     <NumericUpDown Value="{Binding ManualStationId}" Minimum="0" Maximum="9999"
@@ -581,7 +625,7 @@
                                           Foreground="LightGray" VerticalAlignment="Center"
                                           ToolTip.Tip="Ręczny tryb: equirectangular 360 vs perspektywiczny"/>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Koloryzacja RGB (ALS/TLS/MLS) · auto + ręczne" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Koloryzacja RGB · AI video→chmura (eksperymentalne)" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -636,6 +680,10 @@
                         <TextBlock Text="{Binding AssembleSummary}" Foreground="#80CBC4" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding TrajectoryPoseCount, StringFormat=Pose trajektorii: {0}}" Foreground="#FFE082" FontSize="12"/>
                         <TextBlock Text="{Binding RgbColorizeSummary}" Foreground="#80DEEA" TextWrapping="Wrap" FontSize="11"/>
+                        <TextBlock Text="{Binding SceneAiCatalogSummary}" Foreground="#EF9A9A" TextWrapping="Wrap" FontSize="11"/>
+                        <TextBlock Text="{Binding SceneAiLicenseSummary}" Foreground="#FFCDD2" TextWrapping="Wrap" FontSize="10"/>
+                        <TextBlock Text="{Binding SelectedSceneAiModel.StatusText, StringFormat=Scene AI cache: {0}}"
+                                   Foreground="#BCAAA4" FontSize="10"/>
                         <TextBlock Text="{Binding ProjectScanSummary}" Foreground="#A5D6A7" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding GcpCount, StringFormat=GCP: {0}}" Foreground="LightGray" FontSize="11"/>
                         <TextBlock Text="{Binding TlsTargetCount, StringFormat=Tarcze TLS: {0}}" Foreground="LightGray" FontSize="11"/>
@@ -668,7 +716,7 @@
 
         <Border Grid.Row="2" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Foreground="DimGray" FontSize="11"
-                       Text="0.7.14: spektra koloru (intensywność/RGB/klasa/stacja/epoka/Z/czas/powrót/kąt/gęstość) + RGB ALS/TLS/MLS · video→chmura (eksperymentalne)."/>
+                       Text="0.7.15: AI video→chmura (scene ONNX/classical + katalog presetów) · spektra koloru + RGB ALS/TLS/MLS · video→chmura (eksperymentalne)."/>
         </Border>
     </Grid>
 </UserControl>
