@@ -1,3 +1,8 @@
+Nowości w wersji 0.7.19:
+• UI Skanery LIO/SLAM: szersze combo z ShortLabel, tooltip opisu, pasek z aktywnym zestawem + licznik katalogu
+• Preset HDM LI0* (+ Multi-session) obok ★ Zalecane i ◎ Leica; panel hint z IMU blend/damping/voxel + cytowanie MapsHD
+• Smoke: Phase1Cycles --lio-slam-catalog (bez zmian zachowania)
+
 Nowości w wersji 0.7.18:
 • MLS LIO/SLAM: dodatkowe algorytmy (katalog + continuousScanning) wg MapsHD/HDMapping
 • LIO: Point-LIO*, DLIO*, Faster-LIO/VoxelMap*, GenZ-ICP*, HDMapping LI0*, Leica-like MLS (survey ≠ ★ Hybrid)

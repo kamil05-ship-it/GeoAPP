@@ -59,28 +59,36 @@
                                               MinWidth="90" Height="28"
                                               Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                                 </StackPanel>
-                                <StackPanel Spacing="2" Width="220">
+                                <StackPanel Spacing="2" Width="250">
                                     <TextBlock Text="LIO / odometria" Foreground="Gray" FontSize="10"/>
                                     <ComboBox ItemsSource="{Binding LioMethodOptions}"
                                               SelectedItem="{Binding SelectedLioMethod}"
-                                              MinWidth="210" Height="28"
-                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333">
+                                              MinWidth="240" Height="36"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"
+                                              ToolTip.Tip="{Binding SelectedLioMethod.Description}">
                                         <ComboBox.ItemTemplate>
                                             <DataTemplate x:DataType="pc:PipelineMethodOption">
-                                                <TextBlock Text="{Binding DisplayName}" Foreground="White"/>
+                                                <StackPanel Spacing="0" Margin="0,2">
+                                                    <TextBlock Text="{Binding DisplayName}" Foreground="White" FontSize="12"/>
+                                                    <TextBlock Text="{Binding ShortLabel}" Foreground="#9E9E9E" FontSize="10"/>
+                                                </StackPanel>
                                             </DataTemplate>
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
                                 </StackPanel>
-                                <StackPanel Spacing="2" Width="220">
+                                <StackPanel Spacing="2" Width="250">
                                     <TextBlock Text="SLAM / refine" Foreground="Gray" FontSize="10"/>
                                     <ComboBox ItemsSource="{Binding SlamMethodOptions}"
                                               SelectedItem="{Binding SelectedSlamMethod}"
-                                              MinWidth="210" Height="28"
-                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333">
+                                              MinWidth="240" Height="36"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"
+                                              ToolTip.Tip="{Binding SelectedSlamMethod.Description}">
                                         <ComboBox.ItemTemplate>
                                             <DataTemplate x:DataType="pc:PipelineMethodOption">
-                                                <TextBlock Text="{Binding DisplayName}" Foreground="White"/>
+                                                <StackPanel Spacing="0" Margin="0,2">
+                                                    <TextBlock Text="{Binding DisplayName}" Foreground="White" FontSize="12"/>
+                                                    <TextBlock Text="{Binding ShortLabel}" Foreground="#9E9E9E" FontSize="10"/>
+                                                </StackPanel>
                                             </DataTemplate>
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
@@ -118,8 +126,16 @@
                                         <TextBlock Text="Leica" FontSize="10" Foreground="#90CAF9" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ApplyHdMappingLi0PresetCommand}"
+                                        ToolTip.Tip="Preset HDMapping LI0* + Multi-session (MapsHD/HDMapping)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="HDM" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="LI0*" FontSize="10" Foreground="#FFCC80" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Pipeline LIO / SLAM (★ = zalecane · ◎ Leica-like)" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="{Binding LioSlamToolbarCaption}" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
