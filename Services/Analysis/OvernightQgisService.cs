@@ -2325,6 +2325,163 @@ public static class OvernightQgisService
         return result;
     }
 
+    // ── Fala I: 38–41 ──────────────────────────────────────────────────────
+
+    public static ToolboxResult ExtractMidpoints(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count < 2) continue;
+            for (int i = 0; i + 1 < src.Vertices.Count; i++)
+            {
+                MapVertex a = src.Vertices[i], b = src.Vertices[i + 1];
+                var mid = new MapVertex((a.X + b.X) * 0.5, (a.Y + b.Y) * 0.5);
+                double len = Dist(a, b);
+                var e = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Point,
+                    Vertices = [mid],
+                    Text = $"M{i + 1}",
+                    ObjectCode = "MIDPOINT",
+                    Attributes =
+                    {
+                        ["analysis"] = "ExtractMidpoints",
+                        ["length_m"] = len.ToString("F3", Inv),
+                        ["source"] = src.Text ?? src.Kind.ToString()
+                    }
+                };
+                entities.Add(e);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "ExtractMidpoints",
+                    Name = e.Text,
+                    Value = len.ToString("F3", Inv),
+                    Unit = "m",
+                    EntityId = e.Id,
+                    NumericValue = len
+                });
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? $"Extract midpoints: brak odcinków na „{sourceName}”."
+            : $"Extract midpoints: {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult ExtractEndpoints(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count < 2) continue;
+            if (src.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle) continue;
+            void Add(string tag, MapVertex v)
+            {
+                var e = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Point,
+                    Vertices = [v.Clone()],
+                    Text = tag,
+                    ObjectCode = "ENDPOINT",
+                    Attributes = { ["analysis"] = "ExtractEndpoints", ["end"] = tag, ["source"] = src.Text ?? "" }
+                };
+                entities.Add(e);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "ExtractEndpoints",
+                    Name = $"{(string.IsNullOrWhiteSpace(src.Text) ? src.Kind.ToString() : src.Text)}:{tag}",
+                    Value = "1",
+                    Unit = "",
+                    EntityId = e.Id,
+                    NumericValue = 1
+                });
+            }
+
+            Add("start", src.Vertices[0]);
+            Add("end", src.Vertices[^1]);
+        }
+
+        string summary = entities.Count == 0
+            ? $"Extract endpoints: brak linii na „{sourceName}”."
+            : $"Extract endpoints: {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult DuplicateWithOffset(
+        DrawingDocument document, string sourceLayerId, double dx, double dy, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count == 0) continue;
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v => new MapVertex(v.X + dx, v.Y + dy)).ToList();
+            clone.Attributes["analysis"] = "DuplicateWithOffset";
+            clone.Attributes["dx"] = dx.ToString("F3", Inv);
+            clone.Attributes["dy"] = dy.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "DuplicateWithOffset",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = Math.Sqrt(dx * dx + dy * dy).ToString("F3", Inv),
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = Math.Sqrt(dx * dx + dy * dy)
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Duplicate offset: brak obiektów na „{sourceName}”."
+            : $"Duplicate offset (Δ={dx:F2},{dy:F2}): {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult CountVertices(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "CountVertices";
+            clone.Attributes["vertex_count"] = src.Vertices.Count.ToString(Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "CountVertices",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = src.Vertices.Count.ToString(Inv),
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = src.Vertices.Count
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Count vertices: brak obiektów na „{sourceName}”."
+            : $"Count vertices: {entities.Count} obiekt(ów), Σ={entities.Sum(e => e.Vertices.Count)} vt („{sourceName}”).";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
     private static List<MapVertex> DensifyVerticesByCount(
         IReadOnlyList<MapVertex> vertices, int nPerSeg, bool closed)
     {

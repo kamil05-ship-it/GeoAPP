@@ -1136,4 +1136,21 @@ DrawingLayer fBufOut = AnalysisResultStore.EnsureResultLayer(onDoc, "FBuf", Geop
 var fBuf = OvernightQgisService.FixedWidthBuffer(onDoc, onSketch.Id, 1.5, fBufOut.Id);
 Assert(fBuf.Entities.Count >= 1, "fixed width buffer");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–H)");
+// Fala I
+DrawingLayer midOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Mid", GeoprocessingOp.Buffer);
+var mid = OvernightQgisService.ExtractMidpoints(onDoc, onSketch.Id, midOut.Id);
+Assert(mid.Entities.Count >= 1, "midpoints");
+
+DrawingLayer endOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Ends", GeoprocessingOp.Buffer);
+var ends = OvernightQgisService.ExtractEndpoints(onDoc, onSketch.Id, endOut.Id);
+Assert(ends.Entities.Count >= 2, "endpoints");
+
+DrawingLayer dupOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Dup", GeoprocessingOp.Union);
+var dup = OvernightQgisService.DuplicateWithOffset(onDoc, holesSrc.Id, 5, 0, dupOut.Id);
+Assert(dup.Entities.Count >= 1, "duplicate offset");
+
+DrawingLayer vtxOut = AnalysisResultStore.EnsureResultLayer(onDoc, "VtxN", GeoprocessingOp.Buffer);
+var vtx = OvernightQgisService.CountVertices(onDoc, onSketch.Id, vtxOut.Id);
+Assert(vtx.Entities.Count >= 1, "count vertices");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–I)");

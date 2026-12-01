@@ -121,6 +121,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _fixedBufferWidth, Math.Max(0.01, value));
     }
 
+    private double _duplicateDx = 5;
+    public double DuplicateDx
+    {
+        get => _duplicateDx;
+        set => SetProperty(ref _duplicateDx, value);
+    }
+
+    private double _duplicateDy = 0;
+    public double DuplicateDy
+    {
+        get => _duplicateDy;
+        set => SetProperty(ref _duplicateDy, value);
+    }
+
     public void RunHexGrid()
     {
         try
@@ -685,6 +699,59 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Fixed width buffer: {ex.Message}"; }
+    }
+
+    public void RunExtractMidpoints()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do midpointów."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Midpoints", GeoprocessingOp.Buffer);
+            result.Name = "Midpoints";
+            var r = OvernightQgisService.ExtractMidpoints(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Midpoints: {ex.Message}"; }
+    }
+
+    public void RunExtractEndpoints()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę linii (endpointy)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Endpoints", GeoprocessingOp.Buffer);
+            result.Name = "Endpoints";
+            var r = OvernightQgisService.ExtractEndpoints(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Endpoints: {ex.Message}"; }
+    }
+
+    public void RunDuplicateWithOffset()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do duplikacji."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "DupOffset", GeoprocessingOp.Union);
+            result.Name = "Duplicate offset";
+            var r = OvernightQgisService.DuplicateWithOffset(
+                Document, InputLayer.Id, DuplicateDx, DuplicateDy, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Duplicate offset: {ex.Message}"; }
+    }
+
+    public void RunCountVertices()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (count vertices)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "VtxCount", GeoprocessingOp.Buffer);
+            result.Name = "Count vertices";
+            var r = OvernightQgisService.CountVertices(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Count vertices: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

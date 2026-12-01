@@ -992,6 +992,34 @@
                                         <TextBlock Text="FBuf" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Midpoints_Click" ToolTip.Tip="Środki odcinków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="•│•" FontSize="12" HorizontalAlignment="Center" Foreground="#B39DDB"/>
+                                        <TextBlock Text="Mid" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Endpoints_Click" ToolTip.Tip="Punkty końcowe linii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="●─●" FontSize="12" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="Ends" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="DupOff_Click" ToolTip.Tip="Duplikuj z offsetem">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⧉" FontSize="16" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Dup+" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="VtxCount_Click" ToolTip.Tip="Policz wierzchołki">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="#vt" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="VtxN" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1056,9 +1084,17 @@
                                         <NumericUpDown Width="56" Minimum="0.01" Maximum="1e5" Increment="0.5"
                                                        FormatString="0.##" Value="{Binding FixedBufferWidth}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="DupΔX" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-1e7" Maximum="1e7" Increment="1"
+                                                       FormatString="0.##" Value="{Binding DuplicateDx}"/>
+                                        <TextBlock Text="ΔY" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-1e7" Maximum="1e7" Increment="1"
+                                                       FormatString="0.##" Value="{Binding DuplicateDy}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–H" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–I" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

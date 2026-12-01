@@ -25,9 +25,17 @@ public sealed class CadMsModel
     public List<CadMsReference> References { get; set; } = new();
     public List<CadMsLevelStyle> LevelStyles { get; set; } = new();
     public List<string> LevelFilterActive { get; set; } = new();
+    public List<CadMsLevelElevation> LevelElevations { get; set; } = new();
     public List<string> DroppedComplexIds { get; set; } = new();
     public string LastTool { get; set; } = "";
     public string Notes { get; set; } = "";
+}
+
+public sealed class CadMsLevelElevation
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = "L0";
+    public double ElevationM { get; set; }
 }
 
 public sealed class CadMsReference

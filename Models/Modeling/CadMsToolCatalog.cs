@@ -57,7 +57,12 @@ public enum CadMsToolId
     RampSolid = 41,
     ColumnGridSolid = 42,
     SolidColorTag = 43,
-    FenceFromSolids = 44
+    FenceFromSolids = 44,
+    // Fala I
+    BalconySolid = 45,
+    SlabOpeningLite = 46,
+    SolidFacesExport = 47,
+    LevelElevationSet = 48
 }
 
 public static class CadMsToolCatalog
@@ -109,7 +114,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.RampSolid, "RAMP bryła", "Revit/ACAD", "rampa / pochylnia"),
         new(CadMsToolId.ColumnGridSolid, "COLUMN grid", "Revit", "siatka słupów"),
         new(CadMsToolId.SolidColorTag, "Solid color tag", "ACAD/Revit", "tag koloru brył"),
-        new(CadMsToolId.FenceFromSolids, "Fence from solids", "MicroStation", "fence z footprintów")
+        new(CadMsToolId.FenceFromSolids, "Fence from solids", "MicroStation", "fence z footprintów"),
+        new(CadMsToolId.BalconySolid, "BALCONY bryła", "Revit", "balkon lite"),
+        new(CadMsToolId.SlabOpeningLite, "SLAB opening", "Revit", "otwór w płycie"),
+        new(CadMsToolId.SolidFacesExport, "Solid faces", "ACAD", "eksport ścian footprint"),
+        new(CadMsToolId.LevelElevationSet, "Level elevations", "Revit/MS", "zestaw rzędnych poziomów")
     ];
 
     public static int Count => All.Count;

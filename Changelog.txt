@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.32:
+• Analizy overnight Fala I: Extract midpoints/endpoints, Duplicate with offset, Count vertices
+• Modelowanie CAD/MS Fala I (+4 → 48): BALCONY, SLAB opening, Solid faces, Level elevations
+• UI Analizy: Mid · Ends · Dup+ · VtxN + DupΔX/ΔY; Smoke MS 48
+• Smoke: AnalysisSmoke OVERNIGHT A–I; ModelingSmoke CAD/MS 48/48
+
 Nowości w wersji 0.7.31:
 • Analizy overnight Fala H: Clip to extent, Add geometry attributes, Sort by area, Fixed width buffer
 • Modelowanie CAD/MS Fala H (+4 → 44): RAMP, COLUMN grid, Solid color tag, Fence from solids

@@ -235,6 +235,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void GeomAttr_Click(object? sender, RoutedEventArgs e) => Vm?.RunAddGeometryAttributes();
     private void SortArea_Click(object? sender, RoutedEventArgs e) => Vm?.RunSortByArea();
     private void FixBuf_Click(object? sender, RoutedEventArgs e) => Vm?.RunFixedWidthBuffer();
+    private void Midpoints_Click(object? sender, RoutedEventArgs e) => Vm?.RunExtractMidpoints();
+    private void Endpoints_Click(object? sender, RoutedEventArgs e) => Vm?.RunExtractEndpoints();
+    private void DupOff_Click(object? sender, RoutedEventArgs e) => Vm?.RunDuplicateWithOffset();
+    private void VtxCount_Click(object? sender, RoutedEventArgs e) => Vm?.RunCountVertices();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

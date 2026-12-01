@@ -79,6 +79,10 @@ public static class CadMsToolkit
             CadMsToolId.ColumnGridSolid => ColumnGridSolid(cad),
             CadMsToolId.SolidColorTag => SolidColorTag(cad),
             CadMsToolId.FenceFromSolids => FenceFromSolids(cad),
+            CadMsToolId.BalconySolid => BalconySolid(cad),
+            CadMsToolId.SlabOpeningLite => SlabOpeningLite(cad),
+            CadMsToolId.SolidFacesExport => SolidFacesExport(cad, drawing),
+            CadMsToolId.LevelElevationSet => LevelElevationSet(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -1323,6 +1327,91 @@ public static class CadMsToolkit
         ];
         return Ok(CadMsToolId.FenceFromSolids,
             $"Fence from solids: AABB {cad.Fence.Count} vt (pad=1 m), solids={cad.Solids.Count}.");
+    }
+
+    private static ToolResult BalconySolid(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(3, 0), new(3, 1.2), new(0, 1.2) };
+        const double h = 0.2;
+        double area = DrawingGeometry.PolygonArea(fp);
+        var bal = new ExtraCadSolid
+        {
+            Name = "Balcony",
+            Kind = "balcony",
+            Footprint = fp,
+            BottomZ = 103,
+            TopZ = 103 + h,
+            VolumeM3 = area * h,
+            Attributes = { ["cadms"] = "BalconySolid" }
+        };
+        cad.Solids.Add(bal);
+        return Ok(CadMsToolId.BalconySolid, $"BALCONY: V≈{bal.VolumeM3:F3} m³ (P={area:F2} m²).", bal);
+    }
+
+    private static ToolResult SlabOpeningLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid? slab = cad.Solids.FirstOrDefault(s => s.Kind.Contains("box", StringComparison.OrdinalIgnoreCase))
+                              ?? cad.Solids[0];
+        var opening = new ExtraCadSolid
+        {
+            Name = slab.Name + "_opening",
+            Kind = "slab_opening",
+            Footprint = slab.Footprint.Count >= 3
+                ? slab.Footprint.Select(v =>
+                {
+                    double cx = slab.Footprint.Average(p => p.X);
+                    double cy = slab.Footprint.Average(p => p.Y);
+                    return new MapVertex(cx + (v.X - cx) * 0.3, cy + (v.Y - cy) * 0.3);
+                }).ToList()
+                : [new(1, 1), new(2, 1), new(2, 2), new(1, 2)],
+            BottomZ = slab.BottomZ,
+            TopZ = slab.TopZ,
+            VolumeM3 = slab.VolumeM3 * 0.09,
+            Attributes = { ["cadms"] = "SlabOpening", ["host"] = slab.Id }
+        };
+        cad.Solids.Add(opening);
+        return Ok(CadMsToolId.SlabOpeningLite, $"SLAB opening: „{opening.Name}” V≈{opening.VolumeM3:F3} m³.", opening);
+    }
+
+    private static ToolResult SolidFacesExport(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        int faces = 0;
+        var fp = src.Footprint;
+        for (int i = 0; i < fp.Count; i++)
+        {
+            MapVertex a = fp[i], b = fp[(i + 1) % fp.Count];
+            drawing.Entities.Add(new DrawingEntity
+            {
+                Kind = DrawingEntityKind.Line,
+                LayerId = drawing.ActiveLayerId,
+                Vertices = [a.Clone(), b.Clone()],
+                Text = $"F{i + 1}",
+                ObjectCode = "CADMS_FACE",
+                Attributes = { ["cadms"] = "SolidFaces", ["solid"] = src.Name }
+            });
+            faces++;
+        }
+
+        return Ok(CadMsToolId.SolidFacesExport, $"Solid faces: {faces} krawędzi z „{src.Name}”.");
+    }
+
+    private static ToolResult LevelElevationSet(CadMsModel cad)
+    {
+        cad.LevelElevations =
+        [
+            new() { Name = "L-1", ElevationM = 97.5 },
+            new() { Name = "L0", ElevationM = 100 },
+            new() { Name = "L1", ElevationM = 103.2 },
+            new() { Name = "L2", ElevationM = 106.4 }
+        ];
+        return Ok(CadMsToolId.LevelElevationSet,
+            $"Level elevations: {cad.LevelElevations.Count} poziomów ({cad.LevelElevations[0].ElevationM:F1}…{cad.LevelElevations[^1].ElevationM:F1} m).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────
