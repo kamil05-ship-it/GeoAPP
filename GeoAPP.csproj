@@ -20,6 +20,9 @@
     <Compile Remove="tools\**" />
     <None Remove="tools\**" />
     <EmbeddedResource Remove="tools\**" />
+    <Compile Remove="artifacts\**" />
+    <None Remove="artifacts\**" />
+    <EmbeddedResource Remove="artifacts\**" />
     <Compile Remove="Services\PointCloud\Gpu\**\*" Condition="'$(GeoAppGpuDx12)' != 'true'" />
     <Folder Include="Models\" />
     <AvaloniaResource Include="Assets\**" />
