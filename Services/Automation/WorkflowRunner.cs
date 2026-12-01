@@ -11,7 +11,10 @@ using GeoAPP.Models.Automation;
 using GeoAPP.Models.Drawing;
 using GeoAPP.Models.Modeling;
 using GeoAPP.Models.Operaty;
+using GeoAPP.Models.Analysis;
 using GeoAPP.Services;
+using GeoAPP.Services.Analysis;
+using GeoAPP.Services.Drawing;
 using GeoAPP.Services.Modeling;
 using GeoAPP.Services.Monitoring;
 using GeoAPP.Services.Operaty;
@@ -98,6 +101,9 @@ public sealed class WorkflowRunner
                 WorkflowStepIds.ExportOperatPdf => RunExportOperatPdf(step),
                 WorkflowStepIds.RunParcelTable => RunParcelTable(),
                 WorkflowStepIds.AlignEpochsDemo => await RunAlignEpochsDemoAsync().ConfigureAwait(false),
+                WorkflowStepIds.CountPointsInPolygon => RunCountPointsInPolygon(),
+                WorkflowStepIds.BuildAspectFromDem => RunBuildAspectFromDem(),
+                WorkflowStepIds.ExtrudeFootprintSolid => RunExtrudeFootprintSolid(step),
                 _ => Fail(step.StepId, "Nieznany krok.")
             };
         }
@@ -219,6 +225,70 @@ public sealed class WorkflowRunner
         });
         EpochRegistryStore.Save(_projectPath, reg);
         return Ok(WorkflowStepIds.AlignEpochsDemo, align.Summary + " · " + dh.Summary);
+    }
+
+    private StepLog RunCountPointsInPolygon()
+    {
+        DrawingDocument drawing = DrawingDocumentStore.LoadFromProject(_projectPath);
+        DrawingLayer? poly = drawing.Layers.FirstOrDefault(l =>
+            l.GeometryKind == DrawingGeometryKind.Area ||
+            l.Name.Contains("Dział", StringComparison.OrdinalIgnoreCase));
+        DrawingLayer? pts = drawing.Layers.FirstOrDefault(l => l.IsProjectPointsLayer);
+        if (poly is null || pts is null)
+            return Fail(WorkflowStepIds.CountPointsInPolygon, "Brak warstwy działek lub punktów projektu.");
+
+        ProjectData data = ProjectArchiveStore.ReadArchive(_projectPath);
+        var rows = Phase2VectorToolsService.CountPointsInPolygon(
+            drawing, poly.Id, pts.Id, data.Points);
+        DrawingDocumentStore.SaveToProject(_projectPath, drawing);
+        double sum = rows.FirstOrDefault(r => r.Name == "SUMA")?.NumericValue ?? 0;
+        return Ok(WorkflowStepIds.CountPointsInPolygon, $"Count points: suma={sum:F0}, wierszy={rows.Count}.");
+    }
+
+    private StepLog RunBuildAspectFromDem()
+    {
+        ProjectData data = ProjectArchiveStore.ReadArchive(_projectPath);
+        if (data.Points.Length < 3)
+            return Fail(WorkflowStepIds.BuildAspectFromDem, "Za mało punktów z H do DEM/Aspect.");
+
+        HeightGrid dem = DemHeightService.BuildIdwGrid(data.Points);
+        HeightGrid aspect = SurfaceVolumeService.ComputeAspect(dem);
+        string dir = Path.Combine(Path.GetTempPath(), "geoapp-aspect-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(dir);
+        string path = Path.Combine(dir, "aspect.asc");
+        DemRasterIo.ExportAsc(aspect, path);
+        return Ok(WorkflowStepIds.BuildAspectFromDem,
+            $"Aspect: {aspect.Columns}×{aspect.Rows}, zapis ASC {path}");
+    }
+
+    private StepLog RunExtrudeFootprintSolid(WorkflowStep step)
+    {
+        double height = 3.0;
+        if (step.Parameters.TryGetValue("height", out string? hRaw) &&
+            double.TryParse(hRaw.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double hParsed) &&
+            hParsed > 0)
+            height = hParsed;
+
+        DrawingDocument drawing = DrawingDocumentStore.LoadFromProject(_projectPath);
+        DrawingEntity? poly = drawing.Entities.FirstOrDefault(e =>
+            e.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle && e.Vertices.Count >= 3);
+        if (poly is null && drawing.Parcels.Count > 0)
+        {
+            var p = drawing.Parcels[0];
+            poly = new DrawingEntity
+            {
+                Kind = DrawingEntityKind.Polygon,
+                Vertices = p.Vertices.Select(v => v.Clone()).ToList(),
+                Text = p.Number
+            };
+        }
+
+        if (poly is null)
+            return Fail(WorkflowStepIds.ExtrudeFootprintSolid, "Brak footprintu (poligon/działka).");
+
+        var extrude = SolidExtrudeService.ExtrudeEntity(poly, baseZ: 0, heightMeters: height);
+        SurfaceModelStore.Save(_projectPath, extrude.Model);
+        return Ok(WorkflowStepIds.ExtrudeFootprintSolid, extrude.Summary);
     }
 
     private static StepLog Ok(string id, string msg) =>

@@ -14,7 +14,7 @@ foreach (string arg in args)
         workflowPath = arg["--workflow=".Length..].Trim('"');
 }
 
-Log($"GeoAPP Workflow 0.7.1 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+Log($"GeoAPP Workflow 0.7.3 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
 string dir = Path.Combine(Path.GetTempPath(), "geoapp_wf_smoke_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
 Directory.CreateDirectory(dir);
@@ -75,5 +75,20 @@ catch (InvalidOperationException)
 {
     Log("Whitelist validation OK");
 }
+
+// Faza 2 hooks template
+var phase2 = WorkflowCatalog.FindByName("Faza2 Analizy/BIM-lite")
+    ?? throw new Exception("Faza2 workflow missing");
+drawing.Parcels[0].LayerId = drawing.Layers.First(l =>
+    l.GeometryKind == DrawingGeometryKind.Area ||
+    l.Name.Contains("Dział", StringComparison.OrdinalIgnoreCase)).Id;
+ProjectArchiveStore.SaveDrawing(prj, drawing);
+var runner2 = new WorkflowRunner(prj);
+var result2 = await runner2.RunAsync(phase2, new Progress<double>(_ => { }));
+foreach (var line in result2.Logs)
+    Log($"  [P2 {line.StepId}] {line.Message}");
+if (!result2.Success)
+    throw new Exception(result2.Summary);
+Log(result2.Summary);
 
 Log("Workflow smoke PASSED");

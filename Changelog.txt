@@ -1,3 +1,12 @@
+Nowości w wersji 0.7.3 (Faza 2 — luki QGIS/Metashape/Revit P0):
+• Analizy: Merge layers, Fix geometries, Join by field, Count points in polygon, Reproject layer
+• Raster: Aspect (0–360°), Warp EPSG, Rasterize, Polygonize (bbox regions), DEM hole fill
+• Modelowanie BIM-lite: Extrude footprint → bryła (OBJ/TIN), przycisk Extrude
+• Workflow: kroki CountPointsInPolygon, BuildAspectFromDem, ExtrudeFootprintSolid + szablon „Faza2 Analizy/BIM-lite”
+• Smoke: AnalysisSmoke (PHASE2 P0), ModelingSmoke (extrude), WorkflowSmoke (Faza2)
+• Backlog list luk (docs store): backlog-qgis/metashape/revit-gaps.md
+
+
 Nowości w wersji 0.7.9 (Faza 5 — Modelowanie AI + as-built CAD):
 • Modelowanie 3D pogłębione: DEM→TIN, tekstura orto UV (OBJ+MTL), pipeline chmura/DEM→TIN→przekrój→objętości
 • AI-lite: propozycje footprint/bryła/breakline/poziom/klasa (reuse Hybrid★); accept/reject/pin + raport provenance
