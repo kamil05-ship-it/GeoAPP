@@ -9,7 +9,7 @@ using GeoAPP.Services.PointCloud;
 
 static void Log(string m) => Console.WriteLine(m);
 
-Log($"GeoAPP Modelowanie smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+Log($"GeoAPP Modelowanie 0.7.9 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
 string dir = Path.Combine(Path.GetTempPath(), "geoapp_model_smoke_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
 Directory.CreateDirectory(dir);

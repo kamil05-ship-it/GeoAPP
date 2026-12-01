@@ -1,4 +1,4 @@
-Nowości w wersji 0.7.4:
+Nowości w wersji 0.7.9 (Faza 5 — Modelowanie AI + as-built CAD):
 • Modelowanie 3D pogłębione: DEM→TIN, tekstura orto UV (OBJ+MTL), pipeline chmura/DEM→TIN→przekrój→objętości
 • AI-lite: propozycje footprint/bryła/breakline/poziom/klasa (reuse Hybrid★); accept/reject/pin + raport provenance
 • BIM-lite / as-built: katalog 30 narzędzi wzorowanych na Revit/AutoCAD (poziomy, bryły, siatka, bloki, snap TIN, warstwy, MOVE/COPY/ROTATE/MIRROR/JOIN/TRIM…)
