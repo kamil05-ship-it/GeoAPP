@@ -593,3 +593,96 @@ var reverse = Phase6InterpolationService.ContoursToDem(p6, p6Sketch.Id, cellSize
 Assert(reverse.Grid is not null && reverse.Grid.Columns >= 2, "contours→DEM");
 
 Console.WriteLine("PHASE6 GIS DEEP SMOKE PASSED");
+
+// --- Wrap-up P0 (krok 9) ---
+var wrapDoc = DrawingDocument.CreateDefault();
+DrawingLayer wrapSketch = wrapDoc.Layers.First(l => l.Name == "Szkic");
+DrawingLayer wrapParcels = wrapDoc.Layers.First(l =>
+    l.GeometryKind == DrawingGeometryKind.Area || l.Name.Contains("Dział", StringComparison.OrdinalIgnoreCase));
+wrapDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = wrapSketch.Id,
+    Kind = DrawingEntityKind.Polygon,
+    Text = "A",
+    Vertices = [new MapVertex(0, 0), new MapVertex(10, 0), new MapVertex(10, 10), new MapVertex(0, 10)]
+});
+wrapDoc.Parcels.Add(new DrawingParcel
+{
+    LayerId = wrapParcels.Id,
+    Number = "B",
+    Vertices = [new MapVertex(5, 5), new MapVertex(15, 5), new MapVertex(15, 15), new MapVertex(5, 15)]
+});
+wrapDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = wrapSketch.Id,
+    Kind = DrawingEntityKind.Polyline,
+    Text = "axis",
+    Vertices = [new MapVertex(0, 0), new MapVertex(20, 0)]
+});
+wrapDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = wrapSketch.Id,
+    Kind = DrawingEntityKind.Point,
+    Text = "P1",
+    Vertices = [new MapVertex(1, 1)],
+    Attributes = { ["code"] = "OSN" }
+});
+
+DrawingLayer multiOut = AnalysisResultStore.EnsureResultLayer(wrapDoc, "MultiRing", GeoprocessingOp.Buffer);
+var multi = WrapUpVectorToolsService.MultiRingBuffer(wrapDoc, wrapSketch.Id, [2, 5], multiOut.Id);
+Assert(multi.Entities.Count >= 2, $"multi-ring count={multi.Entities.Count}");
+
+DrawingLayer symOut = AnalysisResultStore.EnsureResultLayer(wrapDoc, "Sym", GeoprocessingOp.Difference);
+var sym = SpatialOverlayService.SymmetricalDifference(wrapDoc, wrapSketch.Id, wrapParcels.Id, symOut.Id);
+Assert(sym.Entities.Count >= 1, "symmetrical difference");
+
+DrawingLayer vertOut = AnalysisResultStore.EnsureResultLayer(wrapDoc, "Verts", GeoprocessingOp.Buffer);
+var verts = WrapUpVectorToolsService.ExtractVertices(wrapDoc, wrapSketch.Id, vertOut.Id);
+Assert(verts.Entities.Count >= 4, $"extract vertices={verts.Entities.Count}");
+
+DrawingLayer alongOut = AnalysisResultStore.EnsureResultLayer(wrapDoc, "Along", GeoprocessingOp.Buffer);
+var along = WrapUpVectorToolsService.PointsAlongGeometry(wrapDoc, wrapSketch.Id, 5, alongOut.Id);
+Assert(along.Entities.Count >= 3, $"points along={along.Entities.Count}");
+
+DrawingLayer gridOut = AnalysisResultStore.EnsureResultLayer(wrapDoc, "Grid", GeoprocessingOp.Union);
+var grid = WrapUpVectorToolsService.CreateRectGrid(0, 0, 20, 10, 5, 5, gridOut.Id);
+Assert(grid.Entities.Count == 8, $"grid cells={grid.Entities.Count}");
+
+var wrapPts = new[]
+{
+    new SurveyPoint("1", "0", "0", "100", ""),
+    new SurveyPoint("2", "10", "0", "101", ""),
+    new SurveyPoint("3", "0", "10", "102", "")
+};
+var dmat = WrapUpVectorToolsService.DistanceMatrix(wrapPts);
+Assert(dmat.Count == 3, $"distance matrix pairs={dmat.Count}");
+Assert(Math.Abs((dmat[0].NumericValue ?? 0) - 10) < 1e-6 ||
+       dmat.Any(r => Math.Abs((r.NumericValue ?? 0) - 10) < 1e-6), "distance 10 present");
+
+DrawingLayer nearOut = AnalysisResultStore.EnsureResultLayer(wrapDoc, "Near", GeoprocessingOp.Clip);
+var nearJoin = WrapUpVectorToolsService.JoinByNearest(wrapDoc, wrapSketch.Id, wrapSketch.Id, nearOut.Id);
+Assert(nearJoin.Entities.Count >= 1, "join nearest");
+
+var heat = HeatmapService.BuildFromProjectPoints(wrapPts, 8);
+Assert(heat.Grid.MaxH > 0, $"heatmap peak={heat.Grid.MaxH}");
+
+var morphPts = new[]
+{
+    new SurveyPoint("A", "0", "0", "10", ""),
+    new SurveyPoint("B", "20", "0", "12", ""),
+    new SurveyPoint("C", "0", "20", "11", ""),
+    new SurveyPoint("D", "20", "20", "13", ""),
+    new SurveyPoint("E", "10", "10", "15", "")
+};
+var morphDem = DemHeightService.BuildIdwGrid(morphPts, cellSizeMeters: 2);
+var morph = TerrainMorphometryService.Compute(morphDem);
+Assert(morph.Tpi.MaxH >= morph.Tpi.MinH, "TPI range");
+Assert(morph.Roughness.MaxH >= 0, "roughness >= 0");
+
+string wmtsUrl = DrawingWmtsService.BuildGetTileUrl(
+    "https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMTS/StandardResolution",
+    "Raster", "EPSG:2180", "8", 10, 20);
+Assert(wmtsUrl.Contains("REQUEST=GetTile", StringComparison.OrdinalIgnoreCase), "WMTS GetTile URL");
+Assert(DrawingWmtsService.LooksLikeWmts(wmtsUrl), "LooksLikeWmts");
+
+Console.WriteLine("WRAP-UP P0 SMOKE PASSED");

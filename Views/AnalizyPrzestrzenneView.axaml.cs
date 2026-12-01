@@ -140,6 +140,15 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void SelectWithin_Click(object? sender, RoutedEventArgs e) => Vm?.RunSelectWithin();
     private void SelectTouches_Click(object? sender, RoutedEventArgs e) => Vm?.RunSelectTouches();
     private void SelectDistance_Click(object? sender, RoutedEventArgs e) => Vm?.RunSelectWithinDistance();
+    private void MultiRing_Click(object? sender, RoutedEventArgs e) => Vm?.RunMultiRingBuffer();
+    private void SymDiff_Click(object? sender, RoutedEventArgs e) => Vm?.RunSymDifference();
+    private void ExtractVert_Click(object? sender, RoutedEventArgs e) => Vm?.RunExtractVertices();
+    private void PointsAlong_Click(object? sender, RoutedEventArgs e) => Vm?.RunPointsAlong();
+    private void CreateGrid_Click(object? sender, RoutedEventArgs e) => Vm?.RunCreateGrid();
+    private void DistMatrix_Click(object? sender, RoutedEventArgs e) => Vm?.RunDistanceMatrix();
+    private void JoinNear_Click(object? sender, RoutedEventArgs e) => Vm?.RunJoinNearest();
+    private void Heatmap_Click(object? sender, RoutedEventArgs e) => Vm?.RunHeatmap();
+    private void Tpi_Click(object? sender, RoutedEventArgs e) => Vm?.RunTpiRoughness();
 
     private void FieldCalc_Click(object? sender, RoutedEventArgs e) => Vm?.RunFieldCalculator();
     private void Expression_Click(object? sender, RoutedEventArgs e) => Vm?.RunSelectByExpression();

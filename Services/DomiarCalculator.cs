@@ -185,6 +185,37 @@ public static class DomiarCalculator
         return results;
     }
 
+    /// <summary>
+    /// Łańcuch przyrostowy (jak WinKalk „po bokach”): każda odcięta Δl jest dodawana do poprzedniej
+    /// pozycji wzdłuż A→B (pierwsza odcięta = od A).
+    /// </summary>
+    public static Result[] OrthogonalChainIncremental(
+        double ax, double ay,
+        double bx, double by,
+        IReadOnlyList<(double DeltaAlong, double Offset, OffsetSide Side)> shots)
+    {
+        if (shots.Count == 0)
+            throw new ArgumentException("Łańcuch wymaga co najmniej jednego domiaru.");
+
+        var results = new Result[shots.Count];
+        double station = 0;
+        for (int i = 0; i < shots.Count; i++)
+        {
+            var (dl, d, side) = shots[i];
+            if (!double.IsFinite(dl))
+                throw new ArgumentException($"Δl [{i + 1}] musi być liczbą.");
+            station += dl;
+            results[i] = Orthogonal(ax, ay, bx, by, station, d, side);
+            results[i] = results[i] with
+            {
+                Summary =
+                    $"Domiar łańcuchowy przyrostowy [{i + 1}/{shots.Count}] — Δl={dl:F3} m, lΣ={station:F3} m, d={d:F3} m"
+            };
+        }
+
+        return results;
+    }
+
     /// <summary>Odległość skośna + kąt zenitalny → odległość pozioma.</summary>
     public static double SlopeToHorizontal(double slopeDistance, double zenithRadians)
     {

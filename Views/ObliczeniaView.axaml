@@ -1984,6 +1984,9 @@
                                 <TextBox IsVisible="{Binding IsDomiarLinear}" PlaceholderText="Odległość s [m]" Text="{Binding DomiarDistance, Mode=TwoWay}"/>
                                 <StackPanel IsVisible="{Binding IsDomiarChain}" Spacing="6">
                                     <TextBlock Text="Łańcuch: wiersze l;d;L|P" Foreground="LightGray" FontSize="12"/>
+                                    <CheckBox Content="Przyrostowy Δl (WinKalk)" IsChecked="{Binding DomiarChainIncremental, Mode=TwoWay}"
+                                              FontSize="12" Foreground="LightGray"
+                                              ToolTip.Tip="Odcięte jako przyrosty wzdłuż A→B (suma → lΣ); wyłączone = l absolutne od A"/>
                                     <TextBox AcceptsReturn="True" Height="90" TextWrapping="Wrap"
                                              Text="{Binding DomiarChainShots, Mode=TwoWay}"
                                              FontFamily="Consolas, monospace" FontSize="12"/>

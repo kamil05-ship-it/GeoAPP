@@ -227,13 +227,39 @@ public partial class RysowanieViewModel
             var (minX, minY, maxX, maxY) = Viewport.GetWorldExtent();
             int w = Math.Max(64, (int)Viewport.PixelWidth);
             int h = Math.Max(64, (int)Viewport.PixelHeight);
-            byte[] png = await DrawingWmsService.GetMapPngAsync(
-                Document.Wms.Url, Document.Wms.Layers, Document.Wms.Crs,
-                minX, minY, maxX, maxY, w, h, Document.Wms.UseTileCache, token).ConfigureAwait(true);
+            byte[] png;
+            if (DrawingWmtsService.LooksLikeWmts(Document.Wms.Url))
+            {
+                // WMTS GetTile — kafelek środka zasięgu (ewMAPA-like); pełna mosaika = P1.
+                var (row, col, zoom) = DrawingWmtsService.WorldCenterToTile(minX, minY, maxX, maxY);
+                string layer = string.IsNullOrWhiteSpace(Document.Wms.Layers) ? "Raster" : Document.Wms.Layers;
+                try
+                {
+                    png = await DrawingWmtsService.GetTilePngAsync(
+                        Document.Wms.Url, layer, Document.Wms.Crs, zoom, row, col,
+                        Document.Wms.UseTileCache, token).ConfigureAwait(true);
+                }
+                catch
+                {
+                    // Fallback WMS GetMap gdy GetTile niedostępny / inny matrix set
+                    png = await DrawingWmsService.GetMapPngAsync(
+                        Document.Wms.Url, Document.Wms.Layers, Document.Wms.Crs,
+                        minX, minY, maxX, maxY, w, h, Document.Wms.UseTileCache, token).ConfigureAwait(true);
+                }
+            }
+            else
+            {
+                png = await DrawingWmsService.GetMapPngAsync(
+                    Document.Wms.Url, Document.Wms.Layers, Document.Wms.Crs,
+                    minX, minY, maxX, maxY, w, h, Document.Wms.UseTileCache, token).ConfigureAwait(true);
+            }
+
             if (token.IsCancellationRequested) return;
             using var ms = new MemoryStream(png);
             WmsBitmap = new Bitmap(ms);
-            StatusMessage = "WMS odświeżony.";
+            StatusMessage = DrawingWmtsService.LooksLikeWmts(Document.Wms.Url)
+                ? "WMTS/WMS odświeżony."
+                : "WMS odświeżony.";
         }
         catch (OperationCanceledException)
         {

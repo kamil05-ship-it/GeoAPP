@@ -37,10 +37,15 @@ public static class SurveyFormatExchange
         }
     }
 
+    /// <param name="parcels">
+    /// Opcjonalne działki (nr + pierścień X/Y). Wypełnia węzeł LandXML Parcels
+    /// (wcześniej pusty w eksporcie Obliczeń — luka WinKalk/C-Geo z audytu fazy 3).
+    /// </param>
     public static void ExportLandXmlLite(
         string filePath,
         IReadOnlyList<SurveyPoint> points,
-        IReadOnlyList<IReadOnlyList<string>>? alignmentsByPointNumbers = null)
+        IReadOnlyList<IReadOnlyList<string>>? alignmentsByPointNumbers = null,
+        IReadOnlyList<(string Number, IReadOnlyList<(double X, double Y)> Ring)>? parcels = null)
     {
         XNamespace ns = "http://www.landxml.org/schema/LandXML-1.2";
         var cg = new XElement(ns + "CgPoints");
@@ -83,7 +88,25 @@ public static class SurveyFormatExchange
             }
         }
 
-        var parcels = new XElement(ns + "Parcels");
+        var parcelsEl = new XElement(ns + "Parcels");
+        if (parcels is { Count: > 0 })
+        {
+            foreach (var (number, ring) in parcels)
+            {
+                if (ring.Count < 3) continue;
+                var boundary = new XElement(ns + "Boundary");
+                foreach ((double x, double y) in ring)
+                {
+                    boundary.Add(new XElement(ns + "P",
+                        $"{x.ToString("G17", CultureInfo.InvariantCulture)} {y.ToString("G17", CultureInfo.InvariantCulture)}"));
+                }
+
+                parcelsEl.Add(new XElement(ns + "Parcel",
+                    new XAttribute("name", string.IsNullOrWhiteSpace(number) ? "D" : number),
+                    boundary));
+            }
+        }
+
         var doc = new XDocument(
             new XDeclaration("1.0", "utf-8", "yes"),
             new XElement(ns + "LandXML",
@@ -96,7 +119,7 @@ public static class SurveyFormatExchange
                         new XAttribute("areaUnit", "squareMeter"))),
                 cg,
                 alignments,
-                parcels));
+                parcelsEl));
 
         doc.Save(filePath);
     }

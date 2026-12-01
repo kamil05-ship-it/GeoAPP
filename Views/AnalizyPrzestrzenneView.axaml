@@ -282,9 +282,88 @@
                                                        Increment="1" FormatString="0.###"
                                                        Value="{Binding SelectDistanceMeters}"/>
                                     </StackPanel>
+                                    <TextBlock Text="Wrap-up P0" FontSize="10" Foreground="#90A4AE" Margin="0,4,0,0"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <Button Width="48" Height="56" Background="Transparent" BorderThickness="0"
+                                                Click="MultiRing_Click" ToolTip.Tip="Multi-ring buffer (odległości ;)">
+                                            <StackPanel Spacing="1">
+                                                <TextBlock Text="◎◎" FontSize="12" HorizontalAlignment="Center" Foreground="#26A69A"/>
+                                                <TextBlock Text="MRing" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Width="48" Height="56" Background="Transparent" BorderThickness="0"
+                                                Click="SymDiff_Click" ToolTip.Tip="Symmetrical difference">
+                                            <StackPanel Spacing="1">
+                                                <TextBlock Text="Δ" FontSize="16" HorizontalAlignment="Center" Foreground="#EC407A"/>
+                                                <TextBlock Text="SymΔ" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Width="48" Height="56" Background="Transparent" BorderThickness="0"
+                                                Click="ExtractVert_Click" ToolTip.Tip="Extract vertices">
+                                            <StackPanel Spacing="1">
+                                                <TextBlock Text="⋮" FontSize="16" HorizontalAlignment="Center" Foreground="#FFB74D"/>
+                                                <TextBlock Text="Verts" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Width="48" Height="56" Background="Transparent" BorderThickness="0"
+                                                Click="PointsAlong_Click" ToolTip.Tip="Points along geometry">
+                                            <StackPanel Spacing="1">
+                                                <TextBlock Text="•─•" FontSize="12" HorizontalAlignment="Center" Foreground="#4FC3F7"/>
+                                                <TextBlock Text="Along" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Width="48" Height="56" Background="Transparent" BorderThickness="0"
+                                                Click="CreateGrid_Click" ToolTip.Tip="Create rectangular grid">
+                                            <StackPanel Spacing="1">
+                                                <TextBlock Text="⊞" FontSize="16" HorizontalAlignment="Center" Foreground="#AB47BC"/>
+                                                <TextBlock Text="Grid" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Width="48" Height="56" Background="Transparent" BorderThickness="0"
+                                                Click="DistMatrix_Click" ToolTip.Tip="Distance matrix punktów projektu">
+                                            <StackPanel Spacing="1">
+                                                <TextBlock Text="dᵢⱼ" FontSize="12" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                                <TextBlock Text="DistM" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Width="48" Height="56" Background="Transparent" BorderThickness="0"
+                                                Click="JoinNear_Click" ToolTip.Tip="Join attributes by nearest">
+                                            <StackPanel Spacing="1">
+                                                <TextBlock Text="⋈≈" FontSize="12" HorizontalAlignment="Center" Foreground="#64B5F6"/>
+                                                <TextBlock Text="Near" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Width="48" Height="56" Background="Transparent" BorderThickness="0"
+                                                Click="Heatmap_Click" ToolTip.Tip="Heatmap KDE lite">
+                                            <StackPanel Spacing="1">
+                                                <TextBlock Text="♨" FontSize="14" HorizontalAlignment="Center" Foreground="#EF5350"/>
+                                                <TextBlock Text="Heat" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Width="48" Height="56" Background="Transparent" BorderThickness="0"
+                                                Click="Tpi_Click" ToolTip.Tip="TPI / Roughness z DEM">
+                                            <StackPanel Spacing="1">
+                                                <TextBlock Text="≈H" FontSize="12" HorizontalAlignment="Center" Foreground="#A1887F"/>
+                                                <TextBlock Text="TPI" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Rings" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <TextBox Width="70" FontSize="10" Text="{Binding MultiRingDistances}"/>
+                                        <TextBlock Text="Grid" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.1" Maximum="100000" Increment="1"
+                                                       FormatString="0.#" Value="{Binding WrapUpGridCellMeters}"/>
+                                        <TextBlock Text="Heat r" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.1" Maximum="100000" Increment="1"
+                                                       FormatString="0.#" Value="{Binding HeatmapRadiusMeters}"/>
+                                        <TextBlock Text="Along" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="100000" Increment="1"
+                                                       FormatString="0.##" Value="{Binding PointsAlongStepMeters}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Geoprocessing / Vector" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Geoprocessing / Vector + Wrap-up" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

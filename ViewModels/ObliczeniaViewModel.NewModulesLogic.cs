@@ -599,7 +599,28 @@ public partial class ObliczeniaViewModel
         }
         else if (IsFormatyLandXml)
         {
-            SurveyFormatExchange.ExportLandXmlLite(filePath, Points.ToList());
+            List<(string Number, IReadOnlyList<(double X, double Y)> Ring)>? parcels = null;
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(_projectPath))
+                {
+                    var drawing = Services.Drawing.DrawingDocumentStore.LoadFromProject(_projectPath);
+                    parcels = drawing.Parcels
+                        .Where(p => p.Vertices.Count >= 3)
+                        .Select(p => (
+                            p.Number ?? "",
+                            (IReadOnlyList<(double X, double Y)>)p.Vertices
+                                .Select(v => (v.X, v.Y)).ToList()))
+                        .ToList();
+                    if (parcels.Count == 0) parcels = null;
+                }
+            }
+            catch
+            {
+                parcels = null;
+            }
+
+            SurveyFormatExchange.ExportLandXmlLite(filePath, Points.ToList(), parcels: parcels);
         }
         else if (IsFormatyConfigurable)
         {

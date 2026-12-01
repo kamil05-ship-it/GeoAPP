@@ -114,6 +114,32 @@ public static class SpatialOverlayService
         return Finish(entities, rows, "Różnica", nameIn, nameOv);
     }
 
+    /// <summary>Symmetrical difference (A Δ B) — jak QGIS Symmetrical difference.</summary>
+    public static OverlayResult SymmetricalDifference(
+        DrawingDocument document,
+        string layerAId,
+        string layerBId,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        AnalysisGeometry.EnsureGdal();
+        using Geometry? a = AnalysisGeometry.CollectLayerGeometries(document, layerAId, projectPoints);
+        using Geometry? b = AnalysisGeometry.CollectLayerGeometries(document, layerBId, projectPoints);
+        if (a is null)
+            throw new InvalidOperationException("Warstwa A nie zawiera geometrii.");
+        if (b is null)
+            throw new InvalidOperationException("Warstwa B nie zawiera geometrii.");
+
+        string nameA = document.FindLayer(layerAId)?.Name ?? layerAId;
+        string nameB = document.FindLayer(layerBId)?.Name ?? layerBId;
+
+        using Geometry? sym = a.SymmetricDifference(b);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        AppendPolygonResults(sym, resultLayerId, "SymDifference", $"{nameA} Δ {nameB}", "Sym. różnica", entities, rows);
+        return Finish(entities, rows, "Sym. różnica", nameA, nameB);
+    }
+
     private static OverlayResult RunPairwise(
         DrawingDocument document,
         string inputLayerId,
