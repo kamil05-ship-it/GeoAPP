@@ -153,9 +153,9 @@ if (AiModelingProposer.ToSolid(first) is { } aiSolid)
     BimLiteStore.Save(prj, bim);
 }
 
-// 9) CAD/MS overnight catalog (20)
-if (CadMsToolCatalog.Count != 20)
-    throw new Exception($"Expected 20 CAD/MS tools, got {CadMsToolCatalog.Count}");
+// 9) CAD/MS overnight catalog (24 = Fala B 20 + Fala C 4)
+if (CadMsToolCatalog.Count != 24)
+    throw new Exception($"Expected 24 CAD/MS tools, got {CadMsToolCatalog.Count}");
 var cadMs = new CadMsModel { Name = "smoke-cad-ms" };
 var drawingMs = DrawingDocument.CreateDefault();
 var msResults = CadMsToolkit.RunCatalogSmoke(cadMs, drawingMs, loaded, points);
@@ -163,15 +163,15 @@ int okMs = msResults.Count(r => r.Ok);
 Log($"CAD/MS tools: {okMs}/{msResults.Count}");
 foreach (var fail in msResults.Where(r => !r.Ok))
     Log($"  FAIL {(int)fail.Id} {fail.Id}: {fail.Message}");
-if (okMs < 18)
-    throw new Exception($"Too many CAD/MS tool failures: {okMs}/20");
+if (okMs < 22)
+    throw new Exception($"Too many CAD/MS tool failures: {okMs}/24");
 CadMsStore.Save(prj, cadMs);
 var msReload = CadMsStore.Read(prj);
 if (msReload.Solids.Count == 0 && msReload.Stations.Count == 0)
     throw new Exception("CAD/MS archive empty");
-Log($"CAD/MS archive: solids={msReload.Solids.Count} stations={msReload.Stations.Count} XS={msReload.CrossSections.Count}");
+Log($"CAD/MS archive: solids={msReload.Solids.Count} stations={msReload.Stations.Count} XS={msReload.CrossSections.Count} UCS={msReload.SavedUcs.Count} xref={msReload.References.Count}");
 
-Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30 + AI + as-built 30 + CAD/MS 20)");
+Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30 + AI + as-built 30 + CAD/MS 24)");
 
 // 10) Extrude solid (Revit-lite P0)
 var footprint = new List<MapVertex> { new(0, 0), new(10, 0), new(10, 8), new(0, 8) };
@@ -182,4 +182,4 @@ if (solid.Model.Triangles.Count < 10 || solid.VolumeM3 < 200)
 SurfaceModelStore.Save(prj, solid.Model);
 Log("Extrude solid OK");
 
-Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30 + CAD/MS 20 + Extrude)");
+Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30 + CAD/MS 24 + Extrude)");

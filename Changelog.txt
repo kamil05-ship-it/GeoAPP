@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.26:
+• Analizy overnight Fala C (QGIS-parity): Densify by count, Rectangularize (AABB), Delete holes, Keep N largest, Sample raster batch
+• Modelowanie CAD/MS Fala C (+4 → 24): LOFT lite, HELIX, UCS save/restore, Reference attach (xref lite)
+• UI Analizy: DenN · Rect · Holes · KeepN · SmplH + parametry DenN/KeepN; Smoke MS 24
+• Smoke: AnalysisSmoke OVERNIGHT Fala A+C; ModelingSmoke CAD/MS 24/24
+
 Nowości w wersji 0.7.25:
 • Modelowanie CAD/MS/Revit overnight (20 narzędzi ≠ AsBuilt/ExtraCad): Fence CLIP/COPY, Fillet/Chamfer, BREAK, ARRAY polar/path
 • Konstrukcja ⊥/∥, BOX/CYLINDER/CONE, rura z osi, stacje alignment, przekrój z osi, Spot N/E/H, ACS, DROP, symbologia level, STRETCH

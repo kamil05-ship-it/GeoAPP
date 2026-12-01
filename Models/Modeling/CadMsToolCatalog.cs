@@ -27,7 +27,12 @@ public enum CadMsToolId
     AcsLite = 17,
     DropComplex = 18,
     LevelSymbology = 19,
-    StretchLite = 20
+    StretchLite = 20,
+    // Fala C
+    LoftLite = 21,
+    Helix = 22,
+    UcsSaveRestore = 23,
+    ReferenceAttachLite = 24
 }
 
 public static class CadMsToolCatalog
@@ -55,7 +60,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.AcsLite, "ACS lokalny", "MicroStation", "układ pomocniczy"),
         new(CadMsToolId.DropComplex, "DROP kompleks", "MicroStation", "rozbicie złożenia"),
         new(CadMsToolId.LevelSymbology, "Symbologia level", "MicroStation", "kolor/waga warstwy"),
-        new(CadMsToolId.StretchLite, "STRETCH lite", "AutoCAD", "rozciąganie wierzchołków")
+        new(CadMsToolId.StretchLite, "STRETCH lite", "AutoCAD", "rozciąganie wierzchołków"),
+        new(CadMsToolId.LoftLite, "LOFT lite", "AutoCAD/Revit", "loft między profilami"),
+        new(CadMsToolId.Helix, "HELIX", "AutoCAD", "spirala 3D lite"),
+        new(CadMsToolId.UcsSaveRestore, "UCS save/restore", "AutoCAD", "zapis/przywróć UCS"),
+        new(CadMsToolId.ReferenceAttachLite, "Reference attach", "MicroStation", "podkład / xref lite")
     ];
 
     public static int Count => All.Count;

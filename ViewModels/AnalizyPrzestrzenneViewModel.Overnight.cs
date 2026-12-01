@@ -43,6 +43,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _affineScale, Math.Max(1e-6, value));
     }
 
+    private int _densifyByCountN = 2;
+    public int DensifyByCountN
+    {
+        get => _densifyByCountN;
+        set => SetProperty(ref _densifyByCountN, Math.Max(1, value));
+    }
+
+    private int _keepNLargest = 3;
+    public int KeepNLargest
+    {
+        get => _keepNLargest;
+        set => SetProperty(ref _keepNLargest, Math.Max(1, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -235,6 +249,86 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Odwróć linie: {ex.Message}"; }
+    }
+
+    public void RunDensifyByCount()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do densify by count."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Densify N", GeoprocessingOp.Buffer);
+            result.Name = "Densify by count";
+            var r = OvernightQgisService.DensifyByCount(Document, InputLayer.Id, DensifyByCountN, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Densify by count: {ex.Message}"; }
+    }
+
+    public void RunRectangularize()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do rectangularize."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Rectangularize", GeoprocessingOp.Union);
+            result.Name = "Rectangularize";
+            var r = OvernightQgisService.Rectangularize(Document, InputLayer.Id, result.Id, ProjectPoints.ToList());
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Rectangularize: {ex.Message}"; }
+    }
+
+    public void RunDeleteHoles()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę poligonów (delete holes)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Bez dziur", GeoprocessingOp.Union);
+            result.Name = "Delete holes";
+            var r = OvernightQgisService.DeleteHoles(Document, InputLayer.Id, result.Id, ProjectPoints.ToList());
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Delete holes: {ex.Message}"; }
+    }
+
+    public void RunKeepNLargest()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę poligonów (keep N largest)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "N largest", GeoprocessingOp.Union);
+            result.Name = $"Keep {KeepNLargest} largest";
+            var r = OvernightQgisService.KeepNLargest(
+                Document, InputLayer.Id, KeepNLargest, result.Id, ProjectPoints.ToList());
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Keep N largest: {ex.Message}"; }
+    }
+
+    public void RunSampleRasterBatch()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do sample raster."; return; }
+            HeightGrid? dem = _lastDem;
+            if (dem is null)
+            {
+                if (ProjectPoints.Count < 3)
+                {
+                    StatusMessage = "Sample raster: zbuduj DEM lub wczytaj punkty z H.";
+                    return;
+                }
+
+                dem = DemHeightService.BuildIdwGrid(ProjectPoints.ToList(), cellSizeMeters: 2);
+                _lastDem = dem;
+            }
+
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Raster sample", GeoprocessingOp.Buffer);
+            result.Name = "Sample raster batch";
+            var r = OvernightQgisService.SampleRasterBatch(
+                Document, InputLayer.Id, dem, result.Id, ProjectPoints.ToList());
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Sample raster batch: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

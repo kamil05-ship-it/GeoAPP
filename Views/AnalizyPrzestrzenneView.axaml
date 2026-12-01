@@ -817,6 +817,41 @@
                                         <TextBlock Text="Rev" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="DensifyN_Click" ToolTip.Tip="Densify by count — dodaj N wierzchołków na odcinek">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⋯+" FontSize="14" HorizontalAlignment="Center" Foreground="#4DB6AC"/>
+                                        <TextBlock Text="DenN" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Rectangularize_Click" ToolTip.Tip="Rectangularize — AABB / prostokąt opisany">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="▭□" FontSize="12" HorizontalAlignment="Center" Foreground="#FF8A65"/>
+                                        <TextBlock Text="Rect" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="DeleteHoles_Click" ToolTip.Tip="Delete holes — usuń dziury poligonów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="◎" FontSize="16" HorizontalAlignment="Center" Foreground="#AED581"/>
+                                        <TextBlock Text="Holes" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="KeepN_Click" ToolTip.Tip="Keep N largest — zachowaj N największych poligonów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="N↑" FontSize="14" HorizontalAlignment="Center" Foreground="#FFD54F"/>
+                                        <TextBlock Text="KeepN" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SampleRaster_Click" ToolTip.Tip="Sample raster values (batch) — H z DEM na wierzchołkach">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="▮H" FontSize="12" HorizontalAlignment="Center" Foreground="#81D4FA"/>
+                                        <TextBlock Text="SmplH" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -838,9 +873,17 @@
                                         <NumericUpDown Width="56" Minimum="0.000001" Maximum="1000" Increment="0.1"
                                                        FormatString="0.###" Value="{Binding AffineScale}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="DenN" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="1" Maximum="100" Increment="1"
+                                                       FormatString="0" Value="{Binding DensifyByCountN}"/>
+                                        <TextBlock Text="KeepN" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="1" Maximum="1000" Increment="1"
+                                                       FormatString="0" Value="{Binding KeepNLargest}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS-parity" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS-parity + Fala C" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

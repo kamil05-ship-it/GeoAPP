@@ -946,4 +946,56 @@ var tri = OvernightQgisService.ComputeTri(triDem);
 Assert(tri.Tri.MaxH >= tri.Tri.MinH, "TRI range");
 Assert(tri.Tri.MaxH > 0, "TRI has relief");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED");
+// Fala C
+DrawingLayer denNOut = AnalysisResultStore.EnsureResultLayer(onDoc, "DenN", GeoprocessingOp.Buffer);
+var denN = OvernightQgisService.DensifyByCount(onDoc, onSketch.Id, 2, denNOut.Id);
+Assert(denN.Entities.Count >= 1, "densify by count");
+Assert(denN.Entities.Any(e => e.Vertices.Count > 2), "densify added vertices");
+
+DrawingLayer rectOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Rect", GeoprocessingOp.Union);
+var rect = OvernightQgisService.Rectangularize(onDoc, onSketch.Id, rectOut.Id);
+Assert(rect.Entities.Count >= 1, "rectangularize");
+
+DrawingLayer holesSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "HolesSrc", GeoprocessingOp.Union);
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = holesSrc.Id,
+    Kind = DrawingEntityKind.Polygon,
+    Text = "with-hole-outer",
+    Vertices = [new MapVertex(0, 0), new MapVertex(20, 0), new MapVertex(20, 20), new MapVertex(0, 20)]
+});
+DrawingLayer holesOut = AnalysisResultStore.EnsureResultLayer(onDoc, "HolesOut", GeoprocessingOp.Union);
+var holes = OvernightQgisService.DeleteHoles(onDoc, holesSrc.Id, holesOut.Id);
+Assert(holes.Entities.Count >= 1, "delete holes");
+
+DrawingLayer keepSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "KeepSrc", GeoprocessingOp.Union);
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = keepSrc.Id,
+    Kind = DrawingEntityKind.Polygon,
+    Text = "big",
+    Vertices = [new MapVertex(0, 0), new MapVertex(30, 0), new MapVertex(30, 20), new MapVertex(0, 20)]
+});
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = keepSrc.Id,
+    Kind = DrawingEntityKind.Polygon,
+    Text = "small",
+    Vertices = [new MapVertex(40, 0), new MapVertex(45, 0), new MapVertex(45, 5), new MapVertex(40, 5)]
+});
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = keepSrc.Id,
+    Kind = DrawingEntityKind.Polygon,
+    Text = "mid",
+    Vertices = [new MapVertex(50, 0), new MapVertex(60, 0), new MapVertex(60, 10), new MapVertex(50, 10)]
+});
+DrawingLayer keepOut = AnalysisResultStore.EnsureResultLayer(onDoc, "KeepOut", GeoprocessingOp.Union);
+var keep = OvernightQgisService.KeepNLargest(onDoc, keepSrc.Id, 2, keepOut.Id);
+Assert(keep.Entities.Count == 2, $"keep n largest count={keep.Entities.Count}");
+
+DrawingLayer smplOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Smpl", GeoprocessingOp.Buffer);
+var smpl = OvernightQgisService.SampleRasterBatch(onDoc, onSketch.Id, triDem, smplOut.Id);
+Assert(smpl.Entities.Count >= 1, $"sample raster batch={smpl.Entities.Count}");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A+C)");

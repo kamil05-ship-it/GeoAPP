@@ -210,6 +210,11 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void LineX_Click(object? sender, RoutedEventArgs e) => Vm?.RunLineIntersections();
     private void Boundary_Click(object? sender, RoutedEventArgs e) => Vm?.RunBoundary();
     private void ReverseL_Click(object? sender, RoutedEventArgs e) => Vm?.RunReverseLines();
+    private void DensifyN_Click(object? sender, RoutedEventArgs e) => Vm?.RunDensifyByCount();
+    private void Rectangularize_Click(object? sender, RoutedEventArgs e) => Vm?.RunRectangularize();
+    private void DeleteHoles_Click(object? sender, RoutedEventArgs e) => Vm?.RunDeleteHoles();
+    private void KeepN_Click(object? sender, RoutedEventArgs e) => Vm?.RunKeepNLargest();
+    private void SampleRaster_Click(object? sender, RoutedEventArgs e) => Vm?.RunSampleRasterBatch();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

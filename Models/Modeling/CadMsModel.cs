@@ -20,10 +20,22 @@ public sealed class CadMsModel
     public List<CadMsCrossSection> CrossSections { get; set; } = new();
     public List<CadMsSpot> Spots { get; set; } = new();
     public CadMsAcs? Acs { get; set; }
+    public List<CadMsAcs> SavedUcs { get; set; } = new();
+    public List<CadMsReference> References { get; set; } = new();
     public List<CadMsLevelStyle> LevelStyles { get; set; } = new();
     public List<string> DroppedComplexIds { get; set; } = new();
     public string LastTool { get; set; } = "";
     public string Notes { get; set; } = "";
+}
+
+public sealed class CadMsReference
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = "REF";
+    public MapVertex Origin { get; set; } = new();
+    public double RotationDeg { get; set; }
+    public int EntityCount { get; set; }
+    public List<string> EntityIds { get; set; } = new();
 }
 
 public sealed class CadMsStation

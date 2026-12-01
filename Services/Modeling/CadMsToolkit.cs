@@ -55,6 +55,10 @@ public static class CadMsToolkit
             CadMsToolId.DropComplex => DropComplex(cad, drawing),
             CadMsToolId.LevelSymbology => LevelSymbology(cad, drawing),
             CadMsToolId.StretchLite => StretchLite(cad, drawing),
+            CadMsToolId.LoftLite => LoftLite(cad, drawing),
+            CadMsToolId.Helix => Helix(cad, drawing),
+            CadMsToolId.UcsSaveRestore => UcsSaveRestore(cad, points),
+            CadMsToolId.ReferenceAttachLite => ReferenceAttachLite(cad, drawing),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -646,6 +650,173 @@ public static class CadMsToolkit
         }
 
         return Ok(CadMsToolId.StretchLite, $"STRETCH: przesunięto {moved} wierzchołków (Δ={dx},{dy}).");
+    }
+
+    // ── Fala C ─────────────────────────────────────────────────────────────
+
+    private static ToolResult LoftLite(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        var polys = drawing.Entities
+            .Where(e => (e.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle) && e.Vertices.Count >= 3)
+            .Take(2)
+            .ToList();
+        if (polys.Count < 1)
+            return Fail(CadMsToolId.LoftLite, "Brak profilu (poligon) do loft.");
+
+        List<MapVertex> bottom = polys[0].Vertices.Select(v => v.Clone()).ToList();
+        List<MapVertex> top = polys.Count > 1
+            ? polys[1].Vertices.Select(v => v.Clone()).ToList()
+            : bottom.Select(v => new MapVertex(v.X * 0.7 + 2, v.Y * 0.7 + 1)).ToList();
+
+        int n = Math.Min(bottom.Count, top.Count);
+        var mid = new List<MapVertex>(n);
+        for (int i = 0; i < n; i++)
+            mid.Add(new MapVertex((bottom[i].X + top[i].X) * 0.5, (bottom[i].Y + top[i].Y) * 0.5));
+
+        double a0 = DrawingGeometry.PolygonArea(bottom);
+        double a1 = DrawingGeometry.PolygonArea(top);
+        const double h = 4.0;
+        double vol = (a0 + a1) * 0.5 * h;
+        var loft = new ExtraCadSolid
+        {
+            Name = "Loft",
+            Kind = "loft",
+            Footprint = mid,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = vol,
+            Attributes =
+            {
+                ["cadms"] = "LoftLite",
+                ["profiles"] = polys.Count.ToString(Inv),
+                ["a0"] = a0.ToString("F3", Inv),
+                ["a1"] = a1.ToString("F3", Inv)
+            }
+        };
+        cad.Solids.Add(loft);
+        drawing.Entities.Add(new DrawingEntity
+        {
+            Kind = DrawingEntityKind.Polygon,
+            LayerId = drawing.ActiveLayerId,
+            Vertices = mid,
+            Text = "LOFT mid",
+            ObjectCode = "CADMS_LOFT",
+            Attributes = { ["cadms"] = "LoftLite" }
+        });
+        return Ok(CadMsToolId.LoftLite, $"LOFT: V≈{vol:F2} m³ (H={h:F1} m, profile={polys.Count}).", loft);
+    }
+
+    private static ToolResult Helix(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        MapVertex c = drawing.Entities.FirstOrDefault(e => e.Vertices.Count > 0)?.Vertices[0]
+                      ?? new MapVertex(10, 10);
+        const double r0 = 4, r1 = 1.5, turns = 3, rise = 6;
+        const int segs = 48;
+        var helix = new List<MapVertex>(segs + 1);
+        for (int i = 0; i <= segs; i++)
+        {
+            double t = (double)i / segs;
+            double a = t * turns * 2 * Math.PI;
+            double r = r0 + (r1 - r0) * t;
+            helix.Add(new MapVertex(c.X + r * Math.Cos(a), c.Y + r * Math.Sin(a)));
+        }
+
+        drawing.Entities.Add(new DrawingEntity
+        {
+            Kind = DrawingEntityKind.Polyline,
+            LayerId = drawing.ActiveLayerId,
+            Vertices = helix,
+            Text = "HELIX",
+            ObjectCode = "CADMS_HELIX",
+            Attributes =
+            {
+                ["cadms"] = "Helix",
+                ["turns"] = turns.ToString(Inv),
+                ["rise_m"] = rise.ToString("F2", Inv),
+                ["r0"] = r0.ToString("F2", Inv),
+                ["r1"] = r1.ToString("F2", Inv)
+            }
+        });
+        cad.Notes = (cad.Notes + $" | HELIX turns={turns} rise={rise}m").Trim(' ', '|');
+        return Ok(CadMsToolId.Helix, $"HELIX: {helix.Count} vt, {turns} obr., rise={rise:F1} m.");
+    }
+
+    private static ToolResult UcsSaveRestore(CadMsModel cad, IReadOnlyList<SurveyPoint>? points)
+    {
+        if (cad.Acs is null)
+        {
+            MapVertex origin = new(0, 0);
+            if (points is { Count: > 0 } &&
+                double.TryParse(points[0].X.Replace(',', '.'), NumberStyles.Float, Inv, out double x) &&
+                double.TryParse(points[0].Y.Replace(',', '.'), NumberStyles.Float, Inv, out double y))
+                origin = new MapVertex(x, y);
+            cad.Acs = new CadMsAcs { Name = "ACS1", Origin = origin, AngleDeg = 15 };
+        }
+
+        // Save current
+        cad.SavedUcs.Add(new CadMsAcs
+        {
+            Name = cad.Acs.Name + "_saved",
+            Origin = cad.Acs.Origin.Clone(),
+            AngleDeg = cad.Acs.AngleDeg
+        });
+
+        // Rotate ACS slightly then restore last saved as active
+        cad.Acs.AngleDeg = (cad.Acs.AngleDeg + 30) % 360;
+        CadMsAcs restored = cad.SavedUcs[^1];
+        cad.Acs = new CadMsAcs
+        {
+            Name = restored.Name.Replace("_saved", "_restored"),
+            Origin = restored.Origin.Clone(),
+            AngleDeg = restored.AngleDeg
+        };
+        return Ok(CadMsToolId.UcsSaveRestore,
+            $"UCS: zapisano={cad.SavedUcs.Count}, aktywny={cad.Acs.Name} θ={cad.Acs.AngleDeg:F1}°.");
+    }
+
+    private static ToolResult ReferenceAttachLite(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        var source = drawing.Entities
+            .Where(e => e.Vertices.Count >= 1)
+            .Take(3)
+            .ToList();
+        if (source.Count == 0)
+            return Fail(CadMsToolId.ReferenceAttachLite, "Brak obiektów do podkładu.");
+
+        var xrefIds = new List<string>();
+        const double ox = 50, oy = 0;
+        foreach (DrawingEntity src in source)
+        {
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.Vertices = src.Vertices
+                .Select(v => new MapVertex(v.X + ox, v.Y + oy))
+                .ToList();
+            clone.ObjectCode = "CADMS_XREF";
+            clone.Attributes["cadms"] = "ReferenceAttach";
+            clone.Attributes["xref"] = "1";
+            drawing.Entities.Add(clone);
+            xrefIds.Add(clone.Id);
+        }
+
+        var reference = new CadMsReference
+        {
+            Name = $"REF{cad.References.Count + 1}",
+            Origin = new MapVertex(ox, oy),
+            RotationDeg = 0,
+            EntityCount = xrefIds.Count,
+            EntityIds = xrefIds
+        };
+        cad.References.Add(reference);
+        return Ok(CadMsToolId.ReferenceAttachLite,
+            $"Reference attach: „{reference.Name}” entities={reference.EntityCount} @ ({ox},{oy}).",
+            reference);
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

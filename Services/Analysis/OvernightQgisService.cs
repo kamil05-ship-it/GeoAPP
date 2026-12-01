@@ -777,6 +777,357 @@ public static class OvernightQgisService
         return new ToolboxResult(entities, rows, summary);
     }
 
+    // ── Fala C: 13. Densify by count ───────────────────────────────────────
+
+    public static ToolboxResult DensifyByCount(
+        DrawingDocument document,
+        string sourceLayerId,
+        int verticesPerSegment,
+        string resultLayerId)
+    {
+        if (verticesPerSegment < 1)
+            throw new ArgumentOutOfRangeException(nameof(verticesPerSegment), "Liczba wierzchołków ≥ 1.");
+
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count < 2) continue;
+            bool closed = src.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle;
+            List<MapVertex> densified = DensifyVerticesByCount(src.Vertices, verticesPerSegment, closed);
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = densified;
+            clone.Attributes["analysis"] = "DensifyByCount";
+            clone.Attributes["n_per_seg"] = verticesPerSegment.ToString(Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "DensifyByCount",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = densified.Count.ToString(Inv),
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = densified.Count
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Densify by count: brak geometrii na „{sourceName}”."
+            : $"Densify by count (+{verticesPerSegment}/odcinek): {entities.Count} obiekt(ów) z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── Fala C: 14. Rectangularize ─────────────────────────────────────────
+
+    public static ToolboxResult Rectangularize(
+        DrawingDocument document,
+        string sourceLayerId,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        AnalysisGeometry.EnsureGdal();
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach ((string label, Geometry geom) in AnalysisGeometry.EnumerateLayerFeatures(
+                     document, sourceLayerId, projectPoints))
+        {
+            using (geom)
+            {
+                wkbGeometryType t = Flatten(geom.GetGeometryType());
+                if (t is not (wkbGeometryType.wkbPolygon or wkbGeometryType.wkbMultiPolygon
+                    or wkbGeometryType.wkbLineString or wkbGeometryType.wkbMultiLineString
+                    or wkbGeometryType.wkbPoint or wkbGeometryType.wkbMultiPoint))
+                    continue;
+
+                List<MapVertex> pts = CollectVertices(geom);
+                if (pts.Count < 2) continue;
+                if (!DrawingGeometry.TryGetExtent(pts, out double minX, out double minY, out double maxX, out double maxY))
+                    continue;
+
+                List<MapVertex> rect =
+                [
+                    new MapVertex(minX, minY),
+                    new MapVertex(maxX, minY),
+                    new MapVertex(maxX, maxY),
+                    new MapVertex(minX, maxY)
+                ];
+                double area = DrawingGeometry.PolygonArea(rect);
+                var e = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Polygon,
+                    Vertices = rect,
+                    Text = label,
+                    ObjectCode = "RECTANGULARIZE",
+                    Attributes =
+                    {
+                        ["analysis"] = "Rectangularize",
+                        ["source"] = label,
+                        ["area_m2"] = area.ToString("F3", Inv),
+                        ["w_m"] = (maxX - minX).ToString("F3", Inv),
+                        ["h_m"] = (maxY - minY).ToString("F3", Inv)
+                    }
+                };
+                entities.Add(e);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "Rectangularize",
+                    Name = label,
+                    Value = area.ToString("F3", Inv),
+                    Unit = "m²",
+                    EntityId = e.Id,
+                    NumericValue = area
+                });
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? $"Rectangularize: brak geometrii na „{sourceName}”."
+            : $"Rectangularize (AABB): {entities.Count} prostokąt(ów) z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── Fala C: 15. Delete holes ───────────────────────────────────────────
+
+    public static ToolboxResult DeleteHoles(
+        DrawingDocument document,
+        string sourceLayerId,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        AnalysisGeometry.EnsureGdal();
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int removed = 0;
+
+        foreach ((string label, Geometry geom) in AnalysisGeometry.EnumerateLayerFeatures(
+                     document, sourceLayerId, projectPoints))
+        {
+            using (geom)
+            {
+                wkbGeometryType t = Flatten(geom.GetGeometryType());
+                if (t is wkbGeometryType.wkbPolygon)
+                {
+                    int rings = geom.GetGeometryCount();
+                    if (rings > 1) removed += rings - 1;
+                    Geometry? outer = geom.GetGeometryRef(0);
+                    if (outer is null) continue;
+                    using var poly = new Geometry(wkbGeometryType.wkbPolygon);
+                    using Geometry outerClone = outer.Clone();
+                    poly.AddGeometry(outerClone);
+                    foreach (DrawingEntity e in AnalysisGeometry.ToPolygonEntities(
+                                 poly, resultLayerId, "DeleteHoles", label))
+                    {
+                        entities.Add(e);
+                        double area = DrawingGeometry.PolygonArea(e.Vertices);
+                        rows.Add(new AnalysisResultRow
+                        {
+                            Category = "DeleteHoles",
+                            Name = label,
+                            Value = area.ToString("F3", Inv),
+                            Unit = "m²",
+                            EntityId = e.Id,
+                            NumericValue = area,
+                            Details = rings > 1 ? $"usunięto dziur={rings - 1}" : "bez dziur"
+                        });
+                    }
+                }
+                else if (t is wkbGeometryType.wkbMultiPolygon)
+                {
+                    for (int i = 0; i < geom.GetGeometryCount(); i++)
+                    {
+                        Geometry? part = geom.GetGeometryRef(i);
+                        if (part is null) continue;
+                        int rings = part.GetGeometryCount();
+                        if (rings > 1) removed += rings - 1;
+                        Geometry? outer = part.GetGeometryRef(0);
+                        if (outer is null) continue;
+                        using var poly = new Geometry(wkbGeometryType.wkbPolygon);
+                        using Geometry outerClone = outer.Clone();
+                        poly.AddGeometry(outerClone);
+                        foreach (DrawingEntity e in AnalysisGeometry.ToPolygonEntities(
+                                     poly, resultLayerId, "DeleteHoles", $"{label}:{i + 1}"))
+                        {
+                            entities.Add(e);
+                            double area = DrawingGeometry.PolygonArea(e.Vertices);
+                            rows.Add(new AnalysisResultRow
+                            {
+                                Category = "DeleteHoles",
+                                Name = $"{label}:{i + 1}",
+                                Value = area.ToString("F3", Inv),
+                                Unit = "m²",
+                                EntityId = e.Id,
+                                NumericValue = area
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? $"Delete holes: brak poligonów na „{sourceName}”."
+            : $"Delete holes: {entities.Count} poligon(ów), usunięto dziur={removed} („{sourceName}”).";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── Fala C: 16. Keep N largest ─────────────────────────────────────────
+
+    public static ToolboxResult KeepNLargest(
+        DrawingDocument document,
+        string sourceLayerId,
+        int n,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        if (n < 1)
+            throw new ArgumentOutOfRangeException(nameof(n), "N ≥ 1.");
+
+        AnalysisGeometry.EnsureGdal();
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var scored = new List<(double Area, DrawingEntity Entity, AnalysisResultRow Row)>();
+
+        foreach ((string label, Geometry geom) in AnalysisGeometry.EnumerateLayerFeatures(
+                     document, sourceLayerId, projectPoints))
+        {
+            using (geom)
+            {
+                foreach (DrawingEntity e in AnalysisGeometry.ToPolygonEntities(
+                             geom, resultLayerId, "KeepNLargest", label))
+                {
+                    double area = DrawingGeometry.PolygonArea(e.Vertices);
+                    scored.Add((area, e, new AnalysisResultRow
+                    {
+                        Category = "KeepNLargest",
+                        Name = label,
+                        Value = area.ToString("F3", Inv),
+                        Unit = "m²",
+                        EntityId = e.Id,
+                        NumericValue = area
+                    }));
+                }
+            }
+        }
+
+        var kept = scored.OrderByDescending(s => s.Area).Take(n).ToList();
+        var entities = kept.Select(k => k.Entity).ToList();
+        var rows = kept.Select(k => k.Row).ToList();
+        string summary = entities.Count == 0
+            ? $"Keep N largest: brak poligonów na „{sourceName}”."
+            : $"Keep {n} largest: zachowano {entities.Count}/{scored.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    // ── Fala C: 17. Sample raster values (batch) ───────────────────────────
+
+    public static ToolboxResult SampleRasterBatch(
+        DrawingDocument document,
+        string sourceLayerId,
+        HeightGrid dem,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int miss = 0;
+
+        void AddSample(string label, MapVertex v)
+        {
+            if (!dem.TrySample(v.X, v.Y, out double h) || !double.IsFinite(h))
+            {
+                miss++;
+                return;
+            }
+
+            var e = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [v.Clone()],
+                Text = label,
+                ObjectCode = "RASTER_SAMPLE",
+                Attributes =
+                {
+                    ["analysis"] = "SampleRasterBatch",
+                    ["H"] = h.ToString("F3", Inv),
+                    ["source"] = label
+                }
+            };
+            entities.Add(e);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "SampleRasterBatch",
+                Name = label,
+                Value = h.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = e.Id,
+                NumericValue = h,
+                Details = $"X={v.X:F3}; Y={v.Y:F3}"
+            });
+        }
+
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            string baseLabel = string.IsNullOrWhiteSpace(src.Text) ? src.Kind.ToString() : src.Text;
+            if (src.Kind == DrawingEntityKind.Point && src.Vertices.Count >= 1)
+            {
+                AddSample(baseLabel, src.Vertices[0]);
+                continue;
+            }
+
+            for (int i = 0; i < src.Vertices.Count; i++)
+                AddSample($"{baseLabel}:{i + 1}", src.Vertices[i]);
+        }
+
+        DrawingLayer? layer = document.FindLayer(sourceLayerId);
+        if (layer?.IsProjectPointsLayer == true && projectPoints is not null)
+        {
+            foreach (SurveyPoint sp in projectPoints)
+            {
+                if (!SpatialAnalysisEngine.TryParsePoint(sp, out MapVertex v)) continue;
+                AddSample(sp.Number, v);
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? $"Sample raster batch: brak próbek z „{sourceName}” (miss={miss})."
+            : $"Sample raster batch: {entities.Count} próbek z „{sourceName}” (miss={miss}).";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    private static List<MapVertex> DensifyVerticesByCount(
+        IReadOnlyList<MapVertex> vertices, int nPerSeg, bool closed)
+    {
+        var pts = vertices.Select(v => v.Clone()).ToList();
+        if (closed && pts.Count >= 3 && Dist(pts[0], pts[^1]) > 1e-9)
+            pts.Add(pts[0].Clone());
+
+        var result = new List<MapVertex>();
+        for (int i = 0; i + 1 < pts.Count; i++)
+        {
+            MapVertex a = pts[i], b = pts[i + 1];
+            result.Add(a.Clone());
+            for (int k = 1; k <= nPerSeg; k++)
+            {
+                double t = (double)k / (nPerSeg + 1);
+                result.Add(new MapVertex(a.X + t * (b.X - a.X), a.Y + t * (b.Y - a.Y)));
+            }
+        }
+
+        result.Add(pts[^1].Clone());
+        if (closed && result.Count >= 2 && Dist(result[0], result[^1]) <= 1e-9)
+            result.RemoveAt(result.Count - 1);
+        return result;
+    }
+
     // ── helpers ────────────────────────────────────────────────────────────
 
     private static void SplitLineFeature(
