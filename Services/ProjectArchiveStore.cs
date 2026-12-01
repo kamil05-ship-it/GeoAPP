@@ -227,6 +227,27 @@ public static class ProjectArchiveStore
         WriteArchive(projectPath, entries);
     }
 
+    public static ExtraCadModel ReadExtraCadModel(string projectPath)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        if (!entries.TryGetValue(ExtraCadStore.EntryName, out byte[]? content) || content.Length == 0)
+            return new ExtraCadModel();
+        return ExtraCadStore.Deserialize(content);
+    }
+
+    public static void SaveExtraCadModel(string projectPath, ExtraCadModel model)
+    {
+        if (string.IsNullOrWhiteSpace(projectPath) || !File.Exists(projectPath))
+            throw new FileNotFoundException("Brak otwartego pliku projektu (.prj).", projectPath);
+        if (string.IsNullOrWhiteSpace(model.Id))
+            model.Id = Guid.NewGuid().ToString("N");
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        entries[ExtraCadStore.EntryName] = ExtraCadStore.Serialize(model);
+        WriteArchive(projectPath, entries);
+    }
+
     public static EpochRegistry ReadEpochRegistry(string projectPath)
     {
         Dictionary<string, byte[]> entries = ReadEntries(projectPath);

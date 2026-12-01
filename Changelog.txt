@@ -1,3 +1,11 @@
+Nowości w wersji 0.7.6:
+• Krok 10: dodatkowe 30 narzędzi CAD/Revit as-built (poza pulą fazy 5) — ExtraCadToolkit / ExtraCadToolCatalog
+• Snap END/MID/INT/PERP/CEN/NEA, wymiary ALIGNED/LINEAR/ANGULAR/ORDINATE/CONTINUE + DIMSTYLE
+• Bryły REVOLVE/SWEEP/UNION/SUBTRACT/SLICE, OFFSET/SCALE/HATCH, LAYERSTATE/MATCHPROP/OFF-by-attr
+• Bloki redefine/ATTEDIT/BCOUNT, shared coords, floor plan, elevation, quantity takeoff lite
+• Archiwum modeling/extra-cad.json; UI Extra CAD w Modelowanie 3D; smoke ModelingSmoke 30/30
+
+
 Nowości w wersji 0.7.8:
 • Faza 8 — wymiana branżowa + BIM-lite deepen (IFC-lite / LandXML / DXF↔model)
 • Poziomy (IfcBuildingStorey), bryły extrude/wall/slab, rooms z poligonu, quantity schedule
