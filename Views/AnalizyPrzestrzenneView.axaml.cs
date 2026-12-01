@@ -150,6 +150,31 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void ClipRaster_Click(object? sender, RoutedEventArgs e) => Vm?.RunClipRasterToMask();
     private void DemQa_Click(object? sender, RoutedEventArgs e) => Vm?.RunDemQa();
 
+    private void Topology_Click(object? sender, RoutedEventArgs e) => Vm?.RunTopologyCheck();
+    private void Shortest_Click(object? sender, RoutedEventArgs e) => Vm?.RunShortestPath();
+    private void ServiceArea_Click(object? sender, RoutedEventArgs e) => Vm?.RunServiceArea();
+    private void BufAttr_Click(object? sender, RoutedEventArgs e) => Vm?.RunBufferByAttribute();
+    private void SplitField_Click(object? sender, RoutedEventArgs e) => Vm?.RunSplitByField();
+    private void SnapBatch_Click(object? sender, RoutedEventArgs e) => Vm?.RunSnapBatch();
+    private void StatsCat_Click(object? sender, RoutedEventArgs e) => Vm?.RunStatsByCategories();
+    private void Aggregate_Click(object? sender, RoutedEventArgs e) => Vm?.RunAggregateByField();
+    private void Offset_Click(object? sender, RoutedEventArgs e) => Vm?.RunOffsetLines();
+    private void Eliminate_Click(object? sender, RoutedEventArgs e) => Vm?.RunEliminate();
+    private void MeanXy_Click(object? sender, RoutedEventArgs e) => Vm?.RunMeanCoordinates();
+    private void RegularPts_Click(object? sender, RoutedEventArgs e) => Vm?.RunRegularPoints();
+    private void RandomPts_Click(object? sender, RoutedEventArgs e) => Vm?.RunRandomPoints();
+    private void Ombb_Click(object? sender, RoutedEventArgs e) => Vm?.RunOrientedBBox();
+    private void Concave_Click(object? sender, RoutedEventArgs e) => Vm?.RunConcaveHull();
+    private void Extend_Click(object? sender, RoutedEventArgs e) => Vm?.RunExtendShorten();
+    private void Explode_Click(object? sender, RoutedEventArgs e) => Vm?.RunExplodeLines();
+    private void Collect_Click(object? sender, RoutedEventArgs e) => Vm?.RunCollectLines();
+    private void MergeR_Click(object? sender, RoutedEventArgs e) => Vm?.RunMergeRasters();
+    private void ClipExt_Click(object? sender, RoutedEventArgs e) => Vm?.RunClipRasterExtent();
+    private void PixPts_Click(object? sender, RoutedEventArgs e) => Vm?.RunRasterPixelsToPoints();
+    private void RDeep_Click(object? sender, RoutedEventArgs e) => Vm?.RunRasterDeepCalc();
+    private void Ctr2Dem_Click(object? sender, RoutedEventArgs e) => Vm?.RunContoursToDem();
+    private void Dem2Ctr_Click(object? sender, RoutedEventArgs e) => Vm?.RunLabeledContoursFromDem();
+
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {
         if (Vm is null) return;

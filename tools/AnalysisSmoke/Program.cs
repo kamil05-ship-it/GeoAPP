@@ -393,3 +393,203 @@ Assert(!ParcelTopology.TryValidateParcelRing(
     [new MapVertex(0, 0), new MapVertex(10, 0), new MapVertex(0, 10), new MapVertex(10, 10)], out _),
     "bowtie rejected");
 Console.WriteLine("SIDED-BUFFER/POLES/TOPOLOGY SMOKE PASSED");
+
+// --- Faza 6 GIS deep (P1/P2 spoza #58/#60) ---
+var p6 = DrawingDocument.CreateDefault();
+DrawingLayer p6Sketch = p6.Layers.First(l => l.Name == "Szkic");
+DrawingLayer p6Parcels = p6.Layers.First(l =>
+    l.GeometryKind == DrawingGeometryKind.Area || l.Name.Contains("Dział", StringComparison.OrdinalIgnoreCase));
+
+p6.Entities.Add(new DrawingEntity
+{
+    LayerId = p6Sketch.Id,
+    Kind = DrawingEntityKind.Polygon,
+    Text = "A",
+    ObjectCode = "GRP1",
+    Vertices = [new MapVertex(0, 0), new MapVertex(10, 0), new MapVertex(10, 10), new MapVertex(0, 10)],
+    Attributes = { ["buffer_m"] = "2", ["code"] = "GRP1" }
+});
+p6.Entities.Add(new DrawingEntity
+{
+    LayerId = p6Sketch.Id,
+    Kind = DrawingEntityKind.Polygon,
+    Text = "B",
+    ObjectCode = "GRP1",
+    Vertices = [new MapVertex(8, 8), new MapVertex(18, 8), new MapVertex(18, 18), new MapVertex(8, 18)],
+    Attributes = { ["buffer_m"] = "1.5", ["code"] = "GRP1" }
+});
+p6.Entities.Add(new DrawingEntity
+{
+    LayerId = p6Sketch.Id,
+    Kind = DrawingEntityKind.Polygon,
+    Text = "tiny",
+    ObjectCode = "GRP2",
+    Vertices = [new MapVertex(10, 10), new MapVertex(10.5, 10), new MapVertex(10.5, 10.5), new MapVertex(10, 10.5)],
+    Attributes = { ["code"] = "GRP2" }
+});
+p6.Entities.Add(new DrawingEntity
+{
+    LayerId = p6Sketch.Id,
+    Kind = DrawingEntityKind.Polyline,
+    Text = "n1",
+    Vertices = [new MapVertex(0, 0), new MapVertex(10, 0), new MapVertex(10, 10)]
+});
+p6.Entities.Add(new DrawingEntity
+{
+    LayerId = p6Sketch.Id,
+    Kind = DrawingEntityKind.Polyline,
+    Text = "n2",
+    Vertices = [new MapVertex(10, 10), new MapVertex(20, 10), new MapVertex(20, 0)]
+});
+p6.Entities.Add(new DrawingEntity
+{
+    LayerId = p6Sketch.Id,
+    Kind = DrawingEntityKind.Point,
+    Text = "P",
+    Vertices = [new MapVertex(1, 1)],
+    Attributes = { ["code"] = "OSN" }
+});
+p6.Parcels.Add(new DrawingParcel
+{
+    LayerId = p6Parcels.Id,
+    Number = "ref",
+    Vertices = [new MapVertex(0, 0), new MapVertex(20, 0), new MapVertex(20, 20), new MapVertex(0, 20)]
+});
+
+DrawingLayer topoOut = AnalysisResultStore.EnsureResultLayer(p6, "Topo", GeoprocessingOp.Buffer);
+var topo = TopologyCheckerService.Run(
+    p6, p6Sketch.Id,
+    [TopologyCheckerService.Rule.MustBeValid, TopologyCheckerService.Rule.MustNotOverlap],
+    topoOut.Id);
+Assert(topo.ErrorCount >= 1, $"topology overlaps errors={topo.ErrorCount}");
+
+DrawingLayer pathOut = AnalysisResultStore.EnsureResultLayer(p6, "Path", GeoprocessingOp.Clip);
+var path = NetworkPathService.ShortestPath(
+    p6, p6Sketch.Id, new MapVertex(0, 0), new MapVertex(20, 0), pathOut.Id, snapToleranceMeters: 1);
+Assert(path.Entities.Count == 1, "shortest path entity");
+Assert(path.Rows[0].NumericValue is double plen && plen > 19, $"path length={path.Rows[0].NumericValue}");
+
+DrawingLayer areaOut = AnalysisResultStore.EnsureResultLayer(p6, "Svc", GeoprocessingOp.Buffer);
+var svc = NetworkPathService.ServiceArea(
+    p6, p6Sketch.Id, new MapVertex(0, 0), 25, areaOut.Id, snapToleranceMeters: 1);
+Assert(svc.Entities.Count >= 1, $"service area entities={svc.Entities.Count}");
+
+DrawingLayer bufAOut = AnalysisResultStore.EnsureResultLayer(p6, "BufA", GeoprocessingOp.Buffer);
+var bufA = Phase6AdvancedVectorService.BufferByAttribute(p6, p6Sketch.Id, "buffer_m", bufAOut.Id);
+Assert(bufA.Entities.Count >= 2, $"buffer-by-attr={bufA.Entities.Count}");
+
+DrawingLayer splitOut = AnalysisResultStore.EnsureResultLayer(p6, "Split", GeoprocessingOp.Union);
+var split = Phase6AdvancedVectorService.SplitByField(p6, p6Sketch.Id, "code", splitOut.Id);
+Assert(split.Rows.Count >= 2, $"split groups={split.Rows.Count}");
+
+DrawingLayer snapOut = AnalysisResultStore.EnsureResultLayer(p6, "Snap", GeoprocessingOp.Clip);
+var snapBatch = Phase6AdvancedVectorService.SnapGeometriesToLayer(
+    p6, p6Sketch.Id, p6Parcels.Id, 0.2, snapOut.Id);
+Assert(snapBatch.Entities.Count >= 1, "snap batch");
+
+var statsCat = Phase6AdvancedVectorService.StatisticsByCategories(p6, p6Sketch.Id, "code");
+Assert(statsCat.Count >= 1, "stats by categories");
+
+DrawingLayer aggOut = AnalysisResultStore.EnsureResultLayer(p6, "Agg", GeoprocessingOp.Union);
+var agg = Phase6AdvancedVectorService.AggregateByField(p6, p6Sketch.Id, "code", aggOut.Id);
+Assert(agg.Entities.Count >= 1, "aggregate");
+
+DrawingLayer offOut = AnalysisResultStore.EnsureResultLayer(p6, "Off", GeoprocessingOp.Buffer);
+var off = Phase6AdvancedVectorService.OffsetLines(p6, p6Sketch.Id, 1.0, offOut.Id);
+Assert(off.Entities.Count >= 1, "offset lines");
+
+DrawingLayer elimOut = AnalysisResultStore.EnsureResultLayer(p6, "Elim", GeoprocessingOp.Union);
+var elim = Phase6AdvancedVectorService.EliminatePolygons(p6, p6Sketch.Id, 1.0, elimOut.Id);
+Assert(elim.Entities.Count >= 1, "eliminate");
+
+DrawingLayer meanOut = AnalysisResultStore.EnsureResultLayer(p6, "Mean", GeoprocessingOp.Buffer);
+var mean = Phase6AdvancedVectorService.MeanCoordinates(p6, p6Sketch.Id, meanOut.Id);
+Assert(mean.Entities.Count == 1, "mean coordinates");
+
+DrawingLayer regOut = AnalysisResultStore.EnsureResultLayer(p6, "Reg", GeoprocessingOp.Buffer);
+var reg = Phase6AdvancedVectorService.RegularPoints(0, 0, 10, 10, 5, regOut.Id);
+Assert(reg.Entities.Count == 9, $"regular points={reg.Entities.Count}");
+
+DrawingLayer rndOut = AnalysisResultStore.EnsureResultLayer(p6, "Rnd", GeoprocessingOp.Buffer);
+var rnd = Phase6AdvancedVectorService.RandomPoints(0, 0, 10, 10, 15, rndOut.Id, seed: 7);
+Assert(rnd.Entities.Count == 15, "random points");
+
+DrawingLayer ombbOut = AnalysisResultStore.EnsureResultLayer(p6, "OMBB", GeoprocessingOp.Union);
+var ombb = Phase6AdvancedVectorService.OrientedMinimumBoundingBox(p6, p6Sketch.Id, ombbOut.Id);
+Assert(ombb.Entities.Count >= 1, "OMBB");
+
+DrawingLayer concOut = AnalysisResultStore.EnsureResultLayer(p6, "Conc", GeoprocessingOp.Union);
+var conc = Phase6AdvancedVectorService.ConcaveHull(p6, p6Sketch.Id, concOut.Id, 0.4);
+Assert(conc.Entities.Count == 1, "concave hull");
+
+DrawingLayer extOut = AnalysisResultStore.EnsureResultLayer(p6, "Ext", GeoprocessingOp.Buffer);
+var ext = Phase6AdvancedVectorService.ExtendShortenLines(p6, p6Sketch.Id, 2.0, extOut.Id);
+Assert(ext.Entities.Count >= 1, "extend/shorten");
+
+DrawingLayer explOut = AnalysisResultStore.EnsureResultLayer(p6, "Expl", GeoprocessingOp.Buffer);
+var expl = Phase6AdvancedVectorService.ExplodeLines(p6, p6Sketch.Id, explOut.Id);
+Assert(expl.Entities.Count >= 4, $"explode={expl.Entities.Count}");
+
+DrawingLayer collOut = AnalysisResultStore.EnsureResultLayer(p6, "Coll", GeoprocessingOp.Buffer);
+var coll = Phase6AdvancedVectorService.CollectLines(p6, p6Sketch.Id, collOut.Id);
+Assert(coll.Entities.Count == 1, "collect lines");
+
+var p6DemPts = new[]
+{
+    new SurveyPoint("1", "0", "0", "10", ""),
+    new SurveyPoint("2", "20", "0", "12", ""),
+    new SurveyPoint("3", "0", "20", "11", ""),
+    new SurveyPoint("4", "20", "20", "13", ""),
+    new SurveyPoint("5", "10", "10", "15", "")
+};
+var demA = DemHeightService.BuildIdwGrid(p6DemPts, cellSizeMeters: 2);
+var demB = new HeightGrid
+{
+    OriginX = demA.OriginX + 2,
+    OriginY = demA.OriginY + 2,
+    CellSize = demA.CellSize,
+    Columns = demA.Columns,
+    Rows = demA.Rows,
+    Values = demA.Values,
+    HasValue = demA.HasValue,
+    MinH = demA.MinH,
+    MaxH = demA.MaxH,
+    Source = "B"
+};
+var merged = Phase6RasterDeepService.MergeRasters([demA, demB], Phase6RasterDeepService.MosaicMode.Mean);
+Assert(merged.Columns >= 2 && merged.Rows >= 2, "merge rasters");
+
+var clipped = Phase6RasterDeepService.ClipByExtent(
+    demA, demA.OriginX + 2, demA.OriginY + 2,
+    demA.OriginX + demA.CellSize * 5, demA.OriginY + demA.CellSize * 5);
+Assert(clipped.Columns < demA.Columns || clipped.Rows < demA.Rows, "clip by extent");
+
+DrawingLayer pixOut = AnalysisResultStore.EnsureResultLayer(p6, "Pix", GeoprocessingOp.Buffer);
+var pix = Phase6RasterDeepService.RasterPixelsToPoints(demA, pixOut.Id, stride: 3);
+Assert(pix.Entities.Count >= 5, $"raster pts={pix.Entities.Count}");
+
+var absGrid = Phase6RasterDeepService.EvaluateExtended(demA, "abs(A)");
+Assert(absGrid.MinH >= 0, "abs(A)");
+var powGrid = Phase6RasterDeepService.EvaluateExtended(demA, "A^2");
+Assert(powGrid.MaxH >= demA.MaxH, "A^2");
+var minGrid = Phase6RasterDeepService.EvaluateExtended(demA, "min(A,B)", demB);
+Assert(minGrid.Columns == demA.Columns, "min(A,B)");
+
+DrawingLayer ctrOut = AnalysisResultStore.EnsureResultLayer(p6, "CtrH", GeoprocessingOp.Buffer);
+var labeled = Phase6InterpolationService.ContoursFromDemLabeled(demA, 1.0, ctrOut.Id);
+Assert(labeled.Entities.Count >= 1, "labeled contours");
+Assert(labeled.Entities[0].Attributes.ContainsKey("h") || labeled.Entities[0].Attributes.ContainsKey("contour"),
+    "contour H attr");
+
+// reverse: contours with H → DEM
+foreach (DrawingEntity e in labeled.Entities.Take(5))
+{
+    e.LayerId = p6Sketch.Id;
+    if (!e.Attributes.ContainsKey("h") && e.Attributes.TryGetValue("contour", out string? c))
+        e.Attributes["h"] = c;
+    p6.Entities.Add(e);
+}
+var reverse = Phase6InterpolationService.ContoursToDem(p6, p6Sketch.Id, cellSizeMeters: 2, heightAttribute: "h");
+Assert(reverse.Grid is not null && reverse.Grid.Columns >= 2, "contours→DEM");
+
+Console.WriteLine("PHASE6 GIS DEEP SMOKE PASSED");
