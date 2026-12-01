@@ -114,6 +114,32 @@ public partial class SkaneryView : UserControl
             await Vm.ImportTlsTargetsFileAsync(path);
     }
 
+    private async void ImportGpsTrack_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Ślad GPS (NMEA / GPX / CSV)",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("GPS / GNSS")
+                {
+                    Patterns = ["*.nmea", "*.gpx", "*.csv", "*.txt", "*.log", "*.gps"]
+                },
+                new FilePickerFileType("NMEA") { Patterns = ["*.nmea", "*.log", "*.txt"] },
+                new FilePickerFileType("GPX") { Patterns = ["*.gpx"] },
+                new FilePickerFileType("CSV") { Patterns = ["*.csv", "*.tsv"] },
+                new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }
+            ]
+        });
+        string? path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.ImportGpsTrackAsync(path);
+    }
+
     private async void TrainModel_Click(object? sender, RoutedEventArgs e)
     {
         if (Vm is null) return;

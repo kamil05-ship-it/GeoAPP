@@ -30,6 +30,7 @@ public partial class SkaneryViewModel : ViewModelBase
     private List<GroundControlPoint> _gcps = new();
     private List<TlsSurveyTarget> _tlsTargets = new();
     private List<TrajectoryPose> _lastTrajectory = new();
+    private List<GpsTrackSample> _gpsTrack = new();
     private ClassificationModel? _userModel;
     private OssClassificationBridge.BridgeContext? _activeOssBridge;
 
@@ -76,6 +77,12 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private bool _showTrajectoryPath = true;
     [ObservableProperty] private int _gcpCount;
     [ObservableProperty] private int _tlsTargetCount;
+    [ObservableProperty] private int _gpsTrackCount;
+    [ObservableProperty] private string _gpsAlignSummary = "";
+    [ObservableProperty] private double _gpsTimeOffsetSec;
+    [ObservableProperty] private double _gpsTimeScale = 1.0;
+    [ObservableProperty] private bool _gpsAutoTimeOffset = true;
+    [ObservableProperty] private bool _gpsSnapMode;
     [ObservableProperty] private string _georefSummary = "";
     [ObservableProperty] private bool _isFineTuneMode;
     [ObservableProperty] private string _fineTuneSummary = "";
@@ -439,6 +446,158 @@ public partial class SkaneryViewModel : ViewModelBase
         {
             StatusText = "Błąd tarcz TLS: " + ex.Message;
             AppendLog(StatusText);
+        }
+    }
+
+    public async Task ImportGpsTrackAsync(string path)
+    {
+        try
+        {
+            var loaded = await Task.Run(() => GpsTrackImporter.Load(path)).ConfigureAwait(true);
+            _gpsTrack = loaded.Samples.ToList();
+            GpsTrackCount = _gpsTrack.Count;
+            GpsAlignSummary = loaded.Summary;
+            StatusText = $"Ślad GPS: {loaded.Summary} ← {Path.GetFileName(path)}";
+            AppendLog(StatusText);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd śladu GPS: " + ex.Message;
+            AppendLog(StatusText);
+        }
+    }
+
+    [RelayCommand]
+    private async Task AlignTrajectoryToGpsAsync()
+    {
+        if (_lastTrajectory.Count < 2)
+        {
+            StatusText = "GPS align: najpierw pipeline / trajektoria MLS (≥2 poz).";
+            return;
+        }
+        if (_gpsTrack.Count < 2)
+        {
+            StatusText = "GPS align: zaimportuj ślad NMEA/GPX/CSV (≥2 pkt).";
+            return;
+        }
+        if (IsBusy) return;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
+        try
+        {
+            var cloud = ShowProcessed && _processedCloud is not null ? _processedCloud : _rawCloud;
+            var opts = new GpsTrajectoryAligner.Options
+            {
+                Mode = GpsSnapMode
+                    ? GpsTrajectoryAligner.AlignMode.Snap
+                    : GpsTrajectoryAligner.AlignMode.Similarity,
+                AutoTimeOffset = GpsAutoTimeOffset,
+                TimeOffsetSec = GpsTimeOffsetSec,
+                TimeScale = GpsTimeScale <= 1e-9 ? 1.0 : GpsTimeScale,
+                AllowScale = true,
+                PreferYawFromTrack = true
+            };
+            var progress = CreateJobProgress();
+            var result = await GpsTrajectoryAligner
+                .AlignAsync(_lastTrajectory, _gpsTrack, cloud, opts, progress, ct)
+                .ConfigureAwait(true);
+
+            GpsTimeOffsetSec = result.TimeOffsetSec;
+            GpsTimeScale = result.TimeScale;
+            SetTrajectory(result.AlignedTrajectory);
+            if (result.TransformedCloud is not null)
+            {
+                _processedCloud = result.TransformedCloud;
+                ShowProcessed = true;
+                await BuildOctreeAndShowAsync(result.TransformedCloud, ct).ConfigureAwait(true);
+            }
+            GpsAlignSummary = result.Summary;
+            GeorefSummary = result.Summary;
+            PipelineSummary = result.Summary;
+            foreach (var line in result.LogLines)
+                AppendLog(line);
+            StatusText = result.Summary + " — zapisz „Do projektu”, aby mapa/chmura widziały trajektorię.";
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "GPS align anulowany.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd GPS align: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            EndJob();
+        }
+    }
+
+    [RelayCommand]
+    private async Task DemoGpsAlignAsync()
+    {
+        if (IsBusy) return;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
+        try
+        {
+            PointCloudProgress.Report(CreateJobProgress(false), "Demo GPS align…", 0.05, "gps-demo");
+            var (local, gps, trueOff) = await Task.Run(
+                () => GpsTrajectoryAligner.CreateSyntheticDemo(48, 3.5), ct).ConfigureAwait(true);
+            _lastTrajectory = local;
+            _gpsTrack = gps;
+            GpsTrackCount = gps.Count;
+            TrajectoryPoseCount = local.Count;
+            GpsAutoTimeOffset = true;
+            GpsSnapMode = false;
+            GpsTimeScale = 1.0;
+            GpsTimeOffsetSec = 0;
+
+            var cloud = PointCloudBuffer.CreateSynthetic(8_000, seed: 7.1, kind: ScannerKind.Mls);
+            // Place a few points along local traj so transform is visible
+            for (int i = 0; i < local.Count; i += 4)
+                cloud.AddWorldPoint(local[i].X, local[i].Y, local[i].Z + 1.5, intensity: 200);
+            cloud.Trim();
+            cloud.RecalculateBounds();
+            _rawCloud = cloud;
+
+            var opts = new GpsTrajectoryAligner.Options
+            {
+                Mode = GpsTrajectoryAligner.AlignMode.Similarity,
+                AutoTimeOffset = true,
+                TimeScale = 1.0
+            };
+            var result = await GpsTrajectoryAligner
+                .AlignAsync(local, gps, cloud, opts, CreateJobProgress(), ct)
+                .ConfigureAwait(true);
+
+            GpsTimeOffsetSec = result.TimeOffsetSec;
+            SetTrajectory(result.AlignedTrajectory);
+            if (result.TransformedCloud is not null)
+            {
+                _processedCloud = result.TransformedCloud;
+                ShowProcessed = true;
+                await BuildOctreeAndShowAsync(result.TransformedCloud, ct).ConfigureAwait(true);
+            }
+            GpsAlignSummary = result.Summary + $" (prawda Δt={trueOff:F1}s)";
+            GeorefSummary = GpsAlignSummary;
+            foreach (var line in result.LogLines) AppendLog(line);
+            StatusText = GpsAlignSummary;
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Demo GPS anulowane.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd demo GPS: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            EndJob();
         }
     }
 

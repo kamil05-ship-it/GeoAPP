@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.15:
+• Trajektoria ↔ GPS: import śladu NMEA (RMC/GGA), GPX, CSV (time+lat+lon+alt)
+• Wyrównanie / snap trajektorii MLS/skanera i drona do GPS (auto Δt lub ręczne offset/skala; Umeyama albo snap ENU)
+• UI Skanery + Drony (polskie etykiety): GPS ślad · GPS align · Auto Δt · Snap GPS; wynik do wspólnej trajektorii projektu
+• Smoke: FDriveSmoke --gps-align (NMEA/GPX/CSV + auto offset + round-trip CSV)
+
 Nowości w wersji 0.7.14:
 • Viewport Skanery / Modelowanie 3D: spektra koloru z polskimi etykietami — elewacja, intensywność, RGB, klasyfikacja, stanowisko, epoka, czas GPS, numer powrotu, kąt skanowania, gęstość lokalna, jednolity
 • SoA: kanały station / epoch / return / scanAngle + gęstość (hash); LAS/LAZ ingest point source, return, scan angle; TLS/MLS tagują stanowisko/epokę przy składaniu

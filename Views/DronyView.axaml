@@ -39,6 +39,14 @@
                                     </StackPanel>
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ImportGpsTrack_Click"
+                                        ToolTip.Tip="Ślad GPS: NMEA (RMC/GGA), GPX, CSV time+lat+lon+alt → align trajektorii">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📡" FontSize="18" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="GPS ślad" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding LoadDemoCommand}"
                                         ToolTip.Tip="Syntetyczny nalot 3×4 + GCP (3 CTRL + 2 CHECK)">
                                     <StackPanel Spacing="2">
@@ -78,6 +86,14 @@
                                         <TextBlock Text="Trajektoria" FontSize="10" Foreground="#FFD54F" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding AlignTrajectoryToGpsCommand}"
+                                        ToolTip.Tip="Wyrównaj / snap trajektorii nalotu do śladu GPS (czas + ENU)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🔗" FontSize="18" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="GPS align" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding CancelWorkCommand}"
                                         IsEnabled="{Binding CanCancelWork}"
@@ -96,7 +112,29 @@
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Wyrównanie SfM" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Wyrównanie SfM / GPS align" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <StackPanel Spacing="2" MinWidth="80">
+                                    <TextBlock Text="Δt GPS [s]" Foreground="Gray" FontSize="9"/>
+                                    <TextBox Text="{Binding GpsTimeOffsetSec}" Width="80" Height="28"
+                                             Background="#1A1F24" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                                <StackPanel Spacing="2" MinWidth="64">
+                                    <TextBlock Text="Skala t" Foreground="Gray" FontSize="9"/>
+                                    <TextBox Text="{Binding GpsTimeScale}" Width="64" Height="28"
+                                             Background="#1A1F24" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                                <CheckBox Content="Auto Δt" IsChecked="{Binding GpsAutoTimeOffset}"
+                                          Foreground="#80CBC4" VerticalAlignment="Center"/>
+                                <CheckBox Content="Snap GPS" IsChecked="{Binding GpsSnapMode}"
+                                          Foreground="#80CBC4" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="GPS: offset / skala · snap" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -452,6 +490,8 @@
                     <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
                         <TextBlock Text="Raport" Foreground="White" FontSize="13" FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding AlignSummary}" Foreground="#AED581" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding GpsAlignSummary}" Foreground="#80CBC4" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding GpsTrackCount, StringFormat=Ślad GPS: {0} pkt}" Foreground="#80CBC4" FontSize="11"/>
                         <TextBlock Text="{Binding GcpSummary}" Foreground="#4FC3F7" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding DenseSummary}" Foreground="#CE93D8" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding QaSummary}" Foreground="#80CBC4" FontSize="11" TextWrapping="Wrap"/>

@@ -39,6 +39,7 @@ public partial class DronyViewModel : ViewModelBase
     private List<DroneCameraPose> _cameras = new();
     private List<DroneSparsePoint> _sparsePoints = new();
     private List<DronePhotoFootprint> _footprints = new();
+    private List<GpsTrackSample> _gpsTrack = new();
 
     public ObservableCollection<DronePhotoItem> PhotoItems { get; } = new();
     public ObservableCollection<DroneGcpItem> GcpItems { get; } = new();
@@ -93,8 +94,14 @@ public partial class DronyViewModel : ViewModelBase
         "Hover: miniatura · klik: zaznacz · Ctrl+klik: odrzuć/przywróć";
     [ObservableProperty] private string _hoveredPhotoLabel = "";
     [ObservableProperty] private Bitmap? _hoveredPhotoThumbnail;
+    [ObservableProperty] private int _gpsTrackCount;
+    [ObservableProperty] private string _gpsAlignSummary = "";
+    [ObservableProperty] private double _gpsTimeOffsetSec;
+    [ObservableProperty] private double _gpsTimeScale = 1.0;
+    [ObservableProperty] private bool _gpsAutoTimeOffset = true;
+    [ObservableProperty] private bool _gpsSnapMode = true;
     [ObservableProperty] private string _methodHint =
-        "Kalibracja kamery + MS indeksy + AQ/lux + radiometria panel/lux. LiDAR na dronie → modele (osobno od TLS/MLS).";
+        "Kalibracja kamery + MS indeksy + AQ/lux + radiometria panel/lux. LiDAR na dronie → modele (osobno od TLS/MLS). GPS NMEA/GPX → align trajektorii.";
 
     public DenseQualityTier SelectedDenseQuality => SelectedDenseQualityIndex switch
     {
@@ -213,6 +220,131 @@ public partial class DronyViewModel : ViewModelBase
         catch (Exception ex)
         {
             StatusText = "Błąd GNSS: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally { EndJob(); }
+    }
+
+    public async Task ImportGpsTrackAsync(string path)
+    {
+        if (IsBusy) return;
+        BeginJob(out var ct);
+        try
+        {
+            PointCloudProgress.Report(CreateProgress(), "Import śladu GPS…", 0.2, "gps-track");
+            var loaded = await Task.Run(() => GpsTrackImporter.Load(path), ct).ConfigureAwait(true);
+            _gpsTrack = loaded.Samples.ToList();
+            GpsTrackCount = _gpsTrack.Count;
+            GpsAlignSummary = loaded.Summary;
+            StatusText = $"Ślad GPS: {loaded.Summary} ← {Path.GetFileName(path)}";
+            AppendLog(StatusText);
+            JobProgress = 1;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd śladu GPS: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally { EndJob(); }
+    }
+
+    [RelayCommand]
+    private async Task AlignTrajectoryToGpsAsync()
+    {
+        if (IsBusy) return;
+        if (_gpsTrack.Count < 2)
+        {
+            StatusText = "GPS align: zaimportuj ślad NMEA/GPX/CSV.";
+            return;
+        }
+
+        // Prefer camera poses; else GNSS ENU markers as trajectory
+        List<DroneCameraPose>? orderedCams = null;
+        IReadOnlyList<TrajectoryPose> local;
+        if (_cameras.Count >= 2)
+        {
+            var byId = _photos.ToDictionary(p => p.Id, StringComparer.OrdinalIgnoreCase);
+            orderedCams = _cameras
+                .OrderBy(c =>
+                {
+                    if (byId.TryGetValue(c.PhotoId, out var ph) && ph.CapturedAt is not null)
+                        return ph.CapturedAt.Value.ToUnixTimeMilliseconds() / 1000.0;
+                    return double.MaxValue;
+                })
+                .ThenBy(c => c.FileName, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            local = orderedCams
+                .Select((c, i) =>
+                {
+                    double t = i;
+                    if (byId.TryGetValue(c.PhotoId, out var ph) && ph.CapturedAt is not null)
+                        t = ph.CapturedAt.Value.ToUnixTimeMilliseconds() / 1000.0;
+                    return new TrajectoryPose
+                    {
+                        Time = t,
+                        X = c.X, Y = c.Y, Z = c.Z,
+                        Yaw = c.YawRad,
+                        Label = c.FileName
+                    };
+                })
+                .ToList();
+        }
+        else
+        {
+            var markers = DroneTrajectoryCleanBuilder.Build(_photos, null);
+            if (markers.Count < 2)
+            {
+                StatusText = "GPS align: brak trajektorii (Wyrównaj lub GNSS na zdjęciach).";
+                return;
+            }
+            local = DroneTrajectoryCleanBuilder.ToTrajectoryPoses(markers);
+        }
+
+        BeginJob(out var ct);
+        try
+        {
+            var opts = new GpsTrajectoryAligner.Options
+            {
+                Mode = GpsSnapMode
+                    ? GpsTrajectoryAligner.AlignMode.Snap
+                    : GpsTrajectoryAligner.AlignMode.Similarity,
+                AutoTimeOffset = GpsAutoTimeOffset,
+                TimeOffsetSec = GpsTimeOffsetSec,
+                TimeScale = GpsTimeScale <= 1e-9 ? 1.0 : GpsTimeScale,
+                AllowScale = true
+            };
+            var result = await GpsTrajectoryAligner
+                .AlignAsync(local, _gpsTrack, _sparseCloud, opts, CreateProgress(), ct)
+                .ConfigureAwait(true);
+
+            GpsTimeOffsetSec = result.TimeOffsetSec;
+            GpsTimeScale = result.TimeScale;
+            GpsAlignSummary = result.Summary;
+
+            if (orderedCams is not null && result.AlignedTrajectory.Count > 0)
+            {
+                int n = Math.Min(orderedCams.Count, result.AlignedTrajectory.Count);
+                for (int i = 0; i < n; i++)
+                {
+                    orderedCams[i].X = result.AlignedTrajectory[i].X;
+                    orderedCams[i].Y = result.AlignedTrajectory[i].Y;
+                    orderedCams[i].Z = result.AlignedTrajectory[i].Z;
+                    orderedCams[i].YawRad = result.AlignedTrajectory[i].Yaw;
+                }
+            }
+
+            if (result.TransformedCloud is not null)
+                await ShowSparseAsync(result.TransformedCloud).ConfigureAwait(true);
+
+            RefreshTrajectoryMarkers();
+            foreach (var line in result.LogLines) AppendLog(line);
+            StatusText = result.Summary + " — „Do mapy” zapisze trajektorię w projekcie.";
+            JobProgress = 1;
+        }
+        catch (OperationCanceledException) { StatusText = "GPS align anulowany."; }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd GPS align: " + ex.Message;
             AppendLog(StatusText);
         }
         finally { EndJob(); }

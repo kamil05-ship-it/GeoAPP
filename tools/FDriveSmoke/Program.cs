@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -36,6 +37,129 @@ PointCloudBuffer MakeDemoCloud(string name)
     for (int i = 0; i < 2000; i++)
         cloud.AddWorldPoint(25 + rng.NextDouble() * 10, 20 + rng.NextDouble() * 10, 0.5 + rng.NextDouble() * 8, intensity: 50);
     return cloud;
+}
+
+// GPS track import + trajectory alignment (NMEA / GPX / CSV)
+if (args.Any(a => a.Equals("--gps-align", StringComparison.OrdinalIgnoreCase)))
+{
+    Log($"GeoAPP GPS trajectory align smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+    string tmp = Path.Combine(Path.GetTempPath(), "GeoAPP", "gps-align-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(tmp);
+
+    // Synthetic local + GPS with known offset
+    var (local, gpsSamples, trueOff) = GpsTrajectoryAligner.CreateSyntheticDemo(40, 3.5);
+    Log($"synthetic local={local.Count} gps={gpsSamples.Count} trueΔt={trueOff:F2}s");
+
+    // Write NMEA (RMC+GGA), GPX, CSV and re-import (base 2024-06-01 so NMEA yy→2000+)
+    var day0 = new DateTimeOffset(2024, 6, 1, 12, 0, 0, TimeSpan.Zero);
+    string nmeaPath = Path.Combine(tmp, "track.nmea");
+    var nmea = new StringBuilder();
+    foreach (var s in gpsSamples)
+    {
+        var utc = day0.AddSeconds(s.TimeSeconds);
+        // HHmmss.ss — nie używać ToString("HHmmss.00") (".00" to literał, gubi ułamki → kolizje RMC)
+        double todSec = utc.TimeOfDay.TotalSeconds;
+        int hh = (int)(todSec / 3600.0);
+        int mm = (int)((todSec - hh * 3600.0) / 60.0);
+        double ss = todSec - hh * 3600.0 - mm * 60.0;
+        string tod = $"{hh:D2}{mm:D2}{ss.ToString("00.00", CultureInfo.InvariantCulture)}";
+        string date = utc.ToString("ddMMyy", CultureInfo.InvariantCulture);
+        double latAbs = Math.Abs(s.LatitudeDeg);
+        int latD = (int)latAbs;
+        double latM = (latAbs - latD) * 60.0;
+        string latStr = (latD * 100 + latM).ToString("0000.0000", CultureInfo.InvariantCulture);
+        double lonAbs = Math.Abs(s.LongitudeDeg);
+        int lonD = (int)lonAbs;
+        double lonM = (lonAbs - lonD) * 60.0;
+        string lonStr = (lonD * 100 + lonM).ToString("00000.0000", CultureInfo.InvariantCulture);
+        string ns = s.LatitudeDeg >= 0 ? "N" : "S";
+        string ew = s.LongitudeDeg >= 0 ? "E" : "W";
+        nmea.AppendLine($"$GPRMC,{tod},A,{latStr},{ns},{lonStr},{ew},0.0,0.0,{date},,,A*00");
+        nmea.AppendLine($"$GPGGA,{tod},{latStr},{ns},{lonStr},{ew},1,08,1.0,{s.AltitudeM.ToString("F1", CultureInfo.InvariantCulture)},M,0.0,M,,*00");
+    }
+    await File.WriteAllTextAsync(nmeaPath, nmea.ToString());
+
+    string gpxPath = Path.Combine(tmp, "track.gpx");
+    var gpx = new StringBuilder();
+    gpx.AppendLine("""<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1"><trk><name>smoke</name><trkseg>""");
+    foreach (var s in gpsSamples)
+    {
+        var utc = day0.AddSeconds(s.TimeSeconds);
+        gpx.AppendLine(
+            $"<trkpt lat=\"{s.LatitudeDeg.ToString(CultureInfo.InvariantCulture)}\" lon=\"{s.LongitudeDeg.ToString(CultureInfo.InvariantCulture)}\">" +
+            $"<ele>{s.AltitudeM.ToString(CultureInfo.InvariantCulture)}</ele>" +
+            $"<time>{utc:yyyy-MM-ddTHH:mm:ssZ}</time></trkpt>");
+    }
+    gpx.AppendLine("</trkseg></trk></gpx>");
+    await File.WriteAllTextAsync(gpxPath, gpx.ToString());
+
+    string csvPath = Path.Combine(tmp, "track.csv");
+    var csv = new StringBuilder();
+    csv.AppendLine("time,lat,lon,alt");
+    foreach (var s in gpsSamples)
+        csv.AppendLine(string.Join(',',
+            s.TimeSeconds.ToString(CultureInfo.InvariantCulture),
+            s.LatitudeDeg.ToString(CultureInfo.InvariantCulture),
+            s.LongitudeDeg.ToString(CultureInfo.InvariantCulture),
+            s.AltitudeM.ToString(CultureInfo.InvariantCulture)));
+    await File.WriteAllTextAsync(csvPath, csv.ToString());
+
+    var nmeaLoad = GpsTrackImporter.Load(nmeaPath);
+    var gpxLoad = GpsTrackImporter.Load(gpxPath);
+    var csvLoad = GpsTrackImporter.Load(csvPath);
+    Log($"import NMEA={nmeaLoad.Samples.Count} ({nmeaLoad.Format}) GPX={gpxLoad.Samples.Count} CSV={csvLoad.Samples.Count}");
+    if (nmeaLoad.Samples.Count < 10 || gpxLoad.Samples.Count < 10 || csvLoad.Samples.Count < 10)
+        throw new Exception("GPS import too few samples");
+
+    var cloud = PointCloudBuffer.CreateSynthetic(3_000, kind: ScannerKind.Mls);
+    for (int i = 0; i < local.Count; i += 5)
+        cloud.AddWorldPoint(local[i].X, local[i].Y, local[i].Z + 1, intensity: 180);
+    cloud.Trim();
+
+    var align = GpsTrajectoryAligner.Align(local, csvLoad.Samples, cloud, new GpsTrajectoryAligner.Options
+    {
+        Mode = GpsTrajectoryAligner.AlignMode.Similarity,
+        AutoTimeOffset = true,
+        TimeScale = 1.0
+    });
+    Log(align.Summary);
+    foreach (var line in align.LogLines) Log("  " + line);
+    if (align.AlignedTrajectory.Count != local.Count)
+        throw new Exception("aligned traj count mismatch");
+    if (Math.Abs(align.TimeOffsetSec - trueOff) > 1.0)
+        throw new Exception($"auto offset {align.TimeOffsetSec:F2} far from truth {trueOff:F2}");
+    if (align.RmseMeters > 0.5)
+        throw new Exception($"RMSE too high: {align.RmseMeters:F3}");
+    if (align.TransformedCloud is null || align.TransformedCloud.Count == 0)
+        throw new Exception("cloud not transformed");
+
+    // NMEA/GPX use absolute UTC — map local times onto the same epoch for snap
+    double nmeaT0 = nmeaLoad.Samples[0].TimeSeconds;
+    var localAbs = local.Select(p => new TrajectoryPose
+    {
+        Time = nmeaT0 - trueOff + p.Time,
+        X = p.X, Y = p.Y, Z = p.Z,
+        Yaw = p.Yaw, Pitch = p.Pitch, Roll = p.Roll,
+        Label = p.Label
+    }).ToList();
+    var snap = GpsTrajectoryAligner.Align(localAbs, nmeaLoad.Samples, null, new GpsTrajectoryAligner.Options
+    {
+        Mode = GpsTrajectoryAligner.AlignMode.Snap,
+        AutoTimeOffset = true
+    });
+    Log("snap: " + snap.Summary);
+    if (snap.AlignedTrajectory.Count < 2) throw new Exception("snap failed");
+
+    // Persist trajectory CSV like project archive
+    string trajOut = Path.Combine(tmp, "aligned_trajectory.csv");
+    await PointCloudIo.SaveTrajectoryCsvAsync(align.AlignedTrajectory, trajOut);
+    var round = await PointCloudIo.LoadTrajectoryCsvAsync(trajOut);
+    if (round.Count != align.AlignedTrajectory.Count)
+        throw new Exception("trajectory CSV round-trip failed");
+
+    Log("GPS_ALIGN_OK");
+    Console.WriteLine("GPS_ALIGN_OK");
+    return 0;
 }
 
 // Point-cloud color spectra + RGB pipelines (no F: drive)
