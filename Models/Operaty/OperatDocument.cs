@@ -10,7 +10,9 @@ public enum OperatType
     MapaSytuacyjna = 1,
     Inwentaryzacja = 2,
     Fotogrametria = 3,
-    Custom = 4
+    Custom = 4,
+    /// <summary>Mapa wywiadu / wywiad terenowy (PODGiK zakres 2+).</summary>
+    Wywiad = 5
 }
 
 /// <summary>Status obiegu dokumentu.</summary>
@@ -55,7 +57,7 @@ public sealed class OperatVersionEntry
 /// <summary>Dokument operatu technicznego w archiwum projektu.</summary>
 public sealed class OperatDocument
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -75,6 +77,13 @@ public sealed class OperatDocument
     public string HeightSystem { get; set; } = "PL-EVRF2007-NH";
     public string LinearUnit { get; set; } = "m";
     public string Notes { get; set; } = "";
+
+    /// <summary>Profil zakresu PODGiK (1 / 2 / 4) — paczka ośrodkowa.</summary>
+    public PodgikZakres Zakres { get; set; } = PodgikZakres.None;
+    /// <summary>Numer zgłoszenia pracy geodezyjnej (opcjonalnie).</summary>
+    public string WorkNoticeNumber { get; set; } = "";
+    /// <summary>Kody obecnych elementów paczki (z walidacji / generatora).</summary>
+    public List<string> PackageItemCodes { get; set; } = new();
 
     // Mapa / kompozycja (metadane z Rysowania)
     public string MapScale { get; set; } = "1:500";

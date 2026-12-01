@@ -1,3 +1,10 @@
+Nowości w wersji 0.7.2:
+• Operaty PODGiK: profile zakresów 1 / 2 / 4 (wymagane załączniki, kolejność, spis paczki)
+• Walidacja kompletności przed statusem „Do podpisu”; eksport paczki folder + ZIP
+• Auto szkic polowy z punktów i działek (SVG/PNG) + mapa wywiadu (istniejące/projektowane/kolizje)
+• Szablon operatu „Mapa wywiadu”; smoke tools/OperatSmoke rozszerzony
+
+
 Nowości w wersji 0.7.3 (Faza 2 — luki QGIS/Metashape/Revit P0):
 • Analizy: Merge layers, Fix geometries, Join by field, Count points in polygon, Reproject layer
 • Raster: Aspect (0–360°), Warp EPSG, Rasterize, Polygonize (bbox regions), DEM hole fill
