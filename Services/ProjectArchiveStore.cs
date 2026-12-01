@@ -248,6 +248,46 @@ public static class ProjectArchiveStore
         WriteArchive(projectPath, entries);
     }
 
+    public static AiProposalSet ReadAiProposalSet(string projectPath)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        if (!entries.TryGetValue(AiProposalStore.EntryName, out byte[]? content) || content.Length == 0)
+            return new AiProposalSet();
+        return AiProposalStore.Deserialize(content);
+    }
+
+    public static void SaveAiProposalSet(string projectPath, AiProposalSet set)
+    {
+        if (string.IsNullOrWhiteSpace(projectPath) || !File.Exists(projectPath))
+            throw new FileNotFoundException("Brak otwartego pliku projektu (.prj).", projectPath);
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        entries[AiProposalStore.EntryName] = AiProposalStore.Serialize(set);
+        WriteArchive(projectPath, entries);
+    }
+
+    public static BimLiteModel ReadBimLiteModel(string projectPath)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        if (!entries.TryGetValue(BimLiteStore.EntryName, out byte[]? content) || content.Length == 0)
+            return new BimLiteModel();
+        return BimLiteStore.Deserialize(content);
+    }
+
+    public static void SaveBimLiteModel(string projectPath, BimLiteModel model)
+    {
+        if (string.IsNullOrWhiteSpace(projectPath) || !File.Exists(projectPath))
+            throw new FileNotFoundException("Brak otwartego pliku projektu (.prj).", projectPath);
+        if (string.IsNullOrWhiteSpace(model.Id))
+            model.Id = Guid.NewGuid().ToString("N");
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        entries[BimLiteStore.EntryName] = BimLiteStore.Serialize(model);
+        WriteArchive(projectPath, entries);
+    }
+
     public static EpochRegistry ReadEpochRegistry(string projectPath)
     {
         Dictionary<string, byte[]> entries = ReadEntries(projectPath);

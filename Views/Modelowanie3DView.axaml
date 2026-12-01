@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:GeoAPP.ViewModels"
+             xmlns:mdl="using:GeoAPP.Models.Modeling"
              xmlns:ctrl="using:GeoAPP.Views.Controls"
              x:Class="GeoAPP.Views.Modelowanie3DView"
              x:DataType="vm:Modelowanie3DViewModel">
@@ -43,8 +44,88 @@
                                         <TextBlock Text="Fit" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding BuildTinFromDemCommand}"
+                                        ToolTip.Tip="TIN z DEM IDW (punkty projektu)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="DEM" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="→ TIN" FontSize="10" Foreground="#A5D6A7" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                             <TextBlock Grid.Row="1" Text="Wejście / TIN" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding AiProposeCommand}" ToolTip.Tip="AI: propozycje footprint/bryła/breakline/poziom">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="AI" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Propozycje" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding AiAcceptSelectedCommand}" ToolTip.Tip="Accept wybranej propozycji">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="✓" FontSize="20" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Accept" FontSize="10" Foreground="#A5D6A7" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding AiRejectSelectedCommand}" ToolTip.Tip="Reject wybranej propozycji">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="✗" FontSize="20" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="Reject" FontSize="10" Foreground="#EF9A9A" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding AiPinSelectedCommand}" ToolTip.Tip="Przypnij kontur do punktów projektu">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⌖" FontSize="18" HorizontalAlignment="Center" Foreground="#FFB74D"/>
+                                        <TextBlock Text="Pin" FontSize="10" Foreground="#FFB74D" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding AiProvenanceReportCommand}" ToolTip.Tip="Raport AI vs ręczne">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="AI/R" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Raport" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding TextureMeshOrthoCommand}" ToolTip.Tip="Tekstura orto na mesh (UV planar)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="UV" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Tekstura" FontSize="10" Foreground="#CE93D8" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="AI / tekstura" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunSelectedAsBuiltToolCommand}" ToolTip.Tip="Uruchom wybrane narzędzie as-built (≤30)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="CAD" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Narzędzie" FontSize="10" Foreground="#90CAF9" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunAllAsBuiltToolsSmokeCommand}" ToolTip.Tip="Smoke wszystkich 30 narzędzi">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="30" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Smoke" FontSize="10" Foreground="#90CAF9" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="As-built CAD" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -249,6 +330,25 @@
                             </StackPanel>
                             <Button Content="A → B (referencja objętości)" Command="{Binding PromoteAtoBCommand}" HorizontalAlignment="Left"/>
                             <TextBlock Text="{Binding VolumeSummary}" Foreground="#CE93D8" TextWrapping="Wrap" FontSize="11"/>
+                            <TextBlock Text="AI modelowanie" Foreground="#80CBC4" FontWeight="Bold"/>
+                            <TextBlock Text="{Binding AiSummary}" Foreground="#B2DFDB" TextWrapping="Wrap" FontSize="11"/>
+                            <ListBox ItemsSource="{Binding AiProposals}"
+                                     SelectedItem="{Binding SelectedAiProposal}"
+                                     MaxHeight="140" Background="#12141A" BorderBrush="#333333">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="mdl:AiModelingProposal">
+                                        <TextBlock FontSize="10" Foreground="#CFD8DC" TextWrapping="Wrap"
+                                                   Text="{Binding Label}"/>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Text="As-built / BIM-lite" Foreground="#90CAF9" FontWeight="Bold"/>
+                            <TextBlock Text="{Binding BimSummary}" Foreground="#BBDEFB" TextWrapping="Wrap" FontSize="11"/>
+                            <ComboBox ItemsSource="{Binding AsBuiltToolNames}"
+                                      SelectedIndex="{Binding SelectedAsBuiltToolIndex}"
+                                      MinWidth="240" Height="28"
+                                      Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                            <TextBlock Text="{Binding AsBuiltResult}" Foreground="#90CAF9" TextWrapping="Wrap" FontSize="11"/>
                             <TextBlock Text="Monitoring epok" Foreground="#80CBC4" FontWeight="Bold"/>
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <TextBlock Text="Próg |ΔH| [m]" Foreground="Gray" VerticalAlignment="Center" FontSize="11"/>
@@ -283,7 +383,7 @@
 
         <Border Grid.Row="2" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Foreground="DimGray" FontSize="11"
-                       Text="Modelowanie 3D: TIN → monitoring → Extra CAD≈30 → przekrój → ΔV → OBJ/PLY · modeling/ + monitoring/ w .prj"/>
+                       Text="Modelowanie 3D: chmura/DEM→TIN→AI accept/reject→as-built CAD≤30→Extra CAD≈30→przekrój→ΔV→OBJ/PLY+UV · modeling/ + monitoring/ w .prj"/>
         </Border>
     </Grid>
 </UserControl>

@@ -3,11 +3,13 @@ using GeoAPP.Models.Drawing;
 using GeoAPP.Models.Modeling;
 using GeoAPP.Models.PointCloud;
 using GeoAPP.Services;
+using GeoAPP.Services.Analysis;
 using GeoAPP.Services.Modeling;
+using GeoAPP.Services.PointCloud;
 
 static void Log(string m) => Console.WriteLine(m);
 
-Log($"GeoAPP Modelowanie 0.7.6 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+Log($"GeoAPP Modelowanie 0.7.9 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
 string dir = Path.Combine(Path.GetTempPath(), "geoapp_model_smoke_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
 Directory.CreateDirectory(dir);
@@ -37,6 +39,13 @@ SurfaceModelStore.Save(prj, tin.Model);
 var loaded = SurfaceModelStore.Read(prj, tin.Model.Id) ?? throw new Exception("reload fail");
 Log($"Archive OK: {loaded.Vertices.Count} vtx");
 
+// 1b) DEM → TIN
+var dem = DemHeightService.BuildIdwGrid(points, cellSizeMeters: 2.0);
+var tinDem = TinSurfaceBuilder.FromHeightGrid(dem, "TIN DEM", stride: 1);
+Log(tinDem.Summary);
+if (tinDem.Model.Triangles.Count < 3)
+    throw new Exception("DEM TIN failed");
+
 // 2) Decimate
 var dec = TinSurfaceBuilder.Decimate(loaded, 0.6, "TIN dec");
 Log($"Decimate: {loaded.Triangles.Count} → {dec.Triangles.Count}");
@@ -58,14 +67,17 @@ Log(vol.Summary);
 if (vol.VolumeAboveM3 <= 0)
     throw new Exception("Expected positive fill volume");
 
-// 5) Mesh export
+// 5) Mesh export + texture UV
 string obj = Path.Combine(dir, "surf.obj");
 string ply = Path.Combine(dir, "surf.ply");
 MeshExport.WriteObj(obj, loaded);
 MeshExport.WritePly(ply, loaded);
 if (new FileInfo(obj).Length < 50 || new FileInfo(ply).Length < 50)
     throw new Exception("Mesh export failed");
-Log($"OBJ/PLY OK ({new FileInfo(obj).Length}/{new FileInfo(ply).Length} B)");
+var tex = MeshTextureLite.ExportTexturedObj(dir, loaded);
+Log(tex.Summary);
+if (!File.Exists(tex.ObjPath) || !File.Exists(tex.MtlPath))
+    throw new Exception("Textured OBJ/MTL missing");
 
 // 6) From synthetic cloud
 var cloud = PointCloudBuffer.CreateSynthetic(40_000, kind: ScannerKind.Tls);
@@ -92,4 +104,53 @@ if (extraReload.Solids.Count == 0 && extraReload.Dimensions.Count == 0)
     throw new Exception("Extra CAD archive empty");
 Log($"Extra CAD archive: dims={extraReload.Dimensions.Count} solids={extraReload.Solids.Count} FP={extraReload.FloorPlans.Count}");
 
-Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30)");
+// 7) AI proposals + accept/reject + provenance
+var ai = AiModelingProposer.ProposeFromCloud(cloud, tinCloud.Model);
+Log(ai.Summary);
+if (ai.Set.Items.Count < 3)
+    throw new Exception($"AI proposals too few: {ai.Set.Items.Count}");
+var first = ai.Set.Items.First(p => p.Kind is AiProposalKind.BuildingFootprint or AiProposalKind.BoxSolid or AiProposalKind.SegmentClass);
+AiModelingProposer.Accept(first, "smoke-accept");
+var second = ai.Set.Items.First(p => p.Id != first.Id);
+AiModelingProposer.Reject(second, "smoke-reject");
+if (first.Kind is AiProposalKind.BuildingFootprint or AiProposalKind.BoxSolid && first.Contour.Count >= 3)
+{
+    var edited = first.Contour.ToList();
+    edited[0] = new MapVertex(edited[0].X + 0.1, edited[0].Y);
+    AiModelingProposer.EditContour(first, edited);
+}
+AiModelingProposer.PinToProjectPoints(first, points, tolMeters: 50);
+AiProposalStore.Save(prj, ai.Set);
+var aiReload = AiProposalStore.Read(prj);
+if (aiReload.Items.Count != ai.Set.Items.Count)
+    throw new Exception("AI archive round-trip failed");
+string provenance = AiModelingProposer.BuildProvenanceReport(ai.Set);
+File.WriteAllText(Path.Combine(dir, "ai_provenance.txt"), provenance);
+Log($"AI provenance chars={provenance.Length}");
+
+// 8) As-built CAD catalog (30)
+if (AsBuiltToolCatalog.Count != 30)
+    throw new Exception($"Expected 30 tools, got {AsBuiltToolCatalog.Count}");
+var bim = new BimLiteModel { Name = "smoke-bim" };
+var drawing = DrawingDocument.CreateDefault();
+var toolResults = AsBuiltCadToolkit.RunCatalogSmoke(bim, drawing, loaded, cloud, points, dir);
+int okTools = toolResults.Count(r => r.Ok);
+Log($"As-built tools: {okTools}/{toolResults.Count}");
+foreach (var fail in toolResults.Where(r => !r.Ok))
+    Log($"  FAIL {(int)fail.Id} {fail.Id}: {fail.Message}");
+if (okTools < 28)
+    throw new Exception($"Too many as-built tool failures: {okTools}/30");
+BimLiteStore.Save(prj, bim);
+var bimReload = BimLiteStore.Read(prj);
+if (bimReload.Levels.Count == 0)
+    throw new Exception("BIM-lite archive empty");
+Log($"BIM-lite archive: L={bimReload.Levels.Count} solids={bimReload.Solids.Count}");
+
+// Accept AI → solid
+if (AiModelingProposer.ToSolid(first) is { } solid)
+{
+    bim.Solids.Add(solid);
+    BimLiteStore.Save(prj, bim);
+}
+
+Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30 + AI + as-built 30)");
