@@ -1275,4 +1275,21 @@ DrawingLayer simplOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Simpl", Ge
 var simpl = OvernightQgisService.SimplifyByVertexBudget(onDoc, densSrc.Id, simplOut.Id, 5);
 Assert(simpl.Entities.Count >= 1 && simpl.Entities[0].Vertices.Count <= 5, "simplify vertices");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–M)");
+// Fala N
+DrawingLayer onSplLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSplL", GeoprocessingOp.Buffer);
+var onSplL = OvernightQgisService.SplitLinesByMaxLength(onDoc, onSketch.Id, onSplLOut.Id, 5);
+Assert(onSplL.Entities.Count >= 1, "split by max length");
+
+DrawingLayer onMeanOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMean", GeoprocessingOp.Buffer);
+var onMean = OvernightQgisService.MeanCoordinates(onDoc, holesSrc.Id, onMeanOut.Id);
+Assert(onMean.Entities.Count == 1, "mean coordinates");
+
+DrawingLayer onRGridOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnRGrid", GeoprocessingOp.Union);
+var onRGrid = OvernightQgisService.RectGridFromExtent(onDoc, holesSrc.Id, onRGridOut.Id, 5, 5);
+Assert(onRGrid.Entities.Count >= 1, "rect grid");
+
+DrawingLayer onAspOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAsp", GeoprocessingOp.Buffer);
+var onAsp = OvernightQgisService.FilterByAspectRatio(onDoc, holesSrc.Id, onAspOut.Id, 0.1, 10);
+Assert(onAsp.Entities.Count >= 1, "filter by aspect");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–N)");

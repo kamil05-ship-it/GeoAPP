@@ -82,7 +82,12 @@ public enum CadMsToolId
     ChimneySolidLite = 61,
     CanopySolidLite = 62,
     SolidPolarArrayLite = 63,
-    LevelsFromSolids = 64
+    LevelsFromSolids = 64,
+    // Fala N
+    ElevatorShaftLite = 65,
+    ParkingStallGridLite = 66,
+    SolidUniformScale = 67,
+    NamedFenceRecall = 68
 }
 
 public static class CadMsToolCatalog
@@ -154,7 +159,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.ChimneySolidLite, "CHIMNEY bryła", "Revit", "komin lite"),
         new(CadMsToolId.CanopySolidLite, "CANOPY bryła", "Revit", "zadaszenie / canopy"),
         new(CadMsToolId.SolidPolarArrayLite, "ARRAY polar brył", "AutoCAD", "szyk polarny bryły"),
-        new(CadMsToolId.LevelsFromSolids, "Levels from solids", "Revit/MS", "poziomy z rzędnych brył")
+        new(CadMsToolId.LevelsFromSolids, "Levels from solids", "Revit/MS", "poziomy z rzędnych brył"),
+        new(CadMsToolId.ElevatorShaftLite, "ELEVATOR shaft", "Revit", "szyb windy lite"),
+        new(CadMsToolId.ParkingStallGridLite, "Parking stall grid", "Civil/Revit", "siatka miejsc postojowych"),
+        new(CadMsToolId.SolidUniformScale, "SCALE solid", "AutoCAD", "jednolita skala bryły"),
+        new(CadMsToolId.NamedFenceRecall, "Recall named fence", "MicroStation", "przywróć nazwany fence")
     ];
 
     public static int Count => All.Count;

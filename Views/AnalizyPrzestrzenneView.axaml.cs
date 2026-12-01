@@ -255,6 +255,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void NoDup_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightDeleteDuplicates();
     private void SeqId_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightSequentialIds();
     private void Simpl_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightSimplifyVertices();
+    private void SplitMax_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightSplitMaxLength();
+    private void MeanXY_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightMeanCoordinates();
+    private void RectGridOn_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightRectGrid();
+    private void AspRatio_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterAspect();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

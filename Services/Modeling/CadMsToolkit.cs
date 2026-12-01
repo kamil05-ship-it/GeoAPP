@@ -99,6 +99,10 @@ public static class CadMsToolkit
             CadMsToolId.CanopySolidLite => CanopySolidLite(cad),
             CadMsToolId.SolidPolarArrayLite => SolidPolarArrayLite(cad),
             CadMsToolId.LevelsFromSolids => LevelsFromSolids(cad),
+            CadMsToolId.ElevatorShaftLite => ElevatorShaftLite(cad),
+            CadMsToolId.ParkingStallGridLite => ParkingStallGridLite(cad, drawing),
+            CadMsToolId.SolidUniformScale => SolidUniformScale(cad),
+            CadMsToolId.NamedFenceRecall => NamedFenceRecall(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -1819,6 +1823,103 @@ public static class CadMsToolkit
         }).ToList();
         return Ok(CadMsToolId.LevelsFromSolids,
             $"Levels from solids: {cad.LevelElevations.Count} poziomów z {cad.Solids.Count} brył.");
+    }
+
+    private static ToolResult ElevatorShaftLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(2.2, 0), new(2.2, 2.2), new(0, 2.2) };
+        const double h = 12;
+        double area = DrawingGeometry.PolygonArea(fp);
+        var shaft = new ExtraCadSolid
+        {
+            Name = "ElevatorShaft",
+            Kind = "elevator_shaft",
+            Footprint = fp,
+            BottomZ = 97.5,
+            TopZ = 97.5 + h,
+            VolumeM3 = area * h,
+            Attributes = { ["cadms"] = "ElevatorShaftLite" }
+        };
+        cad.Solids.Add(shaft);
+        return Ok(CadMsToolId.ElevatorShaftLite, $"ELEVATOR shaft: V≈{shaft.VolumeM3:F3} m³.", shaft);
+    }
+
+    private static ToolResult ParkingStallGridLite(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        if (string.IsNullOrWhiteSpace(drawing.ActiveLayerId) && drawing.Layers.Count > 0)
+            drawing.ActiveLayerId = drawing.Layers[0].Id;
+
+        const int stalls = 4;
+        const double stallW = 2.5, stallD = 5.0;
+        int added = 0;
+        for (int i = 0; i < stalls; i++)
+        {
+            double x0 = i * stallW;
+            var fp = new List<MapVertex>
+            {
+                new(x0, 0), new(x0 + stallW, 0), new(x0 + stallW, stallD), new(x0, stallD)
+            };
+            cad.Solids.Add(new ExtraCadSolid
+            {
+                Name = $"P{i + 1:00}",
+                Kind = "parking_stall",
+                Footprint = fp,
+                BottomZ = 100,
+                TopZ = 100.05,
+                VolumeM3 = DrawingGeometry.PolygonArea(fp) * 0.05,
+                Attributes = { ["cadms"] = "ParkingStallGridLite", ["stall"] = (i + 1).ToString(Inv) }
+            });
+            drawing.Entities.Add(new DrawingEntity
+            {
+                Kind = DrawingEntityKind.Polygon,
+                LayerId = drawing.ActiveLayerId,
+                Vertices = fp.Select(v => v.Clone()).ToList(),
+                ObjectCode = "PARKING_STALL",
+                Text = $"P{i + 1:00}",
+                Attributes = { ["cadms"] = "ParkingStallGridLite" }
+            });
+            added++;
+        }
+
+        return Ok(CadMsToolId.ParkingStallGridLite, $"Parking stall grid: {added} miejsc.");
+    }
+
+    private static ToolResult SolidUniformScale(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double scale = 1.25;
+        double cx = src.Footprint.Average(v => v.X);
+        double cy = src.Footprint.Average(v => v.Y);
+        src.Footprint = src.Footprint.Select(v =>
+            new MapVertex(cx + (v.X - cx) * scale, cy + (v.Y - cy) * scale)).ToList();
+        double h = Math.Max(0.01, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["scale"] = scale.ToString("F3", Inv);
+        src.Attributes["cadms"] = "SolidUniformScale";
+        return Ok(CadMsToolId.SolidUniformScale,
+            $"SCALE solid ×{scale:F2}: „{src.Name}” V≈{src.VolumeM3:F3} m³.", src);
+    }
+
+    private static ToolResult NamedFenceRecall(CadMsModel cad)
+    {
+        EnsureFence(cad);
+        if (cad.NamedFences.Count == 0)
+        {
+            cad.NamedFences.Add(new CadMsNamedFence
+            {
+                Name = "FENCE1",
+                Vertices = cad.Fence.Select(v => v.Clone()).ToList()
+            });
+        }
+
+        CadMsNamedFence nf = cad.NamedFences[0];
+        cad.Fence = nf.Vertices.Select(v => v.Clone()).ToList();
+        return Ok(CadMsToolId.NamedFenceRecall,
+            $"Recall named fence: „{nf.Name}” ({cad.Fence.Count} vt).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

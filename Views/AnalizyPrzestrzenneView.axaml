@@ -1132,6 +1132,34 @@
                                         <TextBlock Text="Simpl" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SplitMax_Click" ToolTip.Tip="Podziel linie na odcinki max L">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="✂L" FontSize="14" HorizontalAlignment="Center" Foreground="#F48FB1"/>
+                                        <TextBlock Text="SplL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="MeanXY_Click" ToolTip.Tip="Środek ciężkości warstwy">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="μ" FontSize="16" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Mean" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="RectGridOn_Click" ToolTip.Tip="Siatka prostokątna z zasięgu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="▦" FontSize="16" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="RGrid" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="AspRatio_Click" ToolTip.Tip="Filtr aspect ratio poligonów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="w/h" FontSize="12" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Asp" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1242,9 +1270,28 @@
                                         <NumericUpDown Width="48" Minimum="2" Maximum="1000" Increment="1"
                                                        FormatString="0" Value="{Binding SimplifyMaxVertices}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="SplL" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e6" Increment="1"
+                                                       FormatString="0.##" Value="{Binding SplitMaxLengthM}"/>
+                                        <TextBlock Text="GW" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="0.01" Maximum="1e5" Increment="1"
+                                                       FormatString="0.##" Value="{Binding RectGridCellW}"/>
+                                        <TextBlock Text="GH" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="0.01" Maximum="1e5" Increment="1"
+                                                       FormatString="0.##" Value="{Binding RectGridCellH}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Asp↓" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="100" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding AspectMin}"/>
+                                        <TextBlock Text="Asp↑" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="100" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding AspectMax}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–M" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–N" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

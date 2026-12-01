@@ -3306,6 +3306,195 @@ public static class OvernightQgisService
         return new ToolboxResult(entities, rows, summary);
     }
 
+    // ── Fala N: 58–61 ──────────────────────────────────────────────────────
+
+    public static ToolboxResult SplitLinesByMaxLength(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double maxLengthMeters = 10)
+    {
+        if (maxLengthMeters <= 0) throw new ArgumentOutOfRangeException(nameof(maxLengthMeters));
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Kind is not (DrawingEntityKind.Line or DrawingEntityKind.Polyline)) continue;
+            if (src.Vertices.Count < 2) continue;
+            double total = DrawingGeometry.PolylineLength(src.Vertices);
+            for (double start = 0; start < total - 1e-9; start += maxLengthMeters)
+            {
+                double end = Math.Min(total, start + maxLengthMeters);
+                MapVertex a = PointAt(src.Vertices, start);
+                MapVertex b = PointAt(src.Vertices, end);
+                var e = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Line,
+                    Vertices = [a, b],
+                    Text = src.Text ?? "chunk",
+                    ObjectCode = "SPLIT_MAXLEN",
+                    Attributes =
+                    {
+                        ["analysis"] = "SplitLinesByMaxLength",
+                        ["from_m"] = start.ToString("F3", Inv),
+                        ["to_m"] = end.ToString("F3", Inv),
+                        ["length_m"] = (end - start).ToString("F3", Inv)
+                    }
+                };
+                entities.Add(e);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "SplitLinesByMaxLength",
+                    Name = e.Text ?? "chunk",
+                    Value = (end - start).ToString("F2", Inv),
+                    Unit = "m",
+                    EntityId = e.Id,
+                    NumericValue = end - start
+                });
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? $"Split by max length: brak linii na „{sourceName}”."
+            : $"Split by max length (≤{maxLengthMeters:F1} m): {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult MeanCoordinates(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var pts = document.Entities
+            .Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0)
+            .Select(e => new MapVertex(e.Vertices.Average(v => v.X), e.Vertices.Average(v => v.Y)))
+            .ToList();
+        if (pts.Count == 0)
+            return new ToolboxResult([], [], $"Mean coordinates: brak obiektów na „{sourceName}”.");
+
+        double mx = pts.Average(p => p.X), my = pts.Average(p => p.Y);
+        var marker = new DrawingEntity
+        {
+            LayerId = resultLayerId,
+            Kind = DrawingEntityKind.Point,
+            Vertices = [new MapVertex(mx, my)],
+            Text = "μ",
+            ObjectCode = "MEAN_XY",
+            Attributes =
+            {
+                ["analysis"] = "MeanCoordinates",
+                ["n"] = pts.Count.ToString(Inv),
+                ["x"] = mx.ToString("F3", Inv),
+                ["y"] = my.ToString("F3", Inv)
+            }
+        };
+        var rows = new List<AnalysisResultRow>
+        {
+            new() { Category = "MeanCoordinates", Name = "n", Value = pts.Count.ToString(Inv), Unit = "", NumericValue = pts.Count },
+            new() { Category = "MeanCoordinates", Name = "x", Value = mx.ToString("F3", Inv), Unit = "m", NumericValue = mx, EntityId = marker.Id },
+            new() { Category = "MeanCoordinates", Name = "y", Value = my.ToString("F3", Inv), Unit = "m", NumericValue = my, EntityId = marker.Id }
+        };
+        return new ToolboxResult([marker], rows,
+            $"Mean coordinates: n={pts.Count}, μ=({mx:F2},{my:F2}) „{sourceName}”.");
+    }
+
+    public static ToolboxResult RectGridFromExtent(
+        DrawingDocument document, string sourceLayerId, string resultLayerId,
+        double cellWidth = 10, double cellHeight = 10)
+    {
+        if (cellWidth <= 0 || cellHeight <= 0)
+            throw new ArgumentOutOfRangeException(nameof(cellWidth));
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var all = document.Entities.Where(e => e.LayerId == sourceLayerId).SelectMany(e => e.Vertices).ToList();
+        if (!DrawingGeometry.TryGetExtent(all, out double minX, out double minY, out double maxX, out double maxY))
+            return new ToolboxResult([], [], $"Rect grid: brak zasięgu na „{sourceName}”.");
+
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int col = 0;
+        for (double x = minX; x < maxX - 1e-9; x += cellWidth, col++)
+        {
+            int row = 0;
+            for (double y = minY; y < maxY - 1e-9; y += cellHeight, row++)
+            {
+                double x2 = Math.Min(x + cellWidth, maxX);
+                double y2 = Math.Min(y + cellHeight, maxY);
+                List<MapVertex> rect =
+                [
+                    new MapVertex(x, y), new MapVertex(x2, y), new MapVertex(x2, y2), new MapVertex(x, y2)
+                ];
+                var e = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Polygon,
+                    Vertices = rect,
+                    Text = $"c{col}r{row}",
+                    ObjectCode = "RECT_GRID",
+                    Attributes =
+                    {
+                        ["analysis"] = "RectGridFromExtent",
+                        ["col"] = col.ToString(Inv),
+                        ["row"] = row.ToString(Inv)
+                    }
+                };
+                entities.Add(e);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "RectGridFromExtent",
+                    Name = e.Text,
+                    Value = DrawingGeometry.PolygonArea(rect).ToString("F2", Inv),
+                    Unit = "m²",
+                    EntityId = e.Id,
+                    NumericValue = DrawingGeometry.PolygonArea(rect)
+                });
+            }
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Rect grid ({cellWidth:F1}×{cellHeight:F1} m): {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByAspectRatio(
+        DrawingDocument document, string sourceLayerId, string resultLayerId,
+        double minAspect = 0.25, double maxAspect = 4)
+    {
+        if (minAspect < 0 || maxAspect < minAspect)
+            throw new ArgumentOutOfRangeException(nameof(minAspect));
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e =>
+                     e.LayerId == sourceLayerId &&
+                     (e.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle) &&
+                     e.Vertices.Count >= 3))
+        {
+            if (!DrawingGeometry.TryGetExtent(src.Vertices, out double minX, out double minY, out double maxX, out double maxY))
+                continue;
+            double w = Math.Max(1e-12, maxX - minX);
+            double h = Math.Max(1e-12, maxY - minY);
+            double aspect = w / h;
+            if (aspect < minAspect || aspect > maxAspect) continue;
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByAspectRatio";
+            clone.Attributes["aspect"] = aspect.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByAspectRatio",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = aspect.ToString("F3", Inv),
+                Unit = "w/h",
+                EntityId = clone.Id,
+                NumericValue = aspect
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Filter by aspect [{minAspect:F2}…{maxAspect:F2}]: brak na „{sourceName}”."
+            : $"Filter by aspect [{minAspect:F2}…{maxAspect:F2}]: {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
     private static List<MapVertex> DensifyVerticesByCount(
         IReadOnlyList<MapVertex> vertices, int nPerSeg, bool closed)
     {

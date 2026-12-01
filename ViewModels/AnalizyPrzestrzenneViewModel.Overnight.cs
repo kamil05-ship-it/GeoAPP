@@ -205,6 +205,41 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _simplifyMaxVertices, Math.Max(2, value));
     }
 
+    private double _splitMaxLengthM = 10;
+    public double SplitMaxLengthM
+    {
+        get => _splitMaxLengthM;
+        set => SetProperty(ref _splitMaxLengthM, Math.Max(0.01, value));
+    }
+
+    private double _rectGridCellW = 10;
+    public double RectGridCellW
+    {
+        get => _rectGridCellW;
+        set => SetProperty(ref _rectGridCellW, Math.Max(0.01, value));
+    }
+
+    private double _rectGridCellH = 10;
+    public double RectGridCellH
+    {
+        get => _rectGridCellH;
+        set => SetProperty(ref _rectGridCellH, Math.Max(0.01, value));
+    }
+
+    private double _aspectMin = 0.25;
+    public double AspectMin
+    {
+        get => _aspectMin;
+        set => SetProperty(ref _aspectMin, Math.Max(0, value));
+    }
+
+    private double _aspectMax = 4;
+    public double AspectMax
+    {
+        get => _aspectMax;
+        set => SetProperty(ref _aspectMax, Math.Max(0, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -1036,6 +1071,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Simplify: {ex.Message}"; }
+    }
+
+    public void RunOvernightSplitMaxLength()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz linie (split max length)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "SplitMax", GeoprocessingOp.Buffer);
+            result.Name = "Split max length";
+            var r = OvernightQgisService.SplitLinesByMaxLength(Document, InputLayer.Id, result.Id, SplitMaxLengthM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Split max length: {ex.Message}"; }
+    }
+
+    public void RunOvernightMeanCoordinates()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (mean XY)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MeanXY", GeoprocessingOp.Buffer);
+            result.Name = "Mean coordinates";
+            var r = OvernightQgisService.MeanCoordinates(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Mean coordinates: {ex.Message}"; }
+    }
+
+    public void RunOvernightRectGrid()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (zasięg siatki)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "RectGrid", GeoprocessingOp.Union);
+            result.Name = "Rect grid";
+            var r = OvernightQgisService.RectGridFromExtent(
+                Document, InputLayer.Id, result.Id, RectGridCellW, RectGridCellH);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Rect grid: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterAspect()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz poligony (aspect filter)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Aspect", GeoprocessingOp.Buffer);
+            result.Name = "Filter aspect";
+            var r = OvernightQgisService.FilterByAspectRatio(
+                Document, InputLayer.Id, result.Id, AspectMin, AspectMax);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter aspect: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

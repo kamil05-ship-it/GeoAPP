@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.37:
+• Analizy overnight Fala N: Split by max length, Mean coordinates, Rect grid, Filter by aspect ratio
+• Modelowanie CAD/MS Fala N (+4 → 68): Elevator shaft, Parking stall grid, SCALE solid, Recall named fence
+• UI Analizy: SplL · Mean · RGrid · Asp + SplL/GW/GH/Asp; Smoke MS 68
+• Smoke: AnalysisSmoke OVERNIGHT A–N; ModelingSmoke CAD/MS 68/68
+
 Nowości w wersji 0.7.36:
 • Analizy overnight Fala M: Offset lines, Delete duplicates, Sequential IDs, Simplify by vertex budget
 • Modelowanie CAD/MS Fala M (+4 → 64): CHIMNEY, CANOPY, ARRAY polar brył, Levels from solids
