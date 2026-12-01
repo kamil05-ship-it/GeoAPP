@@ -79,6 +79,9 @@ public partial class RysowanieViewModel
             case MapToolMode.Dimension:
                 AddVertexAndMaybeCommitDimension(world);
                 break;
+            case MapToolMode.DimensionAngle:
+                AddVertexAndMaybeCommitAngleDimension(world);
+                break;
             case MapToolMode.Parcel:
                 RubberBandVertices.Add(world.Clone());
                 RubberBandClosed = true;
@@ -397,7 +400,7 @@ public partial class RysowanieViewModel
         RubberBandVertices.Add(world.Clone());
         if (RubberBandVertices.Count < 2)
         {
-            StatusMessage = "Wymiar: wskaż drugi punkt.";
+            StatusMessage = "Wymiar długości: wskaż drugi punkt.";
             return;
         }
 
@@ -411,6 +414,39 @@ public partial class RysowanieViewModel
             DimensionKind = "Length"
         });
         ClearRubber();
+    }
+
+    /// <summary>Wymiar kątowy: 1=ramię A, 2=wierzchołek, 3=ramię B.</summary>
+    private void AddVertexAndMaybeCommitAngleDimension(MapVertex world)
+    {
+        RubberBandVertices.Add(world.Clone());
+        if (RubberBandVertices.Count == 1)
+        {
+            StatusMessage = "Wymiar kąta: wskaż wierzchołek kąta.";
+            return;
+        }
+
+        if (RubberBandVertices.Count == 2)
+        {
+            StatusMessage = "Wymiar kąta: wskaż drugie ramię.";
+            return;
+        }
+
+        MapVertex a = RubberBandVertices[0];
+        MapVertex vertex = RubberBandVertices[1];
+        MapVertex b = RubberBandVertices[2];
+        double gon = DrawingGeometry.IncludedAngleGon(a, vertex, b);
+        double deg = DrawingGeometry.IncludedAngleRadians(a, vertex, b) * 180.0 / Math.PI;
+        CommitEntity(new DrawingEntity
+        {
+            LayerId = RequireActiveLayerId(),
+            Kind = DrawingEntityKind.Dimension,
+            Vertices = [a.Clone(), vertex.Clone(), b.Clone()],
+            Text = $"{gon:0.0000}ᵍ ({deg:0.000}°)",
+            DimensionKind = "Angle"
+        });
+        ClearRubber();
+        StatusMessage = $"Wymiar kąta: {gon:0.0000}ᵍ";
     }
 
     private void AddCircleClick(MapVertex world)

@@ -3020,6 +3020,9 @@
                                     <TextBox PlaceholderText="Atmosfera [ppm]" Text="{Binding RedPpm, Mode=TwoWay}"/>
                                     <TextBox Grid.Column="1" PlaceholderText="Skala odwzorowania" Text="{Binding RedScale, Mode=TwoWay}"/>
                                 </Grid>
+                                <TextBox PlaceholderText="Refrakcja k (puste=wył.; typ. 0.13) — krzywizna+refrakcja"
+                                         Text="{Binding RedRefractionK, Mode=TwoWay}"
+                                         ToolTip.Tip="ΔH_cr = D²(1−k)/(2R) + poprawka łukowa cięciwy"/>
 
                                 <TextBlock Text="Stała pryzmatu / offset" Foreground="White" FontWeight="Bold"/>
                                 <Grid ColumnDefinitions="*,*" ColumnSpacing="8">

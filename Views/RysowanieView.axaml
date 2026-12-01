@@ -95,6 +95,13 @@
                                         <TextBlock Text="Wymiar" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ToolDimAngle_Click"
+                                        ToolTip.Tip="Wymiar kąta: ramię → wierzchołek → ramię">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="∠" FontSize="22" HorizontalAlignment="Center" Foreground="#FFD54F"/>
+                                        <TextBlock Text="Kąt" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ToolParcel_Click">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="⬚" FontSize="22" HorizontalAlignment="Center" Foreground="#EF5350"/>

@@ -1,4 +1,10 @@
 Nowości w wersji 0.7.2:
+• Faza 3 audyt: macierze Obliczenia↔WinKalk/C-Geo oraz Rysowanie↔ewMAPA (docs w store projektu)
+• P0 Obliczenia: krzywizna+refrakcja k w redukcji odległości (protokół + pole UI)
+• P0 Rysowanie: wymiar kątowy (∠), SVG z geometrią warstw/działek, podkład GeoTIFF (GDAL)
+• Smoke polowy tools/CalcSmoke + tools/DrawingSmoke
+
+
 • Operaty PODGiK: profile zakresów 1 / 2 / 4 (wymagane załączniki, kolejność, spis paczki)
 • Walidacja kompletności przed statusem „Do podpisu”; eksport paczki folder + ZIP
 • Auto szkic polowy z punktów i działek (SVG/PNG) + mapa wywiadu (istniejące/projektowane/kolizje)

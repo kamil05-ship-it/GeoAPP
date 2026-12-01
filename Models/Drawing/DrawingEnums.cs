@@ -37,6 +37,7 @@ public enum MapToolMode
     Polygon,
     Text,
     Dimension,
+    DimensionAngle,
     Parcel,
     Offset,
     Symbol
