@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.34:
+• Analizy overnight Fala K: Polygons→centroids, Angle between lines, Oriented BBOX, Polyline→BBOX
+• Modelowanie CAD/MS Fala K (+4 → 56): ROOF hip, Curtain wall grid, Section cut solid, Align solids→surf
+• UI Analizy: Cent · AngL · OBB · LBbx + Ang°/OBB+; Smoke MS 56
+• Smoke: AnalysisSmoke OVERNIGHT A–K; ModelingSmoke CAD/MS 56/56
+
 Nowości w wersji 0.7.33:
 • Analizy overnight Fala J: Random subset, Spatial join count, Line bearing stats, Close rings
 • Modelowanie CAD/MS Fala J (+4 → 52): PARAPET, FOUNDATION pad, Rename solids, Clear empty levels

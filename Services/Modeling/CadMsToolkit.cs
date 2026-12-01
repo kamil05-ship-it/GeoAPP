@@ -87,6 +87,10 @@ public static class CadMsToolkit
             CadMsToolId.FoundationPad => FoundationPad(cad),
             CadMsToolId.SolidRenameBatch => SolidRenameBatch(cad),
             CadMsToolId.ClearEmptyLevels => ClearEmptyLevels(cad),
+            CadMsToolId.RoofHipLite => RoofHipLite(cad),
+            CadMsToolId.CurtainWallGridLite => CurtainWallGridLite(cad, drawing),
+            CadMsToolId.SolidSectionCutLite => SolidSectionCutLite(cad),
+            CadMsToolId.AlignSolidsToSurface => AlignSolidsToSurface(cad, surface),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -1490,6 +1494,119 @@ public static class CadMsToolkit
 
         return Ok(CadMsToolId.ClearEmptyLevels,
             $"Clear empty levels: {before} → {cad.LevelElevations.Count}.");
+    }
+
+    private static ToolResult RoofHipLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(8, 0), new(8, 6), new(0, 6) };
+        const double eavesZ = 106.4;
+        const double ridgeH = 2.4;
+        double area = DrawingGeometry.PolygonArea(fp);
+        // lite: volume ≈ footprint × 1/3 ridge (hip pyramid)
+        var roof = new ExtraCadSolid
+        {
+            Name = "RoofHip",
+            Kind = "roof_hip",
+            Footprint = fp,
+            BottomZ = eavesZ,
+            TopZ = eavesZ + ridgeH,
+            VolumeM3 = area * ridgeH / 3.0,
+            Attributes = { ["cadms"] = "RoofHipLite", ["ridge_h"] = ridgeH.ToString("F2", Inv) }
+        };
+        cad.Solids.Add(roof);
+        return Ok(CadMsToolId.RoofHipLite, $"ROOF hip: V≈{roof.VolumeM3:F3} m³.", roof);
+    }
+
+    private static ToolResult CurtainWallGridLite(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        if (string.IsNullOrWhiteSpace(drawing.ActiveLayerId) && drawing.Layers.Count > 0)
+            drawing.ActiveLayerId = drawing.Layers[0].Id;
+
+        var wall = new List<MapVertex> { new(0, 0), new(12, 0) };
+        const int bays = 4;
+        const double mullionW = 0.15;
+        const double h = 3.2;
+        int added = 0;
+        for (int i = 0; i <= bays; i++)
+        {
+            double t = (double)i / bays;
+            double x = wall[0].X + t * (wall[1].X - wall[0].X);
+            double y = wall[0].Y + t * (wall[1].Y - wall[0].Y);
+            var fp = new List<MapVertex>
+            {
+                new(x - mullionW * 0.5, y - 0.05),
+                new(x + mullionW * 0.5, y - 0.05),
+                new(x + mullionW * 0.5, y + 0.05),
+                new(x - mullionW * 0.5, y + 0.05)
+            };
+            cad.Solids.Add(new ExtraCadSolid
+            {
+                Name = $"CW-M{i}",
+                Kind = "curtain_mullion",
+                Footprint = fp,
+                BottomZ = 100,
+                TopZ = 100 + h,
+                VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+                Attributes = { ["cadms"] = "CurtainWallGridLite", ["bay"] = i.ToString(Inv) }
+            });
+            drawing.Entities.Add(new DrawingEntity
+            {
+                Kind = DrawingEntityKind.Line,
+                LayerId = drawing.ActiveLayerId,
+                Vertices = [new(x, y - 0.2), new(x, y + 0.2)],
+                ObjectCode = "CW_MULLION",
+                Attributes = { ["cadms"] = "CurtainWallGridLite" }
+            });
+            added++;
+        }
+
+        return Ok(CadMsToolId.CurtainWallGridLite, $"Curtain wall grid: {added} słupków (bays={bays}).");
+    }
+
+    private static ToolResult SolidSectionCutLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        double cutZ = (src.BottomZ + src.TopZ) * 0.5;
+        if (cutZ <= src.BottomZ + 1e-9)
+            return Fail(CadMsToolId.SolidSectionCutLite, "Section cut: za niska bryła.");
+        double before = src.VolumeM3;
+        src.TopZ = cutZ;
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["section_cut_z"] = cutZ.ToString("F3", Inv);
+        src.Attributes["cadms"] = "SolidSectionCutLite";
+        return Ok(CadMsToolId.SolidSectionCutLite,
+            $"Section cut @ Z={cutZ:F2}: V {before:F3} → {src.VolumeM3:F3} m³ („{src.Name}”).", src);
+    }
+
+    private static ToolResult AlignSolidsToSurface(CadMsModel cad, SurfaceModel? surface)
+    {
+        EnsureSeedSolids(cad);
+        int n = 0;
+        bool hasSurf = surface is { Vertices.Count: > 0 };
+        foreach (ExtraCadSolid s in cad.Solids)
+        {
+            if (s.Footprint.Count < 3) continue;
+            double cx = s.Footprint.Average(v => v.X);
+            double cy = s.Footprint.Average(v => v.Y);
+            double z = hasSurf
+                ? SurfaceSectionService.InterpolateZ(surface!, cx, cy)
+                : 100;
+            double h = Math.Max(0.01, s.TopZ - s.BottomZ);
+            s.BottomZ = z;
+            s.TopZ = z + h;
+            s.VolumeM3 = DrawingGeometry.PolygonArea(s.Footprint) * h;
+            s.Attributes["aligned_z"] = z.ToString("F3", Inv);
+            s.Attributes["cadms"] = "AlignSolidsToSurface";
+            n++;
+        }
+
+        return Ok(CadMsToolId.AlignSolidsToSurface,
+            $"Align solids→surf: {n} brył(a) osadzonych (surf={(hasSurf ? "ok" : "demo")}).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

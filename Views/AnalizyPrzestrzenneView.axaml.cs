@@ -243,6 +243,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void JoinCnt_Click(object? sender, RoutedEventArgs e) => Vm?.RunSpatialJoinCount();
     private void BearStat_Click(object? sender, RoutedEventArgs e) => Vm?.RunLineBearingStats();
     private void CloseRing_Click(object? sender, RoutedEventArgs e) => Vm?.RunCloseRings();
+    private void PolyCent_Click(object? sender, RoutedEventArgs e) => Vm?.RunPolygonsToCentroids();
+    private void LineAng_Click(object? sender, RoutedEventArgs e) => Vm?.RunAngleBetweenLines();
+    private void Obb_Click(object? sender, RoutedEventArgs e) => Vm?.RunOrientedBoundingBoxes();
+    private void PolyBbox_Click(object? sender, RoutedEventArgs e) => Vm?.RunPolylineToBbox();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

@@ -67,7 +67,12 @@ public enum CadMsToolId
     ParapetSolid = 49,
     FoundationPad = 50,
     SolidRenameBatch = 51,
-    ClearEmptyLevels = 52
+    ClearEmptyLevels = 52,
+    // Fala K
+    RoofHipLite = 53,
+    CurtainWallGridLite = 54,
+    SolidSectionCutLite = 55,
+    AlignSolidsToSurface = 56
 }
 
 public static class CadMsToolCatalog
@@ -127,7 +132,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.ParapetSolid, "PARAPET bryła", "Revit", "parapet / attyka"),
         new(CadMsToolId.FoundationPad, "FOUNDATION pad", "Revit/Civil", "stopa fundamentowa"),
         new(CadMsToolId.SolidRenameBatch, "Rename solids", "ACAD", "wsadowa zmiana nazw"),
-        new(CadMsToolId.ClearEmptyLevels, "Clear empty levels", "MS/Revit", "czyść puste poziomy")
+        new(CadMsToolId.ClearEmptyLevels, "Clear empty levels", "MS/Revit", "czyść puste poziomy"),
+        new(CadMsToolId.RoofHipLite, "ROOF hip lite", "Revit", "dach czterospadowy lite"),
+        new(CadMsToolId.CurtainWallGridLite, "Curtain wall grid", "Revit", "siatka ściany kurtynowej"),
+        new(CadMsToolId.SolidSectionCutLite, "Section cut solid", "ACAD/Revit", "cięcie bryły płaszczyzną Z"),
+        new(CadMsToolId.AlignSolidsToSurface, "Align solids→surf", "Civil/MS", "osiadaj bryły na powierzchni")
     ];
 
     public static int Count => All.Count;

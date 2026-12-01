@@ -149,6 +149,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _spatialJoinDistance, Math.Max(0, value));
     }
 
+    private double _angleMinDeg = 0;
+    public double AngleMinDeg
+    {
+        get => _angleMinDeg;
+        set => SetProperty(ref _angleMinDeg, Math.Max(0, value));
+    }
+
+    private double _orientedBboxPad = 0;
+    public double OrientedBboxPad
+    {
+        get => _orientedBboxPad;
+        set => SetProperty(ref _orientedBboxPad, Math.Max(0, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -824,6 +838,58 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Close rings: {ex.Message}"; }
+    }
+
+    public void RunPolygonsToCentroids()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz poligony (centroids)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Centroids", GeoprocessingOp.Buffer);
+            result.Name = "Polygons→centroids";
+            var r = OvernightQgisService.PolygonsToCentroids(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Polygons→centroids: {ex.Message}"; }
+    }
+
+    public void RunAngleBetweenLines()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz linie (kąty)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "LineAngles", GeoprocessingOp.Buffer);
+            result.Name = "Angle between lines";
+            var r = OvernightQgisService.AngleBetweenLines(Document, InputLayer.Id, result.Id, AngleMinDeg);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Angle between lines: {ex.Message}"; }
+    }
+
+    public void RunOrientedBoundingBoxes()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (oriented BBOX)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "OBB", GeoprocessingOp.Union);
+            result.Name = "Oriented BBOX";
+            var r = OvernightQgisService.OrientedBoundingBoxes(Document, InputLayer.Id, result.Id, OrientedBboxPad);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Oriented BBOX: {ex.Message}"; }
+    }
+
+    public void RunPolylineToBbox()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz linie (polyline→BBOX)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "PolyBbox", GeoprocessingOp.Union);
+            result.Name = "Polyline→BBOX";
+            var r = OvernightQgisService.PolylineToBbox(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Polyline→BBOX: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

@@ -1173,4 +1173,29 @@ DrawingLayer closeOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Close", Ge
 var close = OvernightQgisService.CloseRings(onDoc, holesSrc.Id, closeOut.Id);
 Assert(close.Entities.Count >= 1, "close rings");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–J)");
+// Fala K
+DrawingLayer centOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Cent", GeoprocessingOp.Buffer);
+var cent = OvernightQgisService.PolygonsToCentroids(onDoc, holesSrc.Id, centOut.Id);
+Assert(cent.Entities.Count >= 1, "polygons to centroids");
+
+DrawingLayer angLSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "AngLSrc", GeoprocessingOp.Buffer);
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = angLSrc.Id,
+    Kind = DrawingEntityKind.Polyline,
+    Text = "bent",
+    Vertices = [new MapVertex(0, 0), new MapVertex(10, 0), new MapVertex(10, 8)]
+});
+DrawingLayer angLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "AngL", GeoprocessingOp.Buffer);
+var angL = OvernightQgisService.AngleBetweenLines(onDoc, angLSrc.Id, angLOut.Id, 0);
+Assert(angL.Entities.Count >= 1, "angle between lines");
+
+DrawingLayer obbOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OBB", GeoprocessingOp.Union);
+var obb = OvernightQgisService.OrientedBoundingBoxes(onDoc, holesSrc.Id, obbOut.Id, 0.5);
+Assert(obb.Entities.Count >= 1, "oriented bbox");
+
+DrawingLayer lbOut = AnalysisResultStore.EnsureResultLayer(onDoc, "LBbx", GeoprocessingOp.Union);
+var lb = OvernightQgisService.PolylineToBbox(onDoc, onSketch.Id, lbOut.Id);
+Assert(lb.Entities.Count >= 1, "polyline to bbox");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–K)");

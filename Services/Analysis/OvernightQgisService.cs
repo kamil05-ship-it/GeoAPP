@@ -2664,6 +2664,264 @@ public static class OvernightQgisService
         return new ToolboxResult(entities, rows, summary);
     }
 
+    // ── Fala K: 46–49 ──────────────────────────────────────────────────────
+
+    public static ToolboxResult PolygonsToCentroids(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e =>
+                     e.LayerId == sourceLayerId &&
+                     (e.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle) &&
+                     e.Vertices.Count >= 3))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            double area = DrawingGeometry.PolygonArea(src.Vertices);
+            double perim = 0;
+            for (int i = 0; i < src.Vertices.Count; i++)
+            {
+                MapVertex a = src.Vertices[i];
+                MapVertex b = src.Vertices[(i + 1) % src.Vertices.Count];
+                perim += Dist(a, b);
+            }
+
+            var pt = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex(cx, cy)],
+                Text = src.Text ?? "centroid",
+                ObjectCode = "POLY_CENTROID",
+                Attributes =
+                {
+                    ["analysis"] = "PolygonsToCentroids",
+                    ["area_m2"] = area.ToString("F3", Inv),
+                    ["perimeter_m"] = perim.ToString("F3", Inv),
+                    ["source"] = src.Text ?? src.Kind.ToString()
+                }
+            };
+            entities.Add(pt);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "PolygonsToCentroids",
+                Name = pt.Text ?? "centroid",
+                Value = area.ToString("F3", Inv),
+                Unit = "m²",
+                EntityId = pt.Id,
+                NumericValue = area,
+                Details = $"P={perim:F2} m"
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Polygons→centroids: brak poligonów na „{sourceName}”."
+            : $"Polygons→centroids: {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult AngleBetweenLines(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double minAngleDeg = 0)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Kind is not (DrawingEntityKind.Line or DrawingEntityKind.Polyline)) continue;
+            if (src.Vertices.Count < 3) continue;
+            for (int i = 1; i + 1 < src.Vertices.Count; i++)
+            {
+                MapVertex a = src.Vertices[i - 1], b = src.Vertices[i], c = src.Vertices[i + 1];
+                double v1x = a.X - b.X, v1y = a.Y - b.Y;
+                double v2x = c.X - b.X, v2y = c.Y - b.Y;
+                double l1 = Math.Sqrt(v1x * v1x + v1y * v1y);
+                double l2 = Math.Sqrt(v2x * v2x + v2y * v2y);
+                if (l1 < 1e-12 || l2 < 1e-12) continue;
+                double cos = Math.Clamp((v1x * v2x + v1y * v2y) / (l1 * l2), -1, 1);
+                double ang = Math.Acos(cos) * 180.0 / Math.PI;
+                if (ang < minAngleDeg) continue;
+                var e = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Point,
+                    Vertices = [b.Clone()],
+                    Text = $"{ang:F1}°",
+                    ObjectCode = "LINE_ANGLE",
+                    Attributes =
+                    {
+                        ["analysis"] = "AngleBetweenLines",
+                        ["angle_deg"] = ang.ToString("F2", Inv),
+                        ["source"] = src.Text ?? src.Kind.ToString()
+                    }
+                };
+                entities.Add(e);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "AngleBetweenLines",
+                    Name = e.Text,
+                    Value = ang.ToString("F2", Inv),
+                    Unit = "°",
+                    EntityId = e.Id,
+                    NumericValue = ang
+                });
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? $"Angle between lines: brak kątów ≥{minAngleDeg:F0}° na „{sourceName}”."
+            : $"Angle between lines: {entities.Count} kąt(ów) ≥{minAngleDeg:F0}° („{sourceName}”).";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult OrientedBoundingBoxes(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double padMeters = 0)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count < 2) continue;
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            double sxx = 0, sxy = 0, syy = 0;
+            foreach (MapVertex v in src.Vertices)
+            {
+                double dx = v.X - cx, dy = v.Y - cy;
+                sxx += dx * dx;
+                sxy += dx * dy;
+                syy += dy * dy;
+            }
+
+            double n = src.Vertices.Count;
+            sxx /= n; sxy /= n; syy /= n;
+            double trace = sxx + syy;
+            double det = sxx * syy - sxy * sxy;
+            double disc = Math.Max(0, trace * trace * 0.25 - det);
+            double l1 = trace * 0.5 + Math.Sqrt(disc);
+            double ax = 1, ay = 0;
+            if (Math.Abs(sxy) > 1e-12 || Math.Abs(sxx - l1) > 1e-12)
+            {
+                ax = sxy;
+                ay = l1 - sxx;
+                double len = Math.Sqrt(ax * ax + ay * ay);
+                if (len > 1e-12) { ax /= len; ay /= len; }
+                else { ax = 1; ay = 0; }
+            }
+
+            double bx = -ay, by = ax;
+            double minA = double.PositiveInfinity, maxA = double.NegativeInfinity;
+            double minB = double.PositiveInfinity, maxB = double.NegativeInfinity;
+            foreach (MapVertex v in src.Vertices)
+            {
+                double dx = v.X - cx, dy = v.Y - cy;
+                double pa = dx * ax + dy * ay;
+                double pb = dx * bx + dy * by;
+                minA = Math.Min(minA, pa); maxA = Math.Max(maxA, pa);
+                minB = Math.Min(minB, pb); maxB = Math.Max(maxB, pb);
+            }
+
+            minA -= padMeters; maxA += padMeters;
+            minB -= padMeters; maxB += padMeters;
+            List<MapVertex> rect =
+            [
+                new MapVertex(cx + minA * ax + minB * bx, cy + minA * ay + minB * by),
+                new MapVertex(cx + maxA * ax + minB * bx, cy + maxA * ay + minB * by),
+                new MapVertex(cx + maxA * ax + maxB * bx, cy + maxA * ay + maxB * by),
+                new MapVertex(cx + minA * ax + maxB * bx, cy + minA * ay + maxB * by)
+            ];
+            double area = DrawingGeometry.PolygonArea(rect);
+            double w = maxA - minA, h = maxB - minB;
+            var e = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Polygon,
+                Vertices = rect,
+                Text = src.Text ?? "OBB",
+                ObjectCode = "ORIENTED_BBOX",
+                Attributes =
+                {
+                    ["analysis"] = "OrientedBoundingBoxes",
+                    ["area_m2"] = area.ToString("F3", Inv),
+                    ["w_m"] = w.ToString("F3", Inv),
+                    ["h_m"] = h.ToString("F3", Inv),
+                    ["pad_m"] = padMeters.ToString("F3", Inv)
+                }
+            };
+            entities.Add(e);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "OrientedBoundingBoxes",
+                Name = e.Text ?? "OBB",
+                Value = area.ToString("F3", Inv),
+                Unit = "m²",
+                EntityId = e.Id,
+                NumericValue = area
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Oriented BBOX: brak obiektów na „{sourceName}”."
+            : $"Oriented BBOX: {entities.Count} z „{sourceName}” (pad={padMeters:F2} m).";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult PolylineToBbox(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Kind is not (DrawingEntityKind.Line or DrawingEntityKind.Polyline)) continue;
+            if (src.Vertices.Count < 2) continue;
+            if (!DrawingGeometry.TryGetExtent(src.Vertices, out double minX, out double minY, out double maxX, out double maxY))
+                continue;
+            List<MapVertex> rect =
+            [
+                new MapVertex(minX, minY),
+                new MapVertex(maxX, minY),
+                new MapVertex(maxX, maxY),
+                new MapVertex(minX, maxY)
+            ];
+            double area = DrawingGeometry.PolygonArea(rect);
+            var e = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Polygon,
+                Vertices = rect,
+                Text = src.Text ?? "bbox",
+                ObjectCode = "POLYLINE_BBOX",
+                Attributes =
+                {
+                    ["analysis"] = "PolylineToBbox",
+                    ["area_m2"] = area.ToString("F3", Inv),
+                    ["w_m"] = (maxX - minX).ToString("F3", Inv),
+                    ["h_m"] = (maxY - minY).ToString("F3", Inv)
+                }
+            };
+            entities.Add(e);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "PolylineToBbox",
+                Name = e.Text ?? "bbox",
+                Value = area.ToString("F3", Inv),
+                Unit = "m²",
+                EntityId = e.Id,
+                NumericValue = area
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Polyline→BBOX: brak linii na „{sourceName}”."
+            : $"Polyline→BBOX: {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
     private static List<MapVertex> DensifyVerticesByCount(
         IReadOnlyList<MapVertex> vertices, int nPerSeg, bool closed)
     {
