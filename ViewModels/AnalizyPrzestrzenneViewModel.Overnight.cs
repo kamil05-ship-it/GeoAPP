@@ -3,6 +3,7 @@ using System.Linq;
 using GeoAPP.Models.Analysis;
 using GeoAPP.Models.Drawing;
 using GeoAPP.Services.Analysis;
+using GeoAPP.Services.Drawing;
 
 namespace GeoAPP.ViewModels;
 
@@ -111,6 +112,13 @@ public partial class AnalizyPrzestrzenneViewModel
     {
         get => _collinearTolDeg;
         set => SetProperty(ref _collinearTolDeg, Math.Max(0, value));
+    }
+
+    private double _fixedBufferWidth = 2;
+    public double FixedBufferWidth
+    {
+        get => _fixedBufferWidth;
+        set => SetProperty(ref _fixedBufferWidth, Math.Max(0.01, value));
     }
 
     public void RunHexGrid()
@@ -612,6 +620,71 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Overlap centroids: {ex.Message}"; }
+    }
+
+    public void RunClipToExtent()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do clip."; return; }
+            var verts = Document.Entities.Where(e => e.LayerId == InputLayer.Id).SelectMany(e => e.Vertices).ToList();
+            if (!DrawingGeometry.TryGetExtent(verts, out double minX, out double minY, out double maxX, out double maxY))
+            {
+                StatusMessage = "Clip: brak zasięgu warstwy.";
+                return;
+            }
+
+            // clip to central 80% of extent
+            double mx = (minX + maxX) * 0.5, my = (minY + maxY) * 0.5;
+            double hx = (maxX - minX) * 0.4, hy = (maxY - minY) * 0.4;
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ClipExt", GeoprocessingOp.Clip);
+            result.Name = "Clip to extent";
+            var r = OvernightQgisService.ClipToExtent(
+                Document, InputLayer.Id, mx - hx, my - hy, mx + hx, my + hy, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Clip to extent: {ex.Message}"; }
+    }
+
+    public void RunAddGeometryAttributes()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do atrybutów geometrii."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "GeomAttrs", GeoprocessingOp.Buffer);
+            result.Name = "Geometry attributes";
+            var r = OvernightQgisService.AddGeometryAttributes(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Geometry attributes: {ex.Message}"; }
+    }
+
+    public void RunSortByArea()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę poligonów (sort by area)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "SortArea", GeoprocessingOp.Union);
+            result.Name = "Sort by area";
+            var r = OvernightQgisService.SortByArea(
+                Document, InputLayer.Id, result.Id, ProjectPoints.ToList());
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Sort by area: {ex.Message}"; }
+    }
+
+    public void RunFixedWidthBuffer()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę linii do bufora."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "FixBuf", GeoprocessingOp.Buffer);
+            result.Name = "Fixed width buffer";
+            var r = OvernightQgisService.FixedWidthBuffer(
+                Document, InputLayer.Id, FixedBufferWidth, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Fixed width buffer: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

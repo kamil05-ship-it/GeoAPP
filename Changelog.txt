@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.31:
+• Analizy overnight Fala H: Clip to extent, Add geometry attributes, Sort by area, Fixed width buffer
+• Modelowanie CAD/MS Fala H (+4 → 44): RAMP, COLUMN grid, Solid color tag, Fence from solids
+• UI Analizy: ClipE · GAttr · SortA · FBuf + FBuf m; Smoke MS 44
+• Smoke: AnalysisSmoke OVERNIGHT A–H; ModelingSmoke CAD/MS 44/44
+
 Nowości w wersji 0.7.30:
 • Analizy overnight Fala G: Mirror H/V, Remove collinear vertices, Overlap centroids
 • Modelowanie CAD/MS Fala G (+4 → 40): DOME, STAIR lite, Volume report, Named fence

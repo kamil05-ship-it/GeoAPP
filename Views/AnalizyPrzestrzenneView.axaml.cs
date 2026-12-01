@@ -231,6 +231,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void MirrorV_Click(object? sender, RoutedEventArgs e) => Vm?.RunMirrorVertical();
     private void NoCollinear_Click(object? sender, RoutedEventArgs e) => Vm?.RunRemoveCollinear();
     private void Overlaps_Click(object? sender, RoutedEventArgs e) => Vm?.RunOverlapCentroids();
+    private void ClipExtOn_Click(object? sender, RoutedEventArgs e) => Vm?.RunClipToExtent();
+    private void GeomAttr_Click(object? sender, RoutedEventArgs e) => Vm?.RunAddGeometryAttributes();
+    private void SortArea_Click(object? sender, RoutedEventArgs e) => Vm?.RunSortByArea();
+    private void FixBuf_Click(object? sender, RoutedEventArgs e) => Vm?.RunFixedWidthBuffer();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

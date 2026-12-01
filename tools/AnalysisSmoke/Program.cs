@@ -1104,4 +1104,36 @@ DrawingLayer ovlOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OvlOut", Geo
 var ovl = OvernightQgisService.OverlapCentroids(onDoc, ovlSrc.Id, ovlOut.Id);
 Assert(ovl.Entities.Count >= 1, "overlap centroids");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–G)");
+// Fala H
+DrawingLayer clipSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "ClipSrc", GeoprocessingOp.Union);
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = clipSrc.Id,
+    Kind = DrawingEntityKind.Polygon,
+    Text = "inside",
+    Vertices = [new MapVertex(2, 2), new MapVertex(8, 2), new MapVertex(8, 8), new MapVertex(2, 8)]
+});
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = clipSrc.Id,
+    Kind = DrawingEntityKind.Point,
+    Text = "out",
+    Vertices = [new MapVertex(100, 100)]
+});
+DrawingLayer clipOnOut = AnalysisResultStore.EnsureResultLayer(onDoc, "ClipOn", GeoprocessingOp.Clip);
+var clipOn = OvernightQgisService.ClipToExtent(onDoc, clipSrc.Id, 0, 0, 10, 10, clipOnOut.Id);
+Assert(clipOn.Entities.Count >= 1, $"clip to extent count={clipOn.Entities.Count}");
+
+DrawingLayer gAttrOut = AnalysisResultStore.EnsureResultLayer(onDoc, "GAttr", GeoprocessingOp.Buffer);
+var gAttr = OvernightQgisService.AddGeometryAttributes(onDoc, onSketch.Id, gAttrOut.Id);
+Assert(gAttr.Entities.Count >= 1, "geometry attributes");
+
+DrawingLayer sortAOut = AnalysisResultStore.EnsureResultLayer(onDoc, "SortA", GeoprocessingOp.Union);
+var sortA = OvernightQgisService.SortByArea(onDoc, keepSrc.Id, sortAOut.Id);
+Assert(sortA.Entities.Count >= 2, "sort by area");
+
+DrawingLayer fBufOut = AnalysisResultStore.EnsureResultLayer(onDoc, "FBuf", GeoprocessingOp.Buffer);
+var fBuf = OvernightQgisService.FixedWidthBuffer(onDoc, onSketch.Id, 1.5, fBufOut.Id);
+Assert(fBuf.Entities.Count >= 1, "fixed width buffer");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–H)");

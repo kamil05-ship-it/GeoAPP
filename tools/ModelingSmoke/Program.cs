@@ -153,9 +153,9 @@ if (AiModelingProposer.ToSolid(first) is { } aiSolid)
     BimLiteStore.Save(prj, bim);
 }
 
-// 9) CAD/MS overnight catalog (40 = B20 + C–G ×4)
-if (CadMsToolCatalog.Count != 40)
-    throw new Exception($"Expected 40 CAD/MS tools, got {CadMsToolCatalog.Count}");
+// 9) CAD/MS overnight catalog (44 = B20 + C–H ×4)
+if (CadMsToolCatalog.Count != 44)
+    throw new Exception($"Expected 44 CAD/MS tools, got {CadMsToolCatalog.Count}");
 var cadMs = new CadMsModel { Name = "smoke-cad-ms" };
 var drawingMs = DrawingDocument.CreateDefault();
 var msResults = CadMsToolkit.RunCatalogSmoke(cadMs, drawingMs, loaded, points);
@@ -163,15 +163,15 @@ int okMs = msResults.Count(r => r.Ok);
 Log($"CAD/MS tools: {okMs}/{msResults.Count}");
 foreach (var fail in msResults.Where(r => !r.Ok))
     Log($"  FAIL {(int)fail.Id} {fail.Id}: {fail.Message}");
-if (okMs < 38)
-    throw new Exception($"Too many CAD/MS tool failures: {okMs}/40");
+if (okMs < 42)
+    throw new Exception($"Too many CAD/MS tool failures: {okMs}/44");
 CadMsStore.Save(prj, cadMs);
 var msReload = CadMsStore.Read(prj);
 if (msReload.Solids.Count == 0 && msReload.Stations.Count == 0)
     throw new Exception("CAD/MS archive empty");
 Log($"CAD/MS archive: solids={msReload.Solids.Count} stations={msReload.Stations.Count} XS={msReload.CrossSections.Count} UCS={msReload.SavedUcs.Count} xref={msReload.References.Count} filter={msReload.LevelFilterActive.Count} fences={msReload.NamedFences.Count}");
 
-Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30 + AI + as-built 30 + CAD/MS 40)");
+Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30 + AI + as-built 30 + CAD/MS 44)");
 
 // 10) Extrude solid (Revit-lite P0)
 var footprint = new List<MapVertex> { new(0, 0), new(10, 0), new(10, 8), new(0, 8) };
@@ -182,4 +182,4 @@ if (solid.Model.Triangles.Count < 10 || solid.VolumeM3 < 200)
 SurfaceModelStore.Save(prj, solid.Model);
 Log("Extrude solid OK");
 
-Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30 + CAD/MS 40 + Extrude)");
+Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30 + CAD/MS 44 + Extrude)");

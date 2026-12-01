@@ -75,6 +75,10 @@ public static class CadMsToolkit
             CadMsToolId.StairSolidLite => StairSolidLite(cad),
             CadMsToolId.SolidsVolumeReport => SolidsVolumeReport(cad),
             CadMsToolId.NamedFenceSave => NamedFenceSave(cad),
+            CadMsToolId.RampSolid => RampSolid(cad),
+            CadMsToolId.ColumnGridSolid => ColumnGridSolid(cad),
+            CadMsToolId.SolidColorTag => SolidColorTag(cad),
+            CadMsToolId.FenceFromSolids => FenceFromSolids(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -1240,6 +1244,85 @@ public static class CadMsToolkit
         return Ok(CadMsToolId.NamedFenceSave,
             $"Named fence: zapisano „{named.Name}” ({named.Vertices.Count} vt), łącznie {cad.NamedFences.Count}.",
             named);
+    }
+
+    private static ToolResult RampSolid(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(8, 0), new(8, 2.5), new(0, 2.5) };
+        const double h = 1.2;
+        double area = DrawingGeometry.PolygonArea(fp);
+        var ramp = new ExtraCadSolid
+        {
+            Name = "Ramp",
+            Kind = "ramp",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = area * h * 0.5,
+            Attributes = { ["cadms"] = "RampSolid", ["slope"] = "1:6.7" }
+        };
+        cad.Solids.Add(ramp);
+        return Ok(CadMsToolId.RampSolid, $"RAMP: V≈{ramp.VolumeM3:F2} m³ (H={h:F1} m).", ramp);
+    }
+
+    private static ToolResult ColumnGridSolid(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        const int nx = 3, ny = 2;
+        const double sx = 5, sy = 4, r = 0.25, h = 3;
+        int n = 0;
+        for (int iy = 0; iy < ny; iy++)
+        for (int ix = 0; ix < nx; ix++)
+        {
+            var fp = CircleRing(new MapVertex(ix * sx, iy * sy), r, 12);
+            cad.Solids.Add(new ExtraCadSolid
+            {
+                Name = $"Col-{ix + 1}-{iy + 1}",
+                Kind = "column",
+                Footprint = fp,
+                BottomZ = 100,
+                TopZ = 100 + h,
+                VolumeM3 = Math.PI * r * r * h,
+                Attributes = { ["cadms"] = "ColumnGrid", ["ix"] = (ix + 1).ToString(Inv), ["iy"] = (iy + 1).ToString(Inv) }
+            });
+            n++;
+        }
+
+        return Ok(CadMsToolId.ColumnGridSolid, $"COLUMN grid: {n} słupów ({nx}×{ny}).");
+    }
+
+    private static ToolResult SolidColorTag(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        string[] palette = ["#EF5350", "#42A5F5", "#66BB6A", "#FFA726", "#AB47BC", "#26C6DA"];
+        int i = 0;
+        foreach (ExtraCadSolid s in cad.Solids)
+        {
+            s.Attributes["color"] = palette[i % palette.Length];
+            s.Attributes["cadms_color"] = "SolidColorTag";
+            i++;
+        }
+
+        return Ok(CadMsToolId.SolidColorTag, $"Solid color tag: {cad.Solids.Count} brył pokolorowanych.");
+    }
+
+    private static ToolResult FenceFromSolids(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var all = cad.Solids.SelectMany(s => s.Footprint).ToList();
+        if (all.Count < 3) return Fail(CadMsToolId.FenceFromSolids, "Brak footprintów.");
+        if (!DrawingGeometry.TryGetExtent(all, out double minX, out double minY, out double maxX, out double maxY))
+            return Fail(CadMsToolId.FenceFromSolids, "Brak zasięgu footprintów.");
+        cad.Fence =
+        [
+            new(minX - 1, minY - 1),
+            new(maxX + 1, minY - 1),
+            new(maxX + 1, maxY + 1),
+            new(minX - 1, maxY + 1)
+        ];
+        return Ok(CadMsToolId.FenceFromSolids,
+            $"Fence from solids: AABB {cad.Fence.Count} vt (pad=1 m), solids={cad.Solids.Count}.");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

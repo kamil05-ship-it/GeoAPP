@@ -52,7 +52,12 @@ public enum CadMsToolId
     DomeSolid = 37,
     StairSolidLite = 38,
     SolidsVolumeReport = 39,
-    NamedFenceSave = 40
+    NamedFenceSave = 40,
+    // Fala H
+    RampSolid = 41,
+    ColumnGridSolid = 42,
+    SolidColorTag = 43,
+    FenceFromSolids = 44
 }
 
 public static class CadMsToolCatalog
@@ -100,7 +105,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.DomeSolid, "DOME bryła", "AutoCAD/Revit", "kopuła / hemisphere"),
         new(CadMsToolId.StairSolidLite, "STAIR lite", "Revit", "schodki lite"),
         new(CadMsToolId.SolidsVolumeReport, "Volume report", "Revit/ACAD", "suma objętości brył"),
-        new(CadMsToolId.NamedFenceSave, "Named fence", "MicroStation", "zapisz fence jako nazwany")
+        new(CadMsToolId.NamedFenceSave, "Named fence", "MicroStation", "zapisz fence jako nazwany"),
+        new(CadMsToolId.RampSolid, "RAMP bryła", "Revit/ACAD", "rampa / pochylnia"),
+        new(CadMsToolId.ColumnGridSolid, "COLUMN grid", "Revit", "siatka słupów"),
+        new(CadMsToolId.SolidColorTag, "Solid color tag", "ACAD/Revit", "tag koloru brył"),
+        new(CadMsToolId.FenceFromSolids, "Fence from solids", "MicroStation", "fence z footprintów")
     ];
 
     public static int Count => All.Count;

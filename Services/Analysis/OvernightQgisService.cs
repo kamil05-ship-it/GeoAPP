@@ -2069,6 +2069,262 @@ public static class OvernightQgisService
         return keep.Count >= 2 ? keep : pts;
     }
 
+    // ── Fala H: 34–37 ──────────────────────────────────────────────────────
+
+    public static ToolboxResult ClipToExtent(
+        DrawingDocument document,
+        string sourceLayerId,
+        double minX, double minY, double maxX, double maxY,
+        string resultLayerId)
+    {
+        if (maxX <= minX || maxY <= minY)
+            throw new InvalidOperationException("Zasięg clip jest pusty.");
+
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        var box = new List<MapVertex>
+        {
+            new(minX, minY), new(maxX, minY), new(maxX, maxY), new(minX, maxY)
+        };
+
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count == 0) continue;
+            var inside = src.Vertices.Where(v =>
+                v.X >= minX && v.X <= maxX && v.Y >= minY && v.Y <= maxY).Select(v => v.Clone()).ToList();
+            if (src.Kind is DrawingEntityKind.Point)
+            {
+                if (inside.Count == 0) continue;
+            }
+            else if (src.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle)
+            {
+                if (inside.Count < 3) continue;
+            }
+            else if (inside.Count < 2) continue;
+
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = inside;
+            clone.Attributes["analysis"] = "ClipToExtent";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ClipToExtent",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = inside.Count.ToString(Inv),
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = inside.Count
+            });
+        }
+
+        _ = box;
+        string summary = entities.Count == 0
+            ? $"Clip to extent: brak obiektów w zasięgu („{sourceName}”)."
+            : $"Clip to extent: {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult AddGeometryAttributes(
+        DrawingDocument document,
+        string sourceLayerId,
+        string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count == 0) continue;
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            clone.Attributes["analysis"] = "AddGeometryAttributes";
+            clone.Attributes["centroid_x"] = cx.ToString("F3", Inv);
+            clone.Attributes["centroid_y"] = cy.ToString("F3", Inv);
+            double metric;
+            string unit;
+            if (src.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle)
+            {
+                metric = DrawingGeometry.PolygonArea(src.Vertices);
+                unit = "m²";
+                clone.Attributes["area_m2"] = metric.ToString("F3", Inv);
+                clone.Attributes["perimeter_m"] = DrawingGeometry.PolygonPerimeter(src.Vertices).ToString("F3", Inv);
+            }
+            else if (src.Kind == DrawingEntityKind.Point)
+            {
+                metric = 0;
+                unit = "";
+            }
+            else
+            {
+                metric = DrawingGeometry.PolylineLength(src.Vertices);
+                unit = "m";
+                clone.Attributes["length_m"] = metric.ToString("F3", Inv);
+            }
+
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "AddGeometryAttributes",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = metric.ToString("F3", Inv),
+                Unit = unit,
+                EntityId = clone.Id,
+                NumericValue = metric,
+                Details = $"c=({cx:F2},{cy:F2})"
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Add geometry attrs: brak obiektów na „{sourceName}”."
+            : $"Add geometry attrs: {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult SortByArea(
+        DrawingDocument document,
+        string sourceLayerId,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        AnalysisGeometry.EnsureGdal();
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var scored = new List<(double Area, DrawingEntity Entity)>();
+        foreach ((string label, Geometry geom) in AnalysisGeometry.EnumerateLayerFeatures(
+                     document, sourceLayerId, projectPoints))
+        {
+            using (geom)
+            {
+                foreach (DrawingEntity e in AnalysisGeometry.ToPolygonEntities(
+                             geom, resultLayerId, "SortByArea", label))
+                {
+                    double area = DrawingGeometry.PolygonArea(e.Vertices);
+                    scored.Add((area, e));
+                }
+            }
+        }
+
+        var ordered = scored.OrderByDescending(s => s.Area).ToList();
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            var e = ordered[i].Entity;
+            e.Text = $"#{i + 1}";
+            e.Attributes["rank"] = (i + 1).ToString(Inv);
+            e.Attributes["area_m2"] = ordered[i].Area.ToString("F3", Inv);
+            entities.Add(e);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "SortByArea",
+                Name = e.Text,
+                Value = ordered[i].Area.ToString("F3", Inv),
+                Unit = "m²",
+                EntityId = e.Id,
+                NumericValue = ordered[i].Area
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Sort by area: {entities.Count} poligon(ów) z „{sourceName}” (malejąco).");
+    }
+
+    public static ToolboxResult FixedWidthBuffer(
+        DrawingDocument document,
+        string sourceLayerId,
+        double widthMeters,
+        string resultLayerId)
+    {
+        if (widthMeters <= 0)
+            throw new ArgumentOutOfRangeException(nameof(widthMeters));
+
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count < 2) continue;
+            if (src.Kind is not (DrawingEntityKind.Line or DrawingEntityKind.Polyline or DrawingEntityKind.Dimension))
+                continue;
+
+            List<MapVertex>? left = OffsetPolyline(src.Vertices, widthMeters);
+            List<MapVertex>? right = OffsetPolyline(src.Vertices, -widthMeters);
+            if (left is null || right is null) continue;
+            var ring = new List<MapVertex>();
+            ring.AddRange(left);
+            ring.AddRange(right.AsEnumerable().Reverse());
+            double area = DrawingGeometry.PolygonArea(ring);
+            var e = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Polygon,
+                Vertices = ring,
+                Text = src.Text ?? "BUF",
+                ObjectCode = "FIXED_BUFFER",
+                Attributes =
+                {
+                    ["analysis"] = "FixedWidthBuffer",
+                    ["width_m"] = widthMeters.ToString("F3", Inv),
+                    ["area_m2"] = area.ToString("F3", Inv)
+                }
+            };
+            entities.Add(e);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FixedWidthBuffer",
+                Name = e.Text,
+                Value = area.ToString("F3", Inv),
+                Unit = "m²",
+                EntityId = e.Id,
+                NumericValue = area
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Fixed width buffer: brak linii na „{sourceName}”."
+            : $"Fixed width buffer (±{widthMeters:F2} m): {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    private static List<MapVertex>? OffsetPolyline(IReadOnlyList<MapVertex> pts, double dist)
+    {
+        if (pts.Count < 2) return null;
+        var result = new List<MapVertex>(pts.Count);
+        for (int i = 0; i < pts.Count; i++)
+        {
+            MapVertex a = pts[Math.Max(0, i - 1)];
+            MapVertex b = pts[i];
+            MapVertex c = pts[Math.Min(pts.Count - 1, i + 1)];
+            double dx1 = b.X - a.X, dy1 = b.Y - a.Y;
+            double dx2 = c.X - b.X, dy2 = c.Y - b.Y;
+            if (i == 0) { dx1 = dx2; dy1 = dy2; }
+            if (i == pts.Count - 1) { dx2 = dx1; dy2 = dy1; }
+            double l1 = Math.Sqrt(dx1 * dx1 + dy1 * dy1);
+            double l2 = Math.Sqrt(dx2 * dx2 + dy2 * dy2);
+            if (l1 < 1e-12 && l2 < 1e-12) { result.Add(b.Clone()); continue; }
+            if (l1 < 1e-12) { l1 = l2; dx1 = dx2; dy1 = dy2; }
+            if (l2 < 1e-12) { l2 = l1; dx2 = dx1; dy2 = dy1; }
+            dx1 /= l1; dy1 /= l1; dx2 /= l2; dy2 /= l2;
+            // normals
+            double nx1 = -dy1, ny1 = dx1;
+            double nx2 = -dy2, ny2 = dx2;
+            double nx = nx1 + nx2, ny = ny1 + ny2;
+            double nl = Math.Sqrt(nx * nx + ny * ny);
+            if (nl < 1e-12) { nx = nx1; ny = ny1; nl = 1; }
+            nx /= nl; ny /= nl;
+            result.Add(new MapVertex(b.X + nx * dist, b.Y + ny * dist));
+        }
+
+        return result;
+    }
+
     private static List<MapVertex> DensifyVerticesByCount(
         IReadOnlyList<MapVertex> vertices, int nPerSeg, bool closed)
     {
