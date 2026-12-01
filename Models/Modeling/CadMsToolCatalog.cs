@@ -1,0 +1,62 @@
+using System.Collections.Generic;
+
+namespace GeoAPP.Models.Modeling;
+
+/// <summary>
+/// Overnight fala B — CAD / MicroStation / Revit / AutoCAD tools
+/// poza pulą AsBuilt (faza 5) i ExtraCad (krok 10). Własna implementacja C#.
+/// </summary>
+public enum CadMsToolId
+{
+    FenceClip = 1,
+    FenceCopy = 2,
+    FilletLite = 3,
+    ChamferLite = 4,
+    BreakAtPoint = 5,
+    PolarArray = 6,
+    PathArray = 7,
+    ConstructPerp = 8,
+    ConstructParallel = 9,
+    BoxSolid = 10,
+    CylinderSolid = 11,
+    ConeSolid = 12,
+    PipeFromCenterline = 13,
+    AlignmentStations = 14,
+    CrossSectionAlign = 15,
+    SpotCoordinate = 16,
+    AcsLite = 17,
+    DropComplex = 18,
+    LevelSymbology = 19,
+    StretchLite = 20
+}
+
+public static class CadMsToolCatalog
+{
+    public sealed record Entry(CadMsToolId Id, string Name, string Pattern, string Focus);
+
+    public static IReadOnlyList<Entry> All { get; } =
+    [
+        new(CadMsToolId.FenceClip, "Fence CLIP", "MicroStation", "przycięcie fence"),
+        new(CadMsToolId.FenceCopy, "Fence COPY", "MicroStation", "kopia w fence"),
+        new(CadMsToolId.FilletLite, "Fillet lite", "AutoCAD", "zaokrąglenie narożnika"),
+        new(CadMsToolId.ChamferLite, "Chamfer lite", "AutoCAD", "fazowanie narożnika"),
+        new(CadMsToolId.BreakAtPoint, "BREAK @ punkt", "AutoCAD", "przerwanie linii"),
+        new(CadMsToolId.PolarArray, "ARRAY polarny", "AutoCAD", "szyk wokół środka"),
+        new(CadMsToolId.PathArray, "ARRAY po ścieżce", "AutoCAD", "szyk wzdłuż polilinii"),
+        new(CadMsToolId.ConstructPerp, "Konstrukcja ⊥", "CAD/MS", "prostopadła"),
+        new(CadMsToolId.ConstructParallel, "Konstrukcja ∥", "CAD/MS", "równoległa"),
+        new(CadMsToolId.BoxSolid, "BOX bryła", "AutoCAD/Revit", "prostopadłościan"),
+        new(CadMsToolId.CylinderSolid, "CYLINDER bryła", "AutoCAD", "walec"),
+        new(CadMsToolId.ConeSolid, "CONE bryła", "AutoCAD", "stożek"),
+        new(CadMsToolId.PipeFromCenterline, "Rura z osi", "MS/Civil", "pipe/tube lite"),
+        new(CadMsToolId.AlignmentStations, "Stacje na osi", "Civil/MS", "pikietaż"),
+        new(CadMsToolId.CrossSectionAlign, "Przekrój z osi", "Civil/MS", "przekrój poprzeczny"),
+        new(CadMsToolId.SpotCoordinate, "Spot N/E/H", "Revit/ACAD", "rzędna punktowa"),
+        new(CadMsToolId.AcsLite, "ACS lokalny", "MicroStation", "układ pomocniczy"),
+        new(CadMsToolId.DropComplex, "DROP kompleks", "MicroStation", "rozbicie złożenia"),
+        new(CadMsToolId.LevelSymbology, "Symbologia level", "MicroStation", "kolor/waga warstwy"),
+        new(CadMsToolId.StretchLite, "STRETCH lite", "AutoCAD", "rozciąganie wierzchołków")
+    ];
+
+    public static int Count => All.Count;
+}

@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.25:
+• Modelowanie CAD/MS/Revit overnight (20 narzędzi ≠ AsBuilt/ExtraCad): Fence CLIP/COPY, Fillet/Chamfer, BREAK, ARRAY polar/path
+• Konstrukcja ⊥/∥, BOX/CYLINDER/CONE, rura z osi, stacje alignment, przekrój z osi, Spot N/E/H, ACS, DROP, symbologia level, STRETCH
+• UI Modelowanie 3D (PL): CAD/MS · Smoke MS + combo katalogu; archiwum modeling/cad-ms.json
+• Smoke: ModelingSmoke CAD/MS 20/20
+
 Nowości w wersji 0.7.23:
 • Operaty: wybór ośrodka PODGiK (powiat/miejski) + listy dokumentów do pobrania/zamówienia
 • Helpery ewidencji PL: obręby, numery działek, powiat/gmina/jednostka, placeholdery KW/miejscowości

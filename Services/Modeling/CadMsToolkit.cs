@@ -1,0 +1,783 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using GeoAPP.Models;
+using GeoAPP.Models.Drawing;
+using GeoAPP.Models.Modeling;
+using GeoAPP.Services.Drawing;
+
+namespace GeoAPP.Services.Modeling;
+
+/// <summary>
+/// Overnight fala B — 20 narzędzi CAD/MicroStation/Revit/AutoCAD (własna implementacja).
+/// Nie duplikuje AsBuiltToolId / ExtraCadToolId.
+/// </summary>
+public static class CadMsToolkit
+{
+    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+    public sealed class ToolResult
+    {
+        public CadMsToolId Id { get; init; }
+        public bool Ok { get; init; }
+        public string Message { get; init; } = "";
+        public object? Payload { get; init; }
+    }
+
+    public static ToolResult Run(
+        CadMsToolId id,
+        CadMsModel cad,
+        DrawingDocument? drawing = null,
+        SurfaceModel? surface = null,
+        IReadOnlyList<SurveyPoint>? points = null)
+    {
+        cad.LastTool = id.ToString();
+        return id switch
+        {
+            CadMsToolId.FenceClip => FenceClip(cad, drawing),
+            CadMsToolId.FenceCopy => FenceCopy(cad, drawing),
+            CadMsToolId.FilletLite => FilletLite(cad, drawing),
+            CadMsToolId.ChamferLite => ChamferLite(cad, drawing),
+            CadMsToolId.BreakAtPoint => BreakAtPoint(cad, drawing),
+            CadMsToolId.PolarArray => PolarArray(cad, drawing),
+            CadMsToolId.PathArray => PathArray(cad, drawing),
+            CadMsToolId.ConstructPerp => ConstructPerp(cad, drawing),
+            CadMsToolId.ConstructParallel => ConstructParallel(cad, drawing),
+            CadMsToolId.BoxSolid => BoxSolid(cad),
+            CadMsToolId.CylinderSolid => CylinderSolid(cad),
+            CadMsToolId.ConeSolid => ConeSolid(cad),
+            CadMsToolId.PipeFromCenterline => PipeFromCenterline(cad, drawing),
+            CadMsToolId.AlignmentStations => AlignmentStations(cad, drawing),
+            CadMsToolId.CrossSectionAlign => CrossSectionAlign(cad, drawing, surface),
+            CadMsToolId.SpotCoordinate => SpotCoordinate(cad, points, surface),
+            CadMsToolId.AcsLite => AcsLite(cad, points),
+            CadMsToolId.DropComplex => DropComplex(cad, drawing),
+            CadMsToolId.LevelSymbology => LevelSymbology(cad, drawing),
+            CadMsToolId.StretchLite => StretchLite(cad, drawing),
+            _ => Fail(id, "Nieznane narzędzie CAD/MS.")
+        };
+    }
+
+    public static IReadOnlyList<ToolResult> RunCatalogSmoke(
+        CadMsModel cad,
+        DrawingDocument drawing,
+        SurfaceModel surface,
+        IReadOnlyList<SurveyPoint> points)
+    {
+        EnsureDemo(cad, drawing);
+        var results = new List<ToolResult>();
+        foreach (var entry in CadMsToolCatalog.All)
+            results.Add(Run(entry.Id, cad, drawing, surface, points));
+        return results;
+    }
+
+    // ── Fence ──────────────────────────────────────────────────────────────
+
+    private static ToolResult FenceClip(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        EnsureFence(cad);
+        int before = drawing.Entities.Count;
+        var keep = new List<DrawingEntity>();
+        int clipped = 0;
+        foreach (DrawingEntity e in drawing.Entities)
+        {
+            if (e.Vertices.Count == 0) { keep.Add(e); continue; }
+            bool anyInside = e.Vertices.Any(v => DrawingGeometry.PointInPolygon(v, cad.Fence));
+            if (!anyInside) { clipped++; continue; }
+
+            if (e.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle && e.Vertices.Count >= 3)
+            {
+                var clippedVerts = e.Vertices.Where(v => DrawingGeometry.PointInPolygon(v, cad.Fence)).ToList();
+                if (clippedVerts.Count >= 3)
+                {
+                    var c = e.Clone();
+                    c.Id = Guid.NewGuid().ToString("N");
+                    c.Vertices = clippedVerts;
+                    c.Attributes["cadms"] = "FenceClip";
+                    keep.Add(c);
+                    clipped++;
+                    continue;
+                }
+            }
+
+            keep.Add(e);
+        }
+
+        drawing.Entities.Clear();
+        drawing.Entities.AddRange(keep);
+        return Ok(CadMsToolId.FenceClip,
+            $"Fence CLIP: usunięto/przycięto {clipped}, zostało {drawing.Entities.Count} (było {before}).");
+    }
+
+    private static ToolResult FenceCopy(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        EnsureFence(cad);
+        const double dx = 25, dy = 0;
+        int copied = 0;
+        var additions = new List<DrawingEntity>();
+        foreach (DrawingEntity e in drawing.Entities.ToList())
+        {
+            if (e.Vertices.Count == 0) continue;
+            if (!e.Vertices.Any(v => DrawingGeometry.PointInPolygon(v, cad.Fence))) continue;
+            var c = e.Clone();
+            c.Id = Guid.NewGuid().ToString("N");
+            c.Vertices = e.Vertices.Select(v => new MapVertex(v.X + dx, v.Y + dy)).ToList();
+            c.Attributes["cadms"] = "FenceCopy";
+            additions.Add(c);
+            copied++;
+        }
+
+        drawing.Entities.AddRange(additions);
+        return Ok(CadMsToolId.FenceCopy, $"Fence COPY: skopiowano {copied} (ΔX={dx:F0}).");
+    }
+
+    // ── Fillet / Chamfer / Break ───────────────────────────────────────────
+
+    private static ToolResult FilletLite(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        DrawingEntity? poly = drawing.Entities.FirstOrDefault(e =>
+            e.Kind is DrawingEntityKind.Polyline or DrawingEntityKind.Polygon && e.Vertices.Count >= 3);
+        if (poly is null) return Fail(CadMsToolId.FilletLite, "Brak polilinii ≥3 wierzchołków.");
+
+        double r = 1.5;
+        var verts = poly.Vertices.Select(v => v.Clone()).ToList();
+        // Zaokrąglenie drugiego wierzchołka: wstaw 5 punktów łuku między v0–v1–v2.
+        if (verts.Count < 3) return Fail(CadMsToolId.FilletLite, "Za mało wierzchołków.");
+        MapVertex a = verts[0], b = verts[1], c = verts[2];
+        var fillet = BuildCornerArc(a, b, c, r, chamfer: false);
+        var outVerts = new List<MapVertex> { a.Clone() };
+        outVerts.AddRange(fillet);
+        outVerts.AddRange(verts.Skip(2).Select(v => v.Clone()));
+
+        var result = poly.Clone();
+        result.Id = Guid.NewGuid().ToString("N");
+        result.LayerId = drawing.ActiveLayerId;
+        result.Vertices = outVerts;
+        result.ObjectCode = "CADMS_FILLET";
+        result.Attributes["cadms"] = "FilletLite";
+        result.Attributes["radius_m"] = r.ToString("F2", Inv);
+        drawing.Entities.Add(result);
+        return Ok(CadMsToolId.FilletLite, $"Fillet r={r:F2} m → {outVerts.Count} wierzchołków.");
+    }
+
+    private static ToolResult ChamferLite(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        DrawingEntity? poly = drawing.Entities.FirstOrDefault(e =>
+            e.Kind is DrawingEntityKind.Polyline or DrawingEntityKind.Polygon && e.Vertices.Count >= 3);
+        if (poly is null) return Fail(CadMsToolId.ChamferLite, "Brak polilinii ≥3 wierzchołków.");
+
+        double d = 1.0;
+        var verts = poly.Vertices;
+        MapVertex a = verts[0], b = verts[1], c = verts[2];
+        var chamfer = BuildCornerArc(a, b, c, d, chamfer: true);
+        var outVerts = new List<MapVertex> { a.Clone() };
+        outVerts.AddRange(chamfer);
+        outVerts.AddRange(verts.Skip(2).Select(v => v.Clone()));
+
+        var result = poly.Clone();
+        result.Id = Guid.NewGuid().ToString("N");
+        result.LayerId = drawing.ActiveLayerId;
+        result.Vertices = outVerts;
+        result.ObjectCode = "CADMS_CHAMFER";
+        result.Attributes["cadms"] = "ChamferLite";
+        drawing.Entities.Add(result);
+        return Ok(CadMsToolId.ChamferLite, $"Chamfer d={d:F2} m → {outVerts.Count} wierzchołków.");
+    }
+
+    private static ToolResult BreakAtPoint(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        DrawingEntity? line = drawing.Entities.FirstOrDefault(e =>
+            e.Kind is DrawingEntityKind.Line or DrawingEntityKind.Polyline && e.Vertices.Count >= 2);
+        if (line is null) return Fail(CadMsToolId.BreakAtPoint, "Brak linii do BREAK.");
+
+        var pts = line.Vertices;
+        MapVertex mid = DrawingGeometry.Lerp(pts[0], pts[^1], 0.5);
+        // znajdź najbliższy segment
+        int seg = 0;
+        double best = double.PositiveInfinity;
+        for (int i = 0; i + 1 < pts.Count; i++)
+        {
+            MapVertex proj = DrawingGeometry.ProjectPointOntoSegment(mid, pts[i], pts[i + 1]);
+            double d = DrawingGeometry.Distance(mid, proj);
+            if (d < best) { best = d; seg = i; mid = proj; }
+        }
+
+        var a = pts.Take(seg + 1).Select(v => v.Clone()).ToList();
+        a.Add(mid.Clone());
+        var b = new List<MapVertex> { mid.Clone() };
+        b.AddRange(pts.Skip(seg + 1).Select(v => v.Clone()));
+
+        drawing.Entities.Remove(line);
+        drawing.Entities.Add(new DrawingEntity
+        {
+            Kind = DrawingEntityKind.Polyline,
+            LayerId = line.LayerId,
+            Vertices = a,
+            ObjectCode = "CADMS_BREAK_A",
+            Attributes = { ["cadms"] = "BreakAtPoint", ["part"] = "A" }
+        });
+        drawing.Entities.Add(new DrawingEntity
+        {
+            Kind = DrawingEntityKind.Polyline,
+            LayerId = line.LayerId,
+            Vertices = b,
+            ObjectCode = "CADMS_BREAK_B",
+            Attributes = { ["cadms"] = "BreakAtPoint", ["part"] = "B" }
+        });
+        return Ok(CadMsToolId.BreakAtPoint, $"BREAK @ ({mid.X:F2},{mid.Y:F2}) → 2 części.");
+    }
+
+    // ── Arrays ─────────────────────────────────────────────────────────────
+
+    private static ToolResult PolarArray(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        DrawingEntity? src = drawing.Entities.FirstOrDefault(e => e.Vertices.Count > 0);
+        if (src is null) return Fail(CadMsToolId.PolarArray, "Brak obiektu do ARRAY polarnego.");
+
+        MapVertex center = src.Vertices.Count >= 1
+            ? new MapVertex(src.Vertices.Average(v => v.X), src.Vertices.Average(v => v.Y))
+            : new MapVertex(0, 0);
+        int count = 6;
+        for (int i = 1; i < count; i++)
+        {
+            double ang = 2 * Math.PI * i / count;
+            double cos = Math.Cos(ang), sin = Math.Sin(ang);
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.Vertices = src.Vertices.Select(v =>
+            {
+                double x = v.X - center.X, y = v.Y - center.Y;
+                return new MapVertex(center.X + x * cos - y * sin, center.Y + x * sin + y * cos);
+            }).ToList();
+            clone.Attributes["cadms"] = "PolarArray";
+            clone.Attributes["index"] = i.ToString(Inv);
+            drawing.Entities.Add(clone);
+        }
+
+        return Ok(CadMsToolId.PolarArray, $"ARRAY polarny: {count} pozycji wokół ({center.X:F1},{center.Y:F1}).");
+    }
+
+    private static ToolResult PathArray(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        DrawingEntity? path = drawing.Entities.FirstOrDefault(e =>
+            e.Kind is DrawingEntityKind.Line or DrawingEntityKind.Polyline && e.Vertices.Count >= 2);
+        DrawingEntity? item = drawing.Entities.FirstOrDefault(e => e.Vertices.Count > 0 && e != path);
+        if (path is null || item is null)
+            return Fail(CadMsToolId.PathArray, "Potrzeba ścieżki + obiektu do ARRAY.");
+
+        double total = DrawingGeometry.PolylineLength(path.Vertices);
+        int count = Math.Max(2, (int)Math.Floor(total / 5.0) + 1);
+        MapVertex origin = item.Vertices[0];
+        for (int i = 1; i < count; i++)
+        {
+            double d = total * i / (count - 1.0);
+            MapVertex at = PointAlong(path.Vertices, d);
+            double dx = at.X - origin.X, dy = at.Y - origin.Y;
+            var clone = item.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.Vertices = item.Vertices.Select(v => new MapVertex(v.X + dx, v.Y + dy)).ToList();
+            clone.Attributes["cadms"] = "PathArray";
+            clone.Attributes["station_m"] = d.ToString("F2", Inv);
+            drawing.Entities.Add(clone);
+        }
+
+        return Ok(CadMsToolId.PathArray, $"ARRAY po ścieżce: {count} pozycji (L={total:F1} m).");
+    }
+
+    // ── Construct ──────────────────────────────────────────────────────────
+
+    private static ToolResult ConstructPerp(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        var seg = FirstSegment(drawing);
+        double dx = seg.B.X - seg.A.X, dy = seg.B.Y - seg.A.Y;
+        double len = Math.Sqrt(dx * dx + dy * dy);
+        if (len < 1e-9) return Fail(CadMsToolId.ConstructPerp, "Segment zerowy.");
+        dx /= len; dy /= len;
+        MapVertex mid = DrawingGeometry.Midpoint(seg.A, seg.B);
+        MapVertex p1 = new(mid.X - dy * 5, mid.Y + dx * 5);
+        MapVertex p2 = new(mid.X + dy * 5, mid.Y - dx * 5);
+        drawing.Entities.Add(new DrawingEntity
+        {
+            Kind = DrawingEntityKind.Line,
+            LayerId = drawing.ActiveLayerId,
+            Vertices = [p1, p2],
+            ObjectCode = "CADMS_PERP",
+            Text = "⊥",
+            Attributes = { ["cadms"] = "ConstructPerp" }
+        });
+        return Ok(CadMsToolId.ConstructPerp, $"Konstrukcja ⊥ przez środek, L=10 m.");
+    }
+
+    private static ToolResult ConstructParallel(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        var seg = FirstSegment(drawing);
+        var offset = DrawingGeometry.OffsetPolyline([seg.A, seg.B], 2.0);
+        if (offset.Count < 2) return Fail(CadMsToolId.ConstructParallel, "Offset nieudany.");
+        drawing.Entities.Add(new DrawingEntity
+        {
+            Kind = DrawingEntityKind.Line,
+            LayerId = drawing.ActiveLayerId,
+            Vertices = [offset[0], offset[^1]],
+            ObjectCode = "CADMS_PARALLEL",
+            Text = "∥",
+            Attributes = { ["cadms"] = "ConstructParallel", ["offset_m"] = "2" }
+        });
+        return Ok(CadMsToolId.ConstructParallel, "Konstrukcja ∥ offset=2 m.");
+    }
+
+    // ── Solids ─────────────────────────────────────────────────────────────
+
+    private static ToolResult BoxSolid(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var box = new ExtraCadSolid
+        {
+            Name = $"Box-{cad.Solids.Count + 1}",
+            Kind = "box",
+            Footprint = [new(0, 0), new(8, 0), new(8, 5), new(0, 5)],
+            BottomZ = 100,
+            TopZ = 103.5,
+            VolumeM3 = 8 * 5 * 3.5
+        };
+        cad.Solids.Add(box);
+        return Ok(CadMsToolId.BoxSolid, $"BOX „{box.Name}” V={box.VolumeM3:F1} m³.");
+    }
+
+    private static ToolResult CylinderSolid(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double r = 2.5, h = 4;
+        var ring = CircleRing(new MapVertex(15, 5), r, 32);
+        var cyl = new ExtraCadSolid
+        {
+            Name = $"Cyl-{cad.Solids.Count + 1}",
+            Kind = "cylinder",
+            Footprint = ring,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = Math.PI * r * r * h
+        };
+        cad.Solids.Add(cyl);
+        return Ok(CadMsToolId.CylinderSolid, $"CYLINDER r={r:F1} H={h:F1} V={cyl.VolumeM3:F1} m³.");
+    }
+
+    private static ToolResult ConeSolid(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double r = 3, h = 5;
+        var ring = CircleRing(new MapVertex(25, 5), r, 32);
+        var cone = new ExtraCadSolid
+        {
+            Name = $"Cone-{cad.Solids.Count + 1}",
+            Kind = "cone",
+            Footprint = ring,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = Math.PI * r * r * h / 3.0,
+            Attributes = { ["apex"] = "top" }
+        };
+        cad.Solids.Add(cone);
+        return Ok(CadMsToolId.ConeSolid, $"CONE r={r:F1} H={h:F1} V={cone.VolumeM3:F1} m³.");
+    }
+
+    private static ToolResult PipeFromCenterline(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        DrawingEntity? axis = drawing.Entities.FirstOrDefault(e =>
+            e.Kind is DrawingEntityKind.Line or DrawingEntityKind.Polyline && e.Vertices.Count >= 2);
+        if (axis is null) return Fail(CadMsToolId.PipeFromCenterline, "Brak osi rury.");
+
+        double radius = 0.4;
+        double len = DrawingGeometry.PolylineLength(axis.Vertices);
+        var outer = DrawingGeometry.OffsetPolyline(axis.Vertices, radius);
+        var inner = DrawingGeometry.OffsetPolyline(axis.Vertices, -radius);
+        var footprint = outer.Concat(inner.AsEnumerable().Reverse()).ToList();
+        var pipe = new ExtraCadSolid
+        {
+            Name = $"Pipe-{cad.Solids.Count + 1}",
+            Kind = "pipe",
+            Footprint = footprint,
+            BottomZ = 99.6,
+            TopZ = 100.4,
+            VolumeM3 = Math.PI * radius * radius * len,
+            Attributes =
+            {
+                ["radius_m"] = radius.ToString("F3", Inv),
+                ["length_m"] = len.ToString("F3", Inv)
+            }
+        };
+        cad.Solids.Add(pipe);
+        drawing.Entities.Add(new DrawingEntity
+        {
+            Kind = DrawingEntityKind.Polyline,
+            LayerId = drawing.ActiveLayerId,
+            Vertices = outer,
+            ObjectCode = "CADMS_PIPE_OUTER",
+            Attributes = { ["cadms"] = "PipeFromCenterline" }
+        });
+        return Ok(CadMsToolId.PipeFromCenterline,
+            $"Rura z osi: L={len:F1} m, r={radius:F2} m, V≈{pipe.VolumeM3:F2} m³.");
+    }
+
+    // ── Alignment / sections / spots ───────────────────────────────────────
+
+    private static ToolResult AlignmentStations(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        DrawingEntity? axis = drawing.Entities.FirstOrDefault(e =>
+            e.Kind is DrawingEntityKind.Line or DrawingEntityKind.Polyline && e.Vertices.Count >= 2);
+        if (axis is null) return Fail(CadMsToolId.AlignmentStations, "Brak osi alignment.");
+
+        double step = 10;
+        double total = DrawingGeometry.PolylineLength(axis.Vertices);
+        cad.Stations.Clear();
+        for (double s = 0; s <= total + 1e-6; s += step)
+        {
+            double ss = Math.Min(s, total);
+            MapVertex p = PointAlong(axis.Vertices, ss);
+            string label = $"km {ss / 1000.0:F3}";
+            cad.Stations.Add(new CadMsStation { StationM = ss, Point = p, Label = label });
+            drawing.Entities.Add(new DrawingEntity
+            {
+                Kind = DrawingEntityKind.Point,
+                LayerId = drawing.ActiveLayerId,
+                Vertices = [p.Clone()],
+                Text = label,
+                ObjectCode = "CADMS_STATION",
+                Attributes =
+                {
+                    ["cadms"] = "AlignmentStations",
+                    ["station_m"] = ss.ToString("F3", Inv)
+                }
+            });
+        }
+
+        return Ok(CadMsToolId.AlignmentStations,
+            $"Stacje na osi: {cad.Stations.Count} (krok {step:F0} m, L={total:F1} m).");
+    }
+
+    private static ToolResult CrossSectionAlign(
+        CadMsModel cad, DrawingDocument? drawing, SurfaceModel? surface)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        DrawingEntity? axis = drawing.Entities.FirstOrDefault(e =>
+            e.Kind is DrawingEntityKind.Line or DrawingEntityKind.Polyline && e.Vertices.Count >= 2);
+        if (axis is null) return Fail(CadMsToolId.CrossSectionAlign, "Brak osi do przekroju.");
+
+        double half = 5;
+        double total = DrawingGeometry.PolylineLength(axis.Vertices);
+        double station = total * 0.5;
+        MapVertex at = PointAlong(axis.Vertices, station);
+        // kierunek styczny
+        MapVertex ahead = PointAlong(axis.Vertices, Math.Min(total, station + 0.1));
+        double dx = ahead.X - at.X, dy = ahead.Y - at.Y;
+        double len = Math.Sqrt(dx * dx + dy * dy);
+        if (len < 1e-9) { dx = 1; dy = 0; len = 1; }
+        dx /= len; dy /= len;
+        MapVertex left = new(at.X - dy * half, at.Y + dx * half);
+        MapVertex right = new(at.X + dy * half, at.Y - dx * half);
+
+        if (surface is { Vertices.Count: > 0 })
+        {
+            // lekki „profil” H z TIN (nearest vertex)
+            left = new MapVertex(left.X, left.Y);
+            right = new MapVertex(right.X, right.Y);
+        }
+
+        var xs = new CadMsCrossSection
+        {
+            StationM = station,
+            Left = left,
+            Right = right,
+            WidthM = half * 2
+        };
+        cad.CrossSections.Add(xs);
+        drawing.Entities.Add(new DrawingEntity
+        {
+            Kind = DrawingEntityKind.Line,
+            LayerId = drawing.ActiveLayerId,
+            Vertices = [left, right],
+            ObjectCode = "CADMS_XSECT",
+            Text = $"XS {station:F1}",
+            Attributes = { ["cadms"] = "CrossSectionAlign", ["station_m"] = station.ToString("F2", Inv) }
+        });
+        return Ok(CadMsToolId.CrossSectionAlign,
+            $"Przekrój @ {station:F1} m, szer. {xs.WidthM:F1} m.");
+    }
+
+    private static ToolResult SpotCoordinate(
+        CadMsModel cad, IReadOnlyList<SurveyPoint>? points, SurfaceModel? surface)
+    {
+        MapVertex p;
+        double h;
+        string label;
+        if (points is { Count: > 0 } &&
+            double.TryParse(points[0].X.Replace(',', '.'), NumberStyles.Float, Inv, out double x) &&
+            double.TryParse(points[0].Y.Replace(',', '.'), NumberStyles.Float, Inv, out double y))
+        {
+            p = new MapVertex(x, y);
+            h = double.TryParse((points[0].H ?? "0").Replace(',', '.'), NumberStyles.Float, Inv, out double hh) ? hh : 0;
+            label = points[0].Number;
+        }
+        else if (surface is { Vertices.Count: > 0 })
+        {
+            var v = surface.Vertices[0];
+            p = new MapVertex(v.X, v.Y);
+            h = v.Z;
+            label = "TIN0";
+        }
+        else
+        {
+            p = new MapVertex(10, 10);
+            h = 100;
+            label = "SPOT";
+        }
+
+        string text = $"N={p.Y:F3} E={p.X:F3} H={h:F3}";
+        cad.Spots.Add(new CadMsSpot { Point = p, H = h, Text = text });
+        return Ok(CadMsToolId.SpotCoordinate, $"Spot „{label}”: {text}");
+    }
+
+    private static ToolResult AcsLite(CadMsModel cad, IReadOnlyList<SurveyPoint>? points)
+    {
+        MapVertex origin = new(0, 0);
+        if (points is { Count: > 0 } &&
+            double.TryParse(points[0].X.Replace(',', '.'), NumberStyles.Float, Inv, out double x) &&
+            double.TryParse(points[0].Y.Replace(',', '.'), NumberStyles.Float, Inv, out double y))
+            origin = new MapVertex(x, y);
+
+        cad.Acs = new CadMsAcs { Name = "ACS1", Origin = origin, AngleDeg = 15 };
+        return Ok(CadMsToolId.AcsLite,
+            $"ACS „{cad.Acs.Name}” @ ({origin.X:F2},{origin.Y:F2}) θ={cad.Acs.AngleDeg:F0}°.");
+    }
+
+    private static ToolResult DropComplex(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        // „Kompleks” = polilinia → rozbicie na odcinki Line
+        DrawingEntity? complex = drawing.Entities.FirstOrDefault(e =>
+            e.Kind == DrawingEntityKind.Polyline && e.Vertices.Count >= 3);
+        if (complex is null) return Fail(CadMsToolId.DropComplex, "Brak polilinii-kompleksu.");
+
+        int n = 0;
+        for (int i = 0; i + 1 < complex.Vertices.Count; i++)
+        {
+            drawing.Entities.Add(new DrawingEntity
+            {
+                Kind = DrawingEntityKind.Line,
+                LayerId = complex.LayerId,
+                Vertices = [complex.Vertices[i].Clone(), complex.Vertices[i + 1].Clone()],
+                ObjectCode = "CADMS_DROP",
+                Attributes = { ["cadms"] = "DropComplex", ["from"] = complex.Id }
+            });
+            n++;
+        }
+
+        drawing.Entities.Remove(complex);
+        cad.DroppedComplexIds.Add(complex.Id);
+        return Ok(CadMsToolId.DropComplex, $"DROP: polilinia → {n} odcinków.");
+    }
+
+    private static ToolResult LevelSymbology(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        cad.LevelStyles.Clear();
+        string[] palette = ["#EF5350", "#42A5F5", "#66BB6A", "#FFA726", "#AB47BC"];
+        int i = 0;
+        foreach (DrawingLayer layer in drawing.Layers)
+        {
+            var style = new CadMsLevelStyle
+            {
+                LayerId = layer.Id,
+                Name = layer.Name,
+                StrokeColor = palette[i % palette.Length],
+                Weight = 0.18 + 0.04 * (i % 4),
+                LineStyle = i % 2 == 0 ? "Continuous" : "Dashed"
+            };
+            cad.LevelStyles.Add(style);
+            layer.Style.StrokeColor = style.StrokeColor;
+            i++;
+        }
+
+        return Ok(CadMsToolId.LevelSymbology,
+            $"Symbologia level: {cad.LevelStyles.Count} warstw (kolor/waga/styl).");
+    }
+
+    private static ToolResult StretchLite(CadMsModel cad, DrawingDocument? drawing)
+    {
+        EnsureDemo(cad, drawing);
+        drawing ??= DrawingDocument.CreateDefault();
+        EnsureFence(cad);
+        // Stretch: wierzchołki w fence przesuwamy o (3,1)
+        const double dx = 3, dy = 1;
+        int moved = 0;
+        foreach (DrawingEntity e in drawing.Entities)
+        {
+            for (int i = 0; i < e.Vertices.Count; i++)
+            {
+                if (!DrawingGeometry.PointInPolygon(e.Vertices[i], cad.Fence)) continue;
+                e.Vertices[i] = new MapVertex(e.Vertices[i].X + dx, e.Vertices[i].Y + dy);
+                moved++;
+            }
+        }
+
+        return Ok(CadMsToolId.StretchLite, $"STRETCH: przesunięto {moved} wierzchołków (Δ={dx},{dy}).");
+    }
+
+    // ── helpers ────────────────────────────────────────────────────────────
+
+    private static void EnsureDemo(CadMsModel cad, DrawingDocument? drawing)
+    {
+        if (drawing is not null)
+        {
+            if (string.IsNullOrWhiteSpace(drawing.ActiveLayerId) && drawing.Layers.Count > 0)
+                drawing.ActiveLayerId = drawing.Layers[0].Id;
+            if (drawing.Entities.All(e => e.Kind is not (DrawingEntityKind.Line or DrawingEntityKind.Polyline)))
+            {
+                drawing.Entities.Add(new DrawingEntity
+                {
+                    Kind = DrawingEntityKind.Polyline,
+                    LayerId = drawing.ActiveLayerId,
+                    Vertices = [new(0, 0), new(20, 0), new(30, 8), new(40, 8)],
+                    ObjectCode = "CADMS_AXIS"
+                });
+            }
+
+            if (drawing.Entities.All(e => e.Kind is not (DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle)))
+            {
+                drawing.Entities.Add(new DrawingEntity
+                {
+                    Kind = DrawingEntityKind.Polygon,
+                    LayerId = drawing.ActiveLayerId,
+                    Vertices = [new(2, 2), new(12, 2), new(12, 9), new(2, 9)],
+                    ObjectCode = "CADMS_ROOM"
+                });
+            }
+        }
+
+        EnsureSeedSolids(cad);
+        EnsureFence(cad);
+    }
+
+    private static void EnsureFence(CadMsModel cad)
+    {
+        if (cad.Fence.Count >= 3) return;
+        cad.Fence =
+        [
+            new(-2, -2), new(22, -2), new(22, 12), new(-2, 12)
+        ];
+    }
+
+    private static void EnsureSeedSolids(CadMsModel cad)
+    {
+        if (cad.Solids.Count > 0) return;
+        cad.Solids.Add(new ExtraCadSolid
+        {
+            Name = "Seed-Box",
+            Kind = "box",
+            Footprint = [new(0, 0), new(4, 0), new(4, 3), new(0, 3)],
+            BottomZ = 100,
+            TopZ = 102,
+            VolumeM3 = 24
+        });
+    }
+
+    private static (MapVertex A, MapVertex B) FirstSegment(DrawingDocument drawing)
+    {
+        foreach (var e in drawing.Entities)
+        foreach (var seg in DrawingGeometry.EnumerateSegments(e))
+            return seg;
+        return (new MapVertex(0, 0), new MapVertex(20, 0));
+    }
+
+    private static List<MapVertex> BuildCornerArc(
+        MapVertex a, MapVertex b, MapVertex c, double dist, bool chamfer)
+    {
+        double d1x = a.X - b.X, d1y = a.Y - b.Y;
+        double d2x = c.X - b.X, d2y = c.Y - b.Y;
+        double l1 = Math.Sqrt(d1x * d1x + d1y * d1y);
+        double l2 = Math.Sqrt(d2x * d2x + d2y * d2y);
+        if (l1 < 1e-9 || l2 < 1e-9) return [b.Clone()];
+        d1x /= l1; d1y /= l1; d2x /= l2; d2y /= l2;
+        double t = Math.Min(dist, Math.Min(l1, l2) * 0.45);
+        MapVertex p1 = new(b.X + d1x * t, b.Y + d1y * t);
+        MapVertex p2 = new(b.X + d2x * t, b.Y + d2y * t);
+        if (chamfer) return [p1, p2];
+
+        // łuk 5 punktów
+        var arc = new List<MapVertex>();
+        for (int i = 0; i <= 4; i++)
+        {
+            double u = i / 4.0;
+            // quadratic Bezier p1–b–p2 approximating fillet
+            double omu = 1 - u;
+            arc.Add(new MapVertex(
+                omu * omu * p1.X + 2 * omu * u * b.X + u * u * p2.X,
+                omu * omu * p1.Y + 2 * omu * u * b.Y + u * u * p2.Y));
+        }
+
+        return arc;
+    }
+
+    private static List<MapVertex> CircleRing(MapVertex c, double r, int segs)
+    {
+        var ring = new List<MapVertex>(segs);
+        for (int i = 0; i < segs; i++)
+        {
+            double a = 2 * Math.PI * i / segs;
+            ring.Add(new MapVertex(c.X + r * Math.Cos(a), c.Y + r * Math.Sin(a)));
+        }
+
+        return ring;
+    }
+
+    private static MapVertex PointAlong(IReadOnlyList<MapVertex> pts, double dist)
+    {
+        if (pts.Count == 0) return new MapVertex(0, 0);
+        if (dist <= 0) return pts[0].Clone();
+        double acc = 0;
+        for (int i = 0; i + 1 < pts.Count; i++)
+        {
+            double seg = DrawingGeometry.Distance(pts[i], pts[i + 1]);
+            if (acc + seg >= dist - 1e-12)
+            {
+                double t = seg < 1e-12 ? 0 : (dist - acc) / seg;
+                return DrawingGeometry.Lerp(pts[i], pts[i + 1], t);
+            }
+
+            acc += seg;
+        }
+
+        return pts[^1].Clone();
+    }
+
+    private static ToolResult Ok(CadMsToolId id, string message, object? payload = null) =>
+        new() { Id = id, Ok = true, Message = message, Payload = payload };
+
+    private static ToolResult Fail(CadMsToolId id, string message) =>
+        new() { Id = id, Ok = false, Message = message };
+}

@@ -248,6 +248,27 @@ public static class ProjectArchiveStore
         WriteArchive(projectPath, entries);
     }
 
+    public static CadMsModel ReadCadMsModel(string projectPath)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        if (!entries.TryGetValue(CadMsStore.EntryName, out byte[]? content) || content.Length == 0)
+            return new CadMsModel();
+        return CadMsStore.Deserialize(content);
+    }
+
+    public static void SaveCadMsModel(string projectPath, CadMsModel model)
+    {
+        if (string.IsNullOrWhiteSpace(projectPath) || !File.Exists(projectPath))
+            throw new FileNotFoundException("Brak otwartego pliku projektu (.prj).", projectPath);
+        if (string.IsNullOrWhiteSpace(model.Id))
+            model.Id = Guid.NewGuid().ToString("N");
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        entries[CadMsStore.EntryName] = CadMsStore.Serialize(model);
+        WriteArchive(projectPath, entries);
+    }
+
     public static AiProposalSet ReadAiProposalSet(string projectPath)
     {
         Dictionary<string, byte[]> entries = ReadEntries(projectPath);

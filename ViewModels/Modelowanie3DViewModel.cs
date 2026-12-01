@@ -71,6 +71,7 @@ public partial class Modelowanie3DViewModel : ViewModelBase
     {
         _projectPath = projectPath ?? "";
         LoadExtraCadFromProject();
+        LoadCadMsFromProject();
         if (!string.IsNullOrWhiteSpace(_projectPath) && File.Exists(_projectPath))
         {
             try
