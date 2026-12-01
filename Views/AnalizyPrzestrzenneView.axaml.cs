@@ -227,6 +227,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void TranslBear_Click(object? sender, RoutedEventArgs e) => Vm?.RunTranslateByBearing();
     private void FilterArea_Click(object? sender, RoutedEventArgs e) => Vm?.RunFilterByMinArea();
     private void SegAngles_Click(object? sender, RoutedEventArgs e) => Vm?.RunSegmentAngles();
+    private void MirrorH_Click(object? sender, RoutedEventArgs e) => Vm?.RunMirrorHorizontal();
+    private void MirrorV_Click(object? sender, RoutedEventArgs e) => Vm?.RunMirrorVertical();
+    private void NoCollinear_Click(object? sender, RoutedEventArgs e) => Vm?.RunRemoveCollinear();
+    private void Overlaps_Click(object? sender, RoutedEventArgs e) => Vm?.RunOverlapCentroids();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

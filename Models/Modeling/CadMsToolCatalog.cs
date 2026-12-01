@@ -47,7 +47,12 @@ public enum CadMsToolId
     EllipsoidSolid = 33,
     FrustumSolid = 34,
     RectArraySolid = 35,
-    AlignFootprintAxis = 36
+    AlignFootprintAxis = 36,
+    // Fala G
+    DomeSolid = 37,
+    StairSolidLite = 38,
+    SolidsVolumeReport = 39,
+    NamedFenceSave = 40
 }
 
 public static class CadMsToolCatalog
@@ -91,7 +96,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.EllipsoidSolid, "ELLIPSOID bryła", "AutoCAD", "elipsoida"),
         new(CadMsToolId.FrustumSolid, "FRUSTUM bryła", "AutoCAD", "stożek ścięty"),
         new(CadMsToolId.RectArraySolid, "ARRAY prost. brył", "AutoCAD", "szyk prostokątny brył"),
-        new(CadMsToolId.AlignFootprintAxis, "Align footprint", "Civil/MS", "wyrównaj footprint do osi")
+        new(CadMsToolId.AlignFootprintAxis, "Align footprint", "Civil/MS", "wyrównaj footprint do osi"),
+        new(CadMsToolId.DomeSolid, "DOME bryła", "AutoCAD/Revit", "kopuła / hemisphere"),
+        new(CadMsToolId.StairSolidLite, "STAIR lite", "Revit", "schodki lite"),
+        new(CadMsToolId.SolidsVolumeReport, "Volume report", "Revit/ACAD", "suma objętości brył"),
+        new(CadMsToolId.NamedFenceSave, "Named fence", "MicroStation", "zapisz fence jako nazwany")
     ];
 
     public static int Count => All.Count;

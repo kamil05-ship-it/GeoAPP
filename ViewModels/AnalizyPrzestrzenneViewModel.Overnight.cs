@@ -106,6 +106,13 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _filterMinAreaM2, Math.Max(0, value));
     }
 
+    private double _collinearTolDeg = 5;
+    public double CollinearTolDeg
+    {
+        get => _collinearTolDeg;
+        set => SetProperty(ref _collinearTolDeg, Math.Max(0, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -551,6 +558,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Segment angles: {ex.Message}"; }
+    }
+
+    public void RunMirrorHorizontal()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do odbicia H."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MirrorH", GeoprocessingOp.Union);
+            result.Name = "Mirror horizontal";
+            var r = OvernightQgisService.MirrorHorizontal(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Mirror H: {ex.Message}"; }
+    }
+
+    public void RunMirrorVertical()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do odbicia V."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MirrorV", GeoprocessingOp.Union);
+            result.Name = "Mirror vertical";
+            var r = OvernightQgisService.MirrorVertical(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Mirror V: {ex.Message}"; }
+    }
+
+    public void RunRemoveCollinear()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę do usunięcia współliniowych."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "NoCollinear", GeoprocessingOp.Buffer);
+            result.Name = "Remove collinear";
+            var r = OvernightQgisService.RemoveCollinearVertices(
+                Document, InputLayer.Id, CollinearTolDeg, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Remove collinear: {ex.Message}"; }
+    }
+
+    public void RunOverlapCentroids()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę poligonów (nakładania)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Overlaps", GeoprocessingOp.Buffer);
+            result.Name = "Overlap centroids";
+            var r = OvernightQgisService.OverlapCentroids(
+                Document, InputLayer.Id, result.Id, ProjectPoints.ToList());
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Overlap centroids: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

@@ -71,6 +71,10 @@ public static class CadMsToolkit
             CadMsToolId.FrustumSolid => FrustumSolid(cad),
             CadMsToolId.RectArraySolid => RectArraySolid(cad),
             CadMsToolId.AlignFootprintAxis => AlignFootprintAxis(cad, drawing),
+            CadMsToolId.DomeSolid => DomeSolid(cad),
+            CadMsToolId.StairSolidLite => StairSolidLite(cad),
+            CadMsToolId.SolidsVolumeReport => SolidsVolumeReport(cad),
+            CadMsToolId.NamedFenceSave => NamedFenceSave(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -1159,6 +1163,83 @@ public static class CadMsToolkit
         });
         return Ok(CadMsToolId.AlignFootprintAxis,
             $"Align footprint: „{src.Name}” do osi θ={-ang * 180 / Math.PI:F1}°.");
+    }
+
+    private static ToolResult DomeSolid(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        const double r = 3.5;
+        var fp = CircleRing(new MapVertex(25, 25), r, 24);
+        double vol = 2.0 / 3.0 * Math.PI * r * r * r; // hemisphere
+        var dome = new ExtraCadSolid
+        {
+            Name = "Dome",
+            Kind = "dome",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + r,
+            VolumeM3 = vol,
+            Attributes = { ["cadms"] = "DomeSolid", ["r"] = r.ToString("F2", Inv) }
+        };
+        cad.Solids.Add(dome);
+        return Ok(CadMsToolId.DomeSolid, $"DOME: R={r:F2} m, V≈{vol:F2} m³ (½ kuli).", dome);
+    }
+
+    private static ToolResult StairSolidLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        const int steps = 6;
+        const double tread = 0.3, rise = 0.17, width = 1.2;
+        double vol = 0;
+        for (int i = 0; i < steps; i++)
+        {
+            var fp = new List<MapVertex>
+            {
+                new(i * tread, 0),
+                new((i + 1) * tread, 0),
+                new((i + 1) * tread, width),
+                new(i * tread, width)
+            };
+            double stepVol = tread * width * rise * (i + 1); // cumulative riser approx
+            vol += tread * width * rise;
+            cad.Solids.Add(new ExtraCadSolid
+            {
+                Name = $"Stair-{i + 1}",
+                Kind = "stair_step",
+                Footprint = fp,
+                BottomZ = 100 + i * rise,
+                TopZ = 100 + (i + 1) * rise,
+                VolumeM3 = tread * width * rise,
+                Attributes = { ["cadms"] = "StairSolid", ["step"] = (i + 1).ToString(Inv) }
+            });
+            _ = stepVol;
+        }
+
+        return Ok(CadMsToolId.StairSolidLite, $"STAIR lite: {steps} stopni, V≈{vol:F3} m³.");
+    }
+
+    private static ToolResult SolidsVolumeReport(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double sum = cad.Solids.Sum(s => s.VolumeM3);
+        cad.Notes = $"Volume report: n={cad.Solids.Count}, ΣV={sum:F3} m³";
+        return Ok(CadMsToolId.SolidsVolumeReport,
+            $"Volume report: {cad.Solids.Count} brył, ΣV={sum:F2} m³.",
+            new { Count = cad.Solids.Count, SumVolumeM3 = sum });
+    }
+
+    private static ToolResult NamedFenceSave(CadMsModel cad)
+    {
+        EnsureFence(cad);
+        var named = new CadMsNamedFence
+        {
+            Name = $"FENCE{cad.NamedFences.Count + 1}",
+            Vertices = cad.Fence.Select(v => v.Clone()).ToList()
+        };
+        cad.NamedFences.Add(named);
+        return Ok(CadMsToolId.NamedFenceSave,
+            $"Named fence: zapisano „{named.Name}” ({named.Vertices.Count} vt), łącznie {cad.NamedFences.Count}.",
+            named);
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

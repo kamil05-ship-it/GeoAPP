@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.30:
+• Analizy overnight Fala G: Mirror H/V, Remove collinear vertices, Overlap centroids
+• Modelowanie CAD/MS Fala G (+4 → 40): DOME, STAIR lite, Volume report, Named fence
+• UI Analizy: MirH · MirV · Col− · Ovl + Col°; Smoke MS 40
+• Smoke: AnalysisSmoke OVERNIGHT A–G; ModelingSmoke CAD/MS 40/40
+
 Nowości w wersji 0.7.29:
 • Analizy overnight Fala F: Scale around centroid, Translate by bearing, Filter by min area, Segment angles
 • Modelowanie CAD/MS Fala F (+4 → 36): ELLIPSOID, FRUSTUM, ARRAY prost. brył, Align footprint do osi

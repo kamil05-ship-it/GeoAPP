@@ -1058,4 +1058,50 @@ DrawingLayer angOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Ang", Geopro
 var ang = OvernightQgisService.SegmentAngles(onDoc, onSketch.Id, angOut.Id);
 Assert(ang.Entities.Count >= 1, "segment angles");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A+C+D+E+F)");
+// Fala G
+DrawingLayer mirHOut = AnalysisResultStore.EnsureResultLayer(onDoc, "MirH", GeoprocessingOp.Union);
+var mirH = OvernightQgisService.MirrorHorizontal(onDoc, holesSrc.Id, mirHOut.Id);
+Assert(mirH.Entities.Count >= 1, "mirror horizontal");
+
+DrawingLayer mirVOut = AnalysisResultStore.EnsureResultLayer(onDoc, "MirV", GeoprocessingOp.Union);
+var mirV = OvernightQgisService.MirrorVertical(onDoc, holesSrc.Id, mirVOut.Id);
+Assert(mirV.Entities.Count >= 1, "mirror vertical");
+
+DrawingLayer colOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Col", GeoprocessingOp.Buffer);
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = colOut.Id + "_src",
+    Kind = DrawingEntityKind.Polyline,
+    Vertices = [new MapVertex(0, 0), new MapVertex(5, 0), new MapVertex(10, 0.01), new MapVertex(15, 0)]
+});
+// put collinear source on its own layer
+DrawingLayer colSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "ColSrc", GeoprocessingOp.Buffer);
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = colSrc.Id,
+    Kind = DrawingEntityKind.Polyline,
+    Vertices = [new MapVertex(0, 0), new MapVertex(5, 0), new MapVertex(10, 0.01), new MapVertex(15, 0)]
+});
+var col = OvernightQgisService.RemoveCollinearVertices(onDoc, colSrc.Id, 5, colOut.Id);
+Assert(col.Entities.Count >= 1, "remove collinear");
+
+DrawingLayer ovlSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "OvlSrc", GeoprocessingOp.Union);
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = ovlSrc.Id,
+    Kind = DrawingEntityKind.Polygon,
+    Text = "A",
+    Vertices = [new MapVertex(0, 0), new MapVertex(10, 0), new MapVertex(10, 10), new MapVertex(0, 10)]
+});
+onDoc.Entities.Add(new DrawingEntity
+{
+    LayerId = ovlSrc.Id,
+    Kind = DrawingEntityKind.Polygon,
+    Text = "B",
+    Vertices = [new MapVertex(5, 5), new MapVertex(15, 5), new MapVertex(15, 15), new MapVertex(5, 15)]
+});
+DrawingLayer ovlOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OvlOut", GeoprocessingOp.Buffer);
+var ovl = OvernightQgisService.OverlapCentroids(onDoc, ovlSrc.Id, ovlOut.Id);
+Assert(ovl.Entities.Count >= 1, "overlap centroids");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–G)");

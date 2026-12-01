@@ -1885,6 +1885,190 @@ public static class OvernightQgisService
         return new ToolboxResult(entities, rows, summary);
     }
 
+    // ── Fala G: 30–33 ──────────────────────────────────────────────────────
+
+    public static ToolboxResult MirrorHorizontal(
+        DrawingDocument document, string sourceLayerId, string resultLayerId) =>
+        MirrorAxis(document, sourceLayerId, resultLayerId, horizontal: true);
+
+    public static ToolboxResult MirrorVertical(
+        DrawingDocument document, string sourceLayerId, string resultLayerId) =>
+        MirrorAxis(document, sourceLayerId, resultLayerId, horizontal: false);
+
+    private static ToolboxResult MirrorAxis(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, bool horizontal)
+    {
+        string op = horizontal ? "MirrorHorizontal" : "MirrorVertical";
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count == 0) continue;
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            var mirrored = src.Vertices.Select(v => horizontal
+                ? new MapVertex(v.X, 2 * cy - v.Y)
+                : new MapVertex(2 * cx - v.X, v.Y)).ToList();
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = mirrored;
+            clone.Attributes["analysis"] = op;
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = op,
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = "1",
+                Unit = "",
+                EntityId = clone.Id,
+                NumericValue = 1
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"{op}: brak obiektów na „{sourceName}”."
+            : $"{op}: {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult RemoveCollinearVertices(
+        DrawingDocument document,
+        string sourceLayerId,
+        double angleTolDeg,
+        string resultLayerId)
+    {
+        if (angleTolDeg < 0)
+            throw new ArgumentOutOfRangeException(nameof(angleTolDeg));
+
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        double cosTol = Math.Cos(angleTolDeg * Math.PI / 180.0);
+
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count < 3) continue;
+            bool closed = src.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle;
+            List<MapVertex> cleaned = RemoveCollinear(src.Vertices, cosTol, closed);
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = cleaned;
+            clone.Attributes["analysis"] = "RemoveCollinear";
+            clone.Attributes["before"] = src.Vertices.Count.ToString(Inv);
+            clone.Attributes["after"] = cleaned.Count.ToString(Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "RemoveCollinear",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = $"{src.Vertices.Count}→{cleaned.Count}",
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = cleaned.Count
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Remove collinear: brak geometrii na „{sourceName}”."
+            : $"Remove collinear (tol={angleTolDeg:F1}°): {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult OverlapCentroids(
+        DrawingDocument document,
+        string sourceLayerId,
+        string resultLayerId,
+        IReadOnlyList<SurveyPoint>? projectPoints = null)
+    {
+        AnalysisGeometry.EnsureGdal();
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var polys = new List<(string Label, Geometry Geom)>();
+        foreach ((string label, Geometry geom) in AnalysisGeometry.EnumerateLayerFeatures(
+                     document, sourceLayerId, projectPoints))
+        {
+            wkbGeometryType t = Flatten(geom.GetGeometryType());
+            if (t is wkbGeometryType.wkbPolygon or wkbGeometryType.wkbMultiPolygon)
+                polys.Add((label, geom.Clone()));
+            else
+                geom.Dispose();
+        }
+
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        for (int i = 0; i < polys.Count; i++)
+        for (int j = i + 1; j < polys.Count; j++)
+        {
+            using Geometry? inter = polys[i].Geom.Intersection(polys[j].Geom);
+            if (inter is null || inter.IsEmpty()) continue;
+            double area = inter.GetArea();
+            if (area < 1e-6) continue;
+            using Geometry? c = inter.Centroid();
+            if (c is null || c.IsEmpty()) continue;
+            var pt = new MapVertex(c.GetX(0), c.GetY(0));
+            var e = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [pt],
+                Text = $"{polys[i].Label}∩{polys[j].Label}",
+                ObjectCode = "OVERLAP",
+                Attributes =
+                {
+                    ["analysis"] = "OverlapCentroids",
+                    ["area_m2"] = area.ToString("F3", Inv),
+                    ["a"] = polys[i].Label,
+                    ["b"] = polys[j].Label
+                }
+            };
+            entities.Add(e);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "OverlapCentroids",
+                Name = e.Text,
+                Value = area.ToString("F3", Inv),
+                Unit = "m²",
+                EntityId = e.Id,
+                NumericValue = area
+            });
+        }
+
+        foreach (var (_, g) in polys) g.Dispose();
+        string summary = entities.Count == 0
+            ? $"Overlap centroids: brak nakładań na „{sourceName}”."
+            : $"Overlap centroids: {entities.Count} par(y) na „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    private static List<MapVertex> RemoveCollinear(IReadOnlyList<MapVertex> verts, double cosTol, bool closed)
+    {
+        var pts = verts.Select(v => v.Clone()).ToList();
+        if (closed && pts.Count >= 3 && Dist(pts[0], pts[^1]) > 1e-9)
+            pts.Add(pts[0].Clone());
+        if (pts.Count < 3) return pts;
+
+        var keep = new List<MapVertex> { pts[0] };
+        for (int i = 1; i + 1 < pts.Count; i++)
+        {
+            MapVertex a = keep[^1], b = pts[i], c = pts[i + 1];
+            double abx = b.X - a.X, aby = b.Y - a.Y;
+            double bcx = c.X - b.X, bcy = c.Y - b.Y;
+            double lab = Math.Sqrt(abx * abx + aby * aby);
+            double lbc = Math.Sqrt(bcx * bcx + bcy * bcy);
+            if (lab < 1e-12 || lbc < 1e-12) continue;
+            double cos = (abx * bcx + aby * bcy) / (lab * lbc);
+            if (cos >= cosTol) continue; // nearly collinear → drop b
+            keep.Add(b.Clone());
+        }
+
+        keep.Add(pts[^1].Clone());
+        if (closed && keep.Count >= 2 && Dist(keep[0], keep[^1]) <= 1e-9)
+            keep.RemoveAt(keep.Count - 1);
+        return keep.Count >= 2 ? keep : pts;
+    }
+
     private static List<MapVertex> DensifyVerticesByCount(
         IReadOnlyList<MapVertex> vertices, int nPerSeg, bool closed)
     {

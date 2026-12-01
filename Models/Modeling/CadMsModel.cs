@@ -15,6 +15,7 @@ public sealed class CadMsModel
     public string CrsCode { get; set; } = "EPSG:2180";
 
     public List<MapVertex> Fence { get; set; } = new();
+    public List<CadMsNamedFence> NamedFences { get; set; } = new();
     public List<ExtraCadSolid> Solids { get; set; } = new();
     public List<CadMsStation> Stations { get; set; } = new();
     public List<CadMsCrossSection> CrossSections { get; set; } = new();
@@ -37,6 +38,13 @@ public sealed class CadMsReference
     public double RotationDeg { get; set; }
     public int EntityCount { get; set; }
     public List<string> EntityIds { get; set; } = new();
+}
+
+public sealed class CadMsNamedFence
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = "FENCE1";
+    public List<MapVertex> Vertices { get; set; } = new();
 }
 
 public sealed class CadMsStation
