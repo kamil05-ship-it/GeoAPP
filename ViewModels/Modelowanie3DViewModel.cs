@@ -80,6 +80,18 @@ public partial class Modelowanie3DViewModel : ViewModelBase
                     _surfaceA = SurfaceModelStore.Read(_projectPath, latest.Id);
                     if (_surfaceA is not null)
                         SurfaceSummary = $"{_surfaceA.Name}: {_surfaceA.Vertices.Count} vtx / {_surfaceA.Triangles.Count} tris";
+                    try
+                    {
+                        _aiSet = AiProposalStore.Read(_projectPath);
+                        RefreshAiList();
+                    }
+                    catch { /* optional */ }
+                    try
+                    {
+                        _bim = BimLiteStore.Read(_projectPath);
+                        RefreshBimSummary();
+                    }
+                    catch { /* optional */ }
                 }
             }
             catch (Exception ex)
@@ -477,6 +489,7 @@ public partial class Modelowanie3DViewModel : ViewModelBase
         ApplySettings();
         CloudStats = $"{cloud.Count:N0} pkt · {cloud.ScannerKind}";
         StatusText = "Chmura załadowana.";
+        RememberCloud(cloud);
         RequestViewportRefresh?.Invoke();
     }
 

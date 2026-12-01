@@ -28,7 +28,7 @@ public sealed class SurfaceSectionSample
 /// <summary>Model powierzchni TIN zapisany w archiwum projektu.</summary>
 public sealed class SurfaceModel
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -39,6 +39,13 @@ public sealed class SurfaceModel
     public List<TinTriangle> Triangles { get; set; } = new();
     public string Notes { get; set; } = "";
     public int SourcePointCount { get; set; }
+    /// <summary>Opcjonalna ścieżka ortofoto do teksturowania mesh (P2 lite).</summary>
+    public string? TexturePath { get; set; }
+    public double? UvMinX { get; set; }
+    public double? UvMinY { get; set; }
+    public double? UvMaxX { get; set; }
+    public double? UvMaxY { get; set; }
+    public bool HasUvs => UvMinX is not null && UvMaxX is not null && UvMaxX > UvMinX;
 }
 
 public sealed class SurfaceModelIndex

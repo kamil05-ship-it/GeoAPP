@@ -206,6 +206,11 @@ public static class TinSurfaceBuilder
         SourceKind = s.SourceKind,
         SourcePointCount = s.SourcePointCount,
         Notes = s.Notes,
+        TexturePath = s.TexturePath,
+        UvMinX = s.UvMinX,
+        UvMinY = s.UvMinY,
+        UvMaxX = s.UvMaxX,
+        UvMaxY = s.UvMaxY,
         Vertices = s.Vertices.Select(v => new TinVertex { X = v.X, Y = v.Y, Z = v.Z }).ToList(),
         Triangles = s.Triangles.Select(t => new TinTriangle { A = t.A, B = t.B, C = t.C }).ToList()
     };

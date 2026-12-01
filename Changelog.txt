@@ -1,3 +1,10 @@
+Nowości w wersji 0.7.4:
+• Modelowanie 3D pogłębione: DEM→TIN, tekstura orto UV (OBJ+MTL), pipeline chmura/DEM→TIN→przekrój→objętości
+• AI-lite: propozycje footprint/bryła/breakline/poziom/klasa (reuse Hybrid★); accept/reject/pin + raport provenance
+• BIM-lite / as-built: katalog 30 narzędzi wzorowanych na Revit/AutoCAD (poziomy, bryły, siatka, bloki, snap TIN, warstwy, MOVE/COPY/ROTATE/MIRROR/JOIN/TRIM…)
+• Archiwum modeling/ai-proposals.json + modeling/bim-lite.json; UI w Modelowanie 3D; smoke ModelingSmoke (30/30)
+
+
 Nowości w wersji 0.7.5 (Wrap-up krok 9 — P0 z backlog-wrapup-50):
 • Analizy: multi-ring buffer, symmetrical difference, distance matrix, create grid, extract vertices, points along, join by nearest, heatmap KDE, TPI/Roughness
 • Obliczenia: domiar łańcuchowy przyrostowy (Δl, WinKalk); LandXML lite wypełnia Parcels z rysunku projektu
