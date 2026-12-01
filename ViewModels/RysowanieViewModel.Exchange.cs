@@ -40,7 +40,7 @@ public partial class RysowanieViewModel
     private void LoadBimLiteFromProject()
     {
         if (string.IsNullOrWhiteSpace(_projectPath) || !File.Exists(_projectPath)) return;
-        try { _bimLite = BimLiteStore.Read(_projectPath); }
+        try { _bimLite = Services.Exchange.BimLiteStore.Read(_projectPath); }
         catch { _bimLite = new BimLiteDocument(); }
         OnPropertyChanged(nameof(BimLiteSummary));
     }
@@ -48,7 +48,7 @@ public partial class RysowanieViewModel
     private void PersistBimLite()
     {
         if (string.IsNullOrWhiteSpace(_projectPath) || !File.Exists(_projectPath)) return;
-        BimLiteStore.Save(_projectPath, _bimLite);
+        Services.Exchange.BimLiteStore.Save(_projectPath, _bimLite);
         OnPropertyChanged(nameof(BimLiteSummary));
     }
 

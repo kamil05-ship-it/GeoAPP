@@ -39,8 +39,10 @@ public partial class RysowanieViewModel
 
     public void ExportMapSvg(string path, int width, int height)
     {
-        MapPlotExporter.ExportSvg(path, width, height, PlotTitle, Viewport.ScreenScaleDenominator());
-        StatusMessage = $"Eksport SVG (ramka): {path}";
+        MapPlotExporter.ExportSvg(
+            path, width, height, PlotTitle, Viewport.ScreenScaleDenominator(),
+            Document, Viewport, ProjectPointVertices());
+        StatusMessage = $"Eksport SVG: {path}";
     }
 
     public void ExportMapPdfFromPng(string path, byte[] pngBytes)

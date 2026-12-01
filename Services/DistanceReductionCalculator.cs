@@ -5,11 +5,13 @@ namespace GeoAPP.Services;
 
 /// <summary>
 /// Redukcje odległości: nachylenie → horyzontalna → poziom odniesienia,
-/// korekta atmosferyczna (ppm), skala elipsoidy/odwzorowania, stała pryzmatu / addytywna.
+/// korekta atmosferyczna (ppm), krzywizna+refrakcja (k), skala elipsoidy/odwzorowania,
+/// stała pryzmatu / addytywna.
 /// </summary>
 public static class DistanceReductionCalculator
 {
     public const double DefaultEarthRadiusMeters = 6_371_000.0;
+    public const double DefaultRefractionK = 0.13;
 
     public readonly record struct Result(
         double SlopeDistance,
@@ -23,6 +25,8 @@ public static class DistanceReductionCalculator
         double AtmosphericPpm,
         double ProjectionScale,
         double MeanHeight,
+        double? RefractionK,
+        double HeightCorrectionCurvatureRefraction,
         string Summary,
         string Protocol);
 
@@ -36,6 +40,7 @@ public static class DistanceReductionCalculator
     /// <param name="prismConstant">Stała pryzmatu [m] (dodawana do odległości).</param>
     /// <param name="additiveConstant">Dodatkowa stała / offset instrumentu [m].</param>
     /// <param name="applyReferenceLevel">Czy redukować D·R/(R+H).</param>
+    /// <param name="refractionK">Współczynnik refrakcji k (typ. 0.13); null = pomiń krzywiznę+refrakcję.</param>
     public static Result Reduce(
         double slopeOrMeasured,
         double? zenithRadians = null,
@@ -46,7 +51,8 @@ public static class DistanceReductionCalculator
         double projectionScale = 1.0,
         double prismConstant = 0.0,
         double additiveConstant = 0.0,
-        bool applyReferenceLevel = true)
+        bool applyReferenceLevel = true,
+        double? refractionK = null)
     {
         if (!(slopeOrMeasured > 0) || !double.IsFinite(slopeOrMeasured))
             throw new ArgumentException("Odległość musi być dodatnią liczbą.");
@@ -56,6 +62,8 @@ public static class DistanceReductionCalculator
             !double.IsFinite(projectionScale) || !(projectionScale > 0) ||
             !double.IsFinite(prismConstant) || !double.IsFinite(additiveConstant))
             throw new ArgumentException("Parametry redukcji muszą być skończonymi liczbami.");
+        if (refractionK is double rk && !double.IsFinite(rk))
+            throw new ArgumentException("Współczynnik refrakcji k musi być liczbą.");
 
         // 1) Stała pryzmatu / addytywna na surową odległość
         double raw = slopeOrMeasured + prismConstant + additiveConstant;
@@ -89,6 +97,17 @@ public static class DistanceReductionCalculator
             ? horizontal * earthRadius / (earthRadius + meanHeight)
             : horizontal;
 
+        // 3b) Krzywizna Ziemi + refrakcja: korekta ΔH oraz poprawka łukowa cięciwy
+        double dhCr = 0.0;
+        if (refractionK is double k)
+        {
+            dhCr = HeightCorrectionCurvatureRefraction(horizontal, k, earthRadius);
+            // Ciȩciwa → łuk na sferze o promieniu R/(1−k) ≈ R przy małym D
+            double rEff = earthRadius / Math.Max(1e-9, 1.0 - k);
+            double arc = ChordToArcCorrection(horizontal, rEff);
+            atRef += arc;
+        }
+
         // 4) Atmosfera (ppm)
         double atm = atRef * (1.0 + atmosphericPpm / 1_000_000.0);
 
@@ -115,6 +134,13 @@ public static class DistanceReductionCalculator
             sb.AppendLine($"Poziom odniesienia H={meanHeight:F3} m, R={earthRadius:F0} m → D₀ = {atRef:F5} m");
         else
             sb.AppendLine($"Bez redukcji na poziom odniesienia → D₀ = {atRef:F5} m");
+        if (refractionK is double kk)
+        {
+            sb.AppendLine($"Krzywizna+refrakcja k={kk:F3}:   ΔH_cr = D²(1−k)/(2R) = {dhCr:F5} m");
+            sb.AppendLine($"  (poprawka łukowa wliczona w D₀ powyżej)");
+        }
+        else
+            sb.AppendLine("Krzywizna+refrakcja:          (wyłączona)");
         sb.AppendLine($"Atmosfera:                   {atmosphericPpm:F2} ppm → {atm:F5} m");
         sb.AppendLine($"Skala odwzorowania/elipsoidy:{projectionScale:F9} → {scaled:F5} m");
         sb.AppendLine($"Wynik końcowy:               {scaled:F5} m");
@@ -122,7 +148,33 @@ public static class DistanceReductionCalculator
         return new Result(
             slopeOrMeasured, horizontal, atRef, atm, scaled, scaled,
             prismConstant, additiveConstant, atmosphericPpm, projectionScale, meanHeight,
+            refractionK, dhCr,
             summary, sb.ToString());
+    }
+
+    /// <summary>
+    /// Korekta wysokości z tytułu krzywizny Ziemi i refrakcji: ΔH_cr = D²(1−k)/(2R).
+    /// Typowe k ≈ 0.13 (światło widzialne).
+    /// </summary>
+    public static double HeightCorrectionCurvatureRefraction(
+        double horizontalDistance,
+        double refractionK = DefaultRefractionK,
+        double earthRadius = DefaultEarthRadiusMeters)
+    {
+        if (!(horizontalDistance >= 0) || !double.IsFinite(horizontalDistance))
+            throw new ArgumentException("Odległość pozioma musi być nieujemna.");
+        if (!(earthRadius > 0) || !double.IsFinite(earthRadius) || !double.IsFinite(refractionK))
+            throw new ArgumentException("R i k muszą być skończonymi liczbami; R > 0.");
+        return horizontalDistance * horizontalDistance * (1.0 - refractionK) / (2.0 * earthRadius);
+    }
+
+    /// <summary>Poprawka cięciwa→łuk ≈ D³/(24 R²).</summary>
+    public static double ChordToArcCorrection(double chord, double earthRadius = DefaultEarthRadiusMeters)
+    {
+        if (!(chord >= 0) || !(earthRadius > 0))
+            throw new ArgumentException("Cięciwa i R muszą być dodatnie/nieujemne.");
+        double r2 = earthRadius * earthRadius;
+        return chord * chord * chord / (24.0 * r2);
     }
 
     /// <summary>Szybka redukcja skośna→pozioma przy kącie pionowym v od poziomu.</summary>

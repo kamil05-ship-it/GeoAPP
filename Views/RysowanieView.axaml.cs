@@ -49,6 +49,7 @@ public partial class RysowanieView : UserControl
     private void ToolPolygon_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Polygon);
     private void ToolText_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Text);
     private void ToolDim_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Dimension);
+    private void ToolDimAngle_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.DimensionAngle);
     private void ToolParcel_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Parcel);
     private void ParcelReportAnalizy_Click(object? sender, RoutedEventArgs e) => Vm?.OpenAnalizyParcelReport();
     private void ToolOffset_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Offset);

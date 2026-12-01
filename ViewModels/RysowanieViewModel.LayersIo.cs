@@ -179,6 +179,22 @@ public partial class RysowanieViewModel
         if (!File.Exists(path))
             throw new FileNotFoundException("Nie znaleziono rastra.", path);
 
+        if (GeoTiffUnderlayLoader.IsGeoTiffPath(path))
+        {
+            (DrawingRasterUnderlay underlay, Bitmap preview) = GeoTiffUnderlayLoader.Load(path);
+            if (!applyWorld)
+            {
+                underlay.FilePath = path;
+                underlay.Enabled = true;
+            }
+
+            Document.Raster = underlay;
+            RasterBitmap = preview;
+            StatusMessage = $"Podkład GeoTIFF: {Path.GetFileName(path)}";
+            RequestMapInvalidate();
+            return;
+        }
+
         using var fs = File.OpenRead(path);
         var bmp = new Bitmap(fs);
         if (applyWorld)

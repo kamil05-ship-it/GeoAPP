@@ -342,15 +342,32 @@ public sealed class MapCanvasControl : Control
                 break;
             case DrawingEntityKind.Polyline:
             case DrawingEntityKind.Dimension:
-                DrawPolyline(context, vp, entity.Vertices, pen, false);
-                if (entity.Kind == DrawingEntityKind.Dimension && entity.Vertices.Count >= 2)
+                if (entity.Kind == DrawingEntityKind.Dimension &&
+                    string.Equals(entity.DimensionKind, "Angle", StringComparison.OrdinalIgnoreCase) &&
+                    entity.Vertices.Count >= 3)
                 {
-                    double len = DrawingGeometry.Distance(entity.Vertices[0], entity.Vertices[1]);
-                    Point mid = vp.WorldToScreen(DrawingGeometry.Midpoint(entity.Vertices[0], entity.Vertices[1]));
-                    string txt = entity.Text ?? $"{len:0.000} m";
-                    var ft = new FormattedText(txt, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                    Point a = vp.WorldToScreen(entity.Vertices[0]);
+                    Point v = vp.WorldToScreen(entity.Vertices[1]);
+                    Point b = vp.WorldToScreen(entity.Vertices[2]);
+                    context.DrawLine(pen, v, a);
+                    context.DrawLine(pen, v, b);
+                    string atxt = entity.Text ?? "";
+                    var aft = new FormattedText(atxt, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
                         new Typeface("Segoe UI"), 11, Brushes.White);
-                    context.DrawText(ft, new Point(mid.X + 4, mid.Y - 14));
+                    context.DrawText(aft, new Point(v.X + 6, v.Y - 16));
+                }
+                else
+                {
+                    DrawPolyline(context, vp, entity.Vertices, pen, false);
+                    if (entity.Kind == DrawingEntityKind.Dimension && entity.Vertices.Count >= 2)
+                    {
+                        double len = DrawingGeometry.Distance(entity.Vertices[0], entity.Vertices[1]);
+                        Point mid = vp.WorldToScreen(DrawingGeometry.Midpoint(entity.Vertices[0], entity.Vertices[1]));
+                        string txt = entity.Text ?? $"{len:0.000} m";
+                        var ft = new FormattedText(txt, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                            new Typeface("Segoe UI"), 11, Brushes.White);
+                        context.DrawText(ft, new Point(mid.X + 4, mid.Y - 14));
+                    }
                 }
                 break;
             case DrawingEntityKind.Polygon:

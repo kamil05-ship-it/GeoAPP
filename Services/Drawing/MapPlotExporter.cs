@@ -31,11 +31,72 @@ public static class MapPlotExporter
 
     public static void ExportPng(string path, Bitmap bitmap) => bitmap.Save(path);
 
-    public static void ExportSvg(string path, int widthPx, int heightPx, string title, double scaleDenom)
+    public static void ExportSvg(string path, int widthPx, int heightPx, string title, double scaleDenom) =>
+        ExportSvg(path, widthPx, heightPx, title, scaleDenom, document: null, viewport: null, projectPoints: null);
+
+    /// <summary>
+    /// Eksport SVG z geometrią warstw (linie/poligony/działki/punkty) w układzie ekranu viewportu.
+    /// </summary>
+    public static void ExportSvg(
+        string path,
+        int widthPx,
+        int heightPx,
+        string title,
+        double scaleDenom,
+        DrawingDocument? document,
+        MapViewport? viewport,
+        IReadOnlyList<MapVertex>? projectPoints)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{widthPx}\" height=\"{heightPx}\" viewBox=\"0 0 {widthPx} {heightPx}\">");
         sb.AppendLine("<rect width=\"100%\" height=\"100%\" fill=\"#1E2D24\"/>");
+
+        if (document is not null && viewport is not null)
+        {
+            double oldW = viewport.PixelWidth, oldH = viewport.PixelHeight;
+            viewport.SetPixelSize(widthPx, heightPx);
+
+            foreach (DrawingParcel parcel in document.Parcels)
+            {
+                if (parcel.Vertices.Count < 3) continue;
+                string pts = string.Join(" ", parcel.Vertices.Select(v =>
+                {
+                    var s = viewport.WorldToScreen(v);
+                    return $"{F(s.X)},{F(s.Y)}";
+                }));
+                sb.AppendLine($"<polygon points=\"{pts}\" fill=\"#22EF5350\" stroke=\"#EF5350\" stroke-width=\"1.5\"/>");
+                if (!string.IsNullOrWhiteSpace(parcel.Number))
+                {
+                    double cx = parcel.Vertices.Average(v => v.X);
+                    double cy = parcel.Vertices.Average(v => v.Y);
+                    var c = viewport.WorldToScreen(cx, cy);
+                    sb.AppendLine($"<text x=\"{F(c.X)}\" y=\"{F(c.Y)}\" fill=\"#FFCDD2\" font-size=\"11\">{Escape(parcel.Number)}</text>");
+                }
+            }
+
+            var layers = document.Layers.Where(l => l.IsVisible).OrderBy(l => l.DrawOrder).ToList();
+            foreach (DrawingLayer layer in layers)
+            {
+                if (layer.IsProjectPointsLayer) continue;
+                string stroke = layer.Style.StrokeColor;
+                string fill = layer.Style.FillEnabled ? layer.Style.FillColor : "none";
+                double sw = Math.Max(0.5, layer.Style.StrokeWidth);
+                foreach (DrawingEntity e in document.Entities.Where(en => en.LayerId == layer.Id))
+                    AppendEntitySvg(sb, viewport, e, stroke, fill, sw);
+            }
+
+            if (projectPoints is { Count: > 0 })
+            {
+                foreach (MapVertex p in projectPoints)
+                {
+                    var s = viewport.WorldToScreen(p);
+                    sb.AppendLine($"<circle cx=\"{F(s.X)}\" cy=\"{F(s.Y)}\" r=\"3\" fill=\"#FFEB3B\" stroke=\"#F9A825\" stroke-width=\"1\"/>");
+                }
+            }
+
+            viewport.SetPixelSize(oldW, oldH);
+        }
+
         sb.AppendLine($"<rect x=\"20\" y=\"20\" width=\"{widthPx - 40}\" height=\"{heightPx - 80}\" fill=\"none\" stroke=\"#ECEFF1\" stroke-width=\"2\"/>");
         sb.AppendLine($"<text x=\"30\" y=\"{heightPx - 40}\" fill=\"#ECEFF1\" font-family=\"sans-serif\" font-size=\"18\">{Escape(title)}</text>");
         sb.AppendLine($"<text x=\"30\" y=\"{heightPx - 18}\" fill=\"#B0BEC5\" font-family=\"sans-serif\" font-size=\"14\">1:{scaleDenom:0}</text>");
@@ -43,6 +104,70 @@ public static class MapPlotExporter
         sb.AppendLine("<text x=\"36\" y=\"55\" fill=\"#ECEFF1\" font-size=\"12\">N</text>");
         sb.AppendLine("</svg>");
         File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
+    }
+
+    private static void AppendEntitySvg(
+        StringBuilder sb,
+        MapViewport viewport,
+        DrawingEntity entity,
+        string stroke,
+        string fill,
+        double strokeWidth)
+    {
+        switch (entity.Kind)
+        {
+            case DrawingEntityKind.Point when entity.Vertices.Count >= 1:
+            {
+                var s = viewport.WorldToScreen(entity.Vertices[0]);
+                sb.AppendLine($"<circle cx=\"{F(s.X)}\" cy=\"{F(s.Y)}\" r=\"2.5\" fill=\"{stroke}\" />");
+                break;
+            }
+            case DrawingEntityKind.Line when entity.Vertices.Count >= 2:
+            case DrawingEntityKind.Polyline when entity.Vertices.Count >= 2:
+            case DrawingEntityKind.Dimension when entity.Vertices.Count >= 2:
+            {
+                string pts = string.Join(" ", entity.Vertices.Select(v =>
+                {
+                    var s = viewport.WorldToScreen(v);
+                    return $"{F(s.X)},{F(s.Y)}";
+                }));
+                sb.AppendLine($"<polyline points=\"{pts}\" fill=\"none\" stroke=\"{stroke}\" stroke-width=\"{F(strokeWidth)}\"/>");
+                if (!string.IsNullOrWhiteSpace(entity.Text))
+                {
+                    MapVertex mid = entity.Vertices.Count >= 3 &&
+                                    string.Equals(entity.DimensionKind, "Angle", StringComparison.OrdinalIgnoreCase)
+                        ? entity.Vertices[1]
+                        : DrawingGeometry.Midpoint(entity.Vertices[0], entity.Vertices[1]);
+                    var m = viewport.WorldToScreen(mid);
+                    sb.AppendLine($"<text x=\"{F(m.X + 4)}\" y=\"{F(m.Y - 4)}\" fill=\"#ECEFF1\" font-size=\"11\">{Escape(entity.Text)}</text>");
+                }
+                break;
+            }
+            case DrawingEntityKind.Polygon when entity.Vertices.Count >= 3:
+            case DrawingEntityKind.Rectangle when entity.Vertices.Count >= 3:
+            {
+                string pts = string.Join(" ", entity.Vertices.Select(v =>
+                {
+                    var s = viewport.WorldToScreen(v);
+                    return $"{F(s.X)},{F(s.Y)}";
+                }));
+                sb.AppendLine($"<polygon points=\"{pts}\" fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"{F(strokeWidth)}\"/>");
+                break;
+            }
+            case DrawingEntityKind.Circle when entity.Vertices.Count >= 1 && entity.Radius is double r:
+            {
+                var c = viewport.WorldToScreen(entity.Vertices[0]);
+                double pr = r / Math.Max(1e-9, viewport.MetersPerPixel);
+                sb.AppendLine($"<circle cx=\"{F(c.X)}\" cy=\"{F(c.Y)}\" r=\"{F(pr)}\" fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"{F(strokeWidth)}\"/>");
+                break;
+            }
+            case DrawingEntityKind.Text when entity.Vertices.Count >= 1:
+            {
+                var s = viewport.WorldToScreen(entity.Vertices[0]);
+                sb.AppendLine($"<text x=\"{F(s.X)}\" y=\"{F(s.Y)}\" fill=\"{stroke}\" font-size=\"12\">{Escape(entity.Text ?? "")}</text>");
+                break;
+            }
+        }
     }
 
     public static void ExportPdf(string path, byte[] pngMapBytes, PlotOptions options)

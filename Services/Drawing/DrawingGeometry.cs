@@ -159,6 +159,25 @@ public static class DrawingGeometry
         return ang;
     }
 
+    /// <summary>
+    /// Kąt wewnętrzny ∠APB w radianach (0…π) — wierzchołek w P, ramiona do A i B.
+    /// </summary>
+    public static double IncludedAngleRadians(MapVertex a, MapVertex vertex, MapVertex b)
+    {
+        double ax = a.X - vertex.X, ay = a.Y - vertex.Y;
+        double bx = b.X - vertex.X, by = b.Y - vertex.Y;
+        double la = Math.Sqrt(ax * ax + ay * ay);
+        double lb = Math.Sqrt(bx * bx + by * by);
+        if (la < 1e-12 || lb < 1e-12) return 0;
+        double cos = (ax * bx + ay * by) / (la * lb);
+        cos = Math.Clamp(cos, -1.0, 1.0);
+        return Math.Acos(cos);
+    }
+
+    /// <summary>Kąt ∠APB w gonach (0…200ᵍ dla kąta ≤π).</summary>
+    public static double IncludedAngleGon(MapVertex a, MapVertex vertex, MapVertex b) =>
+        IncludedAngleRadians(a, vertex, b) * 200.0 / Math.PI;
+
     public static IEnumerable<(MapVertex A, MapVertex B)> EnumerateSegments(DrawingEntity entity)
     {
         switch (entity.Kind)

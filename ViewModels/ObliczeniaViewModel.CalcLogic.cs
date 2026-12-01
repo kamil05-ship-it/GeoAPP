@@ -1498,6 +1498,7 @@ public partial class ObliczeniaViewModel
     private string _redMeanH = "0"; public string RedMeanH { get => _redMeanH; set { if (SetProperty(ref _redMeanH, value)) RecalculateRedukcje(); } }
     private string _redEarthR = "6371000"; public string RedEarthR { get => _redEarthR; set { if (SetProperty(ref _redEarthR, value)) RecalculateRedukcje(); } }
     private string _redPpm = "0"; public string RedPpm { get => _redPpm; set { if (SetProperty(ref _redPpm, value)) RecalculateRedukcje(); } }
+    private string _redRefractionK = ""; public string RedRefractionK { get => _redRefractionK; set { if (SetProperty(ref _redRefractionK, value)) RecalculateRedukcje(); } }
     private string _redScale = "1"; public string RedScale { get => _redScale; set { if (SetProperty(ref _redScale, value)) RecalculateRedukcje(); } }
     private string _redPrism = "0"; public string RedPrism { get => _redPrism; set { if (SetProperty(ref _redPrism, value)) RecalculateRedukcje(); } }
     private string _redAdditive = "0"; public string RedAdditive { get => _redAdditive; set { if (SetProperty(ref _redAdditive, value)) RecalculateRedukcje(); } }
@@ -1558,9 +1559,12 @@ public partial class ObliczeniaViewModel
             if (!TryReadCoordinate(RedScale, out double scale) || !(scale > 0)) scale = 1.0;
             TryReadCoordinate(RedPrism, out double prism);
             TryReadCoordinate(RedAdditive, out double additive);
+            double? refractionK = null;
+            if (!string.IsNullOrWhiteSpace(RedRefractionK) && TryReadCoordinate(RedRefractionK, out double kVal))
+                refractionK = kVal;
 
             var r = DistanceReductionCalculator.Reduce(
-                slope, zenith, dh, meanH, earthR, ppm, scale, prism, additive, RedApplyRefLevel);
+                slope, zenith, dh, meanH, earthR, ppm, scale, prism, additive, RedApplyRefLevel, refractionK);
 
             RedHorizontal = Fmt(r.HorizontalDistance);
             RedAtRef = Fmt(r.DistanceAtReferenceLevel);
