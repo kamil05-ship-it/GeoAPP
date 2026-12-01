@@ -124,6 +124,30 @@
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunSelectedExtraCadToolCommand}"
+                                        ToolTip.Tip="Uruchom wybrane narzędzie Extra CAD (krok 10)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="CAD+" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Narzędzie" FontSize="10" Foreground="#FFCC80" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunAllExtraCadToolsSmokeCommand}"
+                                        ToolTip.Tip="Smoke wszystkich ~30 narzędzi Extra CAD">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="30" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Smoke+" FontSize="10" Foreground="#FFCC80" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Extra CAD" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding MonitoringSeedEpochsCommand}" ToolTip.Tip="Demo epoki MLS + rejestr">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="📅" FontSize="18" HorizontalAlignment="Center"/>
@@ -231,6 +255,12 @@
                                 <TextBox Text="{Binding DeltaHThreshold}" Width="70"/>
                             </StackPanel>
                             <TextBlock Text="{Binding MonitoringSummary}" Foreground="#B2DFDB" TextWrapping="Wrap" FontSize="11"/>
+                            <TextBlock Text="Extra CAD (krok 10)" Foreground="#FFCC80" FontWeight="Bold"/>
+                            <ComboBox ItemsSource="{Binding ExtraCadToolNames}"
+                                      SelectedIndex="{Binding SelectedExtraCadToolIndex}"
+                                      MinWidth="240" Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                            <TextBlock Text="{Binding ExtraCadSummary}" Foreground="#FFE0B2" TextWrapping="Wrap" FontSize="11"/>
+                            <TextBlock Text="{Binding ExtraCadResult}" Foreground="#FFCC80" TextWrapping="Wrap" FontSize="11"/>
                             <TextBlock Text="Przekrój" Foreground="White" FontWeight="Bold"/>
                             <TextBox Text="{Binding SectionText}" IsReadOnly="True" AcceptsReturn="True"
                                      TextWrapping="Wrap" FontFamily="Consolas,Courier New,monospace" FontSize="10"
@@ -253,7 +283,7 @@
 
         <Border Grid.Row="2" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Foreground="DimGray" FontSize="11"
-                       Text="Modelowanie 3D: TIN → monitoring epok → przekrój → ΔV → OBJ/PLY · modeling/ + monitoring/ w .prj"/>
+                       Text="Modelowanie 3D: TIN → monitoring → Extra CAD≈30 → przekrój → ΔV → OBJ/PLY · modeling/ + monitoring/ w .prj"/>
         </Border>
     </Grid>
 </UserControl>

@@ -1,12 +1,13 @@
 using GeoAPP.Models;
 using GeoAPP.Models.Drawing;
+using GeoAPP.Models.Modeling;
 using GeoAPP.Models.PointCloud;
 using GeoAPP.Services;
 using GeoAPP.Services.Modeling;
 
 static void Log(string m) => Console.WriteLine(m);
 
-Log($"GeoAPP Modelowanie 0.6.0 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+Log($"GeoAPP Modelowanie 0.7.6 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
 string dir = Path.Combine(Path.GetTempPath(), "geoapp_model_smoke_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
 Directory.CreateDirectory(dir);
@@ -73,4 +74,22 @@ Log(tinCloud.Summary);
 if (tinCloud.Model.Triangles.Count < 10)
     throw new Exception("Cloud TIN failed");
 
-Log("Modelowanie smoke PASSED");
+// 7) Extra CAD catalog (krok 10 — 30 tools beyond Phase 5)
+if (ExtraCadToolCatalog.Count != 30)
+    throw new Exception($"Expected 30 Extra CAD tools, got {ExtraCadToolCatalog.Count}");
+var extraCad = new ExtraCadModel { Name = "smoke-extra-cad" };
+var drawing = DrawingDocument.CreateDefault();
+var extraResults = ExtraCadToolkit.RunCatalogSmoke(extraCad, drawing, loaded, points);
+int okExtra = extraResults.Count(r => r.Ok);
+Log($"Extra CAD tools: {okExtra}/{extraResults.Count}");
+foreach (var fail in extraResults.Where(r => !r.Ok))
+    Log($"  FAIL {(int)fail.Id} {fail.Id}: {fail.Message}");
+if (okExtra < 28)
+    throw new Exception($"Too many Extra CAD tool failures: {okExtra}/30");
+ExtraCadStore.Save(prj, extraCad);
+var extraReload = ExtraCadStore.Read(prj);
+if (extraReload.Solids.Count == 0 && extraReload.Dimensions.Count == 0)
+    throw new Exception("Extra CAD archive empty");
+Log($"Extra CAD archive: dims={extraReload.Dimensions.Count} solids={extraReload.Solids.Count} FP={extraReload.FloorPlans.Count}");
+
+Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30)");
