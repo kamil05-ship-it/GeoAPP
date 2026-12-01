@@ -490,12 +490,19 @@
                                         <TextBlock Text="Fit" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <StackPanel Spacing="2" Width="120">
-                                    <TextBlock Text="Kolor" Foreground="Gray" FontSize="10"/>
-                                    <ComboBox ItemsSource="{Binding ColorModes}"
-                                              SelectedItem="{Binding ColorMode}"
-                                              MinWidth="110" Height="28"
-                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                <StackPanel Spacing="2" Width="150">
+                                    <TextBlock Text="Kolor / spektrum" Foreground="Gray" FontSize="10"/>
+                                    <ComboBox ItemsSource="{Binding ColorModeOptions}"
+                                              SelectedItem="{Binding SelectedColorMode}"
+                                              MinWidth="140" Height="28"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"
+                                              ToolTip.Tip="{Binding SelectedColorMode.Description}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="pc:PointCloudColorModeOption">
+                                                <TextBlock Text="{Binding DisplayName}" Foreground="White"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
                                 </StackPanel>
                                 <StackPanel Spacing="2" Width="140">
                                     <TextBlock Text="Max pkt / klatka" Foreground="Gray" FontSize="10"/>
@@ -505,6 +512,76 @@
                                 </StackPanel>
                             </StackPanel>
                             <TextBlock Grid.Row="1" Text="Widok / LOD" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ColorizeAls_Click"
+                                        ToolTip.Tip="ALS: przypisz RGB z orto / zdjęć nadir (auto GNSS gdy dostępne)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🛰" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="ALS RGB" FontSize="10" Foreground="#81D4FA" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ColorizeTls_Click"
+                                        ToolTip.Tip="TLS: panorama 360° na stanowisko (auto poza / ręczny yaw)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📷" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="TLS 360" FontSize="10" Foreground="#FFCC80" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ColorizeMls_Click"
+                                        ToolTip.Tip="MLS: 360/MP4 wzdłuż trajektorii (auto czas/poza)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🎥" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="MLS RGB" FontSize="10" Foreground="#A5D6A7" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ColorizeManual_Click"
+                                        ToolTip.Tip="Ręcznie: klatka 360/MP4 + yaw/pitch/roll dla stanowiska/epoki">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🛠" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Ręczny" FontSize="10" Foreground="#CE93D8" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="84" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="VideoToCloud_Click"
+                                        ToolTip.Tip="EKSPERYMENTALNE: wideo/360 → kolorowa chmura (jakość ≈ jakość poz)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🧪" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Video→chmura" FontSize="10" Foreground="#EF9A9A" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel Spacing="2" Width="70">
+                                    <TextBlock Text="Stacja #" Foreground="Gray" FontSize="10"/>
+                                    <NumericUpDown Value="{Binding ManualStationId}" Minimum="0" Maximum="9999"
+                                                   Increment="1" FormatString="0" Height="28"
+                                                   Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                                <StackPanel Spacing="2" Width="70">
+                                    <TextBlock Text="Yaw °" Foreground="Gray" FontSize="10"/>
+                                    <NumericUpDown Value="{Binding ManualYawDeg}" Minimum="-180" Maximum="180"
+                                                   Increment="1" FormatString="0.0" Height="28"
+                                                   Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                                <StackPanel Spacing="2" Width="70">
+                                    <TextBlock Text="Pitch °" Foreground="Gray" FontSize="10"/>
+                                    <NumericUpDown Value="{Binding ManualPitchDeg}" Minimum="-90" Maximum="90"
+                                                   Increment="1" FormatString="0.0" Height="28"
+                                                   Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                                <CheckBox Content="360°"
+                                          IsChecked="{Binding ManualSpherical}"
+                                          Foreground="LightGray" VerticalAlignment="Center"
+                                          ToolTip.Tip="Ręczny tryb: equirectangular 360 vs perspektywiczny"/>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Koloryzacja RGB (ALS/TLS/MLS) · auto + ręczne" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -558,6 +635,7 @@
                         <TextBlock Text="{Binding SelectedRemoteModel.DetailLine}" Foreground="#78909C" TextWrapping="Wrap" FontSize="10"/>
                         <TextBlock Text="{Binding AssembleSummary}" Foreground="#80CBC4" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding TrajectoryPoseCount, StringFormat=Pose trajektorii: {0}}" Foreground="#FFE082" FontSize="12"/>
+                        <TextBlock Text="{Binding RgbColorizeSummary}" Foreground="#80DEEA" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding ProjectScanSummary}" Foreground="#A5D6A7" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding GcpCount, StringFormat=GCP: {0}}" Foreground="LightGray" FontSize="11"/>
                         <TextBlock Text="{Binding TlsTargetCount, StringFormat=Tarcze TLS: {0}}" Foreground="LightGray" FontSize="11"/>
@@ -590,7 +668,7 @@
 
         <Border Grid.Row="2" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Foreground="DimGray" FontSize="11"
-                       Text="0.3.9: zapis chmury wynikowej do .prj + podgląd trajektorii jako polilinii 3D · trening modelu · OSS huby."/>
+                       Text="0.7.14: spektra koloru (intensywność/RGB/klasa/stacja/epoka/Z/czas/powrót/kąt/gęstość) + RGB ALS/TLS/MLS · video→chmura (eksperymentalne)."/>
         </Border>
     </Grid>
 </UserControl>

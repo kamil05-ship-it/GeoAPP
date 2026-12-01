@@ -168,7 +168,12 @@ public static class PointCloudCompute
                 (float)(wy[i] - dest.OriginY),
                 (float)(wz[i] - dest.OriginZ),
                 source.Intensity[i], source.R[i], source.G[i], source.B[i],
-                source.HasTime ? source.Time![i] : null);
+                source.HasTime ? source.Time![i] : null,
+                source.HasClassification ? source.Classification[i] : null,
+                source.HasStation ? source.Station![i] : null,
+                source.HasEpoch ? source.Epoch![i] : null,
+                source.HasReturnNumber ? source.ReturnNumber![i] : null,
+                source.HasScanAngle ? source.ScanAngle![i] : null);
         }
 
         dest.Trim();
@@ -229,7 +234,11 @@ public static class PointCloudCompute
         {
             dest.AddWorldPoint(wx[i], wy[i], wz[i], src.Intensity[i], src.R[i], src.G[i], src.B[i],
                 src.HasTime ? src.Time![i] : null,
-                src.HasClassification ? src.Classification[i] : null);
+                src.HasClassification ? src.Classification[i] : null,
+                src.HasStation ? src.Station![i] : null,
+                src.HasEpoch ? src.Epoch![i] : null,
+                src.HasReturnNumber ? src.ReturnNumber![i] : null,
+                src.HasScanAngle ? src.ScanAngle![i] : null);
         }
     }
 

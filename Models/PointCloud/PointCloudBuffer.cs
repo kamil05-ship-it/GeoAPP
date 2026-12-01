@@ -18,6 +18,11 @@ public sealed class PointCloudBuffer
     private byte[] _b = Array.Empty<byte>();
     private byte[] _classification = Array.Empty<byte>();
     private double[]? _time;
+    private ushort[]? _station;
+    private ushort[]? _epoch;
+    private byte[]? _returnNumber;
+    private float[]? _scanAngle;
+    private float[]? _density;
     private int _count;
     private int _capacity;
     private PointCloudBounds _bounds = PointCloudBounds.Empty;
@@ -25,6 +30,11 @@ public sealed class PointCloudBuffer
     private bool _hasIntensity;
     private bool _hasTime;
     private bool _hasClassification;
+    private bool _hasStation;
+    private bool _hasEpoch;
+    private bool _hasReturnNumber;
+    private bool _hasScanAngle;
+    private bool _hasDensity;
 
     public string Name { get; set; } = "cloud";
     public string SourcePath { get; set; } = "";
@@ -41,6 +51,11 @@ public sealed class PointCloudBuffer
     public bool HasIntensity => _hasIntensity;
     public bool HasTime => _hasTime;
     public bool HasClassification => _hasClassification;
+    public bool HasStation => _hasStation;
+    public bool HasEpoch => _hasEpoch;
+    public bool HasReturnNumber => _hasReturnNumber;
+    public bool HasScanAngle => _hasScanAngle;
+    public bool HasDensity => _hasDensity;
     public PointCloudBounds Bounds => _bounds;
     public float[] X => _x;
     public float[] Y => _y;
@@ -51,6 +66,11 @@ public sealed class PointCloudBuffer
     public byte[] B => _b;
     public byte[] Classification => _classification;
     public double[]? Time => _time;
+    public ushort[]? Station => _station;
+    public ushort[]? Epoch => _epoch;
+    public byte[]? ReturnNumber => _returnNumber;
+    public float[]? ScanAngle => _scanAngle;
+    public float[]? Density => _density;
 
     public void EnsureCapacity(int capacity)
     {
@@ -66,18 +86,82 @@ public sealed class PointCloudBuffer
         Array.Resize(ref _classification, next);
         if (_time is not null)
             Array.Resize(ref _time, next);
+        if (_station is not null)
+            Array.Resize(ref _station, next);
+        if (_epoch is not null)
+            Array.Resize(ref _epoch, next);
+        if (_returnNumber is not null)
+            Array.Resize(ref _returnNumber, next);
+        if (_scanAngle is not null)
+            Array.Resize(ref _scanAngle, next);
+        if (_density is not null)
+            Array.Resize(ref _density, next);
         _capacity = next;
     }
 
     public void EnableTimeChannel()
     {
-        if (_hasTime) return;
-        _time = new double[Math.Max(_capacity, 1024)];
-        if (_capacity == 0)
-            _capacity = _time.Length;
-        else if (_time.Length < _capacity)
-            Array.Resize(ref _time, _capacity);
+        if (_hasTime)
+        {
+            if (_time!.Length < _capacity)
+                Array.Resize(ref _time, Math.Max(_capacity, 1));
+            return;
+        }
+        EnsureCapacity(Math.Max(_capacity, Math.Max(_count, 1)));
+        _time = new double[Math.Max(_capacity, 1)];
         _hasTime = true;
+    }
+
+    public void EnableStationChannel()
+    {
+        if (_hasStation)
+        {
+            if (_station!.Length < _capacity)
+                Array.Resize(ref _station, Math.Max(_capacity, 1));
+            return;
+        }
+        EnsureCapacity(Math.Max(_capacity, Math.Max(_count, 1)));
+        _station = new ushort[Math.Max(_capacity, 1)];
+        _hasStation = true;
+    }
+
+    public void EnableEpochChannel()
+    {
+        if (_hasEpoch)
+        {
+            if (_epoch!.Length < _capacity)
+                Array.Resize(ref _epoch, Math.Max(_capacity, 1));
+            return;
+        }
+        EnsureCapacity(Math.Max(_capacity, Math.Max(_count, 1)));
+        _epoch = new ushort[Math.Max(_capacity, 1)];
+        _hasEpoch = true;
+    }
+
+    public void EnableReturnNumberChannel()
+    {
+        if (_hasReturnNumber)
+        {
+            if (_returnNumber!.Length < _capacity)
+                Array.Resize(ref _returnNumber, Math.Max(_capacity, 1));
+            return;
+        }
+        EnsureCapacity(Math.Max(_capacity, Math.Max(_count, 1)));
+        _returnNumber = new byte[Math.Max(_capacity, 1)];
+        _hasReturnNumber = true;
+    }
+
+    public void EnableScanAngleChannel()
+    {
+        if (_hasScanAngle)
+        {
+            if (_scanAngle!.Length < _capacity)
+                Array.Resize(ref _scanAngle, Math.Max(_capacity, 1));
+            return;
+        }
+        EnsureCapacity(Math.Max(_capacity, Math.Max(_count, 1)));
+        _scanAngle = new float[Math.Max(_capacity, 1)];
+        _hasScanAngle = true;
     }
 
     public void EnableClassificationChannel(byte fill = AsprsClassification.Unclassified)
@@ -85,14 +169,11 @@ public sealed class PointCloudBuffer
         if (_hasClassification)
         {
             if (_classification.Length < _capacity)
-                Array.Resize(ref _classification, _capacity);
+                Array.Resize(ref _classification, Math.Max(_capacity, 1));
             return;
         }
-        int n = Math.Max(_capacity, Math.Max(_count, 1024));
-        _classification = new byte[n];
-        if (_capacity == 0) _capacity = n;
-        else if (_classification.Length < _capacity)
-            Array.Resize(ref _classification, _capacity);
+        EnsureCapacity(Math.Max(_capacity, Math.Max(_count, 1)));
+        _classification = new byte[Math.Max(_capacity, 1)];
         for (int i = 0; i < _count; i++)
             _classification[i] = fill;
         _hasClassification = true;
@@ -106,7 +187,27 @@ public sealed class PointCloudBuffer
         HasOrigin = true;
     }
 
-    public void AddWorldPoint(double wx, double wy, double wz, float intensity = 0f, byte r = 200, byte g = 200, byte b = 200, double? time = null, byte? classification = null)
+    public void MarkHasRgb() => _hasRgb = true;
+
+    public void SetRgb(int index, byte r, byte g, byte b)
+    {
+        if ((uint)index >= (uint)_count) return;
+        _r[index] = r;
+        _g[index] = g;
+        _b[index] = b;
+        _hasRgb = true;
+    }
+
+    public void AddWorldPoint(
+        double wx, double wy, double wz,
+        float intensity = 0f,
+        byte r = 200, byte g = 200, byte b = 200,
+        double? time = null,
+        byte? classification = null,
+        ushort? station = null,
+        ushort? epoch = null,
+        byte? returnNumber = null,
+        float? scanAngleDeg = null)
     {
         if (!HasOrigin)
             SetOrigin(wx, wy, wz);
@@ -114,10 +215,19 @@ public sealed class PointCloudBuffer
         float lx = (float)(wx - OriginX);
         float ly = (float)(wy - OriginY);
         float lz = (float)(wz - OriginZ);
-        AddLocalPoint(lx, ly, lz, intensity, r, g, b, time, classification);
+        AddLocalPoint(lx, ly, lz, intensity, r, g, b, time, classification, station, epoch, returnNumber, scanAngleDeg);
     }
 
-    public void AddLocalPoint(float lx, float ly, float lz, float intensity = 0f, byte r = 200, byte g = 200, byte b = 200, double? time = null, byte? classification = null)
+    public void AddLocalPoint(
+        float lx, float ly, float lz,
+        float intensity = 0f,
+        byte r = 200, byte g = 200, byte b = 200,
+        double? time = null,
+        byte? classification = null,
+        ushort? station = null,
+        ushort? epoch = null,
+        byte? returnNumber = null,
+        float? scanAngleDeg = null)
     {
         int i = _count;
         if (i >= _capacity)
@@ -150,6 +260,49 @@ public sealed class PointCloudBuffer
             _classification[i] = AsprsClassification.Unclassified;
         }
 
+        if (station.HasValue)
+        {
+            EnableStationChannel();
+            _station![i] = station.Value;
+        }
+        else if (_hasStation)
+        {
+            _station![i] = 0;
+        }
+
+        if (epoch.HasValue)
+        {
+            EnableEpochChannel();
+            _epoch![i] = epoch.Value;
+        }
+        else if (_hasEpoch)
+        {
+            _epoch![i] = 0;
+        }
+
+        if (returnNumber.HasValue)
+        {
+            EnableReturnNumberChannel();
+            _returnNumber![i] = returnNumber.Value;
+        }
+        else if (_hasReturnNumber)
+        {
+            _returnNumber![i] = 0;
+        }
+
+        if (scanAngleDeg.HasValue)
+        {
+            EnableScanAngleChannel();
+            _scanAngle![i] = scanAngleDeg.Value;
+        }
+        else if (_hasScanAngle)
+        {
+            _scanAngle![i] = 0;
+        }
+
+        if (_hasDensity)
+            _density![i] = 0;
+
         if (intensity != 0f) _hasIntensity = true;
         if (r != 200 || g != 200 || b != 200) _hasRgb = true;
 
@@ -158,6 +311,9 @@ public sealed class PointCloudBuffer
         double wz = OriginZ + lz;
         _bounds = _bounds.Expand(wx, wy, wz);
         Volatile.Write(ref _count, i + 1);
+        // gęstość wygasa przy każdej mutacji
+        _hasDensity = false;
+        _density = null;
     }
 
     public void SetClassification(int index, byte code)
@@ -173,6 +329,27 @@ public sealed class PointCloudBuffer
         for (int i = 0; i < _count; i++)
             _classification[i] = code;
     }
+
+    public void FillStationRange(int startInclusive, int endExclusive, ushort stationId)
+    {
+        EnableStationChannel();
+        startInclusive = Math.Clamp(startInclusive, 0, _count);
+        endExclusive = Math.Clamp(endExclusive, startInclusive, _count);
+        for (int i = startInclusive; i < endExclusive; i++)
+            _station![i] = stationId;
+    }
+
+    public void FillEpochRange(int startInclusive, int endExclusive, ushort epochId)
+    {
+        EnableEpochChannel();
+        startInclusive = Math.Clamp(startInclusive, 0, _count);
+        endExclusive = Math.Clamp(endExclusive, startInclusive, _count);
+        for (int i = startInclusive; i < endExclusive; i++)
+            _epoch![i] = epochId;
+    }
+
+    public void FillStation(ushort stationId) => FillStationRange(0, _count, stationId);
+    public void FillEpoch(ushort epochId) => FillEpochRange(0, _count, epochId);
 
     public void AddChunkLocal(
         ReadOnlySpan<float> xs, ReadOnlySpan<float> ys, ReadOnlySpan<float> zs,
@@ -207,6 +384,42 @@ public sealed class PointCloudBuffer
         }
 
         Volatile.Write(ref _count, start + n);
+        _hasDensity = false;
+        _density = null;
+    }
+
+    /// <summary>
+    /// Szacunek lokalnej gęstości (punkty w komórce ~cellSize). Cache w SoA do trybu Density.
+    /// </summary>
+    public void EnsureDensity(float cellSize = 1.0f)
+    {
+        if (_hasDensity && _density is not null && _density.Length >= _count)
+            return;
+        int n = _count;
+        if (n == 0)
+        {
+            _density = Array.Empty<float>();
+            _hasDensity = true;
+            return;
+        }
+
+        cellSize = Math.Max(0.05f, cellSize);
+        var counts = new System.Collections.Generic.Dictionary<long, int>(Math.Min(n, 1 << 20));
+        var keys = new long[n];
+        for (int i = 0; i < n; i++)
+        {
+            int cx = (int)MathF.Floor(_x[i] / cellSize);
+            int cy = (int)MathF.Floor(_y[i] / cellSize);
+            int cz = (int)MathF.Floor(_z[i] / cellSize);
+            long key = ((long)(cx & 0x1FFFFF)) | ((long)(cy & 0x1FFFFF) << 21) | ((long)(cz & 0x1FFFFF) << 42);
+            keys[i] = key;
+            counts[key] = counts.TryGetValue(key, out int c) ? c + 1 : 1;
+        }
+
+        _density = new float[Math.Max(_capacity, n)];
+        for (int i = 0; i < n; i++)
+            _density[i] = counts[keys[i]];
+        _hasDensity = true;
     }
 
     public void Trim()
@@ -223,6 +436,16 @@ public sealed class PointCloudBuffer
         Array.Resize(ref _classification, n);
         if (_time is not null)
             Array.Resize(ref _time, n);
+        if (_station is not null)
+            Array.Resize(ref _station, n);
+        if (_epoch is not null)
+            Array.Resize(ref _epoch, n);
+        if (_returnNumber is not null)
+            Array.Resize(ref _returnNumber, n);
+        if (_scanAngle is not null)
+            Array.Resize(ref _scanAngle, n);
+        if (_density is not null)
+            Array.Resize(ref _density, n);
         _capacity = n;
     }
 
@@ -251,8 +474,15 @@ public sealed class PointCloudBuffer
             double wy = OriginY + _y[i];
             double wz = OriginZ + _z[i];
             var (tx, ty, tz) = transform(wx, wy, wz);
-            clone.AddWorldPoint(tx, ty, tz, _intensity[i], _r[i], _g[i], _b[i], _hasTime ? _time![i] : null,
-                _hasClassification ? _classification[i] : null);
+            clone.AddWorldPoint(
+                tx, ty, tz,
+                _intensity[i], _r[i], _g[i], _b[i],
+                _hasTime ? _time![i] : null,
+                _hasClassification ? _classification[i] : null,
+                _hasStation ? _station![i] : null,
+                _hasEpoch ? _epoch![i] : null,
+                _hasReturnNumber ? _returnNumber![i] : null,
+                _hasScanAngle ? _scanAngle![i] : null);
         }
         clone.Trim();
         return clone;
@@ -266,6 +496,11 @@ public sealed class PointCloudBuffer
             ScannerKind = kind
         };
         cloud.EnsureCapacity(count);
+        cloud.EnableStationChannel();
+        cloud.EnableEpochChannel();
+        cloud.EnableReturnNumberChannel();
+        cloud.EnableScanAngleChannel();
+        cloud.EnableClassificationChannel();
         var rng = new Random((int)(seed * 1000) ^ count);
         for (int i = 0; i < count; i++)
         {
@@ -280,7 +515,16 @@ public sealed class PointCloudBuffer
             double y = pathY + Math.Sin(ang) * rad;
             float intensity = (float)(40 + rng.NextDouble() * 200);
             byte c = (byte)Math.Clamp(intensity, 0, 255);
-            cloud.AddWorldPoint(x, y, z, intensity, c, (byte)(c * 0.8), (byte)(180 - c * 0.3), t * 60.0);
+            ushort station = (ushort)Math.Clamp((int)(t * 6), 0, 5);
+            ushort epoch = (ushort)(i % 3);
+            byte ret = (byte)(1 + rng.Next(0, 3));
+            float scan = (float)((rng.NextDouble() - 0.5) * 60.0);
+            byte cls = ret == 1
+                ? AsprsClassification.Ground
+                : (z > 3 ? AsprsClassification.Building : AsprsClassification.LowVegetation);
+            cloud.AddWorldPoint(
+                x, y, z, intensity, c, (byte)(c * 0.8), (byte)(180 - c * 0.3),
+                t * 60.0, cls, station, epoch, ret, scan);
         }
         cloud.Trim();
         return cloud;

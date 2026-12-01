@@ -117,7 +117,8 @@ public static class TlsTargetAligner
                 double wy = stations[i].OriginY + stations[i].Y[p];
                 double wz = stations[i].OriginZ + stations[i].Z[p];
                 xf.Apply(wx, wy, wz, out double ox, out double oy, out double oz);
-                world.AddWorldPoint(ox, oy, oz, stations[i].Intensity[p], stations[i].R[p], stations[i].G[p], stations[i].B[p]);
+                world.AddWorldPoint(ox, oy, oz, stations[i].Intensity[p], stations[i].R[p], stations[i].G[p], stations[i].B[p],
+                    station: (ushort)i);
             }
         }
         world.Trim();
@@ -147,7 +148,8 @@ public static class TlsTargetAligner
                     double wy = stations[i].OriginY + stations[i].Y[p];
                     double wz = stations[i].OriginZ + stations[i].Z[p];
                     xf.Apply(wx, wy, wz, out double ox, out double oy, out double oz);
-                    world.AddWorldPoint(ox, oy, oz, stations[i].Intensity[p], stations[i].R[p], stations[i].G[p], stations[i].B[p]);
+                    world.AddWorldPoint(ox, oy, oz, stations[i].Intensity[p], stations[i].R[p], stations[i].G[p], stations[i].B[p],
+                    station: (ushort)i);
                 }
             }
             world.Trim();

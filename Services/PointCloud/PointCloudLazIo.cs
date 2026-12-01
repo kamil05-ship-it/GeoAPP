@@ -87,7 +87,15 @@ public static class PointCloudLazIo
                     }
 
                     double? time = pt.gps_time != 0 ? pt.gps_time : null;
-                    cloud.AddWorldPoint(coords[0], coords[1], coords[2], intensity, r, g, b, time, cls);
+                    byte ret = pt.extended_return_number != 0 ? pt.extended_return_number : pt.return_number;
+                    float scan = pt.extended_scan_angle != 0
+                        ? pt.extended_scan_angle * 0.006f
+                        : pt.scan_angle_rank;
+                    cloud.AddWorldPoint(
+                        coords[0], coords[1], coords[2], intensity, r, g, b, time, cls,
+                        station: pt.point_source_ID,
+                        returnNumber: ret == 0 ? null : ret,
+                        scanAngleDeg: scan);
                     kept++;
 
                     if ((kept % PointCloudIo.DefaultChunkSize) == 0)

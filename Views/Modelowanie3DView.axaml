@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:GeoAPP.ViewModels"
              xmlns:mdl="using:GeoAPP.Models.Modeling"
+             xmlns:pc="using:GeoAPP.Models.PointCloud"
              xmlns:ctrl="using:GeoAPP.Views.Controls"
              x:Class="GeoAPP.Views.Modelowanie3DView"
              x:DataType="vm:Modelowanie3DViewModel">
@@ -293,12 +294,19 @@
                     <Border Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                                <StackPanel Spacing="2" Width="120">
-                                    <TextBlock Text="Kolor" Foreground="Gray" FontSize="10"/>
-                                    <ComboBox ItemsSource="{Binding ColorModes}"
-                                              SelectedItem="{Binding ColorMode}"
-                                              MinWidth="110" Height="28"
-                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                <StackPanel Spacing="2" Width="150">
+                                    <TextBlock Text="Kolor / spektrum" Foreground="Gray" FontSize="10"/>
+                                    <ComboBox ItemsSource="{Binding ColorModeOptions}"
+                                              SelectedItem="{Binding SelectedColorMode}"
+                                              MinWidth="140" Height="28"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"
+                                              ToolTip.Tip="{Binding SelectedColorMode.Description}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="pc:PointCloudColorModeOption">
+                                                <TextBlock Text="{Binding DisplayName}" Foreground="White"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
                                 </StackPanel>
                                 <CheckBox Content="Breaklines z mapy"
                                           IsChecked="{Binding UseBreaklines}"

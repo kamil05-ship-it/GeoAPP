@@ -534,10 +534,30 @@ public static class PointCloudIo
             int yi = BinaryPrimitives.ReadInt32LittleEndian(pointBuf.AsSpan(4, 4));
             int zi = BinaryPrimitives.ReadInt32LittleEndian(pointBuf.AsSpan(8, 4));
             ushort inten = BinaryPrimitives.ReadUInt16LittleEndian(pointBuf.AsSpan(12, 2));
+            byte returnFlags = pointBuf[14];
             byte clsByte = pointBuf[15];
             byte classification = (byte)(clsByte & 0x1F);
-            if (pointFormat >= 6 && pointLen > 16)
-                classification = pointBuf[16]; // extended classification
+            byte returnNumber;
+            float scanAngleDeg = 0f;
+            ushort pointSource = 0;
+            if (pointFormat >= 6)
+            {
+                returnNumber = (byte)(returnFlags & 0x0F);
+                if (pointLen > 16)
+                    classification = pointBuf[16]; // extended classification
+                if (pointLen >= 20)
+                    scanAngleDeg = BinaryPrimitives.ReadInt16LittleEndian(pointBuf.AsSpan(18, 2)) * 0.006f;
+                if (pointLen >= 22)
+                    pointSource = BinaryPrimitives.ReadUInt16LittleEndian(pointBuf.AsSpan(20, 2));
+            }
+            else
+            {
+                returnNumber = (byte)(returnFlags & 0x07);
+                if (pointLen >= 17)
+                    scanAngleDeg = (sbyte)pointBuf[16];
+                if (pointLen >= 20)
+                    pointSource = BinaryPrimitives.ReadUInt16LittleEndian(pointBuf.AsSpan(18, 2));
+            }
 
             double x = xi * xScale + xOffset;
             double y = yi * yScale + yOffset;
@@ -565,7 +585,11 @@ public static class PointCloudIo
                     gps = BinaryPrimitives.ReadDoubleLittleEndian(pointBuf.AsSpan(gpsOff, 8));
             }
 
-            cloud.AddWorldPoint(x, y, z, inten, r, g, b, gps, classification);
+            cloud.AddWorldPoint(
+                x, y, z, inten, r, g, b, gps, classification,
+                station: pointSource,
+                returnNumber: returnNumber == 0 ? null : returnNumber,
+                scanAngleDeg: scanAngleDeg);
             kept++;
             if ((kept % DefaultChunkSize) == 0)
             {

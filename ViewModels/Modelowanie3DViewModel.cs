@@ -42,6 +42,7 @@ public partial class Modelowanie3DViewModel : ViewModelBase
     [ObservableProperty] private string _statusText = "Modelowanie 3D — TIN / przekroje / monitoring epok.";
     [ObservableProperty] private string _cloudStats = "Brak modelu";
     [ObservableProperty] private PointCloudColorMode _colorMode = PointCloudColorMode.Height;
+    [ObservableProperty] private PointCloudColorModeOption _selectedColorMode = PointCloudColorModeCatalog.Default;
     [ObservableProperty] private bool _enableDisplayThinning;
     [ObservableProperty] private int _displayThinningN = 1000;
     [ObservableProperty] private bool _showTrajectoryPath = true;
@@ -58,7 +59,7 @@ public partial class Modelowanie3DViewModel : ViewModelBase
     [ObservableProperty] private string _monitoringSummary = "";
     [ObservableProperty] private string _deltaHThreshold = "0.15";
 
-    public Array ColorModes { get; } = Enum.GetValues(typeof(PointCloudColorMode));
+    public IReadOnlyList<PointCloudColorModeOption> ColorModeOptions { get; } = PointCloudColorModeCatalog.Modes;
 
     private PointCloudBuffer? _epochRefCloud;
     private PointCloudBuffer? _epochMovCloud;
@@ -102,7 +103,22 @@ public partial class Modelowanie3DViewModel : ViewModelBase
         }
     }
 
-    partial void OnColorModeChanged(PointCloudColorMode value) => ApplySettings();
+    partial void OnColorModeChanged(PointCloudColorMode value)
+    {
+        var opt = PointCloudColorModeCatalog.Find(value);
+        if (SelectedColorMode.Mode != value)
+            SelectedColorMode = opt;
+        ApplySettings();
+    }
+
+    partial void OnSelectedColorModeChanged(PointCloudColorModeOption value)
+    {
+        if (ColorMode != value.Mode)
+            ColorMode = value.Mode;
+        else
+            ApplySettings();
+    }
+
     partial void OnEnableDisplayThinningChanged(bool value) => ApplySettings();
     partial void OnDisplayThinningNChanged(int value) => ApplySettings();
     partial void OnShowTrajectoryPathChanged(bool value) => ApplySettings();

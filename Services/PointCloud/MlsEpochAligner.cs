@@ -129,8 +129,8 @@ public static class MlsEpochAligner
             (acx - mcx) * (acx - mcx) + (acy - mcy) * (acy - mcy) + (acz - mcz) * (acz - mcz));
 
         var merged = new PointCloudBuffer { Name = "mls_epochs_merged", ScannerKind = ScannerKind.Mls };
-        AppendCloud(merged, reference);
-        AppendCloud(merged, aligned);
+        AppendCloud(merged, reference, epochId: 0);
+        AppendCloud(merged, aligned, epochId: 1);
         merged.Trim();
         merged.RecalculateBounds();
 
@@ -161,13 +161,16 @@ public static class MlsEpochAligner
         if (epochs.Count < 2)
             throw new ArgumentException("Potrzeba ≥ 2 epok MLS.");
         var current = Align(epochs[0], epochs[1], progress, ct);
-        var merged = current.MergedPreview;
+        // Align już taguje 0/1 — dla łańcucha przebuduj merged z kolejnymi ID
+        var merged = new PointCloudBuffer { Name = "mls_epochs_chain", ScannerKind = ScannerKind.Mls };
+        AppendCloud(merged, epochs[0], epochId: 0);
+        AppendCloud(merged, current.AlignedMovingCloud, epochId: 1);
         for (int i = 2; i < epochs.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
             PointCloudProgress.Report(progress, $"MLS epoki: wyrównanie epoki {i + 1}/{epochs.Count}…", (i + 1) / (double)epochs.Count, "epochs");
             current = Align(epochs[0], epochs[i], progress, ct);
-            AppendCloud(merged, current.AlignedMovingCloud);
+            AppendCloud(merged, current.AlignedMovingCloud, epochId: (ushort)i);
         }
         merged.Trim();
         merged.RecalculateBounds();
@@ -275,12 +278,21 @@ public static class MlsEpochAligner
         return used > 10 ? acc / used : double.PositiveInfinity;
     }
 
-    private static void AppendCloud(PointCloudBuffer dest, PointCloudBuffer src)
+    private static void AppendCloud(PointCloudBuffer dest, PointCloudBuffer src, ushort? epochId = null)
     {
         if (!dest.HasOrigin && src.HasOrigin)
             dest.SetOrigin(src.OriginX, src.OriginY, src.OriginZ);
+        int start = dest.Count;
         for (int i = 0; i < src.Count; i++)
             dest.AddWorldPoint(src.OriginX + src.X[i], src.OriginY + src.Y[i], src.OriginZ + src.Z[i],
-                src.Intensity[i], src.R[i], src.G[i], src.B[i], src.HasTime ? src.Time![i] : null);
+                src.Intensity[i], src.R[i], src.G[i], src.B[i],
+                src.HasTime ? src.Time![i] : null,
+                src.HasClassification ? src.Classification[i] : null,
+                src.HasStation ? src.Station![i] : null,
+                src.HasEpoch ? src.Epoch![i] : null,
+                src.HasReturnNumber ? src.ReturnNumber![i] : null,
+                src.HasScanAngle ? src.ScanAngle![i] : null);
+        if (epochId is not null)
+            dest.FillEpochRange(start, dest.Count, epochId.Value);
     }
 }

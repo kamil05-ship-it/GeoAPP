@@ -1,3 +1,10 @@
+Nowości w wersji 0.7.14:
+• Viewport Skanery / Modelowanie 3D: spektra koloru z polskimi etykietami — elewacja, intensywność, RGB, klasyfikacja, stanowisko, epoka, czas GPS, numer powrotu, kąt skanowania, gęstość lokalna, jednolity
+• SoA: kanały station / epoch / return / scanAngle + gęstość (hash); LAS/LAZ ingest point source, return, scan angle; TLS/MLS tagują stanowisko/epokę przy składaniu
+• RGB auto: ALS z orto/zdjęć nadir, TLS z panoramy 360°, MLS z 360/MP4 wzdłuż trajektorii (czas/poza); ręczne yaw/pitch/roll + filtr stacji
+• EKSPERYMENTALNE: video/360 → kolorowa chmura (ray/depth-from-pose + OrbLite lite; jakość ≈ jakość poz)
+• Smoke: FDriveSmoke --color-rgb
+
 Nowości w wersji 0.7.13:
 • Drony: detekcja kanałów multispektralnych (filename/preset) + indeksy NDVI/NDRE/GNDVI/SAVI/OSAVI/EVI/SR
 • Drony: pipeline produktów LiDAR z payloadu (L1/L2/YellowScan/…) → DSM/DTM/TIN/mesh — osobno od TLS/MLS, reuse ALS/classify/TIN
