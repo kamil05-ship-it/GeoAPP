@@ -232,6 +232,19 @@ Log($"Align: success={align.Success} method={align.Method} sparse={align.SparseP
 if (!align.Success || align.AlignedPhotoCount < 2)
     throw new Exception("Hybrid align failed.");
 
+// 4b) Trajectory clean markers + thumbnail PNG
+var trajMarkers = DroneTrajectoryCleanBuilder.Build(photos, align.Cameras);
+Log($"Trajectory clean markers: {trajMarkers.Count} source={trajMarkers.FirstOrDefault()?.Source}");
+if (trajMarkers.Count < 2)
+    throw new Exception("Expected trajectory markers from cameras/GNSS.");
+var trajPoses = DroneTrajectoryCleanBuilder.ToTrajectoryPoses(trajMarkers);
+if (trajPoses.Count != trajMarkers.Count)
+    throw new Exception("Trajectory pose count mismatch.");
+byte[]? thumb = await DronePhotoThumbnailLoader.LoadPngAsync(photos[0].FilePath, 96);
+if (thumb is null || thumb.Length < 40)
+    throw new Exception("Thumbnail PNG load failed.");
+Log($"Thumbnail PNG: {thumb.Length} B for {photos[0].FileName}");
+
 // 5) Session serialize round-trip with GCP
 var session = DroneFlightSessionStore.FromAlignment("smoke", photos, align);
 session.Gcps = imported;

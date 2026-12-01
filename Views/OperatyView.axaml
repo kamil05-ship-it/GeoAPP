@@ -249,7 +249,7 @@
                 </ScrollViewer>
             </Border>
 
-            <!-- Podgląd + edycja sekcji -->
+            <!-- Podgląd tekst+współrzędne + podgląd wyniku eksportu PDF -->
             <Grid Grid.Column="1" RowDefinitions="Auto,*,*" Margin="8">
                 <TextBlock Grid.Row="0" Text="Podgląd / sekcje" Foreground="White" FontWeight="Bold" Margin="0,0,0,6"/>
                 <Grid Grid.Row="1" ColumnDefinitions="200,*" Margin="0,0,0,8">
@@ -270,10 +270,36 @@
                                 HorizontalAlignment="Left" Padding="10,4"/>
                     </StackPanel>
                 </Grid>
-                <TextBox Grid.Row="2" Text="{Binding PreviewText}" IsReadOnly="True"
-                         AcceptsReturn="True" TextWrapping="Wrap"
-                         FontFamily="Consolas,Courier New,monospace" FontSize="11"
-                         Background="#12141A" Foreground="#CFD8DC"/>
+                <Grid Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <DockPanel Grid.Column="0">
+                        <TextBlock DockPanel.Dock="Top" Text="Tekst + współrzędne (raport)"
+                                   Foreground="#90A4AE" FontSize="11" Margin="0,0,0,4"/>
+                        <TextBox Text="{Binding PreviewText}" IsReadOnly="True"
+                                 AcceptsReturn="True" TextWrapping="Wrap"
+                                 FontFamily="Consolas,Courier New,monospace" FontSize="11"
+                                 Background="#12141A" Foreground="#CFD8DC"/>
+                    </DockPanel>
+                    <DockPanel Grid.Column="1">
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
+                            <TextBlock Text="{Binding PdfPreviewSummary}" Foreground="#EF9A9A" FontSize="11"
+                                       VerticalAlignment="Center"/>
+                            <CheckBox IsChecked="{Binding ShowPdfExportPreview}" Content="PDF"
+                                      Foreground="LightGray" FontSize="11"/>
+                        </StackPanel>
+                        <ScrollViewer Background="#12141A" IsVisible="{Binding ShowPdfExportPreview}">
+                            <ItemsControl ItemsSource="{Binding PdfPreviewPages}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,0,0,10" Spacing="4">
+                                            <TextBlock Text="{Binding Label}" Foreground="#B0BEC5" FontSize="10"/>
+                                            <Image Source="{Binding Image}" Stretch="Uniform" MaxWidth="420"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Grid>
             </Grid>
 
             <!-- Załączniki + historia -->

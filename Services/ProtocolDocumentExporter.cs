@@ -267,58 +267,92 @@ public static class ProtocolDocumentExporter
             """);
     }
 
-    private static void WriteSimplePdf(string filePath, string content)
-    {
-        // Minimalny PDF 1.4 z jednym strumieniem tekstu (Courier, Helvetica-like Latin).
-        string[] lines = content.Replace("\r\n", "\n").Split('\n');
-        var stream = new StringBuilder();
-        stream.AppendLine("BT /F1 9 Tf 40 800 Td 11 TL");
-        int lineCount = 0;
-        foreach (string line in lines)
-        {
-            if (lineCount > 0) stream.AppendLine("T*");
-            stream.AppendLine($"({PdfEsc(Truncate(line, 110))}) Tj");
-            lineCount++;
-            if (lineCount > 70)
-            {
-                // kolejne strony pomijamy w lite — obcinamy
-                stream.AppendLine("(…) Tj");
-                break;
-            }
-        }
-        stream.AppendLine("ET");
-        string streamText = stream.ToString();
-        byte[] streamBytes = Encoding.ASCII.GetBytes(streamText);
+    /// <summary>Buduje bajty PDF eksportu (ten sam układ co podgląd Operaty PDF).</summary>
+    public static byte[] BuildPdfBytes(string content) =>
+        BuildSimplePdfBytes(content);
 
+    private static void WriteSimplePdf(string filePath, string content) =>
+        File.WriteAllBytes(filePath, BuildSimplePdfBytes(content));
+
+    private static byte[] BuildSimplePdfBytes(string content)
+    {
+        // Minimalny PDF 1.4 — A4, Courier 9 pt, 40/800, TL=11, 70 linii/strona (jak OperatPdfExportPreview).
+        const int maxLinesPerPage = 70;
+        const int maxChars = 110;
+        string[] raw = content.Replace("\r\n", "\n").Split('\n');
+        var lines = new List<string>(raw.Length);
+        foreach (string line in raw)
+            lines.Add(Truncate(line, maxChars));
+        if (lines.Count == 0) lines.Add("(pusty dokument)");
+
+        int pageCount = Math.Max(1, (lines.Count + maxLinesPerPage - 1) / maxLinesPerPage);
+        var pageStreams = new List<string>(pageCount);
+        for (int p = 0; p < pageCount; p++)
+        {
+            int start = p * maxLinesPerPage;
+            var slice = lines.Skip(start).Take(maxLinesPerPage).ToList();
+            var stream = new StringBuilder();
+            stream.AppendLine("BT /F1 9 Tf 40 800 Td 11 TL");
+            for (int i = 0; i < slice.Count; i++)
+            {
+                if (i > 0) stream.AppendLine("T*");
+                stream.AppendLine($"({PdfEsc(slice[i])}) Tj");
+            }
+            stream.AppendLine("ET");
+            pageStreams.Add(stream.ToString());
+        }
+
+        // Object layout: 1=Catalog, 2=Pages, 3..=page dicts, then content streams, then font
+        int fontObj = 3 + pageCount * 2;
         var objs = new List<byte[]>();
         objs.Add(Encoding.ASCII.GetBytes("1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n"));
-        objs.Add(Encoding.ASCII.GetBytes("2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj\n"));
-        objs.Add(Encoding.ASCII.GetBytes(
-            "3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>endobj\n"));
-        objs.Add(Encoding.ASCII.GetBytes(
-            $"4 0 obj<< /Length {streamBytes.Length} >>stream\n{streamText}endstream\nendobj\n"));
-        objs.Add(Encoding.ASCII.GetBytes(
-            "5 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>endobj\n"));
 
-        using var fs = File.Create(filePath);
+        var kids = new StringBuilder();
+        for (int p = 0; p < pageCount; p++)
+        {
+            if (p > 0) kids.Append(' ');
+            kids.Append($"{3 + p} 0 R");
+        }
+        objs.Add(Encoding.ASCII.GetBytes(
+            $"2 0 obj<< /Type /Pages /Kids [{kids}] /Count {pageCount} >>endobj\n"));
+
+        for (int p = 0; p < pageCount; p++)
+        {
+            int contentObj = 3 + pageCount + p;
+            objs.Add(Encoding.ASCII.GetBytes(
+                $"{3 + p} 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents {contentObj} 0 R /Resources << /Font << /F1 {fontObj} 0 R >> >> >>endobj\n"));
+        }
+
+        for (int p = 0; p < pageCount; p++)
+        {
+            string streamText = pageStreams[p];
+            objs.Add(Encoding.ASCII.GetBytes(
+                $"{3 + pageCount + p} 0 obj<< /Length {Encoding.ASCII.GetByteCount(streamText)} >>stream\n{streamText}endstream\nendobj\n"));
+        }
+
+        objs.Add(Encoding.ASCII.GetBytes(
+            $"{fontObj} 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>endobj\n"));
+
+        using var ms = new MemoryStream();
         void WriteStr(string s)
         {
             byte[] b = Encoding.ASCII.GetBytes(s);
-            fs.Write(b, 0, b.Length);
+            ms.Write(b, 0, b.Length);
         }
         WriteStr("%PDF-1.4\n");
         var offsets = new List<long> { 0 };
         foreach (byte[] obj in objs)
         {
-            offsets.Add(fs.Position);
-            fs.Write(obj, 0, obj.Length);
+            offsets.Add(ms.Position);
+            ms.Write(obj, 0, obj.Length);
         }
-        long xref = fs.Position;
+        long xref = ms.Position;
         WriteStr($"xref\n0 {objs.Count + 1}\n");
         WriteStr("0000000000 65535 f \n");
         for (int i = 1; i < offsets.Count; i++)
             WriteStr($"{offsets[i]:D10} 00000 n \n");
         WriteStr($"trailer<< /Size {objs.Count + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+        return ms.ToArray();
     }
 
     private static void WriteZipEntry(ZipArchive zip, string name, string content)

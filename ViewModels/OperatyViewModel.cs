@@ -2,6 +2,7 @@ using System;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GeoAPP.Models;
@@ -21,6 +22,7 @@ public partial class OperatyViewModel : ViewModelBase
     public ObservableCollection<OperatSectionItem> SectionItems { get; } = new();
     public ObservableCollection<OperatAttachmentItem> AttachmentItems { get; } = new();
     public ObservableCollection<string> VersionLines { get; } = new();
+    public ObservableCollection<OperatPdfPreviewPageItem> PdfPreviewPages { get; } = new();
     public ObservableCollection<string> TypeOptions { get; } = new(
         ["Osnowa", "Mapa sytuacyjna", "Inwentaryzacja", "Fotogrametria", "Mapa wywiadu"]);
     public ObservableCollection<string> StatusOptions { get; } = new(
@@ -28,8 +30,10 @@ public partial class OperatyViewModel : ViewModelBase
     public ObservableCollection<string> ZakresOptions { get; } = new(
         ["Bez profilu PODGiK", "Zakres 1 — osnowa", "Zakres 2 — mapa sytuacyjno-wysokościowa", "Zakres 4 — inwentaryzacja powykonawcza"]);
 
-    [ObservableProperty] private string _statusText = "Operaty — PODGiK zakresy 1/2/4, auto-szkic, mapa wywiadu (0.7.2).";
+    [ObservableProperty] private string _statusText = "Operaty — PODGiK zakresy 1/2/4, auto-szkic, mapa wywiadu + podgląd PDF eksportu.";
     [ObservableProperty] private string _previewText = "";
+    [ObservableProperty] private string _pdfPreviewSummary = "Brak podglądu PDF eksportu";
+    [ObservableProperty] private bool _showPdfExportPreview = true;
     [ObservableProperty] private string _newTitle = "Operat techniczny";
     [ObservableProperty] private string _newObjectName = "";
     [ObservableProperty] private string _newClient = "";
@@ -333,10 +337,48 @@ public partial class OperatyViewModel : ViewModelBase
         if (_current is null)
         {
             PreviewText = "";
+            ClearPdfPreview();
             return;
         }
         ApplyMetaToCurrent();
+        // Tekst + współrzędne (raporty/listy) — bez zmian roli.
         PreviewText = OperatDocumentStore.ComposePlainText(_current);
+        // Podgląd wyniku eksportu PDF (nie edytor dokumentu).
+        RebuildPdfExportPreview(PreviewText);
+    }
+
+    private void RebuildPdfExportPreview(string plainText)
+    {
+        ClearPdfPreview();
+        try
+        {
+            var pages = OperatPdfExportPreview.RenderExportPages(plainText, maxPages: 12);
+            foreach (var page in pages)
+            {
+                using var ms = new MemoryStream(page.PngBytes);
+                PdfPreviewPages.Add(new OperatPdfPreviewPageItem
+                {
+                    PageIndex = page.PageIndex,
+                    Label = $"Strona {page.PageIndex + 1}/{pages.Count}",
+                    Image = new Bitmap(ms)
+                });
+            }
+            PdfPreviewSummary = PdfPreviewPages.Count == 0
+                ? "Brak stron PDF"
+                : $"Podgląd eksportu PDF · {PdfPreviewPages.Count} str. (układ = plik po Eksport PDF)";
+        }
+        catch (Exception ex)
+        {
+            PdfPreviewSummary = "Podgląd PDF nieudany: " + ex.Message;
+        }
+    }
+
+    private void ClearPdfPreview()
+    {
+        foreach (var p in PdfPreviewPages)
+            p.Image?.Dispose();
+        PdfPreviewPages.Clear();
+        PdfPreviewSummary = "Brak podglądu PDF eksportu";
     }
 
     public void SaveToProject()
@@ -596,4 +638,11 @@ public sealed class OperatAttachmentItem
     public string Caption { get; set; } = "";
     public string Kind { get; set; } = "";
     public string Display => $"Zał. {Number}. {FileName} ({Kind})";
+}
+
+public sealed class OperatPdfPreviewPageItem
+{
+    public int PageIndex { get; set; }
+    public string Label { get; set; } = "";
+    public Bitmap? Image { get; set; }
 }

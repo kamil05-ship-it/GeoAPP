@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GeoAPP.Models.Drone;
@@ -37,6 +38,7 @@ public partial class DronyViewModel : ViewModelBase
 
     public ObservableCollection<DronePhotoItem> PhotoItems { get; } = new();
     public ObservableCollection<DroneGcpItem> GcpItems { get; } = new();
+    public ObservableCollection<DroneTrajectoryMarkerItem> TrajectoryMarkers { get; } = new();
     public ObservableCollection<string> LogLines { get; } = new();
     public ObservableCollection<string> DenseQualityOptions { get; } = new()
     {
@@ -46,6 +48,7 @@ public partial class DronyViewModel : ViewModelBase
 
     public Action? RequestViewportRefresh { get; set; }
     public Func<PointCloudRenderEngine?>? GetEngine { get; set; }
+    public event EventHandler? TrajectoryCleanInvalidated;
 
     [ObservableProperty] private string _statusText = "Drony — import EXIF/GNSS + preset kalibracji kamery.";
     [ObservableProperty] private double _jobProgress;
@@ -77,6 +80,11 @@ public partial class DronyViewModel : ViewModelBase
     [ObservableProperty] private string _planAlt = "80";
     [ObservableProperty] private int _selectedDenseQualityIndex = 1;
     [ObservableProperty] private int _selectedCameraPresetIndex;
+    [ObservableProperty] private bool _isTrajectoryCleanMode;
+    [ObservableProperty] private string _trajectoryCleanHint =
+        "Hover: miniatura · klik: zaznacz · Ctrl+klik: odrzuć/przywróć";
+    [ObservableProperty] private string _hoveredPhotoLabel = "";
+    [ObservableProperty] private Bitmap? _hoveredPhotoThumbnail;
     [ObservableProperty] private string _methodHint =
         "Kalibracja kamery z EXIF/XMP + katalog presetów (DJI/Autel/Skydio/Parrot/senseFly/Wingtra/MicaSense…). Skaner LiDAR = osobny model.";
 
@@ -759,13 +767,129 @@ public partial class DronyViewModel : ViewModelBase
         var selected = PhotoItems.Where(p => p.IsSelected).ToList();
         if (selected.Count == 0)
         {
-            StatusText = "Zaznacz zdjęcia na liście (klik), potem Odrzuć.";
+            StatusText = "Zaznacz zdjęcia na liście lub na trajektorii (klik), potem Odrzuć.";
             return;
         }
         foreach (var item in selected)
             item.IsRejected = !item.IsRejected;
+        SyncTrajectoryRejectFlags();
         AppendLog($"Przełączono odrzucenie dla {selected.Count} zdjęć.");
         StatusText = "Zaktualizowano flagi odrzucenia — uruchom ponownie Wyrównaj.";
+        TrajectoryCleanInvalidated?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private void ToggleTrajectoryCleanMode()
+    {
+        IsTrajectoryCleanMode = !IsTrajectoryCleanMode;
+        RefreshTrajectoryMarkers();
+        StatusText = IsTrajectoryCleanMode
+            ? $"Czyszczenie trajektorii: {TrajectoryMarkers.Count} punktów (hover/klik miniatury)."
+            : "Wyłączono tryb czyszczenia trajektorii.";
+        AppendLog(StatusText);
+        TrajectoryCleanInvalidated?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void HoverTrajectoryMarker(DroneTrajectoryMarkerItem? marker)
+    {
+        HoveredPhotoLabel = marker?.HoverLabel ?? "";
+        HoveredPhotoThumbnail = marker?.Thumbnail;
+        if (marker is not null)
+            _ = EnsureTrajectoryThumbnailAsync(marker);
+    }
+
+    public void SelectTrajectoryMarker(DroneTrajectoryMarkerItem marker, bool toggleReject)
+    {
+        var photoItem = PhotoItems.FirstOrDefault(p => p.Photo.Id == marker.PhotoId);
+        if (photoItem is null) return;
+
+        if (toggleReject)
+        {
+            photoItem.IsRejected = !photoItem.IsRejected;
+            marker.IsRejected = photoItem.IsRejected;
+            StatusText = photoItem.IsRejected
+                ? $"Odrzucono {marker.FileName} (trajektoria)."
+                : $"Przywrócono {marker.FileName} (trajektoria).";
+            AppendLog(StatusText);
+        }
+        else
+        {
+            photoItem.IsSelected = !photoItem.IsSelected;
+            marker.IsSelected = photoItem.IsSelected;
+            ObsPhotoName = marker.FileName;
+            StatusText = photoItem.IsSelected
+                ? $"Zaznaczono {marker.FileName} na trajektorii."
+                : $"Odznaczono {marker.FileName}.";
+        }
+
+        TrajectoryCleanInvalidated?.Invoke(this, EventArgs.Empty);
+    }
+
+    public async Task EnsureTrajectoryThumbnailAsync(DroneTrajectoryMarkerItem marker)
+    {
+        if (marker.Thumbnail is not null) return;
+        try
+        {
+            byte[]? png = await DronePhotoThumbnailLoader.LoadPngAsync(marker.FilePath, 160)
+                .ConfigureAwait(true);
+            if (png is null || png.Length == 0) return;
+            await using var ms = new MemoryStream(png);
+            marker.Thumbnail = new Bitmap(ms);
+            if (marker.IsHovered)
+                HoveredPhotoThumbnail = marker.Thumbnail;
+            TrajectoryCleanInvalidated?.Invoke(this, EventArgs.Empty);
+        }
+        catch
+        {
+            // brak miniatury — UI dalej działa na markerze
+        }
+    }
+
+    private void RefreshTrajectoryMarkers()
+    {
+        var built = DroneTrajectoryCleanBuilder.Build(_photos, _cameras);
+        TrajectoryMarkers.Clear();
+        foreach (var m in built)
+        {
+            var item = new DroneTrajectoryMarkerItem(m);
+            var photoItem = PhotoItems.FirstOrDefault(p => p.Photo.Id == m.PhotoId);
+            if (photoItem is not null)
+            {
+                item.IsRejected = photoItem.IsRejected;
+                item.IsSelected = photoItem.IsSelected;
+            }
+            TrajectoryMarkers.Add(item);
+        }
+
+        ApplyTrajectoryToViewport(built);
+        TrajectoryCleanHint = TrajectoryMarkers.Count == 0
+            ? "Brak GNSS/kamer — import lub wyrównanie wymagane."
+            : $"Źródło: {built.FirstOrDefault()?.Source ?? "—"} · {TrajectoryMarkers.Count} pkt · hover=miniatura · Ctrl+klik=odrzuć";
+        TrajectoryCleanInvalidated?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void SyncTrajectoryRejectFlags()
+    {
+        foreach (var m in TrajectoryMarkers)
+        {
+            var photoItem = PhotoItems.FirstOrDefault(p => p.Photo.Id == m.PhotoId);
+            if (photoItem is not null)
+            {
+                m.IsRejected = photoItem.IsRejected;
+                m.IsSelected = photoItem.IsSelected;
+            }
+        }
+    }
+
+    private void ApplyTrajectoryToViewport(IReadOnlyList<DroneTrajectoryCleanBuilder.Marker> markers)
+    {
+        var engine = GetEngine?.Invoke();
+        if (engine is null) return;
+        var poses = DroneTrajectoryCleanBuilder.ToTrajectoryPoses(markers);
+        engine.SetTrajectory(poses.Count > 0 ? poses : null);
+        engine.ShowTrajectory = true;
+        engine.MarkCameraDirty();
+        RequestViewportRefresh?.Invoke();
     }
 
     [RelayCommand]
@@ -899,6 +1023,7 @@ public partial class DronyViewModel : ViewModelBase
         SelectPresetInCombo(DominantPresetId());
         SessionSummary =
             $"{PhotoCount} zdjęć · EXIF={ExifCount} · GNSS={GnssCount} · GCP={GcpCount} · preset={PresetHitCount}";
+        RefreshTrajectoryMarkers();
     }
 
     private void SetGcps(List<DroneGcp> gcps)
@@ -1027,6 +1152,7 @@ public partial class DronyViewModel : ViewModelBase
 
         if (result.SparseCloud is not null)
             _ = ShowSparseAsync(result.SparseCloud);
+        RefreshTrajectoryMarkers();
     }
 
     private void ApplyGcpResult(DroneGcpBundleResult result)
@@ -1046,6 +1172,7 @@ public partial class DronyViewModel : ViewModelBase
             var cloud = PhotogrammetryAligner.ToSparseCloud(_sparsePoints, "gcp-sparse");
             _ = ShowSparseAsync(cloud);
         }
+        RefreshTrajectoryMarkers();
     }
 
     private void ApplyDenseResult(DroneDenseProductResult result)
@@ -1093,6 +1220,7 @@ public partial class DronyViewModel : ViewModelBase
         SelectPresetInCombo(session.CameraPresetId ?? DominantPresetId());
         SessionSummary =
             $"Sesja: {session.Name} · {session.Photos.Count} zdjęć · GCP={session.Gcps.Count} · {session.UpdatedAt:g}";
+        RefreshTrajectoryMarkers();
     }
 
     private async Task ShowSparseAsync(PointCloudBuffer cloud)
@@ -1109,6 +1237,8 @@ public partial class DronyViewModel : ViewModelBase
             engine.ColorMode = PointCloudColorMode.Rgb;
             engine.MarkCameraDirty();
         }
+        // Wspólny podgląd 2D/3D: trajektoria kamer w viewportcie 3D
+        RefreshTrajectoryMarkers();
         RequestViewportRefresh?.Invoke();
     }
 
