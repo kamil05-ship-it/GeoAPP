@@ -188,11 +188,11 @@ if (args.Any(a => a.Equals("--scene-ai", StringComparison.OrdinalIgnoreCase)))
         throw new Exception("model id mismatch");
 
     // train custom .geoapp-v2c from labeled cloud + local path wiring
-    var labeled = PointCloudBuffer.CreateSynthetic(8_000, kind: ScannerKind.Mls);
-    labeled.EnableClassificationChannel();
-    for (int i = 0; i < labeled.Count; i++)
+    var sceneLabeled = PointCloudBuffer.CreateSynthetic(8_000, kind: ScannerKind.Mls);
+    sceneLabeled.EnableClassificationChannel();
+    for (int i = 0; i < sceneLabeled.Count; i++)
     {
-        labeled.Classification[i] = (i % 5) switch
+        sceneLabeled.Classification[i] = (i % 5) switch
         {
             0 => AsprsClassification.Ground,
             1 => AsprsClassification.Building,
@@ -200,16 +200,16 @@ if (args.Any(a => a.Equals("--scene-ai", StringComparison.OrdinalIgnoreCase)))
             3 => AsprsClassification.RoadSurface,
             _ => AsprsClassification.Unclassified
         };
-        labeled.R[i] = (byte)(40 + (i % 200));
-        labeled.G[i] = (byte)(60 + (i % 180));
-        labeled.B[i] = (byte)(30 + (i % 150));
+        sceneLabeled.R[i] = (byte)(40 + (i % 200));
+        sceneLabeled.G[i] = (byte)(60 + (i % 180));
+        sceneLabeled.B[i] = (byte)(30 + (i % 150));
     }
-    var trained = SceneAiCustomModelTrainer.TrainFromLabeledCloud(labeled, "scene-smoke", treeCount: 24, maxSamples: 5_000);
+    var trained = SceneAiCustomModelTrainer.TrainFromLabeledCloud(sceneLabeled, "scene-smoke", treeCount: 24, maxSamples: 5_000);
     Log(trained.Summary);
     if (trained.Model.Trees.Count < 8) throw new Exception("too few trees");
-    string modelPath = Path.Combine(tmp, "scene-smoke.geoapp-v2c.json");
-    await SceneAiCustomModelTrainer.SaveAsync(trained.Model, modelPath);
-    var local = SceneAiModelCatalogService.CreateLocalCustom(modelPath);
+    string sceneModelPath = Path.Combine(tmp, "scene-smoke.geoapp-v2c.json");
+    await SceneAiCustomModelTrainer.SaveAsync(trained.Model, sceneModelPath);
+    var local = SceneAiModelCatalogService.CreateLocalCustom(sceneModelPath);
     var ai2 = await VideoAiPointCloudService.BuildAsync(
         traj, framesDir,
         new VideoAiPointCloudService.Options
