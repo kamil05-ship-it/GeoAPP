@@ -36,6 +36,7 @@ public partial class SkaneryViewModel : ViewModelBase
     public ObservableCollection<string> LogLines { get; } = new();
     public ObservableCollection<RemoteClassificationModelItem> RemoteClassificationModels { get; } = new();
     public ObservableCollection<UserClassificationModelItem> UserClassificationModels { get; } = new();
+    public ObservableCollection<SceneAiModelItem> SceneAiModels { get; } = new();
     public IReadOnlyList<string> TrainDataSourceOptions { get; } = ["Aktywna chmura", "Plik LAZ/LAS"];
     public Array ScannerKinds { get; } = Enum.GetValues(typeof(ScannerKind));
     public IReadOnlyList<PointCloudColorModeOption> ColorModeOptions { get; } = PointCloudColorModeCatalog.Modes;
@@ -106,13 +107,29 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private bool _trainSkipUnlabeled = true;
     [ObservableProperty] private int _assembleMaxFrames = 24;
     [ObservableProperty] private int _assembleEveryNth = 25;
+    [ObservableProperty] private SceneAiModelItem? _selectedSceneAiModel;
+    [ObservableProperty] private string _sceneAiCatalogSummary = "Scene AI: katalog nie załadowany";
+    [ObservableProperty] private string _sceneAiLicenseSummary = "";
+    [ObservableProperty] private bool _sceneAiDensify = true;
+    [ObservableProperty] private bool _sceneAiStabilize = true;
+    [ObservableProperty] private bool _sceneAiDropSky = true;
+    [ObservableProperty] private bool _useSceneAiForVideoCloud = true;
+    [ObservableProperty] private string _sceneAiCustomPath = "";
 
     public SkaneryViewModel(string projectPath = "")
     {
         _projectPath = projectPath ?? "";
         _ = LoadRemoteModelCatalogCoreAsync(preferRemote: false);
         _ = RefreshUserModelLibraryAsync();
+        _ = LoadSceneAiCatalogAsync(preferRemote: false);
         RefreshProjectScanSummary();
+    }
+
+    partial void OnSelectedSceneAiModelChanged(SceneAiModelItem? value)
+    {
+        SceneAiLicenseSummary = value is null
+            ? ""
+            : value.LicenseLine + (string.IsNullOrWhiteSpace(value.Info.HomepageUrl) ? "" : " · " + value.Info.HomepageUrl);
     }
 
     partial void OnColorModeChanged(PointCloudColorMode value)
@@ -1758,21 +1775,216 @@ public partial class SkaneryViewModel : ViewModelBase
                 StatusText = "Video→chmura: najpierw pipeline z trajektorią (MLS/TLS).";
                 return;
             }
+
+            if (UseSceneAiForVideoCloud)
+            {
+                StatusText = "EKSPERYMENTALNE: AI video/360 → chmura…";
+                var progress = CreateJobProgress(false);
+                var model = ResolveSelectedSceneAiModel();
+                var result = await VideoAiPointCloudService.BuildAsync(
+                        _lastTrajectory,
+                        videoOrFramesPath,
+                        new VideoAiPointCloudService.Options
+                        {
+                            Model = model,
+                            Densify = SceneAiDensify,
+                            Stabilize = SceneAiStabilize,
+                            DropSky = SceneAiDropSky,
+                            DepthProxyCloud = GetActiveCloudForModeling(),
+                            AutoDownload = true
+                        },
+                        progress,
+                        ct)
+                    .ConfigureAwait(true);
+                foreach (var line in result.LogLines) AppendLog(line);
+                RgbColorizeSummary = result.Summary;
+                await SetRawCloudAsync(result.Cloud, ct).ConfigureAwait(true);
+                ColorMode = PointCloudColorMode.Rgb;
+                StatusText = result.Summary;
+                AppendLog(StatusText);
+                return;
+            }
+
             StatusText = "EKSPERYMENTALNE: video/360 → chmura…";
-            var progress = CreateJobProgress(false);
-            var result = await VideoToPointCloudService.BuildAsync(
+            var progressLite = CreateJobProgress(false);
+            var lite = await VideoToPointCloudService.BuildAsync(
                     _lastTrajectory, videoOrFramesPath, GetActiveCloudForModeling(),
-                    progress: progress, ct: ct)
+                    progress: progressLite, ct: ct)
                 .ConfigureAwait(true);
-            foreach (var line in result.LogLines) AppendLog(line);
-            RgbColorizeSummary = result.Summary;
-            await SetRawCloudAsync(result.Cloud, ct).ConfigureAwait(true);
+            foreach (var line in lite.LogLines) AppendLog(line);
+            RgbColorizeSummary = lite.Summary;
+            await SetRawCloudAsync(lite.Cloud, ct).ConfigureAwait(true);
             ColorMode = PointCloudColorMode.Rgb;
-            StatusText = result.Summary;
+            StatusText = lite.Summary;
             AppendLog(StatusText);
         }
         catch (OperationCanceledException) { StatusText = "Video→chmura anulowane."; }
         catch (Exception ex) { StatusText = "Video→chmura: " + ex.Message; AppendLog(StatusText); }
+        finally { EndJob(); }
+    }
+
+    private SceneAiModelInfo ResolveSelectedSceneAiModel()
+    {
+        if (!string.IsNullOrWhiteSpace(SceneAiCustomPath) && File.Exists(SceneAiCustomPath))
+            return SceneAiModelCatalogService.CreateLocalCustom(SceneAiCustomPath);
+        return SelectedSceneAiModel?.Info
+               ?? SceneAiModelCatalogService.BuiltInCatalog().FirstOrDefault(m => m.IsClassical)
+               ?? SceneAiModelCatalogService.BuiltInCatalog()[0];
+    }
+
+    [RelayCommand]
+    private async Task RefreshSceneAiCatalogAsync() => await LoadSceneAiCatalogAsync(preferRemote: true);
+
+    private async Task LoadSceneAiCatalogAsync(bool preferRemote)
+    {
+        try
+        {
+            var loaded = await SceneAiModelCatalogService.LoadCatalogAsync(preferRemote).ConfigureAwait(true);
+            SceneAiModels.Clear();
+            SceneAiModelItem? keep = null;
+            foreach (var info in loaded.Models)
+            {
+                var item = new SceneAiModelItem { Info = info };
+                item.RefreshStatus(SceneAiModelCatalogService.IsCached(info));
+                SceneAiModels.Add(item);
+                if (SelectedSceneAiModel is not null &&
+                    string.Equals(SelectedSceneAiModel.Info.Id, info.Id, StringComparison.OrdinalIgnoreCase))
+                    keep = item;
+            }
+            SelectedSceneAiModel = keep
+                                   ?? SceneAiModels.FirstOrDefault(i => i.Info.IsClassical)
+                                   ?? SceneAiModels.FirstOrDefault();
+            SceneAiCatalogSummary =
+                $"Scene AI: {SceneAiModels.Count} presetów ({loaded.Source})" +
+                (string.IsNullOrWhiteSpace(loaded.Notes) ? "" : " — " + loaded.Notes);
+            foreach (var w in loaded.Warnings) AppendLog("Scene AI katalog: " + w);
+        }
+        catch (Exception ex)
+        {
+            SceneAiCatalogSummary = "Scene AI katalog: " + ex.Message;
+            AppendLog(SceneAiCatalogSummary);
+        }
+    }
+
+    [RelayCommand]
+    private async Task DownloadSelectedSceneAiModelAsync()
+    {
+        if (SelectedSceneAiModel is null) return;
+        if (IsBusy) return;
+        var item = SelectedSceneAiModel;
+        if (item.Info.IsClassical)
+        {
+            StatusText = "Preset classical — bez pobierania.";
+            return;
+        }
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
+        try
+        {
+            item.IsDownloading = true;
+            item.StatusText = "Pobieranie…";
+            var progress = new Progress<double>(p =>
+            {
+                item.DownloadProgress = p;
+                JobProgress = p;
+                JobProgressText = $"{p:P0}";
+            });
+            var status = new Progress<string>(s => StatusText = s);
+            await SceneAiModelCatalogService.DownloadAsync(item.Info, progress, status, ct).ConfigureAwait(true);
+            item.RefreshStatus(true);
+            StatusText = $"Scene AI w cache: {item.Info.Name} ({item.Info.License})";
+            AppendLog(StatusText);
+        }
+        catch (OperationCanceledException) { StatusText = "Pobieranie scene AI anulowane."; }
+        catch (Exception ex)
+        {
+            item.StatusText = "Błąd";
+            StatusText = "Scene AI download: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            item.IsDownloading = false;
+            EndJob();
+        }
+    }
+
+    public void SetSceneAiCustomPath(string path)
+    {
+        SceneAiCustomPath = path ?? "";
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
+        try
+        {
+            var info = SceneAiModelCatalogService.CreateLocalCustom(path);
+            var existing = SceneAiModels.FirstOrDefault(i =>
+                string.Equals(i.Info.Id, SceneAiModelCatalogService.CustomLocalId, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null) SceneAiModels.Remove(existing);
+            var item = new SceneAiModelItem { Info = info };
+            item.RefreshStatus(true);
+            SceneAiModels.Insert(0, item);
+            SelectedSceneAiModel = item;
+            StatusText = "Ustawiono lokalny model scene AI: " + Path.GetFileName(path);
+            AppendLog(StatusText);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Lokalny model scene AI: " + ex.Message;
+            AppendLog(StatusText);
+        }
+    }
+
+    [RelayCommand]
+    private async Task TrainSceneAiFromActiveCloudAsync()
+    {
+        if (IsBusy) return;
+        var cloud = GetActiveCloudForModeling();
+        if (cloud is null || !cloud.HasClassification)
+        {
+            StatusText = "Trening scene AI: potrzeba aktywnej oznaczonej chmury.";
+            return;
+        }
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
+        try
+        {
+            StatusText = "Trening modelu scene AI (.geoapp-v2c)…";
+            var progress = CreateJobProgress(false);
+            var trained = await Task.Run(
+                    () => SceneAiCustomModelTrainer.TrainFromLabeledCloud(cloud, "scene-user", progress: progress, ct: ct),
+                    ct)
+                .ConfigureAwait(true);
+            string path = await SceneAiCustomModelTrainer.SaveToLibraryAsync(trained.Model, ct).ConfigureAwait(true);
+            SetSceneAiCustomPath(path);
+            StatusText = trained.Summary + " → " + path;
+            AppendLog(StatusText);
+        }
+        catch (OperationCanceledException) { StatusText = "Trening scene AI anulowany."; }
+        catch (Exception ex) { StatusText = "Trening scene AI: " + ex.Message; AppendLog(StatusText); }
+        finally { EndJob(); }
+    }
+
+    public async Task TrainSceneAiFromFramesAsync(string framesDir)
+    {
+        if (IsBusy) return;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
+        try
+        {
+            StatusText = "Trening scene AI z klatek…";
+            var progress = CreateJobProgress(false);
+            var trained = await SceneAiCustomModelTrainer.TrainFromFramesAsync(
+                    framesDir, "scene-frames", progress: progress, ct: ct)
+                .ConfigureAwait(true);
+            string path = await SceneAiCustomModelTrainer.SaveToLibraryAsync(trained.Model, ct).ConfigureAwait(true);
+            SetSceneAiCustomPath(path);
+            StatusText = trained.Summary + " → " + path;
+            AppendLog(StatusText);
+        }
+        catch (OperationCanceledException) { StatusText = "Trening scene AI anulowany."; }
+        catch (Exception ex) { StatusText = "Trening scene AI: " + ex.Message; AppendLog(StatusText); }
         finally { EndJob(); }
     }
 

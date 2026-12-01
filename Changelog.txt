@@ -1,3 +1,10 @@
+Nowości w wersji 0.7.15:
+• EKSPERYMENTALNE AI video→chmura: cue'y scene/surroundings (depth + semantic) do zagęszczania/stabilizacji kolorowej chmury z MP4/360
+• Katalog publicznych presetów (dropdown): Classical builtin · Depth Anything V2 Small (HF ONNX, Apache-2.0) · FCN-ResNet50 (ONNX Zoo, Apache-2.0) · DeepLabV3-MobileNetV2 VOC (HF, Apache-2.0)
+• Pobieranie ONNX do cache lokalnego + wybór lokalnego .onnx / .geoapp-v2c.json; Microsoft.ML.OnnxRuntime in-process (fallback classical gdy graf niepasujący)
+• Trening własnego modelu scene AI (.geoapp-v2c) z oznaczonej chmury / klatek+masek; pełny NN train poza procesem — import wag ONNX
+• UI Skanery (PL) obok Video→chmura; flaga eksperymentalna zachowana; smoke FDriveSmoke --scene-ai
+
 Nowości w wersji 0.7.14:
 • Viewport Skanery / Modelowanie 3D: spektra koloru z polskimi etykietami — elewacja, intensywność, RGB, klasyfikacja, stanowisko, epoka, czas GPS, numer powrotu, kąt skanowania, gęstość lokalna, jednolity
 • SoA: kanały station / epoch / return / scanAngle + gęstość (hash); LAS/LAZ ingest point source, return, scan angle; TLS/MLS tagują stanowisko/epokę przy składaniu
