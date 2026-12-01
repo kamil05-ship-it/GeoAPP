@@ -26,6 +26,9 @@ public partial class DronyViewModel : ViewModelBase
     private DroneQaReport? _lastQa;
     private DroneFlightPlan? _lastFlightPlan;
     private DroneMeshResult? _lastMesh;
+    private DroneGcpResidualReport? _lastGcpResidualReport;
+    private DroneChunkMergeResult? _lastChunkMerge;
+    private DroneTextureAtlasResult? _lastAtlas;
     private List<DronePhoto> _photos = new();
     private List<DroneGcp> _gcps = new();
     private List<DroneCameraPose> _cameras = new();
@@ -35,11 +38,15 @@ public partial class DronyViewModel : ViewModelBase
     public ObservableCollection<DronePhotoItem> PhotoItems { get; } = new();
     public ObservableCollection<DroneGcpItem> GcpItems { get; } = new();
     public ObservableCollection<string> LogLines { get; } = new();
+    public ObservableCollection<string> DenseQualityOptions { get; } = new()
+    {
+        "Preview", "Medium", "High"
+    };
 
     public Action? RequestViewportRefresh { get; set; }
     public Func<PointCloudRenderEngine?>? GetEngine { get; set; }
 
-    [ObservableProperty] private string _statusText = "Drony 0.4.3 — QA / eksport / footprinty / plan lotu.";
+    [ObservableProperty] private string _statusText = "Drony 0.4.4 — quality tiers / mesh cleanup / atlas / GCP residuals / chunks.";
     [ObservableProperty] private double _jobProgress;
     [ObservableProperty] private string _jobProgressText = "";
     [ObservableProperty] private bool _isBusy;
@@ -50,6 +57,8 @@ public partial class DronyViewModel : ViewModelBase
     [ObservableProperty] private string _denseSummary = "";
     [ObservableProperty] private string _qaSummary = "";
     [ObservableProperty] private string _planSummary = "";
+    [ObservableProperty] private string _meshSummary = "";
+    [ObservableProperty] private string _chunkSummary = "";
     [ObservableProperty] private string _reportText = "";
     [ObservableProperty] private string _sessionSummary = "Brak sesji";
     [ObservableProperty] private int _photoCount;
@@ -63,8 +72,16 @@ public partial class DronyViewModel : ViewModelBase
     [ObservableProperty] private string _planWidth = "120";
     [ObservableProperty] private string _planHeight = "90";
     [ObservableProperty] private string _planAlt = "80";
+    [ObservableProperty] private int _selectedDenseQualityIndex = 1;
     [ObservableProperty] private string _methodHint =
-        "QA pokrycie/GSD/overlap · orto→Rysowanie · footprinty 2D · plan lotu · mesh DSM · maski · MRK pełny.";
+        "Faza 7: dense Preview/Medium/High · mesh cleanup + texture atlas · raport residuali GCP · multi-chunk merge-lite.";
+
+    public DenseQualityTier SelectedDenseQuality => SelectedDenseQualityIndex switch
+    {
+        0 => DenseQualityTier.Preview,
+        2 => DenseQualityTier.High,
+        _ => DenseQualityTier.Medium
+    };
 
     public DronyViewModel(string? projectPath = null)
     {
@@ -386,7 +403,8 @@ public partial class DronyViewModel : ViewModelBase
             ApplyAlignment(align);
             SetGcps(gcps);
             ApplyGcpResult(bundle);
-            var dense = await Task.Run(DroneDenseReconstruction.CreateSyntheticDenseDemo, ct)
+            var dense = await Task.Run(
+                    () => DroneDenseReconstruction.CreateSyntheticDenseDemo(DenseQualityTier.Medium), ct)
                 .ConfigureAwait(true);
             ApplyDenseResult(dense);
             StatusText =
@@ -416,7 +434,7 @@ public partial class DronyViewModel : ViewModelBase
         {
             var progress = CreateProgress();
             var result = await DroneDenseReconstruction.BuildAsync(
-                _cameras, _sparsePoints, _photos, cellSizeMeters: null, progress, ct)
+                _cameras, _sparsePoints, _photos, cellSizeMeters: null, SelectedDenseQuality, progress, ct)
                 .ConfigureAwait(true);
             ct.ThrowIfCancellationRequested();
             ApplyDenseResult(result);
@@ -463,6 +481,23 @@ public partial class DronyViewModel : ViewModelBase
                 await DroneMeshBuilder.ExportObjAsync(_lastMesh, obj, ct).ConfigureAwait(true);
                 paths.Written.Add(obj);
             }
+            if (_lastDense?.Ortho is not null && _lastMesh is { Success: true })
+            {
+                var atlas = await DroneMeshBuilder.BuildTextureAtlasAsync(
+                    _lastMesh, _lastDense.Ortho, directory, atlasSize: 512, ct).ConfigureAwait(true);
+                _lastAtlas = atlas;
+                if (atlas.ObjPath is not null) paths.Written.Add(atlas.ObjPath);
+                if (atlas.AtlasPngPath is not null) paths.Written.Add(atlas.AtlasPngPath);
+            }
+            if (_lastGcpResidualReport is { Success: true })
+                await DroneGcpResidualReporter.ExportAsync(_lastGcpResidualReport, directory, ct)
+                    .ConfigureAwait(true);
+            if (_lastChunkMerge is { Success: true })
+            {
+                string chunkTxt = Path.Combine(directory, "chunk-merge-report.txt");
+                await File.WriteAllTextAsync(chunkTxt, _lastChunkMerge.ReportText, ct).ConfigureAwait(true);
+                paths.Written.Add(chunkTxt);
+            }
             if (_lastFlightPlan is not null)
             {
                 string wp = Path.Combine(directory, "flight-plan.csv");
@@ -472,7 +507,7 @@ public partial class DronyViewModel : ViewModelBase
             }
             StatusText = $"Eksport: {paths.Written.Count}+ plików → {directory}";
             AppendLog(StatusText);
-            DenseSummary = (_lastDense.Summary ?? "") + $" · eksport OK";
+            DenseSummary = (_lastDense?.Summary ?? "") + " · eksport OK";
             JobProgress = 1;
         }
         catch (Exception ex)
@@ -597,18 +632,109 @@ public partial class DronyViewModel : ViewModelBase
         BeginJob(out var ct);
         try
         {
-            PointCloudProgress.Report(CreateProgress(), "Mesh z DSM…", 0.3, "mesh");
+            var progress = CreateProgress();
+            PointCloudProgress.Report(progress, "Mesh z DSM…", 0.2, "mesh");
             var dsm = _lastDense.Dsm;
-            _lastMesh = await Task.Run(() => DroneMeshBuilder.FromDsm(dsm, stride: 2), ct)
+            var raw = await Task.Run(() => DroneMeshBuilder.FromDsm(dsm, stride: 2), ct)
                 .ConfigureAwait(true);
-            StatusText = _lastMesh.Summary;
+            PointCloudProgress.Report(progress, "Mesh cleanup…", 0.55, "mesh");
+            var cleaned = await Task.Run(() => DroneMeshBuilder.Cleanup(raw), ct).ConfigureAwait(true);
+            _lastMesh = cleaned.Mesh;
+            MeshSummary = cleaned.Summary;
+            string report = cleaned.Summary;
+            if (_lastDense.Ortho is not null && _lastMesh.Success)
+            {
+                PointCloudProgress.Report(progress, "Texture atlas…", 0.8, "mesh");
+                string? dir = string.IsNullOrWhiteSpace(_projectPath)
+                    ? null
+                    : Path.Combine(Path.GetDirectoryName(_projectPath) ?? ".", "drone-products");
+                _lastAtlas = await DroneMeshBuilder.BuildTextureAtlasAsync(
+                    _lastMesh, _lastDense.Ortho, dir, atlasSize: 512, ct).ConfigureAwait(true);
+                report += "\n" + _lastAtlas.Summary;
+                MeshSummary += " · " + _lastAtlas.Summary;
+            }
+            StatusText = MeshSummary;
             AppendLog(StatusText);
-            ReportText = _lastMesh.Summary;
+            ReportText = report;
             JobProgress = 1;
         }
         catch (Exception ex)
         {
             StatusText = "Błąd mesh: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally { EndJob(); }
+    }
+
+    [RelayCommand]
+    private async Task GcpResidualReportAsync()
+    {
+        if (IsBusy) return;
+        if (_lastGcp is null || !_lastGcp.Success)
+        {
+            StatusText = "Najpierw Georef GCP.";
+            return;
+        }
+        BeginJob(out var ct);
+        try
+        {
+            PointCloudProgress.Report(CreateProgress(), "Raport residuali GCP…", 0.4, "gcp-report");
+            var report = await Task.Run(() => DroneGcpResidualReporter.Build(_lastGcp, _gcps), ct)
+                .ConfigureAwait(true);
+            _lastGcpResidualReport = report;
+            GcpSummary = report.Summary;
+            ReportText = report.ReportText;
+            StatusText = report.Summary;
+            AppendLog(StatusText);
+            JobProgress = 1;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd raportu GCP: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally { EndJob(); }
+    }
+
+    [RelayCommand]
+    private async Task MergeChunksAsync()
+    {
+        if (IsBusy) return;
+        if (_sparsePoints.Count < 20 || _cameras.Count < 2)
+        {
+            StatusText = "Najpierw wyrównaj (sparse + kamery).";
+            return;
+        }
+        BeginJob(out var ct);
+        try
+        {
+            var progress = CreateProgress();
+            PointCloudProgress.Report(progress, "Podział na chunki…", 0.2, "chunks");
+            var denseCloud = _lastDense?.DenseCloud;
+            var chunks = await Task.Run(
+                    () => DroneChunkMerge.SplitIntoChunks(
+                        _cameras, _sparsePoints, denseCloud, gridX: 2, gridY: 2), ct)
+                .ConfigureAwait(true);
+            PointCloudProgress.Report(progress, $"Merge {chunks.Count} chunków…", 0.6, "chunks");
+            var merged = await Task.Run(() => DroneChunkMerge.MergeChunks(chunks), ct)
+                .ConfigureAwait(true);
+            _lastChunkMerge = merged;
+            ChunkSummary = merged.Summary;
+            ReportText = merged.ReportText;
+            if (merged.Success && merged.MergedSparse.Count > 0)
+            {
+                _sparsePoints = new List<DroneSparsePoint>(merged.MergedSparse);
+                _cameras = new List<DroneCameraPose>(merged.MergedCameras);
+                var cloud = PhotogrammetryAligner.ToSparseCloud(_sparsePoints, "chunk-merge-sparse");
+                _ = ShowSparseAsync(cloud);
+            }
+            StatusText = merged.Summary;
+            AppendLog(StatusText);
+            JobProgress = 1;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd chunk merge: " + ex.Message;
             AppendLog(StatusText);
         }
         finally { EndJob(); }

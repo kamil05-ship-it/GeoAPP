@@ -6,7 +6,7 @@ using SkiaSharp;
 
 static void Log(string m) => Console.WriteLine(m);
 
-Log($"GeoAPP Drones 0.4.3 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+Log($"GeoAPP Drones 0.4.4 / Phase 7 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
 // 1) Synthetic demo (no files)
 var demo = PhotogrammetryAligner.CreateSyntheticDemo();
@@ -124,14 +124,19 @@ Log($"Session JSON: {bytes.Length} B · photos={back.Photos.Count} · sparse={ba
 if (back.Photos.Count != photos.Count || back.Gcps.Count != imported.Count)
     throw new Exception("Session round-trip mismatch.");
 
-// 6) Dense / DSM / DTM / orto + export
-var dense = DroneDenseReconstruction.CreateSyntheticDenseDemo();
-Log($"Dense: success={dense.Success} pts={dense.DensePointCount} ground={dense.GroundPointCount}");
-Log($"  {dense.Summary}");
+// 6) Dense quality tiers + export
+var densePreview = DroneDenseReconstruction.CreateSyntheticDenseDemo(DenseQualityTier.Preview);
+var dense = DroneDenseReconstruction.CreateSyntheticDenseDemo(DenseQualityTier.Medium);
+var denseHigh = DroneDenseReconstruction.CreateSyntheticDenseDemo(DenseQualityTier.High);
+Log($"Dense Preview: pts={densePreview.DensePointCount} cell={densePreview.CellSizeM:F2} · {densePreview.QualityLabel}");
+Log($"Dense Medium:  pts={dense.DensePointCount} cell={dense.CellSizeM:F2} · {dense.QualityLabel}");
+Log($"Dense High:    pts={denseHigh.DensePointCount} cell={denseHigh.CellSizeM:F2} · {denseHigh.QualityLabel}");
 if (!dense.Success || dense.DensePointCount < 100 || dense.Dsm is null || dense.Dtm is null || dense.Ortho is null)
     throw new Exception("Dense products failed.");
 if (dense.Dsm.Columns < 8 || dense.Ortho.Width < 8)
     throw new Exception("DSM/orto grid too small.");
+if (!(densePreview.CellSizeM >= dense.CellSizeM && dense.CellSizeM >= denseHigh.CellSizeM - 1e-9))
+    throw new Exception($"Quality cell order unexpected: P={densePreview.CellSizeM} M={dense.CellSizeM} H={denseHigh.CellSizeM}");
 
 string outDir = Path.Combine(dir, "products");
 var exported = await DroneProductExporter.ExportDenseAsync(dense, outDir);
@@ -151,14 +156,34 @@ await DroneQaService.ExportProtocolAsync(qa, outDir);
 if (!File.Exists(Path.Combine(outDir, "qa-protocol.txt")))
     throw new Exception("qa-protocol.txt missing");
 
-// 8) Ortho mask + mesh + flight plan
+// 7b) GCP residual report (Phase 7)
+var gcpReport = DroneGcpResidualReporter.Build(bundle, gcps);
+Log($"GCP residual report: {gcpReport.Summary}");
+if (!gcpReport.Success || gcpReport.ControlCount < 3)
+    throw new Exception("GCP residual report failed.");
+await DroneGcpResidualReporter.ExportAsync(gcpReport, outDir);
+if (!File.Exists(Path.Combine(outDir, "gcp-residual-report.txt")))
+    throw new Exception("gcp-residual-report.txt missing");
+
+// 8) Ortho mask + mesh cleanup + texture atlas + flight plan
 int masked = DroneOrthoMask.ApplyColorMask(dense.Ortho);
 Log($"Ortho mask: {masked} px");
 var mesh = DroneMeshBuilder.FromDsm(dense.Dsm!, stride: 2);
 Log($"Mesh: {mesh.Summary}");
 if (!mesh.Success || mesh.TriangleCount < 10)
     throw new Exception("Mesh failed.");
+var cleaned = DroneMeshBuilder.Cleanup(mesh);
+Log($"Mesh cleanup: {cleaned.Summary}");
+if (!cleaned.Success || cleaned.TrianglesAfter < 5)
+    throw new Exception("Mesh cleanup failed.");
+mesh = cleaned.Mesh;
 await DroneMeshBuilder.ExportObjAsync(mesh, Path.Combine(outDir, "mesh.obj"));
+var atlas = DroneMeshBuilder.BuildTextureAtlas(mesh, dense.Ortho!, outDir, atlasSize: 256);
+Log($"Texture atlas: {atlas.Summary}");
+if (!atlas.Success || atlas.UvCount < 3 || atlas.ObjPath is null || !File.Exists(atlas.ObjPath))
+    throw new Exception("Texture atlas failed.");
+if (atlas.AtlasPngPath is null || !File.Exists(atlas.AtlasPngPath))
+    throw new Exception("mesh-atlas.png missing");
 var plan = DroneFlightPlanner.PlanGrid(0, 0, 100, 80, 75);
 Log($"Plan: {plan.Summary}");
 if (plan.Waypoints.Count < 4)
@@ -177,6 +202,12 @@ var epoch = DroneMultiFlight.CompareSessions(sessA, sessB);
 Log($"Epochs: {epoch.Summary}");
 if (!epoch.Success)
     throw new Exception("Multi-flight compare failed.");
+
+// 9b) Multi-chunk merge-lite (Phase 7)
+var chunkMerge = DroneChunkMerge.CreateSyntheticMergeDemo();
+Log($"Chunk merge: {chunkMerge.Summary}");
+if (!chunkMerge.Success || chunkMerge.ChunkCount < 2 || chunkMerge.MergedSparseCount < 20)
+    throw new Exception("Chunk merge-lite failed.");
 
 // 10) Full MRK parse
 string mrkPath = Path.Combine(dir, "full.mrk");
