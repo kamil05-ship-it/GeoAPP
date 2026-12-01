@@ -1,3 +1,12 @@
+Nowości w wersji 0.7.18:
+• MLS LIO/SLAM: dodatkowe algorytmy (katalog + continuousScanning) wg MapsHD/HDMapping
+• LIO: Point-LIO*, DLIO*, Faster-LIO/VoxelMap*, GenZ-ICP*, HDMapping LI0*, Leica-like MLS (survey ≠ ★ Hybrid)
+• SLAM: Multi-session HDM*, Leica REGISTER-like, Pose-graph + GNSS-aware
+• Profile: ImuBlend + MotionDamping; continuous assemble respektuje wybrany LIO/SLAM
+• UI Skanery: preset ◎ Leica (obok ★ Zalecane); default nadal ★ Hybrid + Pose-graph+
+• Źródła: github.com/MapsHD/HDMapping (LI0, pose-graph, multi_session, hd_mapper); MapsHD LO/LIO benchmark / SoftwareX 35 (2026) 102822
+• Smoke: Phase1Cycles --lio-slam-catalog (syntetyczny corridor, bez F:)
+
 Nowości w wersji 0.7.17:
 • Trajektoria ↔ GPS: import NMEA (RMC/GGA), GPX, CSV time+lat+lon+alt
 • Wyrównanie MLS/skanera/drona do śladu GPS — auto/ręczny Δt, skala t, pary czasowe lub po łuku

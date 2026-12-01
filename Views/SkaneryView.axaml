@@ -110,8 +110,16 @@
                                         <TextBlock Text="Zalecane" FontSize="10" Foreground="#81C784" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ApplyLeicaLikePresetCommand}"
+                                        ToolTip.Tip="Preset survey: Leica-like MLS + REGISTER-like (inna ścieżka niż ★)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="◎" FontSize="18" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Leica" FontSize="10" Foreground="#90CAF9" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Pipeline LIO / SLAM (★ = zalecane)" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Pipeline LIO / SLAM (★ = zalecane · ◎ Leica-like)" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

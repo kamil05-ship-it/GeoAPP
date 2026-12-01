@@ -89,7 +89,7 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private string _fineTuneSummary = "";
     [ObservableProperty] private string _projectScanSummary = "";
     [ObservableProperty] private string _methodHint =
-        "★ Hybrid LIO + Pose-graph. 0.3.9: zapis chmury do .prj + podgląd trajektorii 3D.";
+        "★ Hybrid LIO + Pose-graph. Nowe: Point-LIO*/DLIO*/Faster-LIO*/GenZ*/HDM LI0*/Leica-like · Multi-session/REGISTER/PG+GNSS. Źródła: MapsHD/HDMapping.";
     [ObservableProperty] private string _computeBackendLabel =
         PointCloudCompute.BackendName + " · " + PointCloudCompute.HipInstallHintShort;
     [ObservableProperty] private ClassificationMethodOption _selectedClassificationMethod = ClassificationMethodCatalog.Default;
@@ -430,6 +430,14 @@ public partial class SkaneryViewModel : ViewModelBase
         SelectedLioMethod = PipelineMethodCatalog.DefaultLio;
         SelectedSlamMethod = PipelineMethodCatalog.DefaultSlam;
         AppendLog("Przywrócono ★ zalecany zestaw: Hybrid LIO + Pose-graph batch.");
+    }
+
+    [RelayCommand]
+    private void ApplyLeicaLikePreset()
+    {
+        SelectedLioMethod = PipelineMethodCatalog.LeicaLio;
+        SelectedSlamMethod = PipelineMethodCatalog.LeicaSlam;
+        AppendLog("Preset Leica-like: Leica-like MLS + Leica REGISTER-like (≠ ★ Hybrid).");
     }
 
     public async Task ImportGcpFileAsync(string path)

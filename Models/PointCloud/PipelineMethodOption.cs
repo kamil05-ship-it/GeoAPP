@@ -53,7 +53,7 @@ public static class PipelineMethodCatalog
             DisplayName = "KISS-ICP style",
             Description =
                 "Wariant inspirowany KISS-ICP: voxel + point-to-point scan-to-map, mniej parametrów. " +
-                "*nie jest portem 1:1."
+                "*nie jest portem 1:1. Źródło: MapsHD LO/LIO benchmark."
         },
         new PipelineMethodOption
         {
@@ -63,7 +63,7 @@ public static class PipelineMethodCatalog
             DisplayName = "FAST-LIO style",
             Description =
                 "Wariant inspirowany FAST-LIO: gęstsza mapa, mniejsze voxele, więcej iteracji point-to-plane. " +
-                "*nie jest portem 1:1."
+                "*nie jest portem 1:1. Źródło: MapsHD/HDMapping benchmark."
         },
         new PipelineMethodOption
         {
@@ -73,7 +73,7 @@ public static class PipelineMethodCatalog
             DisplayName = "CT-ICP style",
             Description =
                 "Wariant continuous-time: podział okna na pod-skany i interpolacja pozy. Lepszy przy ruchu w trakcie skanu. " +
-                "*nie jest portem 1:1."
+                "*nie jest portem 1:1. Źródło: MapsHD benchmark."
         },
         new PipelineMethodOption
         {
@@ -90,6 +90,66 @@ public static class PipelineMethodCatalog
             ShortLabel = "GICP-ish",
             DisplayName = "GICP / point-to-plane",
             Description = "Silniejsze point-to-plane ICP z większą liczbą próbek — wolniejsze, dokładniejsze lokalnie."
+        },
+        new PipelineMethodOption
+        {
+            Key = "lio-point",
+            LioId = LioMethodId.PointLioStyle,
+            ShortLabel = "Point-LIO*",
+            DisplayName = "Point-LIO style",
+            Description =
+                "Gęstsza mapa lokalna + silniejszy prior ruchu (mniej lokalnego dryfu). " +
+                "*inspiracja Point-LIO z MapsHD LO/LIO benchmark — nie port 1:1."
+        },
+        new PipelineMethodOption
+        {
+            Key = "lio-dlio",
+            LioId = LioMethodId.DlioStyle,
+            ShortLabel = "DLIO*",
+            DisplayName = "DLIO style",
+            Description =
+                "Szybkie adaptive scan-to-map, umiarkowane iteracje. " +
+                "*inspiracja DLIO (MapsHD benchmark) — nie port 1:1."
+        },
+        new PipelineMethodOption
+        {
+            Key = "lio-faster-voxel",
+            LioId = LioMethodId.FasterLioVoxelMapStyle,
+            ShortLabel = "Faster-LIO*",
+            DisplayName = "Faster-LIO / VoxelMap style",
+            Description =
+                "Grubszy voxel mapy i mniej próbek — szybsze składanie continuous. " +
+                "*inspiracja Faster-LIO / VoxelMap (MapsHD benchmark)."
+        },
+        new PipelineMethodOption
+        {
+            Key = "lio-genz",
+            LioId = LioMethodId.GenZIcpStyle,
+            ShortLabel = "GenZ-ICP*",
+            DisplayName = "GenZ-ICP style",
+            Description =
+                "Point-to-point + adaptive voxel (mniej plane). " +
+                "*inspiracja GenZ-ICP (MapsHD benchmark)."
+        },
+        new PipelineMethodOption
+        {
+            Key = "lio-hdm-li0",
+            LioId = LioMethodId.HdMappingLi0Style,
+            ShortLabel = "HDM LI0*",
+            DisplayName = "HDMapping LI0 style",
+            Description =
+                "IMU-heavy + continuous-time split + point-to-plane — najbliżej HDMapping_LI0 w uproszczeniu GeoAPP. " +
+                "Źródło: github.com/MapsHD/HDMapping (LI0 / lidar_odometry_step_1)."
+        },
+        new PipelineMethodOption
+        {
+            Key = "lio-leica",
+            LioId = LioMethodId.LeicaLikeMls,
+            ShortLabel = "Leica-like",
+            DisplayName = "Leica-like MLS (survey)",
+            Description =
+                "Ścieżka inna niż ★ Hybrid: silny blend IMU, krótkie keyframe’y (wysoki overlap), damping ruchu, " +
+                "gęste point-to-plane — styl survey MMS / REGISTER. Nie jest oprogramowaniem Leica; metryki jak w paperze TLS HDMapping."
         }
     ];
 
@@ -147,11 +207,44 @@ public static class PipelineMethodCatalog
             Description =
                 "Sesyjne dopracowanie: soft loops + global refine + lekki batch. " +
                 "*inspiracja HDMapping, nie port 1:1."
+        },
+        new PipelineMethodOption
+        {
+            Key = "slam-multi",
+            SlamId = SlamMethodId.MultiSessionHdmStyle,
+            ShortLabel = "Multi-session*",
+            DisplayName = "Multi-session (HDMapping-style)",
+            Description =
+                "Bloki sesji + soft loops + global refine (bez Laplace). " +
+                "*inspiracja apps/multi_session_registration w MapsHD/HDMapping."
+        },
+        new PipelineMethodOption
+        {
+            Key = "slam-leica-reg",
+            SlamId = SlamMethodId.LeicaRegisterStyle,
+            ShortLabel = "Leica REGISTER*",
+            DisplayName = "Leica REGISTER-like",
+            Description =
+                "High-overlap pairwise refine → strict global ICP (twardszy próg RMSE), bez wygładzania Laplace — " +
+                "ścieżka survey obok ★ Pose-graph+. Nie jest Cyclone REGISTER."
+        },
+        new PipelineMethodOption
+        {
+            Key = "slam-pg-gnss",
+            SlamId = SlamMethodId.PoseGraphGnssAware,
+            ShortLabel = "PG+GNSS*",
+            DisplayName = "Pose-graph + GNSS-aware",
+            Description =
+                "Pose-graph+ z kotwicami absolutnymi gdy w trajektorii są etykiety/pozycje GPS. " +
+                "*inspiracja hd_mapper odo+GNSS fusion (MapsHD/HDMapping)."
         }
     ];
 
     public static PipelineMethodOption DefaultLio => LioMethods[0];
     public static PipelineMethodOption DefaultSlam => SlamMethods[0];
+
+    public static PipelineMethodOption LeicaLio => FindLio(LioMethodId.LeicaLikeMls);
+    public static PipelineMethodOption LeicaSlam => FindSlam(SlamMethodId.LeicaRegisterStyle);
 
     public static PipelineMethodOption FindLio(LioMethodId id) =>
         LioMethods.FirstOrDefault(m => m.LioId == id) ?? DefaultLio;
