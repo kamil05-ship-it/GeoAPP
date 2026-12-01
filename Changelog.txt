@@ -1,3 +1,11 @@
+Nowości w wersji 0.7.20:
+• Drony — luki Pix4D / Agisoft Metashape (poza post-flight): depth maps quality report
+• Ortho seamline / feather polish; scale bars + marker accuracy (RMSE)
+• Gradual selection (reproj/track); filtr tie-pointów po track length
+• Image quality filter (blur Laplacian + ekspozycja) z sugestią odrzuceń
+• Survey report Metashape-like: TXT + PDF wielostronicowy
+• UI Drony: Depth QA · Seam · Scale · Gradual · Img QA · Survey · Gaps; smoke PIX4D/METASHAPE GAPS
+
 Nowości w wersji 0.7.19:
 • UI Skanery LIO/SLAM: szersze combo z ShortLabel, tooltip opisu, pasek z aktywnym zestawem + licznik katalogu
 • Preset HDM LI0* (+ Multi-session) obok ★ Zalecane i ◎ Leica; panel hint z IMU blend/damping/voxel + cytowanie MapsHD

@@ -201,6 +201,62 @@
                                         <TextBlock Text="Kontrola" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunDepthQualityReportCommand}"
+                                        ToolTip.Tip="Depth maps quality report (Metashape-inspired)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="D" FontSize="16" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Depth QA" FontSize="10" Foreground="#90CAF9" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding FeatherOrthoSeamsCommand}"
+                                        ToolTip.Tip="Ortho seamline / feather polish">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="∿" FontSize="16" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Seam" FontSize="10" Foreground="#90CAF9" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding EvaluateScaleBarsCommand}"
+                                        ToolTip.Tip="Scale bars / marker accuracy">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="‖" FontSize="16" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Scale" FontSize="10" Foreground="#90CAF9" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunGradualSelectionCommand}"
+                                        ToolTip.Tip="Gradual selection (reproj / track length)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▽" FontSize="16" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Gradual" FontSize="10" Foreground="#90CAF9" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunImageQualityFilterCommand}"
+                                        ToolTip.Tip="Image quality filter (blur / exposure)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="◎" FontSize="16" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Img QA" FontSize="10" Foreground="#90CAF9" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding BuildSurveyReportCommand}"
+                                        ToolTip.Tip="Survey report TXT+PDF (Metashape-like)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="PDF" FontSize="14" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Survey" FontSize="10" Foreground="#90CAF9" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunMetashapeGapsBundleCommand}"
+                                        ToolTip.Tip="Pakiet luk Pix4D/Metashape (depth+seam+scale+gradual+img+survey)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="MS+" FontSize="14" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Gaps" FontSize="10" Foreground="#90CAF9" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding PublishToProjectCommand}"
                                         ToolTip.Tip="Orto → raster Rysowania; footprinty + trajektoria na mapie 2D">

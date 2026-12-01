@@ -499,6 +499,57 @@ if (!cloudOnly.Success || cloudOnly.Nmpt is null)
     throw new Exception("BuildFromCloud failed.");
 
 Log("POST-FLIGHT PRODUCTS SMOKE PASSED");
+
+// 12) Pix4D / Metashape gaps (poza post-flight)
+Log("--- Pix4D / Metashape gaps ---");
+string gapsDir = Path.Combine(dir, "ms-gaps");
+var camsForQa = bundle.TransformedCameras.Count > 0 ? bundle.TransformedCameras : alignGcp.Cameras;
+var sparseForQa = bundle.TransformedSparse.Count > 0 ? bundle.TransformedSparse : alignGcp.SparsePoints;
+var depthQa = DroneMetashapeGapTools.BuildDepthQualityReport(camsForQa, sparseForQa);
+Log($"Depth QA: {depthQa.Summary}");
+if (!depthQa.Success || depthQa.CoverageRatio < 0.05 || depthQa.QualityGrid.Length < 16)
+    throw new Exception("Depth quality report failed.");
+
+var seam = DroneMetashapeGapTools.FeatherOrthoSeams(dense.Ortho!, featherRadiusPx: 2);
+Log($"Seamline: {seam.Summary}");
+if (!seam.Success || seam.Ortho is null || seam.Ortho.Rgba.Length != dense.Ortho!.Rgba.Length)
+    throw new Exception("Ortho seamline/feather failed.");
+
+var scaleBars = DroneMetashapeGapTools.EvaluateScaleBarsDemo();
+Log($"Scale bars: {scaleBars.Summary}");
+if (!scaleBars.Success || scaleBars.Bars.Count < 2 || scaleBars.RmseM > 0.5)
+    throw new Exception("Scale bar accuracy failed.");
+
+var gradual = DroneMetashapeGapTools.GradualSelection(
+    align.SparsePoints, align.Cameras, photosDemo, thresholdPx: 2.0, minTrackLength: 1);
+Log($"Gradual: {gradual.Summary}");
+if (!gradual.Success || gradual.KeptSparseCount < 5)
+    throw new Exception("Gradual selection failed.");
+
+var tie = DroneMetashapeGapTools.FilterTiePointsByTrackLength(align.SparsePoints, minTrackLength: 1);
+Log($"Tie filter: {tie.Summary}");
+if (!tie.Success || tie.KeptCount < 5)
+    throw new Exception("Tie-point filter failed.");
+
+var imgQa = DroneMetashapeGapTools.AssessImageQuality(photosDemo);
+Log($"Image QA: {imgQa.Summary}");
+if (!imgQa.Success || imgQa.Items.Count != photosDemo.Count)
+    throw new Exception("Image quality filter failed.");
+
+var survey = DroneMetashapeGapTools.BuildSurveyReport(
+    gapsDir, "DroneSmoke", align, bundle, depthQa, scaleBars, imgQa);
+Log($"Survey: {survey.Summary}");
+if (!survey.Success || survey.PageCount < 1 || survey.PdfPath is null || !File.Exists(survey.PdfPath))
+    throw new Exception("Survey report PDF failed.");
+
+var bundleLog = DroneMetashapeGapTools.RunDemoBundle(
+    align.Cameras, align.SparsePoints, photosDemo, dense.Ortho, gapsDir, align, bundle);
+Log($"Bundle:\n{bundleLog}");
+if (!bundleLog.Contains("Depth QA", StringComparison.Ordinal) ||
+    !bundleLog.Contains("Survey report", StringComparison.Ordinal))
+    throw new Exception("MS-gaps demo bundle incomplete.");
+
+Log("PIX4D/METASHAPE GAPS SMOKE PASSED");
 Log("SMOKE OK");
 return;
 
