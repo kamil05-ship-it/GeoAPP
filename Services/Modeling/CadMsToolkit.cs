@@ -107,6 +107,10 @@ public static class CadMsToolkit
             CadMsToolId.LoadingDockLite => LoadingDockLite(cad),
             CadMsToolId.SolidMoveByDelta => SolidMoveByDelta(cad),
             CadMsToolId.SolidsCountByKind => SolidsCountByKind(cad),
+            CadMsToolId.HandrailLite => HandrailLite(cad),
+            CadMsToolId.BikeRackLite => BikeRackLite(cad),
+            CadMsToolId.SolidCloneOffset => SolidCloneOffset(cad),
+            CadMsToolId.PurgeZeroVolumeSolids => PurgeZeroVolumeSolids(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -1991,6 +1995,82 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + "\n[CountByKind] " + report;
         return Ok(CadMsToolId.SolidsCountByKind,
             $"Count by kind: {cad.Solids.Count} brył — {report}.");
+    }
+
+    private static ToolResult HandrailLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(4, 0), new(4, 0.05), new(0, 0.05) };
+        const double h = 0.9;
+        var rail = new ExtraCadSolid
+        {
+            Name = "Handrail",
+            Kind = "handrail",
+            Footprint = fp,
+            BottomZ = 100.9,
+            TopZ = 100.9 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "HandrailLite" }
+        };
+        cad.Solids.Add(rail);
+        return Ok(CadMsToolId.HandrailLite, $"Handrail: V≈{rail.VolumeM3:F3} m³.", rail);
+    }
+
+    private static ToolResult BikeRackLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(2.4, 0), new(2.4, 1.2), new(0, 1.2) };
+        const double h = 0.8;
+        var rack = new ExtraCadSolid
+        {
+            Name = "BikeRack",
+            Kind = "bike_rack",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "BikeRackLite" }
+        };
+        cad.Solids.Add(rack);
+        return Ok(CadMsToolId.BikeRackLite, $"Bike rack: V≈{rack.VolumeM3:F3} m³.", rack);
+    }
+
+    private static ToolResult SolidCloneOffset(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double dx = 5, dy = 0;
+        var clone = new ExtraCadSolid
+        {
+            Name = src.Name + "_clone",
+            Kind = src.Kind,
+            Footprint = src.Footprint.Select(v => new MapVertex(v.X + dx, v.Y + dy)).ToList(),
+            BottomZ = src.BottomZ,
+            TopZ = src.TopZ,
+            VolumeM3 = src.VolumeM3,
+            Attributes = { ["cadms"] = "SolidCloneOffset", ["from"] = src.Name }
+        };
+        cad.Solids.Add(clone);
+        return Ok(CadMsToolId.SolidCloneOffset, $"Clone solid offset Δ({dx:F1},{dy:F1}): „{clone.Name}”.", clone);
+    }
+
+    private static ToolResult PurgeZeroVolumeSolids(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        // inject a zero-volume demo solid then purge
+        cad.Solids.Add(new ExtraCadSolid
+        {
+            Name = "ZeroV",
+            Kind = "empty",
+            Footprint = [new(0, 0), new(1, 0), new(1, 0), new(0, 0)],
+            BottomZ = 100,
+            TopZ = 100,
+            VolumeM3 = 0
+        });
+        int before = cad.Solids.Count;
+        cad.Solids = cad.Solids.Where(s => s.VolumeM3 > 1e-9).ToList();
+        return Ok(CadMsToolId.PurgeZeroVolumeSolids,
+            $"Purge zero-V solids: {before} → {cad.Solids.Count}.");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

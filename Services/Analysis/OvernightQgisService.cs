@@ -3715,6 +3715,187 @@ public static class OvernightQgisService
             $"Centroids hull: n={cents.Count}, A={area:F2} m² („{sourceName}”).");
     }
 
+    // ── Fala P: 66–69 ──────────────────────────────────────────────────────
+
+    public static ToolboxResult FilterByVertexCount(
+        DrawingDocument document, string sourceLayerId, string resultLayerId,
+        int minVertices = 3, int maxVertices = 1000)
+    {
+        if (minVertices < 0 || maxVertices < minVertices)
+            throw new ArgumentOutOfRangeException(nameof(minVertices));
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            int n = src.Vertices.Count;
+            if (n < minVertices || n > maxVertices) continue;
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByVertexCount";
+            clone.Attributes["vtx"] = n.ToString(Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByVertexCount",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = n.ToString(Inv),
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = n
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Filter by vertex count [{minVertices}…{maxVertices}]: brak na „{sourceName}”."
+            : $"Filter by vertex count [{minVertices}…{maxVertices}]: {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult SegmentLengthStats(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var lens = new List<double>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            foreach (var (a, b) in DrawingGeometry.EnumerateSegments(src))
+            {
+                double d = Dist(a, b);
+                if (d > 1e-12) lens.Add(d);
+            }
+        }
+
+        if (lens.Count == 0)
+            return new ToolboxResult([], [], $"Segment length stats: brak odcinków na „{sourceName}”.");
+
+        double mean = lens.Average(), min = lens.Min(), max = lens.Max(), sum = lens.Sum();
+        var rows = new List<AnalysisResultRow>
+        {
+            new() { Category = "SegmentLengthStats", Name = "n", Value = lens.Count.ToString(Inv), Unit = "", NumericValue = lens.Count },
+            new() { Category = "SegmentLengthStats", Name = "sum", Value = sum.ToString("F3", Inv), Unit = "m", NumericValue = sum },
+            new() { Category = "SegmentLengthStats", Name = "mean", Value = mean.ToString("F3", Inv), Unit = "m", NumericValue = mean },
+            new() { Category = "SegmentLengthStats", Name = "min", Value = min.ToString("F3", Inv), Unit = "m", NumericValue = min },
+            new() { Category = "SegmentLengthStats", Name = "max", Value = max.ToString("F3", Inv), Unit = "m", NumericValue = max }
+        };
+        var marker = new DrawingEntity
+        {
+            LayerId = resultLayerId,
+            Kind = DrawingEntityKind.Point,
+            Vertices = [new MapVertex(0, 0)],
+            Text = $"L̄={mean:F2}",
+            ObjectCode = "SEG_LEN_STATS",
+            Attributes =
+            {
+                ["analysis"] = "SegmentLengthStats",
+                ["n"] = lens.Count.ToString(Inv),
+                ["mean"] = mean.ToString("F3", Inv),
+                ["min"] = min.ToString("F3", Inv),
+                ["max"] = max.ToString("F3", Inv)
+            }
+        };
+        return new ToolboxResult([marker], rows,
+            $"Segment length stats: n={lens.Count}, mean={mean:F2} m, min={min:F2}, max={max:F2} („{sourceName}”).");
+    }
+
+    public static ToolboxResult ConcentricBuffers(
+        DrawingDocument document, string sourceLayerId, string resultLayerId,
+        int rings = 3, double stepMeters = 2)
+    {
+        if (rings < 1 || stepMeters <= 0)
+            throw new ArgumentOutOfRangeException(nameof(rings));
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            for (int i = 1; i <= rings; i++)
+            {
+                double r = stepMeters * i;
+                List<MapVertex> ring = CircleRing(new MapVertex(cx, cy), r, 24);
+                var e = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Polygon,
+                    Vertices = ring,
+                    Text = $"r{i}",
+                    ObjectCode = "CONC_BUF",
+                    Attributes =
+                    {
+                        ["analysis"] = "ConcentricBuffers",
+                        ["ring"] = i.ToString(Inv),
+                        ["radius_m"] = r.ToString("F3", Inv),
+                        ["source"] = src.Text ?? src.Kind.ToString()
+                    }
+                };
+                entities.Add(e);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "ConcentricBuffers",
+                    Name = e.Text,
+                    Value = r.ToString("F2", Inv),
+                    Unit = "m",
+                    EntityId = e.Id,
+                    NumericValue = r
+                });
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? $"Concentric buffers: brak obiektów na „{sourceName}”."
+            : $"Concentric buffers ({rings}×{stepMeters:F1} m): {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult ExtractByCentroidExtent(
+        DrawingDocument document, string sourceLayerId, string resultLayerId,
+        double minX, double minY, double maxX, double maxY)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            if (cx < minX || cx > maxX || cy < minY || cy > maxY) continue;
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "ExtractByCentroidExtent";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ExtractByCentroidExtent",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = "in",
+                Unit = "",
+                EntityId = clone.Id,
+                NumericValue = 1
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Extract by centroid extent: brak w oknie z „{sourceName}”."
+            : $"Extract by centroid extent: {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    private static List<MapVertex> CircleRing(MapVertex c, double r, int segs)
+    {
+        var ring = new List<MapVertex>(segs);
+        for (int i = 0; i < segs; i++)
+        {
+            double a = 2 * Math.PI * i / segs;
+            ring.Add(new MapVertex(c.X + r * Math.Cos(a), c.Y + r * Math.Sin(a)));
+        }
+
+        return ring;
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

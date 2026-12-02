@@ -247,6 +247,34 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _randomPointsPerPoly, Math.Max(1, value));
     }
 
+    private int _filterMinVertices = 3;
+    public int FilterMinVertices
+    {
+        get => _filterMinVertices;
+        set => SetProperty(ref _filterMinVertices, Math.Max(0, value));
+    }
+
+    private int _filterMaxVertices = 1000;
+    public int FilterMaxVertices
+    {
+        get => _filterMaxVertices;
+        set => SetProperty(ref _filterMaxVertices, Math.Max(0, value));
+    }
+
+    private int _concentricRings = 3;
+    public int ConcentricRings
+    {
+        get => _concentricRings;
+        set => SetProperty(ref _concentricRings, Math.Max(1, value));
+    }
+
+    private double _concentricStepM = 2;
+    public double ConcentricStepM
+    {
+        get => _concentricStepM;
+        set => SetProperty(ref _concentricStepM, Math.Max(0.01, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -1185,6 +1213,71 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Centroids hull: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterVertexCount()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (filter vtx)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "VtxFilter", GeoprocessingOp.Buffer);
+            result.Name = "Filter vertex count";
+            var r = OvernightQgisService.FilterByVertexCount(
+                Document, InputLayer.Id, result.Id, FilterMinVertices, FilterMaxVertices);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter vertex count: {ex.Message}"; }
+    }
+
+    public void RunOvernightSegmentLengthStats()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (seg length stats)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "SegLen", GeoprocessingOp.Buffer);
+            result.Name = "Segment length stats";
+            var r = OvernightQgisService.SegmentLengthStats(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Segment length stats: {ex.Message}"; }
+    }
+
+    public void RunOvernightConcentricBuffers()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (concentric buffers)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ConcBuf", GeoprocessingOp.Union);
+            result.Name = "Concentric buffers";
+            var r = OvernightQgisService.ConcentricBuffers(
+                Document, InputLayer.Id, result.Id, ConcentricRings, ConcentricStepM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Concentric buffers: {ex.Message}"; }
+    }
+
+    public void RunOvernightExtractCentroidExtent()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (extract by extent)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "CentExt", GeoprocessingOp.Clip);
+            result.Name = "Extract by centroid extent";
+            // default window around first entity centroid ±50 m, else 0..100
+            double minX = 0, minY = 0, maxX = 100, maxY = 100;
+            var first = Document.Entities.FirstOrDefault(e => e.LayerId == InputLayer.Id && e.Vertices.Count > 0);
+            if (first is not null)
+            {
+                double cx = first.Vertices.Average(v => v.X);
+                double cy = first.Vertices.Average(v => v.Y);
+                minX = cx - 50; maxX = cx + 50; minY = cy - 50; maxY = cy + 50;
+            }
+
+            var r = OvernightQgisService.ExtractByCentroidExtent(
+                Document, InputLayer.Id, result.Id, minX, minY, maxX, maxY);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Extract by centroid extent: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

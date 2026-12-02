@@ -1188,6 +1188,34 @@
                                         <TextBlock Text="CHull" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="VtxFilt_Click" ToolTip.Tip="Filtr po liczbie wierzchołków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="#vt" FontSize="12" HorizontalAlignment="Center" Foreground="#B39DDB"/>
+                                        <TextBlock Text="VtxF" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SegLen_Click" ToolTip.Tip="Statystyki długości odcinków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="ΣL" FontSize="14" HorizontalAlignment="Center" Foreground="#81D4FA"/>
+                                        <TextBlock Text="SegL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ConcBuf_Click" ToolTip.Tip="Bufory koncentryczne">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="◎" FontSize="16" HorizontalAlignment="Center" Foreground="#FFAB91"/>
+                                        <TextBlock Text="CBuf" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="CentExt_Click" ToolTip.Tip="Extract po extent centroidu (±50 m)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⊞μ" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="CExt" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1322,9 +1350,25 @@
                                         <NumericUpDown Width="48" Minimum="1" Maximum="1000" Increment="1"
                                                        FormatString="0" Value="{Binding RandomPointsPerPoly}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Vt↓" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="0" Maximum="10000" Increment="1"
+                                                       FormatString="0" Value="{Binding FilterMinVertices}"/>
+                                        <TextBlock Text="Vt↑" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="100000" Increment="1"
+                                                       FormatString="0" Value="{Binding FilterMaxVertices}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="CBufN" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="1" Maximum="50" Increment="1"
+                                                       FormatString="0" Value="{Binding ConcentricRings}"/>
+                                        <TextBlock Text="CBufΔ" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e5" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding ConcentricStepM}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–O" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–P" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

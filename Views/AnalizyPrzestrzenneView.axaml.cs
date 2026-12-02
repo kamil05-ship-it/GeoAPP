@@ -263,6 +263,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void NnConn_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightNearestNeighbor();
     private void RndPoly_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightRandomPointsInPolygons();
     private void CentHull_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightCentroidsHull();
+    private void VtxFilt_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterVertexCount();
+    private void SegLen_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightSegmentLengthStats();
+    private void ConcBuf_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightConcentricBuffers();
+    private void CentExt_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightExtractCentroidExtent();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

@@ -1313,4 +1313,21 @@ DrawingLayer onCHullOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCHull"
 var onCHull = OvernightQgisService.CentroidsConvexHull(onDoc, onNnSrc.Id, onCHullOut.Id);
 Assert(onCHull.Entities.Count == 1, "centroids hull");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–O)");
+// Fala P
+DrawingLayer onVtxFOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnVtxF", GeoprocessingOp.Buffer);
+var onVtxF = OvernightQgisService.FilterByVertexCount(onDoc, onSketch.Id, onVtxFOut.Id, 2, 100);
+Assert(onVtxF.Entities.Count >= 1, "filter by vertex count");
+
+DrawingLayer onSegLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSegL", GeoprocessingOp.Buffer);
+var onSegL = OvernightQgisService.SegmentLengthStats(onDoc, onSketch.Id, onSegLOut.Id);
+Assert(onSegL.Rows.Count >= 4, "segment length stats");
+
+DrawingLayer onCBufOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCBuf", GeoprocessingOp.Union);
+var onCBuf = OvernightQgisService.ConcentricBuffers(onDoc, onNnSrc.Id, onCBufOut.Id, 2, 3);
+Assert(onCBuf.Entities.Count >= 2, "concentric buffers");
+
+DrawingLayer onCExtOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCExt", GeoprocessingOp.Clip);
+var onCExt = OvernightQgisService.ExtractByCentroidExtent(onDoc, onNnSrc.Id, onCExtOut.Id, -1, -1, 20, 20);
+Assert(onCExt.Entities.Count >= 2, "extract by centroid extent");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–P)");

@@ -92,7 +92,12 @@ public enum CadMsToolId
     GuardRailLite = 69,
     LoadingDockLite = 70,
     SolidMoveByDelta = 71,
-    SolidsCountByKind = 72
+    SolidsCountByKind = 72,
+    // Fala P
+    HandrailLite = 73,
+    BikeRackLite = 74,
+    SolidCloneOffset = 75,
+    PurgeZeroVolumeSolids = 76
 }
 
 public static class CadMsToolCatalog
@@ -172,7 +177,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.GuardRailLite, "Guard rail", "Civil/MS", "barierka ochronna lite"),
         new(CadMsToolId.LoadingDockLite, "Loading dock", "Revit", "dok załadunkowy lite"),
         new(CadMsToolId.SolidMoveByDelta, "MOVE solid Δ", "AutoCAD", "przesuń bryłę o ΔX/ΔY/ΔZ"),
-        new(CadMsToolId.SolidsCountByKind, "Count by kind", "ACAD/Revit", "licznik brył wg rodzaju")
+        new(CadMsToolId.SolidsCountByKind, "Count by kind", "ACAD/Revit", "licznik brył wg rodzaju"),
+        new(CadMsToolId.HandrailLite, "Handrail", "Revit", "poręcz lite"),
+        new(CadMsToolId.BikeRackLite, "Bike rack", "Civil/Revit", "stojak rowerowy lite"),
+        new(CadMsToolId.SolidCloneOffset, "Clone solid offset", "AutoCAD", "klon bryły z offsetem"),
+        new(CadMsToolId.PurgeZeroVolumeSolids, "Purge zero-V solids", "ACAD", "usuń bryły V≈0")
     ];
 
     public static int Count => All.Count;
