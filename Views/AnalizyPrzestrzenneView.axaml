@@ -1636,6 +1636,34 @@
                                         <TextBlock Text="HeiL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMidArr_Click" ToolTip.Tip="Strzałki kierunku w środkach segmentów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="→·" FontSize="14" HorizontalAlignment="Center" Foreground="#81D4FA"/>
+                                        <TextBlock Text="MidA" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnOddVt_Click" ToolTip.Tip="Filtr nieparzystej liczby wierzchołków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="V≠2" FontSize="12" HorizontalAlignment="Center" Foreground="#FFAB91"/>
+                                        <TextBlock Text="OddV" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnSc0u_Click" ToolTip.Tip="Jednolita skala względem (0,0)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="×0" FontSize="14" HorizontalAlignment="Center" Foreground="#B39DDB"/>
+                                        <TextBlock Text="Sc0u" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnCDist_Click" ToolTip.Tip="Odległość centroidu od (0,0)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="r·" FontSize="14" HorizontalAlignment="Center" Foreground="#FFF59D"/>
+                                        <TextBlock Text="CDist" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1881,9 +1909,17 @@
                                         <NumericUpDown Width="56" Minimum="1e-9" Maximum="100" Increment="0.01"
                                                        FormatString="0.###" Value="{Binding ClosedRingTolM}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="MidA" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e4" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding MidArrowLenM}"/>
+                                        <TextBlock Text="Sc0u" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-100" Maximum="100" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding ScaleAboutOriginK}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AE" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AF" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

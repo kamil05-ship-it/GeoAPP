@@ -172,7 +172,12 @@ public enum CadMsToolId
     EvChargingPadLite = 133,
     ParcelLockerLite = 134,
     SolidSwapFootprintXY = 135,
-    SolidsMaxVolumeNote = 136
+    SolidsMaxVolumeNote = 136,
+    // Fala AF
+    SolarCanopyLite = 137,
+    BusStopPadLite = 138,
+    SolidRotateFootprint45 = 139,
+    SolidsMinVolumeNote = 140
 }
 
 public static class CadMsToolCatalog
@@ -316,7 +321,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.EvChargingPadLite, "EV charging pad", "Civil/Revit", "stanowisko ładowania EV lite"),
         new(CadMsToolId.ParcelLockerLite, "Parcel locker", "Civil/Revit", "paczkomat lite"),
         new(CadMsToolId.SolidSwapFootprintXY, "Swap FP XY", "AutoCAD", "zamień X↔Y footprintu"),
-        new(CadMsToolId.SolidsMaxVolumeNote, "Max volume note", "ACAD/Revit", "max V → Notes")
+        new(CadMsToolId.SolidsMaxVolumeNote, "Max volume note", "ACAD/Revit", "max V → Notes"),
+        new(CadMsToolId.SolarCanopyLite, "Solar canopy", "Revit/Civil", "wiata fotowoltaiczna lite"),
+        new(CadMsToolId.BusStopPadLite, "Bus stop pad", "Civil/MS", "peron przystankowy lite"),
+        new(CadMsToolId.SolidRotateFootprint45, "Rotate FP 45°", "AutoCAD", "obrót footprintu 45° wokół centroidu"),
+        new(CadMsToolId.SolidsMinVolumeNote, "Min volume note", "ACAD/Revit", "min V → Notes")
     ];
 
     public static int Count => All.Count;

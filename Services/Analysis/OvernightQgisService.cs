@@ -6354,6 +6354,165 @@ public static class OvernightQgisService
                 : $"Extent height labels: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala AF: 130–133 ───────────────────────────────────────────────────
+
+    public static ToolboxResult MidSegmentArrows(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double headLenM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double hl = Math.Max(0.01, headLenM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 2))
+        {
+            for (int i = 0; i + 1 < src.Vertices.Count; i++)
+            {
+                MapVertex a = src.Vertices[i], b = src.Vertices[i + 1];
+                double dx = b.X - a.X, dy = b.Y - a.Y;
+                double len = Math.Sqrt(dx * dx + dy * dy);
+                if (len < 1e-12) continue;
+                dx /= len; dy /= len;
+                double px = -dy, py = dx;
+                var mid = new MapVertex((a.X + b.X) * 0.5, (a.Y + b.Y) * 0.5);
+                var tip = new MapVertex(mid.X + dx * hl, mid.Y + dy * hl);
+                double wing = hl * 0.4;
+                var left = new MapVertex(tip.X - dx * hl * 0.6 + px * wing, tip.Y - dy * hl * 0.6 + py * wing);
+                var right = new MapVertex(tip.X - dx * hl * 0.6 - px * wing, tip.Y - dy * hl * 0.6 - py * wing);
+                foreach (var (p, q) in new[] { (mid, tip), (tip, left), (tip, right) })
+                {
+                    entities.Add(new DrawingEntity
+                    {
+                        LayerId = resultLayerId,
+                        Kind = DrawingEntityKind.Line,
+                        Vertices = [p.Clone(), q.Clone()],
+                        Text = src.Text ?? src.Kind.ToString(),
+                        ObjectCode = "MIDARR",
+                        Attributes = { ["analysis"] = "MidSegmentArrows", ["si"] = i.ToString(Inv) }
+                    });
+                }
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "MidSegmentArrows",
+                    Name = $"{src.Text ?? src.Kind.ToString()}@{i}",
+                    Value = hl.ToString("F3", Inv),
+                    Unit = "m",
+                    EntityId = entities[^1].Id,
+                    NumericValue = hl
+                });
+            }
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Mid-segment arrows: brak segmentów na „{sourceName}”."
+                : $"Mid-segment arrows: {rows.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByOddVertexCount(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if ((src.Vertices.Count & 1) == 0) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByOddVertexCount";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByOddVertexCount",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = src.Vertices.Count.ToString(Inv),
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = src.Vertices.Count
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter odd vertices: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult ScaleUniformAboutOrigin(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double scale)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double k = Math.Abs(scale) < 1e-12 ? 1 : scale;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v => new MapVertex(v.X * k, v.Y * k)).ToList();
+            clone.Attributes["analysis"] = "ScaleUniformAboutOrigin";
+            clone.Attributes["k"] = k.ToString("F4", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ScaleUniformAboutOrigin",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = k.ToString("F4", Inv),
+                Unit = "×",
+                EntityId = clone.Id,
+                NumericValue = k
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Scale @0: brak obiektów na „{sourceName}”."
+                : $"Scale @0 ×{k:F3}: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult CentroidDistanceLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            double d = Math.Sqrt(cx * cx + cy * cy);
+            var label = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex(cx, cy)],
+                Text = $"r={d:F2}",
+                ObjectCode = "CDIST",
+                Attributes =
+                {
+                    ["analysis"] = "CentroidDistanceLabels",
+                    ["d_m"] = d.ToString("F3", Inv)
+                }
+            };
+            entities.Add(label);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "CentroidDistanceLabels",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = d.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = label.Id,
+                NumericValue = d
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Centroid distance labels: brak obiektów na „{sourceName}”."
+                : $"Centroid distance labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

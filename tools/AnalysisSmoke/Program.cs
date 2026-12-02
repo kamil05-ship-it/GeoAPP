@@ -1594,4 +1594,21 @@ DrawingLayer onHeiLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnHeiL", 
 var onHeiL = OvernightQgisService.ExtentHeightLabels(onDoc, onSketch.Id, onHeiLOut.Id);
 Assert(onHeiL.Entities.Count >= 1, "extent height labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AE)");
+// Fala AF
+DrawingLayer onMidAOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMidA", GeoprocessingOp.Buffer);
+var onMidA = OvernightQgisService.MidSegmentArrows(onDoc, onSketch.Id, onMidAOut.Id, 1);
+Assert(onMidA.Entities.Count >= 3, "mid-segment arrows");
+
+DrawingLayer onOddOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnOdd", GeoprocessingOp.Buffer);
+var onOdd = OvernightQgisService.FilterByOddVertexCount(onDoc, onSketch.Id, onOddOut.Id);
+Assert(onOdd.Entities.Count >= 1, "filter odd vertices");
+
+DrawingLayer onSc0uOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSc0u", GeoprocessingOp.Union);
+var onSc0u = OvernightQgisService.ScaleUniformAboutOrigin(onDoc, onSketch.Id, onSc0uOut.Id, 1.1);
+Assert(onSc0u.Entities.Count >= 1, "scale about origin");
+
+DrawingLayer onCDistOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCDist", GeoprocessingOp.Buffer);
+var onCDist = OvernightQgisService.CentroidDistanceLabels(onDoc, onSketch.Id, onCDistOut.Id);
+Assert(onCDist.Entities.Count >= 1, "centroid distance labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AF)");

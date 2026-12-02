@@ -478,6 +478,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _closedRingTolM, Math.Max(1e-9, value));
     }
 
+    private double _midArrowLenM = 1;
+    public double MidArrowLenM
+    {
+        get => _midArrowLenM;
+        set => SetProperty(ref _midArrowLenM, Math.Max(0.01, value));
+    }
+
+    private double _scaleAboutOriginK = 1.1;
+    public double ScaleAboutOriginK
+    {
+        get => _scaleAboutOriginK;
+        set => SetProperty(ref _scaleAboutOriginK, value);
+    }
+
     public void RunHexGrid()
     {
         try
@@ -2288,6 +2302,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Extent height labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightMidSegmentArrows()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (mid arrows)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MidArr", GeoprocessingOp.Buffer);
+            result.Name = "Mid-segment arrows";
+            var r = OvernightQgisService.MidSegmentArrows(
+                Document, InputLayer.Id, result.Id, MidArrowLenM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Mid-segment arrows: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterOddVertices()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (odd vertices)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "OddVt", GeoprocessingOp.Buffer);
+            result.Name = "Odd vertex count";
+            var r = OvernightQgisService.FilterByOddVertexCount(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter odd vertices: {ex.Message}"; }
+    }
+
+    public void RunOvernightScaleAboutOrigin()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (scale @0)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Sc0u", GeoprocessingOp.Union);
+            result.Name = $"Scale @0 ×{ScaleAboutOriginK:F2}";
+            var r = OvernightQgisService.ScaleUniformAboutOrigin(
+                Document, InputLayer.Id, result.Id, ScaleAboutOriginK);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Scale @0: {ex.Message}"; }
+    }
+
+    public void RunOvernightCentroidDistanceLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (centroid distance)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "CDist", GeoprocessingOp.Buffer);
+            result.Name = "Centroid distance labels";
+            var r = OvernightQgisService.CentroidDistanceLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Centroid distance: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.55:
+• Analizy overnight Fala AF: Mid-segment arrows, Filter odd vertices, Scale @0, Centroid distance labels
+• Modelowanie CAD/MS Fala AF (+4 → 140): Solar canopy, Bus stop pad, Rotate FP 45°, Min volume note
+• UI Analizy: MidA · OddV · Sc0u · CDist + MidA/Sc0u; Smoke MS 140
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AF; ModelingSmoke CAD/MS 140/140
+
 Nowości w wersji 0.7.54:
 • Analizy overnight Fala AE: Vertex dots, Filter closed rings, Centroid→origin, Extent height labels
 • Modelowanie CAD/MS Fala AE (+4 → 136): EV charging pad, Parcel locker, Swap FP XY, Max volume note

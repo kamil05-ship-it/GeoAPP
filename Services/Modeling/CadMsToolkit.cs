@@ -171,6 +171,10 @@ public static class CadMsToolkit
             CadMsToolId.ParcelLockerLite => ParcelLockerLite(cad),
             CadMsToolId.SolidSwapFootprintXY => SolidSwapFootprintXY(cad),
             CadMsToolId.SolidsMaxVolumeNote => SolidsMaxVolumeNote(cad),
+            CadMsToolId.SolarCanopyLite => SolarCanopyLite(cad),
+            CadMsToolId.BusStopPadLite => BusStopPadLite(cad),
+            CadMsToolId.SolidRotateFootprint45 => SolidRotateFootprint45(cad),
+            CadMsToolId.SolidsMinVolumeNote => SolidsMinVolumeNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -3179,6 +3183,74 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[MaxV] {name}={v:F3} m³ (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsMaxVolumeNote,
             $"Max volume: „{name}” V={v:F3} m³ ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult SolarCanopyLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(6.0, 0), new(6.0, 3.0), new(0, 3.0) };
+        const double h = 0.2;
+        var canopy = new ExtraCadSolid
+        {
+            Name = "SolarCanopy",
+            Kind = "solar_canopy",
+            Footprint = fp,
+            BottomZ = 103,
+            TopZ = 103 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "SolarCanopyLite" }
+        };
+        cad.Solids.Add(canopy);
+        return Ok(CadMsToolId.SolarCanopyLite, $"Solar canopy: V≈{canopy.VolumeM3:F3} m³.", canopy);
+    }
+
+    private static ToolResult BusStopPadLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(12.0, 0), new(12.0, 2.5), new(0, 2.5) };
+        const double h = 0.18;
+        var pad = new ExtraCadSolid
+        {
+            Name = "BusStopPad",
+            Kind = "bus_stop_pad",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "BusStopPadLite" }
+        };
+        cad.Solids.Add(pad);
+        return Ok(CadMsToolId.BusStopPadLite, $"Bus stop pad: V≈{pad.VolumeM3:F3} m³.", pad);
+    }
+
+    private static ToolResult SolidRotateFootprint45(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        double cx = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.X);
+        double cy = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.Y);
+        const double a = Math.PI / 4;
+        double cos = Math.Cos(a), sin = Math.Sin(a);
+        src.Footprint = src.Footprint.Select(v =>
+        {
+            double x = v.X - cx, y = v.Y - cy;
+            return new MapVertex(cx + x * cos - y * sin, cy + x * sin + y * cos);
+        }).ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidRotateFootprint45";
+        return Ok(CadMsToolId.SolidRotateFootprint45, $"Rotate FP 45°: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsMinVolumeNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid? min = cad.Solids.OrderBy(s => s.VolumeM3).FirstOrDefault();
+        string name = min?.Name ?? "?";
+        double v = min?.VolumeM3 ?? 0;
+        cad.Notes = (cad.Notes ?? "") + $"\n[MinV] {name}={v:F3} m³ (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsMinVolumeNote,
+            $"Min volume: „{name}” V={v:F3} m³ ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────
