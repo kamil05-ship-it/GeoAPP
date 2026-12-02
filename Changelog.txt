@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.65:
+• Analizy overnight Fala AP: BBox diagonal ×, Filter min height, Inflate @centroid, Extent perimeter labels
+• Modelowanie CAD/MS Fala AP (+4 → 180): Grandstand, Locker room, Inflate FP, FP vertex count note
+• UI Analizy: BbX · MinH · Infl · ExtP + MinH/Infl; Smoke MS 180
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AP; ModelingSmoke CAD/MS 180/180
+
 Nowości w wersji 0.7.64:
 • Analizy overnight Fala AO: Centroid crosshair, Filter min width, Mirror —centroid, Extent area labels
 • Modelowanie CAD/MS Fala AO (+4 → 176): Amphitheater, Restroom block, Scale FP Y, Median height note

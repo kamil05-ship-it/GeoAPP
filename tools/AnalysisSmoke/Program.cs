@@ -1764,4 +1764,21 @@ DrawingLayer onExtAOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExtA", 
 var onExtA = OvernightQgisService.ExtentAreaLabels(onDoc, onSketch.Id, onExtAOut.Id);
 Assert(onExtA.Entities.Count >= 1, "extent area labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AO)");
+// Fala AP
+DrawingLayer onBbXOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbX", GeoprocessingOp.Buffer);
+var onBbX = OvernightQgisService.BoundingBoxDiagonalCross(onDoc, onSketch.Id, onBbXOut.Id);
+Assert(onBbX.Entities.Count >= 2, "bbox diagonal cross");
+
+DrawingLayer onMinHOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMinH", GeoprocessingOp.Buffer);
+var onMinH = OvernightQgisService.FilterByMinExtentHeight(onDoc, onSketch.Id, onMinHOut.Id, 1.0);
+Assert(onMinH.Entities.Count >= 1, "filter min extent height");
+
+DrawingLayer onInflOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnInfl", GeoprocessingOp.Union);
+var onInfl = OvernightQgisService.InflateFromOwnCentroid(onDoc, onSketch.Id, onInflOut.Id, 0.5);
+Assert(onInfl.Entities.Count >= 1, "inflate from own centroid");
+
+DrawingLayer onExtPOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExtP", GeoprocessingOp.Buffer);
+var onExtP = OvernightQgisService.ExtentPerimeterLabels(onDoc, onSketch.Id, onExtPOut.Id);
+Assert(onExtP.Entities.Count >= 1, "extent perimeter labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AP)");

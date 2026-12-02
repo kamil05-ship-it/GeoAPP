@@ -222,7 +222,12 @@ public enum CadMsToolId
     AmphitheaterLite = 173,
     RestroomBlockLite = 174,
     SolidScaleFootprintY = 175,
-    SolidsMedianHeightNote = 176
+    SolidsMedianHeightNote = 176,
+    // Fala AP
+    GrandstandLite = 177,
+    LockerRoomLite = 178,
+    SolidInflateFootprint = 179,
+    SolidsFootprintVertexCountNote = 180
 }
 
 public static class CadMsToolCatalog
@@ -406,7 +411,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.AmphitheaterLite, "Amphitheater", "Revit/Civil", "amfiteatr lite"),
         new(CadMsToolId.RestroomBlockLite, "Restroom block", "Civil/Revit", "blok WC lite"),
         new(CadMsToolId.SolidScaleFootprintY, "Scale FP Y", "AutoCAD", "skala footprintu w Y"),
-        new(CadMsToolId.SolidsMedianHeightNote, "Median height note", "ACAD/Revit", "mediana H → Notes")
+        new(CadMsToolId.SolidsMedianHeightNote, "Median height note", "ACAD/Revit", "mediana H → Notes"),
+        new(CadMsToolId.GrandstandLite, "Grandstand", "Revit/Civil", "trybuna / grandstand lite"),
+        new(CadMsToolId.LockerRoomLite, "Locker room", "Civil/Revit", "szatnia lite"),
+        new(CadMsToolId.SolidInflateFootprint, "Inflate FP", "AutoCAD", "nadmuch footprintu od centroidu"),
+        new(CadMsToolId.SolidsFootprintVertexCountNote, "FP vertex count note", "ACAD/Revit", "Σ wierzch. FP → Notes")
     ];
 
     public static int Count => All.Count;

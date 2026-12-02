@@ -1916,6 +1916,34 @@
                                         <TextBlock Text="ExtA" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBbX_Click" ToolTip.Tip="Przekątne bbox (krzyż)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="×□" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="BbX" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMinH_Click" ToolTip.Tip="Filtr min. wysokości extent">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="H≥" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="MinH" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnInfl_Click" ToolTip.Tip="Nadmuch od własnego centroidu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⊕μ" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Infl" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnExtP_Click" ToolTip.Tip="Etykiety obwodu extent">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="P□" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="ExtP" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -2235,10 +2263,18 @@
                                         <TextBlock Text="MinW" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
                                                        FormatString="0.#" Value="{Binding FilterMinExtentWidth}"/>
+                                        <TextBlock Text="MinH" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                                       FormatString="0.#" Value="{Binding FilterMinExtentHeight}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Infl" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-100" Maximum="100" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding InflateOwnCentroidM}"/>
                                     </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AO" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AP" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

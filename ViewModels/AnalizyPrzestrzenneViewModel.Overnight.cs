@@ -611,6 +611,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _filterMinExtentWidth, Math.Max(0, value));
     }
 
+    private double _filterMinExtentHeight = 1.0;
+    public double FilterMinExtentHeight
+    {
+        get => _filterMinExtentHeight;
+        set => SetProperty(ref _filterMinExtentHeight, Math.Max(0, value));
+    }
+
+    private double _inflateOwnCentroidM = 0.5;
+    public double InflateOwnCentroidM
+    {
+        get => _inflateOwnCentroidM;
+        set => SetProperty(ref _inflateOwnCentroidM, value);
+    }
+
     public void RunHexGrid()
     {
         try
@@ -2960,6 +2974,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Extent area labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightBboxDiagonalCross()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (bbox ×)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "BbX", GeoprocessingOp.Buffer);
+            result.Name = "BBox diagonal ×";
+            var r = OvernightQgisService.BoundingBoxDiagonalCross(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"BBox diagonal ×: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterMinExtentHeight()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (min height)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MinH", GeoprocessingOp.Buffer);
+            result.Name = $"Height ≥ {FilterMinExtentHeight:F1}";
+            var r = OvernightQgisService.FilterByMinExtentHeight(
+                Document, InputLayer.Id, result.Id, FilterMinExtentHeight);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter min height: {ex.Message}"; }
+    }
+
+    public void RunOvernightInflateOwnCentroid()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (inflate @μ)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Infl", GeoprocessingOp.Union);
+            result.Name = $"Inflate @centroid Δ={InflateOwnCentroidM:F2}";
+            var r = OvernightQgisService.InflateFromOwnCentroid(
+                Document, InputLayer.Id, result.Id, InflateOwnCentroidM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Inflate @centroid: {ex.Message}"; }
+    }
+
+    public void RunOvernightExtentPerimeterLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (extent peri)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ExtP", GeoprocessingOp.Buffer);
+            result.Name = "Extent perimeter labels";
+            var r = OvernightQgisService.ExtentPerimeterLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Extent perimeter labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

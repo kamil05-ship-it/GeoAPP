@@ -211,6 +211,10 @@ public static class CadMsToolkit
             CadMsToolId.RestroomBlockLite => RestroomBlockLite(cad),
             CadMsToolId.SolidScaleFootprintY => SolidScaleFootprintY(cad),
             CadMsToolId.SolidsMedianHeightNote => SolidsMedianHeightNote(cad),
+            CadMsToolId.GrandstandLite => GrandstandLite(cad),
+            CadMsToolId.LockerRoomLite => LockerRoomLite(cad),
+            CadMsToolId.SolidInflateFootprint => SolidInflateFootprint(cad),
+            CadMsToolId.SolidsFootprintVertexCountNote => SolidsFootprintVertexCountNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -3866,6 +3870,75 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[MedH] H̃={median:F3} m (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsMedianHeightNote,
             $"Median height: H̃={median:F3} m ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult GrandstandLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(16.0, 0), new(16.0, 5.0), new(0, 5.0) };
+        const double h = 3.2;
+        var stand = new ExtraCadSolid
+        {
+            Name = "Grandstand",
+            Kind = "grandstand",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h * 0.6,
+            Attributes = { ["cadms"] = "GrandstandLite" }
+        };
+        cad.Solids.Add(stand);
+        return Ok(CadMsToolId.GrandstandLite, $"Grandstand: V≈{stand.VolumeM3:F3} m³.", stand);
+    }
+
+    private static ToolResult LockerRoomLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(8.0, 0), new(8.0, 6.0), new(0, 6.0) };
+        const double h = 3.0;
+        var room = new ExtraCadSolid
+        {
+            Name = "LockerRoom",
+            Kind = "locker_room",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "LockerRoomLite" }
+        };
+        cad.Solids.Add(room);
+        return Ok(CadMsToolId.LockerRoomLite, $"Locker room: V≈{room.VolumeM3:F3} m³.", room);
+    }
+
+    private static ToolResult SolidInflateFootprint(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double d = 0.25;
+        double cx = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.X);
+        double cy = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.Y);
+        src.Footprint = src.Footprint.Select(v =>
+        {
+            double dx = v.X - cx, dy = v.Y - cy;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-12) return v;
+            double s = (len + d) / len;
+            return new MapVertex(cx + dx * s, cy + dy * s);
+        }).ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidInflateFootprint";
+        src.Attributes["d"] = d.ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidInflateFootprint, $"Inflate FP Δ={d:F2}: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsFootprintVertexCountNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        int sum = cad.Solids.Sum(s => s.Footprint.Count);
+        cad.Notes = (cad.Notes ?? "") + $"\n[FpVtx] ΣV={sum} (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsFootprintVertexCountNote,
+            $"FP vertex count: ΣV={sum} ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────
