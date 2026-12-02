@@ -239,6 +239,10 @@ public static class CadMsToolkit
             CadMsToolId.CameraTowerLite => CameraTowerLite(cad),
             CadMsToolId.SolidOffsetFootprintXY => SolidOffsetFootprintXY(cad),
             CadMsToolId.SolidsMedianFootprintPerimeterNote => SolidsMedianFootprintPerimeterNote(cad),
+            CadMsToolId.TrainingRoomLite => TrainingRoomLite(cad),
+            CadMsToolId.VipLoungeLite => VipLoungeLite(cad),
+            CadMsToolId.SolidScaleUniformFootprint => SolidScaleUniformFootprint(cad),
+            CadMsToolId.SolidsSumFootprintAreaNote => SolidsSumFootprintAreaNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -4385,6 +4389,69 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[MedFpP] med={med:F3} m (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsMedianFootprintPerimeterNote,
             $"Median FP perimeter: med={med:F3} m ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult TrainingRoomLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(10.0, 0), new(10.0, 7.0), new(0, 7.0) };
+        const double h = 3.8;
+        var room = new ExtraCadSolid
+        {
+            Name = "TrainingRoom",
+            Kind = "training_room",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "TrainingRoomLite" }
+        };
+        cad.Solids.Add(room);
+        return Ok(CadMsToolId.TrainingRoomLite, $"Training room: V≈{room.VolumeM3:F3} m³.", room);
+    }
+
+    private static ToolResult VipLoungeLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(7.0, 0), new(7.0, 5.0), new(0, 5.0) };
+        const double h = 3.0;
+        var lounge = new ExtraCadSolid
+        {
+            Name = "VipLounge",
+            Kind = "vip_lounge",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "VipLoungeLite" }
+        };
+        cad.Solids.Add(lounge);
+        return Ok(CadMsToolId.VipLoungeLite, $"VIP lounge: V≈{lounge.VolumeM3:F3} m³.", lounge);
+    }
+
+    private static ToolResult SolidScaleUniformFootprint(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double k = 1.1;
+        double cx = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.X);
+        double cy = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.Y);
+        src.Footprint = src.Footprint
+            .Select(v => new MapVertex(cx + (v.X - cx) * k, cy + (v.Y - cy) * k))
+            .ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidScaleUniformFootprint";
+        return Ok(CadMsToolId.SolidScaleUniformFootprint, $"Scale FP uniform ×{k:F2}: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsSumFootprintAreaNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double sum = cad.Solids.Sum(s => Math.Abs(DrawingGeometry.PolygonArea(s.Footprint)));
+        cad.Notes = (cad.Notes ?? "") + $"\n[SumFpA] ΣA={sum:F3} m² (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsSumFootprintAreaNote,
+            $"Σ FP area: ΣA={sum:F3} m² ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

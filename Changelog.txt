@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.72:
+• Analizy overnight Fala AW: BBox W×H cross, Filter odd text length, Shear Y @centroid, Kind+text labels
+• Modelowanie CAD/MS Fala AW (+4 → 208): Training room, VIP lounge, Scale FP uniform, Σ FP area note
+• UI Analizy: BbWH · OddT · ShY · KindT + ShY; Smoke MS 208
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AW; ModelingSmoke CAD/MS 208/208
+
 Nowości w wersji 0.7.71:
 • Analizy overnight Fala AV: BBox mid-edges, Filter exact text length, Rotate 90° CCW @centroid, Entity id labels
 • Modelowanie CAD/MS Fala AV (+4 → 204): Weight room, Camera tower, Offset FP XY, Median FP peri note

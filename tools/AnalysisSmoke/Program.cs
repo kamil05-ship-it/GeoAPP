@@ -1883,4 +1883,21 @@ DrawingLayer onIdShortOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnIdSh
 var onIdShort = OvernightQgisService.EntityIdShortLabels(onDoc, onSketch.Id, onIdShortOut.Id);
 Assert(onIdShort.Entities.Count >= 1, "entity id short labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AV)");
+// Fala AW
+DrawingLayer onBbWHOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbWH", GeoprocessingOp.Buffer);
+var onBbWH = OvernightQgisService.BoundingBoxWidthHeightCross(onDoc, onSketch.Id, onBbWHOut.Id);
+Assert(onBbWH.Entities.Count >= 2, "bbox W×H cross");
+
+DrawingLayer onOddTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnOddT", GeoprocessingOp.Buffer);
+var onOddT = OvernightQgisService.FilterByOddTextLength(onDoc, onSketch.Id, onOddTOut.Id);
+Assert(onOddT.Entities.Count >= 1, "filter odd text length");
+
+DrawingLayer onShYOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnShY", GeoprocessingOp.Union);
+var onShY = OvernightQgisService.ShearYAboutOwnCentroid(onDoc, onSketch.Id, onShYOut.Id, 0.2);
+Assert(onShY.Entities.Count >= 1, "shear Y about own centroid");
+
+DrawingLayer onKindTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnKindT", GeoprocessingOp.Buffer);
+var onKindT = OvernightQgisService.KindAndTextLabels(onDoc, onSketch.Id, onKindTOut.Id);
+Assert(onKindT.Entities.Count >= 1, "kind and text labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AW)");

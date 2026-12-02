@@ -681,6 +681,13 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _filterExactTextLength, Math.Max(0, value));
     }
 
+    private double _shearYOwnCentroidK = 0.2;
+    public double ShearYOwnCentroidK
+    {
+        get => _shearYOwnCentroidK;
+        set => SetProperty(ref _shearYOwnCentroidK, value);
+    }
+
     public void RunHexGrid()
     {
         try
@@ -3404,6 +3411,59 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Entity id labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightBboxWhCross()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (bbox W×H)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "BbWH", GeoprocessingOp.Buffer);
+            result.Name = "BBox W×H cross";
+            var r = OvernightQgisService.BoundingBoxWidthHeightCross(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"BBox W×H cross: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterOddTextLength()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (|T| odd)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "OddT", GeoprocessingOp.Buffer);
+            result.Name = "|T| odd";
+            var r = OvernightQgisService.FilterByOddTextLength(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter odd text length: {ex.Message}"; }
+    }
+
+    public void RunOvernightShearYOwnCentroid()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (shear Y @μ)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ShY", GeoprocessingOp.Union);
+            result.Name = $"Shear Y @centroid k={ShearYOwnCentroidK:F2}";
+            var r = OvernightQgisService.ShearYAboutOwnCentroid(
+                Document, InputLayer.Id, result.Id, ShearYOwnCentroidK);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Shear Y @centroid: {ex.Message}"; }
+    }
+
+    public void RunOvernightKindAndTextLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (kind+text)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "KindT", GeoprocessingOp.Buffer);
+            result.Name = "Kind+text labels";
+            var r = OvernightQgisService.KindAndTextLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Kind+text labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

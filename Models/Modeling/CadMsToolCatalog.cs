@@ -257,7 +257,12 @@ public enum CadMsToolId
     WeightRoomLite = 201,
     CameraTowerLite = 202,
     SolidOffsetFootprintXY = 203,
-    SolidsMedianFootprintPerimeterNote = 204
+    SolidsMedianFootprintPerimeterNote = 204,
+    // Fala AW
+    TrainingRoomLite = 205,
+    VipLoungeLite = 206,
+    SolidScaleUniformFootprint = 207,
+    SolidsSumFootprintAreaNote = 208
 }
 
 public static class CadMsToolCatalog
@@ -469,7 +474,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.WeightRoomLite, "Weight room", "Revit/Civil", "siłownia lite"),
         new(CadMsToolId.CameraTowerLite, "Camera tower", "Civil/Revit", "wieża kamer lite"),
         new(CadMsToolId.SolidOffsetFootprintXY, "Offset FP XY", "AutoCAD", "przesuń footprint o ΔX/ΔY"),
-        new(CadMsToolId.SolidsMedianFootprintPerimeterNote, "Median FP peri note", "ACAD/Revit", "mediana P footprint → Notes")
+        new(CadMsToolId.SolidsMedianFootprintPerimeterNote, "Median FP peri note", "ACAD/Revit", "mediana P footprint → Notes"),
+        new(CadMsToolId.TrainingRoomLite, "Training room", "Revit/Civil", "sala treningowa lite"),
+        new(CadMsToolId.VipLoungeLite, "VIP lounge", "Civil/Revit", "loża VIP lite"),
+        new(CadMsToolId.SolidScaleUniformFootprint, "Scale FP uniform", "AutoCAD", "jednolita skala footprintu @centroid"),
+        new(CadMsToolId.SolidsSumFootprintAreaNote, "Σ FP area note", "ACAD/Revit", "ΣA footprint → Notes")
     ];
 
     public static int Count => All.Count;
