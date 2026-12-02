@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.66:
+• Analizy overnight Fala AQ: Vertex index markers, Filter max seg length, Deflate @centroid, Centroid XY labels
+• Modelowanie CAD/MS Fala AQ (+4 → 184): Press box, Equipment shed, Deflate FP, Σ FP perimeter note
+• UI Analizy: VtxI · MaxSL · Defl · Cxy + MaxSL/Defl; Smoke MS 184
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AQ; ModelingSmoke CAD/MS 184/184
+
 Nowości w wersji 0.7.65:
 • Analizy overnight Fala AP: BBox diagonal ×, Filter min height, Inflate @centroid, Extent perimeter labels
 • Modelowanie CAD/MS Fala AP (+4 → 180): Grandstand, Locker room, Inflate FP, FP vertex count note

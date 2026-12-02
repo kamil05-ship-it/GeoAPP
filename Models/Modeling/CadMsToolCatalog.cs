@@ -227,7 +227,12 @@ public enum CadMsToolId
     GrandstandLite = 177,
     LockerRoomLite = 178,
     SolidInflateFootprint = 179,
-    SolidsFootprintVertexCountNote = 180
+    SolidsFootprintVertexCountNote = 180,
+    // Fala AQ
+    PressBoxLite = 181,
+    EquipmentShedLite = 182,
+    SolidDeflateFootprint = 183,
+    SolidsSumFootprintPerimeterNote = 184
 }
 
 public static class CadMsToolCatalog
@@ -415,7 +420,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.GrandstandLite, "Grandstand", "Revit/Civil", "trybuna / grandstand lite"),
         new(CadMsToolId.LockerRoomLite, "Locker room", "Civil/Revit", "szatnia lite"),
         new(CadMsToolId.SolidInflateFootprint, "Inflate FP", "AutoCAD", "nadmuch footprintu od centroidu"),
-        new(CadMsToolId.SolidsFootprintVertexCountNote, "FP vertex count note", "ACAD/Revit", "Σ wierzch. FP → Notes")
+        new(CadMsToolId.SolidsFootprintVertexCountNote, "FP vertex count note", "ACAD/Revit", "Σ wierzch. FP → Notes"),
+        new(CadMsToolId.PressBoxLite, "Press box", "Revit/Civil", "kabina prasowa lite"),
+        new(CadMsToolId.EquipmentShedLite, "Equipment shed", "Civil/Revit", "szopa sprzętowa lite"),
+        new(CadMsToolId.SolidDeflateFootprint, "Deflate FP", "AutoCAD", "ściśnięcie footprintu do centroidu"),
+        new(CadMsToolId.SolidsSumFootprintPerimeterNote, "Σ FP perimeter note", "ACAD/Revit", "ΣP footprint → Notes")
     ];
 
     public static int Count => All.Count;

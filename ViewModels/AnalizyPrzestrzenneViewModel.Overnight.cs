@@ -625,6 +625,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _inflateOwnCentroidM, value);
     }
 
+    private double _filterMaxSegmentLength = 100;
+    public double FilterMaxSegmentLength
+    {
+        get => _filterMaxSegmentLength;
+        set => SetProperty(ref _filterMaxSegmentLength, Math.Max(0, value));
+    }
+
+    private double _deflateOwnCentroidM = 0.5;
+    public double DeflateOwnCentroidM
+    {
+        get => _deflateOwnCentroidM;
+        set => SetProperty(ref _deflateOwnCentroidM, Math.Max(0, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -3028,6 +3042,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Extent perimeter labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightVertexIndexMarkers()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (vtx idx)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "VtxI", GeoprocessingOp.Buffer);
+            result.Name = "Vertex index markers";
+            var r = OvernightQgisService.VertexIndexMarkers(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Vertex index markers: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterMaxSegmentLength()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (max seg L)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MaxSL", GeoprocessingOp.Buffer);
+            result.Name = $"MaxSeg ≤ {FilterMaxSegmentLength:F1}";
+            var r = OvernightQgisService.FilterByMaxSegmentLength(
+                Document, InputLayer.Id, result.Id, FilterMaxSegmentLength);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter max segment length: {ex.Message}"; }
+    }
+
+    public void RunOvernightDeflateOwnCentroid()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (deflate @μ)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Defl", GeoprocessingOp.Union);
+            result.Name = $"Deflate @centroid Δ={DeflateOwnCentroidM:F2}";
+            var r = OvernightQgisService.DeflateFromOwnCentroid(
+                Document, InputLayer.Id, result.Id, DeflateOwnCentroidM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Deflate @centroid: {ex.Message}"; }
+    }
+
+    public void RunOvernightCentroidXyLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (centroid xy)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Cxy", GeoprocessingOp.Buffer);
+            result.Name = "Centroid XY labels";
+            var r = OvernightQgisService.CentroidCoordinateLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Centroid XY labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

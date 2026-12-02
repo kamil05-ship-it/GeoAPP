@@ -371,6 +371,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void OnMinH_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterMinExtentHeight();
     private void OnInfl_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightInflateOwnCentroid();
     private void OnExtP_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightExtentPerimeterLabels();
+    private void OnVtxI_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightVertexIndexMarkers();
+    private void OnMaxSL_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterMaxSegmentLength();
+    private void OnDefl_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightDeflateOwnCentroid();
+    private void OnCxy_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightCentroidXyLabels();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

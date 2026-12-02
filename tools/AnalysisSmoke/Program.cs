@@ -1781,4 +1781,21 @@ DrawingLayer onExtPOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExtP", 
 var onExtP = OvernightQgisService.ExtentPerimeterLabels(onDoc, onSketch.Id, onExtPOut.Id);
 Assert(onExtP.Entities.Count >= 1, "extent perimeter labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AP)");
+// Fala AQ
+DrawingLayer onVtxIOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnVtxI", GeoprocessingOp.Buffer);
+var onVtxI = OvernightQgisService.VertexIndexMarkers(onDoc, onSketch.Id, onVtxIOut.Id);
+Assert(onVtxI.Entities.Count >= 4, "vertex index markers");
+
+DrawingLayer onMaxSLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMaxSL", GeoprocessingOp.Buffer);
+var onMaxSL = OvernightQgisService.FilterByMaxSegmentLength(onDoc, onSketch.Id, onMaxSLOut.Id, 100);
+Assert(onMaxSL.Entities.Count >= 1, "filter max segment length");
+
+DrawingLayer onDeflOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnDefl", GeoprocessingOp.Union);
+var onDefl = OvernightQgisService.DeflateFromOwnCentroid(onDoc, onSketch.Id, onDeflOut.Id, 0.5);
+Assert(onDefl.Entities.Count >= 1, "deflate from own centroid");
+
+DrawingLayer onCxyOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCxy", GeoprocessingOp.Buffer);
+var onCxy = OvernightQgisService.CentroidCoordinateLabels(onDoc, onSketch.Id, onCxyOut.Id);
+Assert(onCxy.Entities.Count >= 1, "centroid coordinate labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AQ)");

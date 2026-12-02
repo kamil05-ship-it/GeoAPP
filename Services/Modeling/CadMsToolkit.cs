@@ -215,6 +215,10 @@ public static class CadMsToolkit
             CadMsToolId.LockerRoomLite => LockerRoomLite(cad),
             CadMsToolId.SolidInflateFootprint => SolidInflateFootprint(cad),
             CadMsToolId.SolidsFootprintVertexCountNote => SolidsFootprintVertexCountNote(cad),
+            CadMsToolId.PressBoxLite => PressBoxLite(cad),
+            CadMsToolId.EquipmentShedLite => EquipmentShedLite(cad),
+            CadMsToolId.SolidDeflateFootprint => SolidDeflateFootprint(cad),
+            CadMsToolId.SolidsSumFootprintPerimeterNote => SolidsSumFootprintPerimeterNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -3939,6 +3943,84 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[FpVtx] ΣV={sum} (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsFootprintVertexCountNote,
             $"FP vertex count: ΣV={sum} ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult PressBoxLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(5.0, 0), new(5.0, 3.0), new(0, 3.0) };
+        const double h = 3.5;
+        var box = new ExtraCadSolid
+        {
+            Name = "PressBox",
+            Kind = "press_box",
+            Footprint = fp,
+            BottomZ = 103,
+            TopZ = 103 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "PressBoxLite" }
+        };
+        cad.Solids.Add(box);
+        return Ok(CadMsToolId.PressBoxLite, $"Press box: V≈{box.VolumeM3:F3} m³.", box);
+    }
+
+    private static ToolResult EquipmentShedLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(4.5, 0), new(4.5, 4.0), new(0, 4.0) };
+        const double h = 2.6;
+        var shed = new ExtraCadSolid
+        {
+            Name = "EquipmentShed",
+            Kind = "equipment_shed",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "EquipmentShedLite" }
+        };
+        cad.Solids.Add(shed);
+        return Ok(CadMsToolId.EquipmentShedLite, $"Equipment shed: V≈{shed.VolumeM3:F3} m³.", shed);
+    }
+
+    private static ToolResult SolidDeflateFootprint(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double d = 0.2;
+        double cx = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.X);
+        double cy = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.Y);
+        src.Footprint = src.Footprint.Select(v =>
+        {
+            double dx = v.X - cx, dy = v.Y - cy;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-12) return v;
+            double newLen = Math.Max(0, len - d);
+            double s = newLen / len;
+            return new MapVertex(cx + dx * s, cy + dy * s);
+        }).ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidDeflateFootprint";
+        src.Attributes["d"] = d.ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidDeflateFootprint, $"Deflate FP Δ={d:F2}: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsSumFootprintPerimeterNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double sum = cad.Solids.Sum(s =>
+        {
+            if (s.Footprint.Count < 2) return 0;
+            double p = 0;
+            for (int i = 0; i + 1 < s.Footprint.Count; i++)
+                p += DrawingGeometry.Distance(s.Footprint[i], s.Footprint[i + 1]);
+            p += DrawingGeometry.Distance(s.Footprint[^1], s.Footprint[0]);
+            return p;
+        });
+        cad.Notes = (cad.Notes ?? "") + $"\n[ΣFpP] P={sum:F3} m (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsSumFootprintPerimeterNote,
+            $"Σ FP perimeter: P={sum:F3} m ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────
