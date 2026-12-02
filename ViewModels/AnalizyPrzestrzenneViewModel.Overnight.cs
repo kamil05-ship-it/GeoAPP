@@ -639,6 +639,13 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _deflateOwnCentroidM, Math.Max(0, value));
     }
 
+    private double _filterMinSegmentLength = 1.0;
+    public double FilterMinSegmentLength
+    {
+        get => _filterMinSegmentLength;
+        set => SetProperty(ref _filterMinSegmentLength, Math.Max(0, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -3096,6 +3103,59 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Centroid XY labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightFirstVertexMarkers()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (vtx0)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Vtx0", GeoprocessingOp.Buffer);
+            result.Name = "First vertex markers";
+            var r = OvernightQgisService.FirstVertexMarkers(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"First vertex markers: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterMinSegmentLength()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (min seg L)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MinSL", GeoprocessingOp.Buffer);
+            result.Name = $"MinSeg ≥ {FilterMinSegmentLength:F1}";
+            var r = OvernightQgisService.FilterByMinSegmentLength(
+                Document, InputLayer.Id, result.Id, FilterMinSegmentLength);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter min segment length: {ex.Message}"; }
+    }
+
+    public void RunOvernightRotate180OwnCentroid()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (rot 180 @μ)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "R180", GeoprocessingOp.Union);
+            result.Name = "Rotate 180° @centroid";
+            var r = OvernightQgisService.Rotate180AboutOwnCentroid(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Rotate 180° @centroid: {ex.Message}"; }
+    }
+
+    public void RunOvernightObjectCodeLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (object code)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "CodeL", GeoprocessingOp.Buffer);
+            result.Name = "Object code labels";
+            var r = OvernightQgisService.ObjectCodeLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Object code labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

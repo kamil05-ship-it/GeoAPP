@@ -1798,4 +1798,21 @@ DrawingLayer onCxyOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCxy", Ge
 var onCxy = OvernightQgisService.CentroidCoordinateLabels(onDoc, onSketch.Id, onCxyOut.Id);
 Assert(onCxy.Entities.Count >= 1, "centroid coordinate labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AQ)");
+// Fala AR
+DrawingLayer onVtx0Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnVtx0", GeoprocessingOp.Buffer);
+var onVtx0 = OvernightQgisService.FirstVertexMarkers(onDoc, onSketch.Id, onVtx0Out.Id);
+Assert(onVtx0.Entities.Count >= 1, "first vertex markers");
+
+DrawingLayer onMinSLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMinSL", GeoprocessingOp.Buffer);
+var onMinSL = OvernightQgisService.FilterByMinSegmentLength(onDoc, onSketch.Id, onMinSLOut.Id, 1.0);
+Assert(onMinSL.Entities.Count >= 1, "filter min segment length");
+
+DrawingLayer onR180Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnR180", GeoprocessingOp.Union);
+var onR180 = OvernightQgisService.Rotate180AboutOwnCentroid(onDoc, onSketch.Id, onR180Out.Id);
+Assert(onR180.Entities.Count >= 1, "rotate 180 about own centroid");
+
+DrawingLayer onCodeLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCodeL", GeoprocessingOp.Buffer);
+var onCodeL = OvernightQgisService.ObjectCodeLabels(onDoc, onSketch.Id, onCodeLOut.Id);
+Assert(onCodeL.Entities.Count >= 1, "object code labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AR)");

@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.67:
+• Analizy overnight Fala AR: First vertex markers, Filter min seg length, Rotate 180° @centroid, Object code labels
+• Modelowanie CAD/MS Fala AR (+4 → 188): Scoreboard, Dugout, Rotate FP 180°, Max FP area note
+• UI Analizy: Vtx0 · MinSL · R180 · CodeL + MinSL; Smoke MS 188
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AR; ModelingSmoke CAD/MS 188/188
+
 Nowości w wersji 0.7.66:
 • Analizy overnight Fala AQ: Vertex index markers, Filter max seg length, Deflate @centroid, Centroid XY labels
 • Modelowanie CAD/MS Fala AQ (+4 → 184): Press box, Equipment shed, Deflate FP, Σ FP perimeter note

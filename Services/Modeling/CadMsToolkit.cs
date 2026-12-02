@@ -219,6 +219,10 @@ public static class CadMsToolkit
             CadMsToolId.EquipmentShedLite => EquipmentShedLite(cad),
             CadMsToolId.SolidDeflateFootprint => SolidDeflateFootprint(cad),
             CadMsToolId.SolidsSumFootprintPerimeterNote => SolidsSumFootprintPerimeterNote(cad),
+            CadMsToolId.ScoreboardLite => ScoreboardLite(cad),
+            CadMsToolId.DugoutLite => DugoutLite(cad),
+            CadMsToolId.SolidRotateFootprint180 => SolidRotateFootprint180(cad),
+            CadMsToolId.SolidsMaxFootprintAreaNote => SolidsMaxFootprintAreaNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -4021,6 +4025,70 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[ΣFpP] P={sum:F3} m (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsSumFootprintPerimeterNote,
             $"Σ FP perimeter: P={sum:F3} m ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult ScoreboardLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(6.0, 0), new(6.0, 1.2), new(0, 1.2) };
+        const double h = 4.0;
+        var board = new ExtraCadSolid
+        {
+            Name = "Scoreboard",
+            Kind = "scoreboard",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "ScoreboardLite" }
+        };
+        cad.Solids.Add(board);
+        return Ok(CadMsToolId.ScoreboardLite, $"Scoreboard: V≈{board.VolumeM3:F3} m³.", board);
+    }
+
+    private static ToolResult DugoutLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(10.0, 0), new(10.0, 2.5), new(0, 2.5) };
+        const double h = 2.2;
+        var dug = new ExtraCadSolid
+        {
+            Name = "Dugout",
+            Kind = "dugout",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "DugoutLite" }
+        };
+        cad.Solids.Add(dug);
+        return Ok(CadMsToolId.DugoutLite, $"Dugout: V≈{dug.VolumeM3:F3} m³.", dug);
+    }
+
+    private static ToolResult SolidRotateFootprint180(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        double cx = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.X);
+        double cy = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.Y);
+        src.Footprint = src.Footprint.Select(v => new MapVertex(2 * cx - v.X, 2 * cy - v.Y)).ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidRotateFootprint180";
+        return Ok(CadMsToolId.SolidRotateFootprint180, $"Rotate FP 180°: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsMaxFootprintAreaNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid? max = cad.Solids
+            .OrderByDescending(s => Math.Abs(DrawingGeometry.PolygonArea(s.Footprint)))
+            .FirstOrDefault();
+        string name = max?.Name ?? "?";
+        double a = max is null ? 0 : Math.Abs(DrawingGeometry.PolygonArea(max.Footprint));
+        cad.Notes = (cad.Notes ?? "") + $"\n[MaxFpA] {name}={a:F3} m² (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsMaxFootprintAreaNote,
+            $"Max FP area: „{name}” A={a:F3} m² ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

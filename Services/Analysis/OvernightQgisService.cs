@@ -8263,6 +8263,153 @@ public static class OvernightQgisService
                 : $"Centroid XY labels: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala AR: 178–181 ───────────────────────────────────────────────────
+
+    public static ToolboxResult FirstVertexMarkers(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            var pt = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [src.Vertices[0].Clone()],
+                Text = src.Text ?? src.Kind.ToString(),
+                ObjectCode = "VTX0",
+                Attributes = { ["analysis"] = "FirstVertexMarkers" }
+            };
+            entities.Add(pt);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FirstVertexMarkers",
+                Name = pt.Text,
+                Value = "0",
+                Unit = "idx",
+                EntityId = pt.Id,
+                NumericValue = 0
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"First vertex markers: brak obiektów na „{sourceName}”."
+                : $"First vertex markers: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByMinSegmentLength(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double minSegLenM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double minL = Math.Max(0, minSegLenM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 2))
+        {
+            double minSeg = double.PositiveInfinity;
+            for (int i = 0; i + 1 < src.Vertices.Count; i++)
+                minSeg = Math.Min(minSeg, Dist(src.Vertices[i], src.Vertices[i + 1]));
+            if (double.IsInfinity(minSeg) || minSeg < minL) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByMinSegmentLength";
+            clone.Attributes["minSeg"] = minSeg.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByMinSegmentLength",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = minSeg.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = minSeg
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter minSeg≥{minL:F1}: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult Rotate180AboutOwnCentroid(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v => new MapVertex(2 * cx - v.X, 2 * cy - v.Y)).ToList();
+            clone.Attributes["analysis"] = "Rotate180AboutOwnCentroid";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "Rotate180AboutOwnCentroid",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = "180",
+                Unit = "°",
+                EntityId = clone.Id,
+                NumericValue = 180
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Rotate 180° @centroid: brak obiektów na „{sourceName}”."
+                : $"Rotate 180° @centroid: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult ObjectCodeLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            string code = string.IsNullOrWhiteSpace(src.ObjectCode) ? "—" : src.ObjectCode;
+            var label = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex(cx, cy)],
+                Text = code,
+                ObjectCode = "CODE_LBL",
+                Attributes =
+                {
+                    ["analysis"] = "ObjectCodeLabels",
+                    ["code"] = code
+                }
+            };
+            entities.Add(label);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ObjectCodeLabels",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = code,
+                Unit = "",
+                EntityId = label.Id,
+                NumericValue = 0
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Object code labels: brak obiektów na „{sourceName}”."
+                : $"Object code labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 
