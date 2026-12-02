@@ -1526,4 +1526,21 @@ DrawingLayer onBCircOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBCirc"
 var onBCirc = OvernightQgisService.BoundingCircles(onDoc, onSketch.Id, onBCircOut.Id);
 Assert(onBCirc.Entities.Count >= 1, "bounding circles");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z+AA)");
+// Fala AB
+DrawingLayer onBisOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBis", GeoprocessingOp.Buffer);
+var onBis = OvernightQgisService.BisectorRays(onDoc, onSketch.Id, onBisOut.Id, 2);
+Assert(onBis.Entities.Count >= 1, "bisector rays");
+
+DrawingLayer onMaxAOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMaxA", GeoprocessingOp.Buffer);
+var onMaxA = OvernightQgisService.FilterByMaxArea(onDoc, onSketch.Id, onMaxAOut.Id, 1e9);
+Assert(onMaxA.Entities.Count >= 1, "filter max area");
+
+DrawingLayer onFlipXOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnFlipX", GeoprocessingOp.Union);
+var onFlipX = OvernightQgisService.FlipXAboutZero(onDoc, onSketch.Id, onFlipXOut.Id);
+Assert(onFlipX.Entities.Count >= 1, "flip X");
+
+DrawingLayer onAspLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAspL", GeoprocessingOp.Buffer);
+var onAspL = OvernightQgisService.AspectRatioLabels(onDoc, onSketch.Id, onAspLOut.Id);
+Assert(onAspL.Entities.Count >= 1, "aspect ratio labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z+AA+AB)");

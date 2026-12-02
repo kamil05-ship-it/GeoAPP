@@ -1524,6 +1524,34 @@
                                         <TextBlock Text="BCirc" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBisect_Click" ToolTip.Tip="Promienie dwusiecznych kątów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="∠→" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Bis" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMaxA_Click" ToolTip.Tip="Filtr max area (m²)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="A≤" FontSize="14" HorizontalAlignment="Center" Foreground="#FFAB91"/>
+                                        <TextBlock Text="MaxA" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnFlipX_Click" ToolTip.Tip="Odbij X względem 0">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="X↔" FontSize="14" HorizontalAlignment="Center" Foreground="#81D4FA"/>
+                                        <TextBlock Text="FlipX" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnAspect_Click" ToolTip.Tip="Etykiety W/H (aspect)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="W/H" FontSize="12" HorizontalAlignment="Center" Foreground="#FFF59D"/>
+                                        <TextBlock Text="Asp" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1743,10 +1771,16 @@
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="Code" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <TextBox Width="96" Text="{Binding OvernightObjectCodeFilter}" FontSize="10"/>
+                                        <TextBlock Text="Bis" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e4" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding BisectorRayLenM}"/>
+                                        <TextBlock Text="MaxA" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="64" Minimum="0" Maximum="1e9" Increment="10"
+                                                       FormatString="0.#" Value="{Binding FilterMaxAreaM2}"/>
                                     </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z+AA" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z+AA+AB" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

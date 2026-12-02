@@ -429,6 +429,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _overnightObjectCodeFilter, value ?? "");
     }
 
+    private double _bisectorRayLenM = 2;
+    public double BisectorRayLenM
+    {
+        get => _bisectorRayLenM;
+        set => SetProperty(ref _bisectorRayLenM, Math.Max(0.01, value));
+    }
+
+    private double _filterMaxAreaM2 = 1e6;
+    public double FilterMaxAreaM2
+    {
+        get => _filterMaxAreaM2;
+        set => SetProperty(ref _filterMaxAreaM2, Math.Max(0, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -2024,6 +2038,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Bounding circles: {ex.Message}"; }
+    }
+
+    public void RunOvernightBisectorRays()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (bisector rays)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Bisect", GeoprocessingOp.Buffer);
+            result.Name = "Bisector rays";
+            var r = OvernightQgisService.BisectorRays(
+                Document, InputLayer.Id, result.Id, BisectorRayLenM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Bisector rays: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterMaxArea()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (max area)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MaxArea", GeoprocessingOp.Buffer);
+            result.Name = $"Area ≤ {FilterMaxAreaM2:F0} m²";
+            var r = OvernightQgisService.FilterByMaxArea(
+                Document, InputLayer.Id, result.Id, FilterMaxAreaM2);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter max area: {ex.Message}"; }
+    }
+
+    public void RunOvernightFlipX()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (flip X)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "FlipX", GeoprocessingOp.Union);
+            result.Name = "Flip X about 0";
+            var r = OvernightQgisService.FlipXAboutZero(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Flip X: {ex.Message}"; }
+    }
+
+    public void RunOvernightAspectRatioLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (aspect labels)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Aspect", GeoprocessingOp.Buffer);
+            result.Name = "Aspect ratio labels";
+            var r = OvernightQgisService.AspectRatioLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Aspect ratio labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

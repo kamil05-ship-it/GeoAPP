@@ -152,7 +152,12 @@ public enum CadMsToolId
     AccessRampLite = 117,
     GuardBoothLite = 118,
     SolidNudgeXY = 119,
-    SolidsVolumeHistogramNote = 120
+    SolidsVolumeHistogramNote = 120,
+    // Fala AB
+    AwningLite = 121,
+    BarrierGateLite = 122,
+    SolidMirrorAboutY = 123,
+    SolidsKindCountNote = 124
 }
 
 public static class CadMsToolCatalog
@@ -280,7 +285,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.AccessRampLite, "Access ramp", "Revit/Civil", "rampa dostępowa lite"),
         new(CadMsToolId.GuardBoothLite, "Guard booth", "Revit/Civil", "budka ochroniarza lite"),
         new(CadMsToolId.SolidNudgeXY, "Nudge XY solid", "AutoCAD", "lekki przesuw XY bryły"),
-        new(CadMsToolId.SolidsVolumeHistogramNote, "Volume hist note", "ACAD/Revit", "histogram V do Notes")
+        new(CadMsToolId.SolidsVolumeHistogramNote, "Volume hist note", "ACAD/Revit", "histogram V do Notes"),
+        new(CadMsToolId.AwningLite, "Awning", "Revit", "markiza / awning lite"),
+        new(CadMsToolId.BarrierGateLite, "Barrier gate", "Civil/MS", "szlaban / barrier gate lite"),
+        new(CadMsToolId.SolidMirrorAboutY, "Mirror about Y", "AutoCAD", "odbij footprint względem Y"),
+        new(CadMsToolId.SolidsKindCountNote, "Kind count note", "ACAD/Revit", "licznik kind → Notes")
     ];
 
     public static int Count => All.Count;

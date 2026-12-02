@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.51:
+• Analizy overnight Fala AB: Bisector rays, Filter max area, Flip X, Aspect ratio labels
+• Modelowanie CAD/MS Fala AB (+4 → 124): Awning, Barrier gate, Mirror about Y, Kind count note
+• UI Analizy: Bis · MaxA · FlipX · Asp + Bis/MaxA; Smoke MS 124
+• Smoke: AnalysisSmoke OVERNIGHT A–Z+AA+AB; ModelingSmoke CAD/MS 124/124
+
 Nowości w wersji 0.7.50:
 • Analizy overnight Fala AA: Arrow heads, Filter ObjectCode, Flip Y, Bounding circles
 • Modelowanie CAD/MS Fala AA (+4 → 120): Access ramp, Guard booth, Nudge XY, Volume hist note

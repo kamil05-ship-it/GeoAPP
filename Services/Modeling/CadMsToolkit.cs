@@ -155,6 +155,10 @@ public static class CadMsToolkit
             CadMsToolId.GuardBoothLite => GuardBoothLite(cad),
             CadMsToolId.SolidNudgeXY => SolidNudgeXY(cad),
             CadMsToolId.SolidsVolumeHistogramNote => SolidsVolumeHistogramNote(cad),
+            CadMsToolId.AwningLite => AwningLite(cad),
+            CadMsToolId.BarrierGateLite => BarrierGateLite(cad),
+            CadMsToolId.SolidMirrorAboutY => SolidMirrorAboutY(cad),
+            CadMsToolId.SolidsKindCountNote => SolidsKindCountNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -2918,6 +2922,68 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + "\n[VolHist] " + hist;
         return Ok(CadMsToolId.SolidsVolumeHistogramNote,
             $"Volume hist: {cad.Solids.Count} brył — {hist}.");
+    }
+
+    private static ToolResult AwningLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(4.0, 0), new(4.0, 1.2), new(0, 1.2) };
+        const double h = 0.12;
+        var awning = new ExtraCadSolid
+        {
+            Name = "Awning",
+            Kind = "awning",
+            Footprint = fp,
+            BottomZ = 102.4,
+            TopZ = 102.4 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "AwningLite" }
+        };
+        cad.Solids.Add(awning);
+        return Ok(CadMsToolId.AwningLite, $"Awning: V≈{awning.VolumeM3:F3} m³.", awning);
+    }
+
+    private static ToolResult BarrierGateLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(5.0, 0), new(5.0, 0.25), new(0, 0.25) };
+        const double h = 0.2;
+        var gate = new ExtraCadSolid
+        {
+            Name = "BarrierGate",
+            Kind = "barrier_gate",
+            Footprint = fp,
+            BottomZ = 100.8,
+            TopZ = 100.8 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "BarrierGateLite" }
+        };
+        cad.Solids.Add(gate);
+        return Ok(CadMsToolId.BarrierGateLite, $"Barrier gate: V≈{gate.VolumeM3:F3} m³.", gate);
+    }
+
+    private static ToolResult SolidMirrorAboutY(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        double cy = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.Y);
+        src.Footprint = src.Footprint.Select(v => new MapVertex(v.X, 2 * cy - v.Y)).ToList();
+        src.Attributes["cadms"] = "SolidMirrorAboutY";
+        src.Attributes["cy"] = cy.ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidMirrorAboutY, $"Mirror about Y @ cy={cy:F2}: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsKindCountNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var groups = cad.Solids
+            .GroupBy(s => string.IsNullOrWhiteSpace(s.Kind) ? "?" : s.Kind)
+            .OrderBy(g => g.Key)
+            .Select(g => $"{g.Key}={g.Count()}");
+        string note = string.Join("; ", groups);
+        cad.Notes = (cad.Notes ?? "") + "\n[KindCount] " + note;
+        return Ok(CadMsToolId.SolidsKindCountNote,
+            $"Kind count: {cad.Solids.Count} brył — {note}.");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

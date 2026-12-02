@@ -5710,6 +5710,170 @@ public static class OvernightQgisService
                 : $"Bounding circles: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala AB: 114–117 ───────────────────────────────────────────────────
+
+    public static ToolboxResult BisectorRays(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double rayLenM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double rl = Math.Max(0.01, rayLenM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 3))
+        {
+            for (int i = 1; i + 1 < src.Vertices.Count; i++)
+            {
+                MapVertex a = src.Vertices[i - 1], b = src.Vertices[i], c = src.Vertices[i + 1];
+                double dx1 = a.X - b.X, dy1 = a.Y - b.Y;
+                double dx2 = c.X - b.X, dy2 = c.Y - b.Y;
+                double l1 = Math.Sqrt(dx1 * dx1 + dy1 * dy1);
+                double l2 = Math.Sqrt(dx2 * dx2 + dy2 * dy2);
+                if (l1 < 1e-12 || l2 < 1e-12) continue;
+                dx1 /= l1; dy1 /= l1;
+                dx2 /= l2; dy2 /= l2;
+                double bx = dx1 + dx2, by = dy1 + dy2;
+                double bl = Math.Sqrt(bx * bx + by * by);
+                if (bl < 1e-12) continue;
+                bx /= bl; by /= bl;
+                var tip = new MapVertex(b.X + bx * rl, b.Y + by * rl);
+                var ray = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Line,
+                    Vertices = [b.Clone(), tip],
+                    Text = src.Text ?? src.Kind.ToString(),
+                    ObjectCode = "BISECT",
+                    Attributes = { ["analysis"] = "BisectorRays", ["vi"] = i.ToString(Inv) }
+                };
+                entities.Add(ray);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "BisectorRays",
+                    Name = $"{ray.Text}@{i}",
+                    Value = rl.ToString("F3", Inv),
+                    Unit = "m",
+                    EntityId = ray.Id,
+                    NumericValue = rl
+                });
+            }
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Bisector rays: brak wierzchołków kątowych na „{sourceName}”."
+                : $"Bisector rays: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByMaxArea(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double maxAreaM2)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double maxA = Math.Max(0, maxAreaM2);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 3))
+        {
+            double area = Math.Abs(DrawingGeometry.PolygonArea(src.Vertices));
+            if (area > maxA) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByMaxArea";
+            clone.Attributes["area_m2"] = area.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByMaxArea",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = area.ToString("F3", Inv),
+                Unit = "m²",
+                EntityId = clone.Id,
+                NumericValue = area
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter area≤{maxA:F2} m²: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult FlipXAboutZero(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v => new MapVertex(-v.X, v.Y)).ToList();
+            clone.Attributes["analysis"] = "FlipXAboutZero";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FlipXAboutZero",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = clone.Vertices.Count.ToString(Inv),
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = clone.Vertices.Count
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Flip X: brak obiektów na „{sourceName}”."
+                : $"Flip X about 0: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult AspectRatioLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double minX = src.Vertices.Min(v => v.X), maxX = src.Vertices.Max(v => v.X);
+            double minY = src.Vertices.Min(v => v.Y), maxY = src.Vertices.Max(v => v.Y);
+            double w = Math.Max(1e-12, maxX - minX);
+            double h = Math.Max(1e-12, maxY - minY);
+            double ratio = w / h;
+            var label = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex((minX + maxX) * 0.5, (minY + maxY) * 0.5)],
+                Text = $"W/H={ratio:F2}",
+                ObjectCode = "ASPECT",
+                Attributes =
+                {
+                    ["analysis"] = "AspectRatioLabels",
+                    ["w_m"] = w.ToString("F3", Inv),
+                    ["h_m"] = h.ToString("F3", Inv),
+                    ["ratio"] = ratio.ToString("F3", Inv)
+                }
+            };
+            entities.Add(label);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "AspectRatioLabels",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = ratio.ToString("F3", Inv),
+                Unit = "W/H",
+                EntityId = label.Id,
+                NumericValue = ratio
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Aspect ratio labels: brak obiektów na „{sourceName}”."
+                : $"Aspect ratio labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 
