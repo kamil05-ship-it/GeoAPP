@@ -335,6 +335,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void OnEvenV_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterEvenVertices();
     private void OnYeqX_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightReflectYeqX();
     private void OnBbA_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightBboxAreaLabels();
+    private void OnDual_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightDualOffsets();
+    private void OnOpen_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterOpenRings();
+    private void OnNDiag_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightNormalizeDiagonal();
+    private void OnMeanC_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightLayerMeanCentroid();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

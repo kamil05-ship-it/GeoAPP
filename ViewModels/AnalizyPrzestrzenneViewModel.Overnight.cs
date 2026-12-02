@@ -499,6 +499,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _filletChordCutM, Math.Max(0.01, value));
     }
 
+    private double _dualOffsetM = 1;
+    public double DualOffsetM
+    {
+        get => _dualOffsetM;
+        set => SetProperty(ref _dualOffsetM, Math.Max(0.01, value));
+    }
+
+    private double _openRingTolM = 0.01;
+    public double OpenRingTolM
+    {
+        get => _openRingTolM;
+        set => SetProperty(ref _openRingTolM, Math.Max(1e-9, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -2416,6 +2430,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"BBox area labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightDualOffsets()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (dual offsets)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "DualOff", GeoprocessingOp.Buffer);
+            result.Name = $"Dual offsets ±{DualOffsetM:F2}";
+            var r = OvernightQgisService.DualSideOffsets(
+                Document, InputLayer.Id, result.Id, DualOffsetM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Dual offsets: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterOpenRings()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (open rings)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Open", GeoprocessingOp.Buffer);
+            result.Name = "Open rings only";
+            var r = OvernightQgisService.FilterOpenRingsOnly(
+                Document, InputLayer.Id, result.Id, OpenRingTolM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter open rings: {ex.Message}"; }
+    }
+
+    public void RunOvernightNormalizeDiagonal()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (norm diag)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "NormDiag", GeoprocessingOp.Union);
+            result.Name = "Normalize by diagonal";
+            var r = OvernightQgisService.NormalizeByDiagonal(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Normalize diagonal: {ex.Message}"; }
+    }
+
+    public void RunOvernightLayerMeanCentroid()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (mean centroid)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MeanC", GeoprocessingOp.Buffer);
+            result.Name = "Layer mean centroid";
+            var r = OvernightQgisService.LayerMeanCentroidLabel(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Layer mean centroid: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

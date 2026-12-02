@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.57:
+• Analizy overnight Fala AH: Dual offsets, Filter open rings, Normalize by diagonal, Layer mean centroid
+• Modelowanie CAD/MS Fala AH (+4 → 148): Gazebo, Pergola, Mirror about X, Sum height note
+• UI Analizy: Dual · Open · NDiag · MeanC + Dual/OpTol; Smoke MS 148
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AH; ModelingSmoke CAD/MS 148/148
+
 Nowości w wersji 0.7.56:
 • Analizy overnight Fala AG: Fillet chords, Filter even vertices, Reflect y=x, BBox area labels
 • Modelowanie CAD/MS Fala AG (+4 → 144): Bike shelter, Smoking shelter, Shear FP X, Solids count note

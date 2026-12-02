@@ -179,6 +179,10 @@ public static class CadMsToolkit
             CadMsToolId.SmokingShelterLite => SmokingShelterLite(cad),
             CadMsToolId.SolidShearFootprintX => SolidShearFootprintX(cad),
             CadMsToolId.SolidsCountNote => SolidsCountNote(cad),
+            CadMsToolId.GazeboLite => GazeboLite(cad),
+            CadMsToolId.PergolaLite => PergolaLite(cad),
+            CadMsToolId.SolidMirrorAboutX => SolidMirrorAboutX(cad),
+            CadMsToolId.SolidsSumHeightNote => SolidsSumHeightNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -3315,6 +3319,64 @@ public static class CadMsToolkit
         int n = cad.Solids.Count;
         cad.Notes = (cad.Notes ?? "") + $"\n[SolidsN] n={n}";
         return Ok(CadMsToolId.SolidsCountNote, $"Solids count: n={n}.");
+    }
+
+    private static ToolResult GazeboLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(3.5, 0), new(3.5, 3.5), new(0, 3.5) };
+        const double h = 3.0;
+        var gazebo = new ExtraCadSolid
+        {
+            Name = "Gazebo",
+            Kind = "gazebo",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "GazeboLite" }
+        };
+        cad.Solids.Add(gazebo);
+        return Ok(CadMsToolId.GazeboLite, $"Gazebo: V≈{gazebo.VolumeM3:F3} m³.", gazebo);
+    }
+
+    private static ToolResult PergolaLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(5.0, 0), new(5.0, 3.0), new(0, 3.0) };
+        const double h = 2.6;
+        var pergola = new ExtraCadSolid
+        {
+            Name = "Pergola",
+            Kind = "pergola",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "PergolaLite" }
+        };
+        cad.Solids.Add(pergola);
+        return Ok(CadMsToolId.PergolaLite, $"Pergola: V≈{pergola.VolumeM3:F3} m³.", pergola);
+    }
+
+    private static ToolResult SolidMirrorAboutX(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        double cx = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.X);
+        src.Footprint = src.Footprint.Select(v => new MapVertex(2 * cx - v.X, v.Y)).ToList();
+        src.Attributes["cadms"] = "SolidMirrorAboutX";
+        src.Attributes["cx"] = cx.ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidMirrorAboutX, $"Mirror about X @ cx={cx:F2}: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsSumHeightNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double sumH = cad.Solids.Sum(s => Math.Max(0, s.TopZ - s.BottomZ));
+        cad.Notes = (cad.Notes ?? "") + $"\n[SumH] ΣH={sumH:F3} m (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsSumHeightNote,
+            $"Sum height: ΣH={sumH:F3} m ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

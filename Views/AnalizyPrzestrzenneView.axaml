@@ -1692,6 +1692,34 @@
                                         <TextBlock Text="BbA" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnDual_Click" ToolTip.Tip="Offset ± obu stron linii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="∥±" FontSize="14" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Dual" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnOpen_Click" ToolTip.Tip="Tylko otwarte pierścienie">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="∪" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="Open" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnNDiag_Click" ToolTip.Tip="Normalizuj po przekątnej bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="/1" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="NDiag" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMeanC_Click" ToolTip.Tip="Średni centroid warstwy">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="μ" FontSize="14" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="MeanC" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1948,9 +1976,17 @@
                                         <NumericUpDown Width="56" Minimum="0.01" Maximum="1e4" Increment="0.1"
                                                        FormatString="0.##" Value="{Binding FilletChordCutM}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Dual" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e4" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding DualOffsetM}"/>
+                                        <TextBlock Text="OpTol" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="1e-9" Maximum="100" Increment="0.01"
+                                                       FormatString="0.###" Value="{Binding OpenRingTolM}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AG" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AH" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

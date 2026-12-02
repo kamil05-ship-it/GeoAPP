@@ -6667,6 +6667,173 @@ public static class OvernightQgisService
                 : $"BBox area labels: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala AH: 138–141 ───────────────────────────────────────────────────
+
+    public static ToolboxResult DualSideOffsets(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double offsetM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double off = Math.Max(0.01, offsetM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 2))
+        {
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var verts = new List<MapVertex>();
+                for (int i = 0; i + 1 < src.Vertices.Count; i++)
+                {
+                    MapVertex a = src.Vertices[i], b = src.Vertices[i + 1];
+                    double dx = b.X - a.X, dy = b.Y - a.Y;
+                    double len = Math.Sqrt(dx * dx + dy * dy);
+                    if (len < 1e-12) continue;
+                    dx /= len; dy /= len;
+                    double px = -dy * side * off, py = dx * side * off;
+                    if (verts.Count == 0)
+                        verts.Add(new MapVertex(a.X + px, a.Y + py));
+                    verts.Add(new MapVertex(b.X + px, b.Y + py));
+                }
+                if (verts.Count < 2) continue;
+                var clone = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Polyline,
+                    Vertices = verts,
+                    Text = src.Text ?? src.Kind.ToString(),
+                    ObjectCode = "DUALOFF",
+                    Attributes =
+                    {
+                        ["analysis"] = "DualSideOffsets",
+                        ["side"] = side.ToString(Inv),
+                        ["off_m"] = off.ToString("F3", Inv)
+                    }
+                };
+                entities.Add(clone);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "DualSideOffsets",
+                    Name = $"{clone.Text}:{(side < 0 ? "L" : "R")}",
+                    Value = off.ToString("F3", Inv),
+                    Unit = "m",
+                    EntityId = clone.Id,
+                    NumericValue = off * side
+                });
+            }
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Dual offsets: brak linii na „{sourceName}”."
+                : $"Dual offsets ±{off:F2} m: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterOpenRingsOnly(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double closeTolM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double tol = Math.Max(1e-9, closeTolM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 2))
+        {
+            bool closed = src.Vertices.Count >= 3 && Dist(src.Vertices[0], src.Vertices[^1]) <= tol;
+            if (closed) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterOpenRingsOnly";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterOpenRingsOnly",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = src.Vertices.Count.ToString(Inv),
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = src.Vertices.Count
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter open rings: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult NormalizeByDiagonal(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double minX = src.Vertices.Min(v => v.X), maxX = src.Vertices.Max(v => v.X);
+            double minY = src.Vertices.Min(v => v.Y), maxY = src.Vertices.Max(v => v.Y);
+            double diag = Math.Sqrt((maxX - minX) * (maxX - minX) + (maxY - minY) * (maxY - minY));
+            if (diag < 1e-12) diag = 1;
+            double cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5;
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v => new MapVertex((v.X - cx) / diag, (v.Y - cy) / diag)).ToList();
+            clone.Attributes["analysis"] = "NormalizeByDiagonal";
+            clone.Attributes["diag_m"] = diag.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "NormalizeByDiagonal",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = diag.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = diag
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Normalize by diagonal: brak obiektów na „{sourceName}”."
+                : $"Normalize by diagonal: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult LayerMeanCentroidLabel(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var pts = document.Entities
+            .Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0)
+            .Select(e => new MapVertex(e.Vertices.Average(v => v.X), e.Vertices.Average(v => v.Y)))
+            .ToList();
+        if (pts.Count == 0)
+            return new ToolboxResult([], [], $"Layer mean centroid: brak obiektów na „{sourceName}”.");
+
+        double cx = pts.Average(p => p.X), cy = pts.Average(p => p.Y);
+        var label = new DrawingEntity
+        {
+            LayerId = resultLayerId,
+            Kind = DrawingEntityKind.Point,
+            Vertices = [new MapVertex(cx, cy)],
+            Text = $"μ n={pts.Count}",
+            ObjectCode = "MEANC",
+            Attributes =
+            {
+                ["analysis"] = "LayerMeanCentroidLabel",
+                ["n"] = pts.Count.ToString(Inv)
+            }
+        };
+        var row = new AnalysisResultRow
+        {
+            Category = "LayerMeanCentroidLabel",
+            Name = sourceName,
+            Value = $"{cx:F3},{cy:F3}",
+            Unit = "m",
+            EntityId = label.Id,
+            NumericValue = pts.Count
+        };
+        return new ToolboxResult([label], [row],
+            $"Layer mean centroid: n={pts.Count} @ ({cx:F2},{cy:F2}) „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

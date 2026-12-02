@@ -1628,4 +1628,21 @@ DrawingLayer onBbAOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbA", Ge
 var onBbA = OvernightQgisService.BoundingBoxAreaLabels(onDoc, onSketch.Id, onBbAOut.Id);
 Assert(onBbA.Entities.Count >= 1, "bbox area labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AG)");
+// Fala AH
+DrawingLayer onDualOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnDual", GeoprocessingOp.Buffer);
+var onDual = OvernightQgisService.DualSideOffsets(onDoc, onSketch.Id, onDualOut.Id, 1);
+Assert(onDual.Entities.Count >= 2, "dual side offsets");
+
+DrawingLayer onOpenOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnOpen", GeoprocessingOp.Buffer);
+var onOpen = OvernightQgisService.FilterOpenRingsOnly(onDoc, onSketch.Id, onOpenOut.Id, 0.01);
+Assert(onOpen.Entities.Count >= 1, "filter open rings");
+
+DrawingLayer onNDiagOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnNDiag", GeoprocessingOp.Union);
+var onNDiag = OvernightQgisService.NormalizeByDiagonal(onDoc, onSketch.Id, onNDiagOut.Id);
+Assert(onNDiag.Entities.Count >= 1, "normalize by diagonal");
+
+DrawingLayer onMeanCOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMeanC", GeoprocessingOp.Buffer);
+var onMeanC = OvernightQgisService.LayerMeanCentroidLabel(onDoc, onSketch.Id, onMeanCOut.Id);
+Assert(onMeanC.Entities.Count == 1, "layer mean centroid");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AH)");
