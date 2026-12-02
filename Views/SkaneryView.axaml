@@ -396,6 +396,13 @@
                                                    Increment="8" FormatString="0" Height="28"
                                                    Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                                 </StackPanel>
+                                <StackPanel Spacing="2" Width="64">
+                                    <TextBlock Text="Głęb." Foreground="Gray" FontSize="10"/>
+                                    <NumericUpDown Value="{Binding TrainMaxDepth}" Minimum="1" Maximum="16"
+                                                   Increment="1" FormatString="0" Height="28"
+                                                   Background="#1E1E1E" Foreground="White" BorderBrush="#333333"
+                                                   ToolTip.Tip="Max głębokość drzew RF (1=stumpy, 6–8 typowo)"/>
+                                </StackPanel>
                                 <StackPanel Spacing="2" Width="88">
                                     <TextBlock Text="Max próbek" Foreground="Gray" FontSize="10"/>
                                     <NumericUpDown Value="{Binding TrainMaxSamples}" Minimum="500" Maximum="500000"

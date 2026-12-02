@@ -57,6 +57,7 @@ public readonly record struct ClassificationFeatures(
 /// <summary>
 /// Lekki ensemble drzew decyzyjnych (bez ML.NET) — trenowalny na oznaczonych LAZ użytkownika.
 /// Inspiracja: Random Forest na cechach geometrycznych (CloudCompare / Weinmann) — własna implementacja C#.
+/// v0.7.78+: głębokie drzewa (nie tylko stumpy), kompatybilne wstecz z modelami stump-only.
 /// </summary>
 public sealed class ClassificationModel
 {
@@ -67,9 +68,11 @@ public sealed class ClassificationModel
     public double ValidationAccuracy { get; set; }
     /// <summary>4 = klasyczne cechy; 7 = +planarity/linearity/scattering.</summary>
     public int FeatureCount { get; set; } = ClassificationFeatures.ClassicCount;
+    public int MaxDepth { get; set; }
     public string Notes { get; set; } = "";
     public Dictionary<string, int> ClassHistogram { get; set; } = new();
-    public List<DecisionStump> Trees { get; set; } = new();
+    public Dictionary<string, double> PerClassF1 { get; set; } = new();
+    public List<DecisionTreeNode> Trees { get; set; } = new();
 
     public bool UsesGeometricFeatures => FeatureCount > ClassificationFeatures.ClassicCount;
 
@@ -109,15 +112,11 @@ public sealed class ClassificationModel
         TrainAccuracy = TrainAccuracy,
         ValidationAccuracy = ValidationAccuracy,
         FeatureCount = FeatureCount,
+        MaxDepth = MaxDepth,
         Notes = Notes,
         ClassHistogram = ClassHistogram,
-        Trees = Trees.Select(t => new StumpDto
-        {
-            Feature = t.FeatureIndex,
-            Threshold = t.Threshold,
-            Left = t.LeftClass,
-            Right = t.RightClass
-        }).ToList()
+        PerClassF1 = PerClassF1,
+        Trees = Trees.Select(NodeToDto).ToList()
     };
 
     internal static ClassificationModel FromDto(ModelDto dto, string fallbackName) => new()
@@ -128,10 +127,78 @@ public sealed class ClassificationModel
         TrainAccuracy = dto.TrainAccuracy,
         ValidationAccuracy = dto.ValidationAccuracy,
         FeatureCount = dto.FeatureCount <= 0 ? ClassificationFeatures.ClassicCount : dto.FeatureCount,
+        MaxDepth = dto.MaxDepth,
         Notes = dto.Notes ?? "",
         ClassHistogram = dto.ClassHistogram ?? new Dictionary<string, int>(),
-        Trees = (dto.Trees ?? []).Select(t => new DecisionStump(t.Feature, t.Threshold, t.Left, t.Right)).ToList()
+        PerClassF1 = dto.PerClassF1 ?? new Dictionary<string, double>(),
+        Trees = (dto.Trees ?? []).Select(DtoToNode).ToList()
     };
+
+    private static NodeDto NodeToDto(DecisionTreeNode n)
+    {
+        if (n.IsLeaf)
+        {
+            return new NodeDto
+            {
+                IsLeaf = true,
+                LeafClass = n.LeafClass,
+                // stump-compat fields (leaf both sides)
+                Feature = 0,
+                Threshold = 0,
+                Left = n.LeafClass,
+                Right = n.LeafClass
+            };
+        }
+
+        // Depth-1 stump without children → emit classic stump DTO
+        if (n.LeftChild is { IsLeaf: true } leftLeaf && n.RightChild is { IsLeaf: true } rightLeaf
+            && leftLeaf.IsLeaf && rightLeaf.IsLeaf)
+        {
+            return new NodeDto
+            {
+                Feature = n.FeatureIndex,
+                Threshold = n.Threshold,
+                Left = leftLeaf.LeafClass,
+                Right = rightLeaf.LeafClass
+            };
+        }
+
+        return new NodeDto
+        {
+            Feature = n.FeatureIndex,
+            Threshold = n.Threshold,
+            Left = n.LeftChild?.LeafClass ?? AsprsClassification.Unclassified,
+            Right = n.RightChild?.LeafClass ?? AsprsClassification.Unclassified,
+            LeftChild = n.LeftChild is null ? null : NodeToDto(n.LeftChild),
+            RightChild = n.RightChild is null ? null : NodeToDto(n.RightChild)
+        };
+    }
+
+    private static DecisionTreeNode DtoToNode(NodeDto dto)
+    {
+        if (dto.IsLeaf)
+            return DecisionTreeNode.Leaf(dto.LeafClass);
+
+        if (dto.LeftChild is null && dto.RightChild is null)
+        {
+            // Classic stump JSON (0.3.x–0.7.17)
+            return new DecisionTreeNode
+            {
+                FeatureIndex = dto.Feature,
+                Threshold = dto.Threshold,
+                LeftChild = DecisionTreeNode.Leaf(dto.Left),
+                RightChild = DecisionTreeNode.Leaf(dto.Right)
+            };
+        }
+
+        return new DecisionTreeNode
+        {
+            FeatureIndex = dto.Feature,
+            Threshold = dto.Threshold,
+            LeftChild = dto.LeftChild is null ? DecisionTreeNode.Leaf(dto.Left) : DtoToNode(dto.LeftChild),
+            RightChild = dto.RightChild is null ? DecisionTreeNode.Leaf(dto.Right) : DtoToNode(dto.RightChild)
+        };
+    }
 
     internal sealed class ModelDto
     {
@@ -141,24 +208,68 @@ public sealed class ClassificationModel
         public double TrainAccuracy { get; set; }
         public double ValidationAccuracy { get; set; }
         public int FeatureCount { get; set; }
+        public int MaxDepth { get; set; }
         public string? Notes { get; set; }
         public Dictionary<string, int>? ClassHistogram { get; set; }
-        public List<StumpDto>? Trees { get; set; }
+        public Dictionary<string, double>? PerClassF1 { get; set; }
+        public List<NodeDto>? Trees { get; set; }
     }
 
-    internal sealed class StumpDto
+    internal sealed class NodeDto
     {
         public int Feature { get; set; }
         public float Threshold { get; set; }
         public byte Left { get; set; }
         public byte Right { get; set; }
+        public bool IsLeaf { get; set; }
+        public byte LeafClass { get; set; }
+        public NodeDto? LeftChild { get; set; }
+        public NodeDto? RightChild { get; set; }
     }
 }
 
+/// <summary>Węzeł drzewa (liść lub split). Stumpy 0.7.17 = split z dwoma liśćmi.</summary>
+public sealed class DecisionTreeNode
+{
+    public bool IsLeaf { get; init; }
+    public byte LeafClass { get; init; }
+    public int FeatureIndex { get; init; }
+    public float Threshold { get; init; }
+    public DecisionTreeNode? LeftChild { get; init; }
+    public DecisionTreeNode? RightChild { get; init; }
+
+    public static DecisionTreeNode Leaf(byte c) => new() { IsLeaf = true, LeafClass = c };
+
+    public byte Predict(ClassificationFeatures f)
+    {
+        DecisionTreeNode node = this;
+        while (!node.IsLeaf)
+        {
+            bool goLeft = f.Get(node.FeatureIndex) <= node.Threshold;
+            var next = goLeft ? node.LeftChild : node.RightChild;
+            if (next is null)
+                return goLeft
+                    ? (node.LeftChild?.LeafClass ?? AsprsClassification.Unclassified)
+                    : (node.RightChild?.LeafClass ?? AsprsClassification.Unclassified);
+            node = next;
+        }
+        return node.LeafClass;
+    }
+}
+
+/// <summary>Alias kompatybilności — głębokość 1.</summary>
 public readonly record struct DecisionStump(int FeatureIndex, float Threshold, byte LeftClass, byte RightClass)
 {
     public byte Predict(ClassificationFeatures f) =>
         f.Get(FeatureIndex) <= Threshold ? LeftClass : RightClass;
+
+    public DecisionTreeNode ToNode() => new()
+    {
+        FeatureIndex = FeatureIndex,
+        Threshold = Threshold,
+        LeftChild = DecisionTreeNode.Leaf(LeftClass),
+        RightChild = DecisionTreeNode.Leaf(RightClass)
+    };
 }
 
 /// <summary>Parametry treningu modelu użytkownika.</summary>
@@ -177,8 +288,29 @@ public sealed class ClassificationTrainOptions
     public bool StratifyByClass { get; set; } = true;
     /// <summary>Pomiń Created(0) / Unclassified(1) przy treningu.</summary>
     public bool SkipUnlabeled { get; set; } = true;
+    /// <summary>
+    /// null = auto: jeśli SkipUnlabeled zostawiłoby 1 klasę, a Created(0) jest liczne obok innej klasy
+    /// (np. CAR TerraScan 0 vs 19), zachowaj 0 jako tło. true/false = wymuś.
+    /// </summary>
+    public bool? KeepCreatedAsBackground { get; set; }
+    /// <summary>Głębokość drzew (1 = stumpy jak wcześniej). 4–10 typowo.</summary>
+    public int MaxDepth { get; set; } = 6;
+    /// <summary>Min. próbek w liściu.</summary>
+    public int MinLeafSamples { get; set; } = 12;
     /// <summary>Opcjonalny filtr klas ASPRS (null = wszystkie poza unlabeled).</summary>
     public HashSet<byte>? IncludeClasses { get; set; }
+}
+
+/// <summary>Metryki zgodności predykcji vs etykiety.</summary>
+public sealed class ClassificationEvalResult
+{
+    public int Total { get; init; }
+    public int Correct { get; init; }
+    public double Accuracy => Total == 0 ? 0 : Correct / (double)Total;
+    public Dictionary<byte, int> ConfusionDiag { get; init; } = new();
+    public Dictionary<byte, (int Tp, int Fp, int Fn)> PerClass { get; init; } = new();
+    public Dictionary<byte, double> F1 { get; init; } = new();
+    public string Summary { get; init; } = "";
 }
 
 public static class ClassificationModelTrainer
@@ -189,6 +321,7 @@ public static class ClassificationModelTrainer
         public required string Summary { get; init; }
         public IReadOnlyDictionary<byte, int> TrainClassCounts { get; init; } = new Dictionary<byte, int>();
         public IReadOnlyDictionary<byte, int> ValidationClassCounts { get; init; } = new Dictionary<byte, int>();
+        public ClassificationEvalResult? ValidationEval { get; init; }
     }
 
     /// <summary>Kompatybilne API (smoke / stare wywołania).</summary>
@@ -222,60 +355,89 @@ public static class ClassificationModelTrainer
         ClassificationTrainOptions options,
         IProgress<PointCloudJobProgress>? progress = null,
         CancellationToken ct = default)
+        => TrainFromLabeledClouds([labeled], options, progress, ct);
+
+    /// <summary>Trening z wielu oznaczonych chmur (np. nocny przebieg CAR Politechnika).</summary>
+    public static TrainResult TrainFromLabeledClouds(
+        IReadOnlyList<PointCloudBuffer> clouds,
+        ClassificationTrainOptions options,
+        IProgress<PointCloudJobProgress>? progress = null,
+        CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(labeled);
+        ArgumentNullException.ThrowIfNull(clouds);
         ArgumentNullException.ThrowIfNull(options);
-        if (!labeled.HasClassification || labeled.Count < 100)
+        if (clouds.Count == 0 || clouds.Sum(c => c.Count) < 100)
             throw new InvalidOperationException("Do treningu potrzeba oznaczonej chmury (≥100 pkt z klasą).");
+        if (clouds.Any(c => !c.HasClassification))
+            throw new InvalidOperationException("Wszystkie chmury treningowe muszą mieć kanał klasyfikacji.");
 
         int treeCount = Math.Clamp(options.TreeCount, 8, 256);
         int maxSamples = Math.Clamp(options.MaxSamples, 500, 500_000);
         double holdout = Math.Clamp(options.ValidationHoldout, 0, 0.5);
+        int maxDepth = Math.Clamp(options.MaxDepth, 1, 16);
+        int minLeaf = Math.Clamp(options.MinLeafSamples, 4, 500);
         int featureDim = options.UseGeometricFeatures
             ? ClassificationFeatures.GeometricCount
             : ClassificationFeatures.ClassicCount;
 
-        progress?.Report(PointCloudJobProgress.Of("Przygotowanie cech treningowych…", 0.05, "train"));
+        progress?.Report(PointCloudJobProgress.Of(
+            $"Przygotowanie cech ({clouds.Count} chmur)…", 0.05, "train"));
 
-        float medI = MedianIntensity(labeled);
-        var demMin = BuildQuickMinZ(labeled, Math.Max(0.5, options.DemCellMeters));
+        bool skipUnlabeled = options.SkipUnlabeled;
+        bool keepCreated = ResolveKeepCreated(clouds, options, skipUnlabeled);
 
-        float[]? plan = null, lin = null, scat = null;
-        if (options.UseGeometricFeatures)
-        {
-            progress?.Report(PointCloudJobProgress.Of("Cechy geometryczne PCA…", 0.12, "train"));
-            var eigen = PointCloudClassifier.ComputeEigenFeaturesPublic(labeled, Math.Max(1.0, options.DemCellMeters * 0.75), ct);
-            plan = eigen.Planarity;
-            lin = eigen.Linearity;
-            scat = eigen.Scattering;
-        }
-
-        // zbierz kandydatów per klasa
         var byClass = new Dictionary<byte, List<(ClassificationFeatures F, byte Y)>>();
-        int step = Math.Max(1, labeled.Count / Math.Max(1, maxSamples * 3));
-        for (int i = 0; i < labeled.Count; i += step)
+        int cloudIdx = 0;
+        foreach (var labeled in clouds)
         {
             ct.ThrowIfCancellationRequested();
-            byte y = labeled.Classification[i];
-            if (options.SkipUnlabeled && y is AsprsClassification.Created or AsprsClassification.Unclassified)
-                continue;
-            if (options.IncludeClasses is { Count: > 0 } && !options.IncludeClasses.Contains(y))
-                continue;
+            cloudIdx++;
+            float medI = MedianIntensity(labeled);
+            var demMin = BuildQuickMinZ(labeled, Math.Max(0.5, options.DemCellMeters));
 
-            double x = labeled.OriginX + labeled.X[i];
-            double yW = labeled.OriginY + labeled.Y[i];
-            double z = labeled.OriginZ + labeled.Z[i];
-            double gz = SampleMinZ(demMin, x, yW, z);
-            var f = ClassificationFeatures.FromPoint(
-                z - gz, labeled.Intensity[i], medI, z,
-                plan?[i] ?? 0.33f, lin?[i] ?? 0.33f, scat?[i] ?? 0.33f);
-
-            if (!byClass.TryGetValue(y, out var list))
+            float[]? plan = null, lin = null, scat = null;
+            if (options.UseGeometricFeatures)
             {
-                list = new List<(ClassificationFeatures, byte)>();
-                byClass[y] = list;
+                progress?.Report(PointCloudJobProgress.Of(
+                    $"PCA chmura {cloudIdx}/{clouds.Count}…",
+                    0.08 + 0.12 * (cloudIdx / (double)clouds.Count), "train"));
+                var eigen = PointCloudClassifier.ComputeEigenFeaturesPublic(
+                    labeled, Math.Max(1.0, options.DemCellMeters * 0.75), ct);
+                plan = eigen.Planarity;
+                lin = eigen.Linearity;
+                scat = eigen.Scattering;
             }
-            list.Add((f, y));
+
+            int step = Math.Max(1, labeled.Count / Math.Max(1, maxSamples * 3 / Math.Max(1, clouds.Count)));
+            for (int i = 0; i < labeled.Count; i += step)
+            {
+                ct.ThrowIfCancellationRequested();
+                byte y = labeled.Classification[i];
+                if (skipUnlabeled)
+                {
+                    if (y == AsprsClassification.Unclassified)
+                        continue;
+                    if (y == AsprsClassification.Created && !keepCreated)
+                        continue;
+                }
+                if (options.IncludeClasses is { Count: > 0 } && !options.IncludeClasses.Contains(y))
+                    continue;
+
+                double x = labeled.OriginX + labeled.X[i];
+                double yW = labeled.OriginY + labeled.Y[i];
+                double z = labeled.OriginZ + labeled.Z[i];
+                double gz = SampleMinZ(demMin, x, yW, z);
+                var f = ClassificationFeatures.FromPoint(
+                    z - gz, labeled.Intensity[i], medI, z,
+                    plan?[i] ?? 0.33f, lin?[i] ?? 0.33f, scat?[i] ?? 0.33f);
+
+                if (!byClass.TryGetValue(y, out var list))
+                {
+                    list = new List<(ClassificationFeatures, byte)>();
+                    byClass[y] = list;
+                }
+                list.Add((f, y));
+            }
         }
 
         if (byClass.Count == 0)
@@ -288,7 +450,6 @@ public static class ClassificationModelTrainer
         if (features.Count < 50)
             throw new InvalidOperationException("Za mało próbek treningowych po filtracji.");
 
-        // holdout split
         Shuffle(features, rng);
         int valCount = holdout <= 0 ? 0 : Math.Max(1, (int)(features.Count * holdout));
         if (valCount >= features.Count - 20) valCount = Math.Max(0, features.Count / 5);
@@ -300,15 +461,16 @@ public static class ClassificationModelTrainer
             valSet = new List<(ClassificationFeatures F, byte Y)>();
         }
 
-        var trees = new List<DecisionStump>(treeCount);
+        var trees = new List<DecisionTreeNode>(treeCount);
         progress?.Report(PointCloudJobProgress.Of(
-            $"Trening RF ({treeCount} drzew, {trainSet.Count:N0} próbek, feat={featureDim})…", 0.30, "train"));
+            $"Trening RF ({treeCount} drzew depth≤{maxDepth}, {trainSet.Count:N0} próbek, feat={featureDim})…",
+            0.30, "train"));
 
         for (int t = 0; t < treeCount; t++)
         {
             ct.ThrowIfCancellationRequested();
             var bag = Bootstrap(trainSet, rng);
-            trees.Add(FitBestStump(bag, featureDim, rng));
+            trees.Add(FitTree(bag, featureDim, rng, maxDepth, minLeaf, depth: 0));
             if (t % 8 == 0 || t == treeCount - 1)
             {
                 double frac = 0.30 + 0.55 * ((t + 1) / (double)treeCount);
@@ -322,12 +484,13 @@ public static class ClassificationModelTrainer
             TrainedUtc = DateTime.UtcNow,
             SampleCount = trainSet.Count,
             FeatureCount = featureDim,
+            MaxDepth = maxDepth,
             Trees = trees,
             ClassHistogram = trainSet.GroupBy(s => s.Y)
                 .ToDictionary(g => g.Key.ToString(), g => g.Count()),
             Notes = options.UseGeometricFeatures
-                ? "GeoAPP RF + cechy geometryczne PCA (udoskonalenie vs stumpy HAG/intensity)."
-                : "GeoAPP RF na cechach HAG/intensity."
+                ? $"GeoAPP RF depth≤{maxDepth} + cechy geometryczne PCA (v0.7.78+)."
+                : $"GeoAPP RF depth≤{maxDepth} na cechach HAG/intensity."
         };
 
         int okTrain = 0;
@@ -335,26 +498,154 @@ public static class ClassificationModelTrainer
             if (model.Predict(s.F) == s.Y) okTrain++;
         model.TrainAccuracy = okTrain / (double)trainSet.Count;
 
-        int okVal = 0;
+        ClassificationEvalResult? valEval = null;
         if (valSet.Count > 0)
         {
-            foreach (var s in valSet)
-                if (model.Predict(s.F) == s.Y) okVal++;
-            model.ValidationAccuracy = okVal / (double)valSet.Count;
+            valEval = Evaluate(model, valSet);
+            model.ValidationAccuracy = valEval.Accuracy;
+            model.PerClassF1 = valEval.F1.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value);
         }
 
         string valPart = valSet.Count > 0 ? $", val≈{model.ValidationAccuracy:P1} (n={valSet.Count:N0})" : "";
+        string f1Part = "";
+        if (model.PerClassF1.Count > 0)
+        {
+            var top = model.PerClassF1.OrderByDescending(kv => kv.Value).Take(3)
+                .Select(kv => $"c{kv.Key}:{kv.Value:P0}");
+            f1Part = ", F1[" + string.Join(',', top) + "]";
+        }
         string summary =
-            $"Model „{model.Name}”: train={trainSet.Count:N0}, drzewa={trees.Count}, feat={featureDim}, " +
-            $"acc≈{model.TrainAccuracy:P1}{valPart}, klasy={byClass.Count}";
+            $"Model „{model.Name}”: train={trainSet.Count:N0}, drzewa={trees.Count}, depth≤{maxDepth}, feat={featureDim}, " +
+            $"acc≈{model.TrainAccuracy:P1}{valPart}{f1Part}, klasy={byClass.Count}, chmury={clouds.Count}" +
+            (keepCreated ? ", keepCreated=1" : "");
         progress?.Report(PointCloudJobProgress.Of(summary, 1.0, "train"));
         return new TrainResult
         {
             Model = model,
             Summary = summary,
             TrainClassCounts = trainSet.GroupBy(s => s.Y).ToDictionary(g => g.Key, g => g.Count()),
-            ValidationClassCounts = valSet.GroupBy(s => s.Y).ToDictionary(g => g.Key, g => g.Count())
+            ValidationClassCounts = valSet.GroupBy(s => s.Y).ToDictionary(g => g.Key, g => g.Count()),
+            ValidationEval = valEval
         };
+    }
+
+    public static ClassificationEvalResult Evaluate(
+        ClassificationModel model,
+        IReadOnlyList<(ClassificationFeatures F, byte Y)> samples)
+    {
+        var per = new Dictionary<byte, (int Tp, int Fp, int Fn)>();
+        int ok = 0;
+        foreach (var s in samples)
+        {
+            byte pred = model.Predict(s.F);
+            if (pred == s.Y) ok++;
+            Ensure(per, s.Y);
+            Ensure(per, pred);
+            if (pred == s.Y)
+            {
+                var t = per[s.Y];
+                per[s.Y] = (t.Tp + 1, t.Fp, t.Fn);
+            }
+            else
+            {
+                var tp = per[s.Y];
+                per[s.Y] = (tp.Tp, tp.Fp, tp.Fn + 1);
+                var fp = per[pred];
+                per[pred] = (fp.Tp, fp.Fp + 1, fp.Fn);
+            }
+        }
+
+        var f1 = new Dictionary<byte, double>();
+        foreach (var kv in per)
+        {
+            double prec = kv.Value.Tp + kv.Value.Fp == 0 ? 0 : kv.Value.Tp / (double)(kv.Value.Tp + kv.Value.Fp);
+            double rec = kv.Value.Tp + kv.Value.Fn == 0 ? 0 : kv.Value.Tp / (double)(kv.Value.Tp + kv.Value.Fn);
+            f1[kv.Key] = prec + rec <= 0 ? 0 : 2 * prec * rec / (prec + rec);
+        }
+
+        return new ClassificationEvalResult
+        {
+            Total = samples.Count,
+            Correct = ok,
+            PerClass = per,
+            F1 = f1,
+            ConfusionDiag = per.ToDictionary(kv => kv.Key, kv => kv.Value.Tp),
+            Summary = $"eval acc={ok / (double)Math.Max(1, samples.Count):P2} n={samples.Count:N0} classes={per.Count}"
+        };
+
+        static void Ensure(Dictionary<byte, (int Tp, int Fp, int Fn)> d, byte c)
+        {
+            if (!d.ContainsKey(c)) d[c] = (0, 0, 0);
+        }
+    }
+
+    /// <summary>Ocena modelu na oznaczonej chmurze (pełny przebieg cech + Predict).</summary>
+    public static ClassificationEvalResult EvaluateOnCloud(
+        ClassificationModel model,
+        PointCloudBuffer labeled,
+        double demCellMeters = 2.0,
+        int maxPoints = 120_000,
+        CancellationToken ct = default)
+    {
+        if (!labeled.HasClassification || labeled.Count == 0)
+            return new ClassificationEvalResult { Summary = "brak etykiet" };
+
+        float medI = MedianIntensity(labeled);
+        var demMin = BuildQuickMinZ(labeled, Math.Max(0.5, demCellMeters));
+        float[]? plan = null, lin = null, scat = null;
+        if (model.UsesGeometricFeatures)
+        {
+            var eigen = PointCloudClassifier.ComputeEigenFeaturesPublic(
+                labeled, Math.Max(1.0, demCellMeters * 0.75), ct);
+            plan = eigen.Planarity;
+            lin = eigen.Linearity;
+            scat = eigen.Scattering;
+        }
+
+        int step = Math.Max(1, labeled.Count / Math.Max(1, maxPoints));
+        var samples = new List<(ClassificationFeatures F, byte Y)>();
+        for (int i = 0; i < labeled.Count; i += step)
+        {
+            ct.ThrowIfCancellationRequested();
+            byte y = labeled.Classification[i];
+            double x = labeled.OriginX + labeled.X[i];
+            double yW = labeled.OriginY + labeled.Y[i];
+            double z = labeled.OriginZ + labeled.Z[i];
+            double gz = SampleMinZ(demMin, x, yW, z);
+            var f = ClassificationFeatures.FromPoint(
+                z - gz, labeled.Intensity[i], medI, z,
+                plan?[i] ?? 0.33f, lin?[i] ?? 0.33f, scat?[i] ?? 0.33f);
+            samples.Add((f, y));
+        }
+        return Evaluate(model, samples);
+    }
+
+    private static bool ResolveKeepCreated(
+        IReadOnlyList<PointCloudBuffer> clouds,
+        ClassificationTrainOptions options,
+        bool skipUnlabeled)
+    {
+        if (options.KeepCreatedAsBackground.HasValue)
+            return options.KeepCreatedAsBackground.Value;
+        if (!skipUnlabeled) return false;
+
+        var hist = new Dictionary<byte, int>();
+        foreach (var c in clouds)
+        {
+            int step = Math.Max(1, c.Count / 50_000);
+            for (int i = 0; i < c.Count; i += step)
+            {
+                byte y = c.Classification[i];
+                hist[y] = hist.GetValueOrDefault(y) + 1;
+            }
+        }
+
+        int created = hist.GetValueOrDefault(AsprsClassification.Created);
+        int unlabeled = hist.GetValueOrDefault(AsprsClassification.Unclassified);
+        int other = hist.Where(kv => kv.Key is not (AsprsClassification.Created or AsprsClassification.Unclassified))
+            .Sum(kv => kv.Value);
+        // CAR TerraScan: 0 vs 19 (lub podobne) — bez keepCreated trening ma 1 klasę
+        return created > 100 && other > 100 && created >= unlabeled;
     }
 
     private static List<(ClassificationFeatures F, byte Y)> SampleTrainingSet(
@@ -380,7 +671,6 @@ public static class ClassificationModelTrainer
             var list = kv.Value;
             Shuffle(list, rng);
             int take = Math.Min(perClass, list.Count);
-            // nie przekraczaj maxSamples
             take = Math.Min(take, maxSamples - result.Count);
             for (int i = 0; i < take; i++)
                 result.Add(list[i]);
@@ -398,79 +688,114 @@ public static class ClassificationModelTrainer
         return bag;
     }
 
-    /// <summary>Wybór progu i cechy wg przybliżonego Gini (lepsze niż pojedynczy kwantyl).</summary>
-    private static DecisionStump FitBestStump(
-        List<(ClassificationFeatures F, byte Y)> bag, int featureDim, Random rng)
+    private static DecisionTreeNode FitTree(
+        List<(ClassificationFeatures F, byte Y)> bag,
+        int featureDim,
+        Random rng,
+        int maxDepth,
+        int minLeaf,
+        int depth)
     {
-        int featTries = Math.Min(featureDim, 3 + rng.Next(2));
-        var tried = new HashSet<int>();
-        DecisionStump best = default;
+        byte majority = Majority(bag);
+        if (depth >= maxDepth || bag.Count < minLeaf * 2 || IsPure(bag))
+            return DecisionTreeNode.Leaf(majority);
+
+        if (!TryBestSplit(bag, featureDim, rng, out int feat, out float thr, out var left, out var right))
+            return DecisionTreeNode.Leaf(majority);
+
+        if (left.Count < minLeaf || right.Count < minLeaf)
+            return DecisionTreeNode.Leaf(majority);
+
+        return new DecisionTreeNode
+        {
+            FeatureIndex = feat,
+            Threshold = thr,
+            LeftChild = FitTree(left, featureDim, rng, maxDepth, minLeaf, depth + 1),
+            RightChild = FitTree(right, featureDim, rng, maxDepth, minLeaf, depth + 1)
+        };
+    }
+
+    private static bool TryBestSplit(
+        List<(ClassificationFeatures F, byte Y)> bag,
+        int featureDim,
+        Random rng,
+        out int bestFeat,
+        out float bestThr,
+        out List<(ClassificationFeatures F, byte Y)> bestLeft,
+        out List<(ClassificationFeatures F, byte Y)> bestRight)
+    {
+        bestFeat = 0;
+        bestThr = 0;
+        bestLeft = new List<(ClassificationFeatures F, byte Y)>();
+        bestRight = new List<(ClassificationFeatures F, byte Y)>();
         double bestGini = double.PositiveInfinity;
         bool any = false;
 
+        int featTries = Math.Min(featureDim, Math.Max(3, 2 + (int)Math.Sqrt(featureDim) + rng.Next(2)));
+        var tried = new HashSet<int>();
         for (int attempt = 0; attempt < featTries; attempt++)
         {
             int feat;
             do { feat = rng.Next(featureDim); } while (!tried.Add(feat) && tried.Count < featureDim);
 
             var vals = bag.Select(s => s.F.Get(feat)).OrderBy(v => v).ToArray();
-            // kilka kandydatów progów (kwantyle)
-            int[] qs = [vals.Length / 5, vals.Length / 3, vals.Length / 2, (2 * vals.Length) / 3, (4 * vals.Length) / 5];
-            foreach (int qi in qs)
+            int[] qs =
+            [
+                vals.Length / 8, vals.Length / 5, vals.Length / 4, vals.Length / 3,
+                vals.Length / 2, (2 * vals.Length) / 3, (3 * vals.Length) / 4, (7 * vals.Length) / 8
+            ];
+            foreach (int qi in qs.Distinct())
             {
                 int idx = Math.Clamp(qi, 0, vals.Length - 1);
                 float thr = vals[idx];
+                var left = new List<(ClassificationFeatures F, byte Y)>();
+                var right = new List<(ClassificationFeatures F, byte Y)>();
                 var leftVotes = new Dictionary<byte, int>();
                 var rightVotes = new Dictionary<byte, int>();
-                int leftN = 0, rightN = 0;
                 foreach (var s in bag)
                 {
                     if (s.F.Get(feat) <= thr)
                     {
+                        left.Add(s);
                         leftVotes[s.Y] = leftVotes.GetValueOrDefault(s.Y) + 1;
-                        leftN++;
                     }
                     else
                     {
+                        right.Add(s);
                         rightVotes[s.Y] = rightVotes.GetValueOrDefault(s.Y) + 1;
-                        rightN++;
                     }
                 }
-                if (leftN == 0 || rightN == 0) continue;
-                double g = WeightedGini(leftVotes, leftN, rightVotes, rightN);
+                if (left.Count == 0 || right.Count == 0) continue;
+                double g = WeightedGini(leftVotes, left.Count, rightVotes, right.Count);
                 if (g < bestGini)
                 {
                     bestGini = g;
-                    best = new DecisionStump(
-                        feat, thr,
-                        Majority(leftVotes, AsprsClassification.Unclassified),
-                        Majority(rightVotes, AsprsClassification.Unclassified));
+                    bestFeat = feat;
+                    bestThr = thr;
+                    bestLeft = left;
+                    bestRight = right;
                     any = true;
                 }
             }
         }
+        return any;
+    }
 
-        if (!any)
-        {
-            // fallback jak w 0.3.4
-            int feat = rng.Next(featureDim);
-            var vals = bag.Select(s => s.F.Get(feat)).OrderBy(v => v).ToArray();
-            float thr = vals[Math.Clamp(vals.Length / 3 + rng.Next(Math.Max(1, vals.Length / 3)), 0, vals.Length - 1)];
-            var leftVotes = new Dictionary<byte, int>();
-            var rightVotes = new Dictionary<byte, int>();
-            foreach (var s in bag)
-            {
-                if (s.F.Get(feat) <= thr)
-                    leftVotes[s.Y] = leftVotes.GetValueOrDefault(s.Y) + 1;
-                else
-                    rightVotes[s.Y] = rightVotes.GetValueOrDefault(s.Y) + 1;
-            }
-            return new DecisionStump(
-                feat, thr,
-                Majority(leftVotes, AsprsClassification.Unclassified),
-                Majority(rightVotes, AsprsClassification.Unclassified));
-        }
-        return best;
+    private static bool IsPure(List<(ClassificationFeatures F, byte Y)> bag)
+    {
+        if (bag.Count == 0) return true;
+        byte y0 = bag[0].Y;
+        for (int i = 1; i < bag.Count; i++)
+            if (bag[i].Y != y0) return false;
+        return true;
+    }
+
+    private static byte Majority(List<(ClassificationFeatures F, byte Y)> bag)
+    {
+        var votes = new Dictionary<byte, int>();
+        foreach (var s in bag)
+            votes[s.Y] = votes.GetValueOrDefault(s.Y) + 1;
+        return Majority(votes, AsprsClassification.Unclassified);
     }
 
     private static double WeightedGini(

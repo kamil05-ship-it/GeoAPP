@@ -38,6 +38,227 @@ PointCloudBuffer MakeDemoCloud(string name)
     return cloud;
 }
 
+static bool IsHeavyRetestRunning()
+{
+    try
+    {
+        foreach (var p in Process.GetProcesses())
+        {
+            string n = p.ProcessName;
+            if (n.Contains("Phase1", StringComparison.OrdinalIgnoreCase) ||
+                n.Contains("Zluda", StringComparison.OrdinalIgnoreCase) ||
+                n.Contains("hipcc", StringComparison.OrdinalIgnoreCase))
+                return true;
+            // GeoAPP UI doing GPU retest — large WS
+            if (n.Equals("GeoAPP", StringComparison.OrdinalIgnoreCase) &&
+                p.WorkingSet64 > 1_500_000_000L)
+                return true;
+        }
+    }
+    catch { /* ignore */ }
+    return false;
+}
+
+// Overnight multi-cloud CAR train/eval on F: (CPU-ish; yields if retest heavy)
+if (args.Any(a => a.Equals("--overnight-train", StringComparison.OrdinalIgnoreCase)))
+{
+    Log($"GeoAPP overnight classification train — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    bool retest = IsHeavyRetestRunning();
+    if (retest)
+        Log("NOTE: heavy retest detected — using smaller samples / fewer trees.");
+
+    string labeledDir = Arg(args, "--labeled-dir",
+        @"F:\New folder (2)\CHMURY_2000\SKLASYFIKOWANE_POLITECHNIKA");
+    string rawDir = Arg(args, "--raw-dir",
+        @"F:\New folder (2)\CHMURY_2000\POLITECHNIKA");
+    string ovOutDir = Arg(args, "--out",
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "GeoAPP", "OvernightClassification",
+            DateTime.Now.ToString("yyyyMMdd_HHmmss")));
+    Directory.CreateDirectory(ovOutDir);
+
+    int maxTrainFiles = int.TryParse(Arg(args, "--max-train-files", retest ? "6" : "16"), out var mtf) ? mtf : 16;
+    int maxTestFiles = int.TryParse(Arg(args, "--max-test-files", retest ? "2" : "4"), out var mxf) ? mxf : 4;
+    int everyNth = int.TryParse(Arg(args, "--every-nth", retest ? "40" : "20"), out var en) ? en : 20;
+    int maxPts = int.TryParse(Arg(args, "--max-points", retest ? "40000" : "80000"), out var mp) ? mp : 80_000;
+    int treeCount = int.TryParse(Arg(args, "--trees", retest ? "48" : "96"), out var tc) ? tc : 96;
+    int maxDepth = int.TryParse(Arg(args, "--depth", retest ? "5" : "8"), out var md) ? md : 8;
+    int maxSamples = int.TryParse(Arg(args, "--max-samples", retest ? "60000" : "160000"), out var ms) ? ms : 160_000;
+
+    if (!Directory.Exists(labeledDir))
+    {
+        Log("MISSING labeled dir: " + labeledDir);
+        return 2;
+    }
+
+    static DateTime? TryParseCarDate(string path)
+    {
+        // CAR_POLITECHNIKA_16.12.2025_9.20_1.laz
+        string name = Path.GetFileNameWithoutExtension(path);
+        var parts = name.Split('_');
+        foreach (var p in parts)
+        {
+            if (DateTime.TryParseExact(p, "d.M.yyyy", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var dt))
+                return dt;
+            if (DateTime.TryParseExact(p, "dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out dt))
+                return dt;
+        }
+        return null;
+    }
+
+    var allLabeled = Directory.GetFiles(labeledDir, "CAR_*.laz")
+        .OrderBy(f => TryParseCarDate(f) ?? DateTime.MinValue)
+        .ThenBy(f => f, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    if (allLabeled.Count < 4)
+    {
+        Log("Need ≥4 CAR_*.laz, got " + allLabeled.Count);
+        return 3;
+    }
+
+    // Hold out chronologically latest N files for independent test
+    int testN = Math.Min(maxTestFiles, Math.Max(1, allLabeled.Count / 5));
+    var testFiles = allLabeled.TakeLast(testN).ToList();
+    var trainPool = allLabeled.Except(testFiles).ToList();
+    var trainFiles = trainPool
+        .Where((_, i) => i % Math.Max(1, trainPool.Count / Math.Max(1, maxTrainFiles)) == 0)
+        .Take(maxTrainFiles)
+        .ToList();
+    if (trainFiles.Count < 2)
+        trainFiles = trainPool.Take(Math.Min(maxTrainFiles, trainPool.Count)).ToList();
+
+    Log($"labeledDir={labeledDir}");
+    Log($"trainFiles={trainFiles.Count} testFiles={testFiles.Count} everyNth={everyNth} maxPts={maxPts}");
+    Log($"trees={treeCount} depth={maxDepth} maxSamples={maxSamples} retestYield={retest}");
+    foreach (var f in trainFiles) Log("  train " + Path.GetFileName(f));
+    foreach (var f in testFiles) Log("  test  " + Path.GetFileName(f));
+
+    var ovSw = Stopwatch.StartNew();
+    var trainClouds = new List<PointCloudBuffer>();
+    foreach (var f in trainFiles)
+    {
+        Log($"load train {Path.GetFileName(f)}…");
+        var c = PointCloudLazIo.LoadSync(f, everyNth: everyNth, maxPoints: maxPts);
+        var ovHist = PointCloudClassifier.CountClasses(c);
+        Log($"  pts={c.Count:N0} classes={string.Join(',', ovHist.OrderByDescending(k => k.Value).Take(4).Select(k => $"{k.Key}:{k.Value}"))}");
+        trainClouds.Add(c);
+    }
+
+    var opts = new ClassificationTrainOptions
+    {
+        ModelName = "politechnika-car-overnight",
+        TreeCount = treeCount,
+        MaxSamples = maxSamples,
+        MaxDepth = maxDepth,
+        Seed = 42,
+        ValidationHoldout = 0.2,
+        UseGeometricFeatures = true,
+        StratifyByClass = true,
+        SkipUnlabeled = true,          // auto KeepCreatedAsBackground for 0 vs 19
+        KeepCreatedAsBackground = true,
+        IncludeClasses = new HashSet<byte> { AsprsClassification.Created, AsprsClassification.Vehicle },
+        DemCellMeters = 1.5,
+        MinLeafSamples = retest ? 16 : 10
+    };
+
+    var progress = new Progress<PointCloudJobProgress>(p =>
+    {
+        if (p.ClampedFraction is 0 or >= 0.99 || (int)(p.ClampedFraction * 20) != (int)((p.ClampedFraction - 0.01) * 20))
+            Log($"  [{p.ClampedFraction:P0}] {p.Message}");
+    });
+
+    Log("\n=== TRAIN ===");
+    var ovTrain = ClassificationModelTrainer.TrainFromLabeledClouds(trainClouds, opts, progress);
+    Log(ovTrain.Summary);
+    if (ovTrain.ValidationEval is not null)
+        Log("val " + ovTrain.ValidationEval.Summary);
+
+    string ovModelPath = Path.Combine(ovOutDir, ovTrain.Model.Name + UserClassificationModelLibrary.FileExtension);
+    await ovTrain.Model.SaveAsync(ovModelPath);
+    string libPath = await UserClassificationModelLibrary.SaveAsync(ovTrain.Model, ovTrain.Model.Name);
+    Log("model=" + ovModelPath);
+    Log("library=" + libPath);
+
+    // Also train a compact depth=6 variant for UI default
+    Log("\n=== TRAIN compact depth=6 ===");
+    opts.ModelName = "politechnika-car-v2";
+    opts.TreeCount = Math.Min(64, treeCount);
+    opts.MaxDepth = 6;
+    opts.MaxSamples = Math.Min(100_000, maxSamples);
+    var trainCompact = ClassificationModelTrainer.TrainFromLabeledClouds(trainClouds, opts, progress);
+    Log(trainCompact.Summary);
+    string compactLib = await UserClassificationModelLibrary.SaveAsync(trainCompact.Model, trainCompact.Model.Name);
+    await trainCompact.Model.SaveAsync(Path.Combine(ovOutDir, trainCompact.Model.Name + UserClassificationModelLibrary.FileExtension));
+    Log("library=" + compactLib);
+
+    Log("\n=== HOLD-OUT TEST (independent files) ===");
+    var testLines = new List<string>();
+    double sumAcc = 0, sumF1Car = 0;
+    int tested = 0;
+    foreach (var f in testFiles)
+    {
+        var c = PointCloudLazIo.LoadSync(f, everyNth: everyNth, maxPoints: maxPts);
+        var ev = ClassificationModelTrainer.EvaluateOnCloud(ovTrain.Model, c, demCellMeters: 1.5, maxPoints: maxPts);
+        double f1Car = ev.F1.GetValueOrDefault(AsprsClassification.Vehicle);
+        Log($"{Path.GetFileName(f)}: {ev.Summary} F1_vehicle={f1Car:P2}");
+        testLines.Add($"{Path.GetFileName(f)}\tacc={ev.Accuracy:F4}\tF1_19={f1Car:F4}\tn={ev.Total}");
+        sumAcc += ev.Accuracy;
+        sumF1Car += f1Car;
+        tested++;
+    }
+    double meanAcc = tested == 0 ? 0 : sumAcc / tested;
+    double meanF1 = tested == 0 ? 0 : sumF1Car / tested;
+    Log($"MEAN hold-out acc={meanAcc:P2} F1_vehicle={meanF1:P2} (n_files={tested})");
+
+    // Optional: classify one raw cloud with model (no GT) — density check
+    if (Directory.Exists(rawDir))
+    {
+        var rawFiles = Directory.GetFiles(rawDir, "POLITECHNIKA_*.laz").OrderBy(x => x).Take(1).ToList();
+        if (rawFiles.Count > 0)
+        {
+            Log("\n=== RAW infer smoke ===");
+            var raw = PointCloudLazIo.LoadSync(rawFiles[0], everyNth: Math.Max(everyNth, 30), maxPoints: Math.Min(maxPts, 60_000));
+            raw.FillClassification(AsprsClassification.Unclassified);
+            var res = PointCloudClassifier.Classify(raw, ClassificationMethodId.TrainedModel, ovTrain.Model);
+            Log(Path.GetFileName(rawFiles[0]) + ": " + res.Summary);
+            string ovOutLaz = Path.Combine(ovOutDir, "raw_classified_sample.laz");
+            PointCloudLazIo.SaveLazSync(raw, ovOutLaz, compress: true);
+            Log("exported=" + ovOutLaz);
+        }
+    }
+
+    ovSw.Stop();
+    var metrics = new StringBuilder();
+    metrics.AppendLine($"wall_s={ovSw.Elapsed.TotalSeconds:F1}");
+    metrics.AppendLine($"retest_yield={retest}");
+    metrics.AppendLine($"train_files={trainFiles.Count}");
+    metrics.AppendLine($"test_files={tested}");
+    metrics.AppendLine($"trees={ovTrain.Model.Trees.Count}");
+    metrics.AppendLine($"max_depth={ovTrain.Model.MaxDepth}");
+    metrics.AppendLine($"feature_count={ovTrain.Model.FeatureCount}");
+    metrics.AppendLine($"train_acc={ovTrain.Model.TrainAccuracy:F4}");
+    metrics.AppendLine($"val_acc={ovTrain.Model.ValidationAccuracy:F4}");
+    metrics.AppendLine($"holdout_mean_acc={meanAcc:F4}");
+    metrics.AppendLine($"holdout_mean_f1_vehicle={meanF1:F4}");
+    metrics.AppendLine($"library={libPath}");
+    metrics.AppendLine($"compact_library={compactLib}");
+    foreach (var line in testLines) metrics.AppendLine(line);
+    string metricsPath = Path.Combine(ovOutDir, "metrics.txt");
+    await File.WriteAllTextAsync(metricsPath, metrics.ToString());
+    string ovReportPath = Path.Combine(ovOutDir, "report.txt");
+    await File.WriteAllTextAsync(ovReportPath, report.ToString());
+    Log("\nmetrics=" + metricsPath);
+    Log("report=" + ovReportPath);
+    Log($"DONE in {ovSw.Elapsed.TotalSeconds:F1}s");
+    Console.WriteLine("OVERNIGHT_METRICS=" + metricsPath);
+    Console.WriteLine($"OVERNIGHT_HOLD_OUT_ACC={meanAcc:F4}");
+    Console.WriteLine($"OVERNIGHT_HOLD_OUT_F1_VEHICLE={meanF1:F4}");
+    return 0;
+}
+
 // GPS track import (NMEA/GPX/CSV) + trajectory alignment
 if (args.Any(a => a.Equals("--gps-track", StringComparison.OrdinalIgnoreCase)))
 {
@@ -445,7 +666,8 @@ if (args.Any(a => a.Equals("--train-cls", StringComparison.OrdinalIgnoreCase)))
         ValidationHoldout = 0.25,
         UseGeometricFeatures = true,
         StratifyByClass = true,
-        SkipUnlabeled = true
+        SkipUnlabeled = true,
+        MaxDepth = 5
     };
     var fractions = new List<double>();
     var trainProgress = new Progress<PointCloudJobProgress>(p => fractions.Add(p.ClampedFraction));
@@ -648,10 +870,23 @@ foreach (var kv in hist.OrderByDescending(k => k.Value).Take(8))
 
 // 2) Train model on labeled
 Log("\n=== 2) Trening modelu użytkownika ===");
-var train = ClassificationModelTrainer.TrainFromLabeledCloud(labeled, "politechnika-car", treeCount: 40, maxSamples: 40_000);
+var train = ClassificationModelTrainer.TrainFromLabeledCloud(labeled, new ClassificationTrainOptions
+{
+    ModelName = "politechnika-car",
+    TreeCount = 40,
+    MaxSamples = 40_000,
+    MaxDepth = 6,
+    KeepCreatedAsBackground = true,
+    SkipUnlabeled = true,
+    IncludeClasses = new HashSet<byte> { AsprsClassification.Created, AsprsClassification.Vehicle },
+    UseGeometricFeatures = true,
+    StratifyByClass = true,
+    Seed = 42
+});
 Log(train.Summary);
 string modelPath = Path.Combine(outDir, "politechnika-car.geoapp-cls.json");
 await train.Model.SaveAsync(modelPath);
+await UserClassificationModelLibrary.SaveAsync(train.Model, train.Model.Name);
 Log("model=" + modelPath);
 
 // 3) Auto classify — all built-in methods (+ model); compare to labels when source is labeled

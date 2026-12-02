@@ -35,10 +35,11 @@ public static class UserClassificationModelLibrary
         public int TreeCount { get; init; }
         public int SampleCount { get; init; }
         public int FeatureCount { get; init; }
+        public int MaxDepth { get; init; }
         public double TrainAccuracy { get; init; }
         public double ValidationAccuracy { get; init; }
         public string SummaryLine =>
-            $"{Name} · drzewa={TreeCount}, feat={FeatureCount}, acc≈{TrainAccuracy:P0}" +
+            $"{Name} · drzewa={TreeCount}, depth≤{(MaxDepth > 0 ? MaxDepth : 1)}, feat={FeatureCount}, acc≈{TrainAccuracy:P0}" +
             (ValidationAccuracy > 0 ? $", val≈{ValidationAccuracy:P0}" : "");
     }
 
@@ -127,6 +128,7 @@ public static class UserClassificationModelLibrary
                     TreeCount = m.Trees.Count,
                     SampleCount = m.SampleCount,
                     FeatureCount = m.FeatureCount,
+                    MaxDepth = m.MaxDepth,
                     TrainAccuracy = m.TrainAccuracy,
                     ValidationAccuracy = m.ValidationAccuracy
                 });
