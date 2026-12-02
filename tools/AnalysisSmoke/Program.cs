@@ -1747,4 +1747,21 @@ DrawingLayer onMeanSOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMeanS"
 var onMeanS = OvernightQgisService.MeanSegmentLengthLabels(onDoc, onSketch.Id, onMeanSOut.Id);
 Assert(onMeanS.Entities.Count >= 1, "mean segment length labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AN)");
+// Fala AO
+DrawingLayer onCrossOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCross", GeoprocessingOp.Buffer);
+var onCross = OvernightQgisService.CentroidCrosshairMarkers(onDoc, onSketch.Id, onCrossOut.Id, 1.0);
+Assert(onCross.Entities.Count >= 2, "centroid crosshair");
+
+DrawingLayer onMinWOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMinW", GeoprocessingOp.Buffer);
+var onMinW = OvernightQgisService.FilterByMinExtentWidth(onDoc, onSketch.Id, onMinWOut.Id, 1.0);
+Assert(onMinW.Entities.Count >= 1, "filter min extent width");
+
+DrawingLayer onMirHOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMirH", GeoprocessingOp.Union);
+var onMirH = OvernightQgisService.MirrorAboutOwnCentroidHorizontal(onDoc, onSketch.Id, onMirHOut.Id);
+Assert(onMirH.Entities.Count >= 1, "mirror about own centroid horizontal");
+
+DrawingLayer onExtAOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExtA", GeoprocessingOp.Buffer);
+var onExtA = OvernightQgisService.ExtentAreaLabels(onDoc, onSketch.Id, onExtAOut.Id);
+Assert(onExtA.Entities.Count >= 1, "extent area labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AO)");

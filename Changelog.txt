@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.64:
+• Analizy overnight Fala AO: Centroid crosshair, Filter min width, Mirror —centroid, Extent area labels
+• Modelowanie CAD/MS Fala AO (+4 → 176): Amphitheater, Restroom block, Scale FP Y, Median height note
+• UI Analizy: Cross · MinW · MirH · ExtA + +½/MinW; Smoke MS 176
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AO; ModelingSmoke CAD/MS 176/176
+
 Nowości w wersji 0.7.63:
 • Analizy overnight Fala AN: BBox corners, Filter max height, Mirror |centroid, Mean segment labels
 • Modelowanie CAD/MS Fala AN (+4 → 172): Outdoor stage, Concession stand, Scale FP X, Height range note

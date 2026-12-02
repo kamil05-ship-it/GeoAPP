@@ -217,7 +217,12 @@ public enum CadMsToolId
     OutdoorStageLite = 169,
     ConcessionStandLite = 170,
     SolidScaleFootprintX = 171,
-    SolidsHeightRangeNote = 172
+    SolidsHeightRangeNote = 172,
+    // Fala AO
+    AmphitheaterLite = 173,
+    RestroomBlockLite = 174,
+    SolidScaleFootprintY = 175,
+    SolidsMedianHeightNote = 176
 }
 
 public static class CadMsToolCatalog
@@ -397,7 +402,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.OutdoorStageLite, "Outdoor stage", "Revit/Civil", "scena plenerowa lite"),
         new(CadMsToolId.ConcessionStandLite, "Concession stand", "Civil/Revit", "stoisko gastronomiczne lite"),
         new(CadMsToolId.SolidScaleFootprintX, "Scale FP X", "AutoCAD", "skala footprintu w X"),
-        new(CadMsToolId.SolidsHeightRangeNote, "Height range note", "ACAD/Revit", "zakres H → Notes")
+        new(CadMsToolId.SolidsHeightRangeNote, "Height range note", "ACAD/Revit", "zakres H → Notes"),
+        new(CadMsToolId.AmphitheaterLite, "Amphitheater", "Revit/Civil", "amfiteatr lite"),
+        new(CadMsToolId.RestroomBlockLite, "Restroom block", "Civil/Revit", "blok WC lite"),
+        new(CadMsToolId.SolidScaleFootprintY, "Scale FP Y", "AutoCAD", "skala footprintu w Y"),
+        new(CadMsToolId.SolidsMedianHeightNote, "Median height note", "ACAD/Revit", "mediana H → Notes")
     ];
 
     public static int Count => All.Count;

@@ -363,6 +363,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void OnMaxH_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterMaxExtentHeight();
     private void OnMirV_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightMirrorOwnCentroidV();
     private void OnMeanS_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightMeanSegmentLabels();
+    private void OnCross_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightCentroidCrosshair();
+    private void OnMinW_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterMinExtentWidth();
+    private void OnMirH_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightMirrorOwnCentroidH();
+    private void OnExtA_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightExtentAreaLabels();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

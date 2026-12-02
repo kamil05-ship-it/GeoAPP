@@ -207,6 +207,10 @@ public static class CadMsToolkit
             CadMsToolId.ConcessionStandLite => ConcessionStandLite(cad),
             CadMsToolId.SolidScaleFootprintX => SolidScaleFootprintX(cad),
             CadMsToolId.SolidsHeightRangeNote => SolidsHeightRangeNote(cad),
+            CadMsToolId.AmphitheaterLite => AmphitheaterLite(cad),
+            CadMsToolId.RestroomBlockLite => RestroomBlockLite(cad),
+            CadMsToolId.SolidScaleFootprintY => SolidScaleFootprintY(cad),
+            CadMsToolId.SolidsMedianHeightNote => SolidsMedianHeightNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -3793,6 +3797,75 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[HRange] {minH:F3}…{maxH:F3} m (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsHeightRangeNote,
             $"Height range: {minH:F3}…{maxH:F3} m ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult AmphitheaterLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(20.0, 0), new(18.0, 12.0), new(2.0, 12.0) };
+        const double h = 2.5;
+        var amph = new ExtraCadSolid
+        {
+            Name = "Amphitheater",
+            Kind = "amphitheater",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h * 0.5,
+            Attributes = { ["cadms"] = "AmphitheaterLite" }
+        };
+        cad.Solids.Add(amph);
+        return Ok(CadMsToolId.AmphitheaterLite, $"Amphitheater: V≈{amph.VolumeM3:F3} m³.", amph);
+    }
+
+    private static ToolResult RestroomBlockLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(6.0, 0), new(6.0, 3.5), new(0, 3.5) };
+        const double h = 2.7;
+        var block = new ExtraCadSolid
+        {
+            Name = "RestroomBlock",
+            Kind = "restroom_block",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "RestroomBlockLite" }
+        };
+        cad.Solids.Add(block);
+        return Ok(CadMsToolId.RestroomBlockLite, $"Restroom block: V≈{block.VolumeM3:F3} m³.", block);
+    }
+
+    private static ToolResult SolidScaleFootprintY(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double ky = 1.15;
+        double cy = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.Y);
+        src.Footprint = src.Footprint.Select(v => new MapVertex(v.X, cy + (v.Y - cy) * ky)).ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidScaleFootprintY";
+        src.Attributes["ky"] = ky.ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidScaleFootprintY, $"Scale FP Y ×{ky:F2}: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsMedianHeightNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var heights = cad.Solids.Select(s => Math.Max(0, s.TopZ - s.BottomZ)).OrderBy(h => h).ToList();
+        double median = 0;
+        if (heights.Count > 0)
+        {
+            int mid = heights.Count / 2;
+            median = heights.Count % 2 == 0
+                ? (heights[mid - 1] + heights[mid]) * 0.5
+                : heights[mid];
+        }
+        cad.Notes = (cad.Notes ?? "") + $"\n[MedH] H̃={median:F3} m (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsMedianHeightNote,
+            $"Median height: H̃={median:F3} m ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

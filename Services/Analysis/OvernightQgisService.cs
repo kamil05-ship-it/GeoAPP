@@ -7778,6 +7778,164 @@ public static class OvernightQgisService
                 : $"Mean segment labels: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala AO: 166–169 ───────────────────────────────────────────────────
+
+    public static ToolboxResult CentroidCrosshairMarkers(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double halfLenM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double half = Math.Max(0.01, halfLenM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            var hBar = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Line,
+                Vertices = [new MapVertex(cx - half, cy), new MapVertex(cx + half, cy)],
+                Text = src.Text ?? src.Kind.ToString(),
+                ObjectCode = "CROSS_H",
+                Attributes = { ["analysis"] = "CentroidCrosshairMarkers", ["axis"] = "H" }
+            };
+            var vBar = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Line,
+                Vertices = [new MapVertex(cx, cy - half), new MapVertex(cx, cy + half)],
+                Text = src.Text ?? src.Kind.ToString(),
+                ObjectCode = "CROSS_V",
+                Attributes = { ["analysis"] = "CentroidCrosshairMarkers", ["axis"] = "V" }
+            };
+            entities.Add(hBar);
+            entities.Add(vBar);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "CentroidCrosshairMarkers",
+                Name = hBar.Text,
+                Value = half.ToString("F3", Inv),
+                Unit = "½m",
+                EntityId = hBar.Id,
+                NumericValue = half
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Centroid crosshair: brak obiektów na „{sourceName}”."
+                : $"Centroid crosshair: {entities.Count / 2} × + z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByMinExtentWidth(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double minWidthM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double minW = Math.Max(0, minWidthM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double w = src.Vertices.Max(v => v.X) - src.Vertices.Min(v => v.X);
+            if (w < minW) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByMinExtentWidth";
+            clone.Attributes["w"] = w.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByMinExtentWidth",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = w.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = w
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter width≥{minW:F1}: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult MirrorAboutOwnCentroidHorizontal(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cy = src.Vertices.Average(v => v.Y);
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v => new MapVertex(v.X, 2 * cy - v.Y)).ToList();
+            clone.Attributes["analysis"] = "MirrorAboutOwnCentroidHorizontal";
+            clone.Attributes["cy"] = cy.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "MirrorAboutOwnCentroidHorizontal",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = cy.ToString("F3", Inv),
+                Unit = "cy",
+                EntityId = clone.Id,
+                NumericValue = cy
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Mirror —centroid: brak obiektów na „{sourceName}”."
+                : $"Mirror —centroid: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult ExtentAreaLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double minX = src.Vertices.Min(v => v.X), maxX = src.Vertices.Max(v => v.X);
+            double minY = src.Vertices.Min(v => v.Y), maxY = src.Vertices.Max(v => v.Y);
+            double area = Math.Abs((maxX - minX) * (maxY - minY));
+            var label = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex((minX + maxX) * 0.5, (minY + maxY) * 0.5)],
+                Text = $"A□={area:F1}",
+                ObjectCode = "EXT_A",
+                Attributes =
+                {
+                    ["analysis"] = "ExtentAreaLabels",
+                    ["area"] = area.ToString("F3", Inv)
+                }
+            };
+            entities.Add(label);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ExtentAreaLabels",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = area.ToString("F3", Inv),
+                Unit = "m²",
+                EntityId = label.Id,
+                NumericValue = area
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Extent area labels: brak obiektów na „{sourceName}”."
+                : $"Extent area labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

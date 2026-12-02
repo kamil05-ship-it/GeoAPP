@@ -597,6 +597,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _filterMaxExtentHeight, Math.Max(0, value));
     }
 
+    private double _crosshairHalfM = 1.0;
+    public double CrosshairHalfM
+    {
+        get => _crosshairHalfM;
+        set => SetProperty(ref _crosshairHalfM, Math.Max(0.01, value));
+    }
+
+    private double _filterMinExtentWidth = 1.0;
+    public double FilterMinExtentWidth
+    {
+        get => _filterMinExtentWidth;
+        set => SetProperty(ref _filterMinExtentWidth, Math.Max(0, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -2892,6 +2906,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Mean segment labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightCentroidCrosshair()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (crosshair)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Cross", GeoprocessingOp.Buffer);
+            result.Name = $"Centroid + ½={CrosshairHalfM:F2}";
+            var r = OvernightQgisService.CentroidCrosshairMarkers(
+                Document, InputLayer.Id, result.Id, CrosshairHalfM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Centroid crosshair: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterMinExtentWidth()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (min width)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MinW", GeoprocessingOp.Buffer);
+            result.Name = $"Width ≥ {FilterMinExtentWidth:F1}";
+            var r = OvernightQgisService.FilterByMinExtentWidth(
+                Document, InputLayer.Id, result.Id, FilterMinExtentWidth);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter min width: {ex.Message}"; }
+    }
+
+    public void RunOvernightMirrorOwnCentroidH()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (mirror —μ)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MirH", GeoprocessingOp.Union);
+            result.Name = "Mirror —centroid";
+            var r = OvernightQgisService.MirrorAboutOwnCentroidHorizontal(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Mirror —centroid: {ex.Message}"; }
+    }
+
+    public void RunOvernightExtentAreaLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (extent area)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ExtA", GeoprocessingOp.Buffer);
+            result.Name = "Extent area labels";
+            var r = OvernightQgisService.ExtentAreaLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Extent area labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>
