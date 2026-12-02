@@ -103,6 +103,10 @@ public static class CadMsToolkit
             CadMsToolId.ParkingStallGridLite => ParkingStallGridLite(cad, drawing),
             CadMsToolId.SolidUniformScale => SolidUniformScale(cad),
             CadMsToolId.NamedFenceRecall => NamedFenceRecall(cad),
+            CadMsToolId.GuardRailLite => GuardRailLite(cad),
+            CadMsToolId.LoadingDockLite => LoadingDockLite(cad),
+            CadMsToolId.SolidMoveByDelta => SolidMoveByDelta(cad),
+            CadMsToolId.SolidsCountByKind => SolidsCountByKind(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -1920,6 +1924,73 @@ public static class CadMsToolkit
         cad.Fence = nf.Vertices.Select(v => v.Clone()).ToList();
         return Ok(CadMsToolId.NamedFenceRecall,
             $"Recall named fence: „{nf.Name}” ({cad.Fence.Count} vt).");
+    }
+
+    private static ToolResult GuardRailLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(12, 0), new(12, 0.12), new(0, 0.12) };
+        const double h = 1.1;
+        var rail = new ExtraCadSolid
+        {
+            Name = "GuardRail",
+            Kind = "guard_rail",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "GuardRailLite" }
+        };
+        cad.Solids.Add(rail);
+        return Ok(CadMsToolId.GuardRailLite, $"Guard rail: V≈{rail.VolumeM3:F3} m³.", rail);
+    }
+
+    private static ToolResult LoadingDockLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(3.5, 0), new(3.5, 2.5), new(0, 2.5) };
+        const double h = 1.2;
+        var dock = new ExtraCadSolid
+        {
+            Name = "LoadingDock",
+            Kind = "loading_dock",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "LoadingDockLite" }
+        };
+        cad.Solids.Add(dock);
+        return Ok(CadMsToolId.LoadingDockLite, $"Loading dock: V≈{dock.VolumeM3:F3} m³.", dock);
+    }
+
+    private static ToolResult SolidMoveByDelta(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double dx = 2, dy = 1, dz = 0.5;
+        src.Footprint = src.Footprint.Select(v => new MapVertex(v.X + dx, v.Y + dy)).ToList();
+        src.BottomZ += dz;
+        src.TopZ += dz;
+        src.Attributes["moved_dx"] = dx.ToString("F3", Inv);
+        src.Attributes["moved_dy"] = dy.ToString("F3", Inv);
+        src.Attributes["moved_dz"] = dz.ToString("F3", Inv);
+        src.Attributes["cadms"] = "SolidMoveByDelta";
+        return Ok(CadMsToolId.SolidMoveByDelta,
+            $"MOVE solid Δ({dx:F1},{dy:F1},{dz:F1}): „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsCountByKind(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var groups = cad.Solids.GroupBy(s => string.IsNullOrWhiteSpace(s.Kind) ? "?" : s.Kind)
+            .OrderByDescending(g => g.Count())
+            .Select(g => $"{g.Key}={g.Count()}")
+            .ToList();
+        string report = string.Join("; ", groups);
+        cad.Notes = (cad.Notes ?? "") + "\n[CountByKind] " + report;
+        return Ok(CadMsToolId.SolidsCountByKind,
+            $"Count by kind: {cad.Solids.Count} brył — {report}.");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

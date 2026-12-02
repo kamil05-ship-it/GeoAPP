@@ -1292,4 +1292,25 @@ DrawingLayer onAspOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAsp", Ge
 var onAsp = OvernightQgisService.FilterByAspectRatio(onDoc, holesSrc.Id, onAspOut.Id, 0.1, 10);
 Assert(onAsp.Entities.Count >= 1, "filter by aspect");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–N)");
+// Fala O
+DrawingLayer onSortLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSortL", GeoprocessingOp.Buffer);
+var onSortL = OvernightQgisService.SortByLength(onDoc, onSketch.Id, onSortLOut.Id, descending: true);
+Assert(onSortL.Entities.Count >= 1, "sort by length");
+
+DrawingLayer onNnSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "OnNnSrc", GeoprocessingOp.Buffer);
+onDoc.Entities.Add(new DrawingEntity { LayerId = onNnSrc.Id, Kind = DrawingEntityKind.Point, Text = "a", Vertices = [new MapVertex(0, 0)] });
+onDoc.Entities.Add(new DrawingEntity { LayerId = onNnSrc.Id, Kind = DrawingEntityKind.Point, Text = "b", Vertices = [new MapVertex(10, 0)] });
+onDoc.Entities.Add(new DrawingEntity { LayerId = onNnSrc.Id, Kind = DrawingEntityKind.Point, Text = "c", Vertices = [new MapVertex(5, 8)] });
+DrawingLayer onNnOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnNN", GeoprocessingOp.Buffer);
+var onNn = OvernightQgisService.NearestNeighborConnect(onDoc, onNnSrc.Id, onNnOut.Id);
+Assert(onNn.Entities.Count >= 2, "nearest neighbor");
+
+DrawingLayer onRndOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnRndP", GeoprocessingOp.Buffer);
+var onRnd = OvernightQgisService.RandomPointsInPolygons(onDoc, holesSrc.Id, onRndOut.Id, 2, seed: 11);
+Assert(onRnd.Entities.Count >= 1, "random points in polygons");
+
+DrawingLayer onCHullOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCHull", GeoprocessingOp.Union);
+var onCHull = OvernightQgisService.CentroidsConvexHull(onDoc, onNnSrc.Id, onCHullOut.Id);
+Assert(onCHull.Entities.Count == 1, "centroids hull");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–O)");

@@ -3495,6 +3495,229 @@ public static class OvernightQgisService
         return new ToolboxResult(entities, rows, summary);
     }
 
+    // ── Fala O: 62–65 ──────────────────────────────────────────────────────
+
+    public static ToolboxResult SortByLength(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, bool descending = true)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var scored = document.Entities
+            .Where(e => e.LayerId == sourceLayerId &&
+                        e.Kind is DrawingEntityKind.Line or DrawingEntityKind.Polyline &&
+                        e.Vertices.Count >= 2)
+            .Select(e => (Entity: e, Len: DrawingGeometry.PolylineLength(e.Vertices)))
+            .ToList();
+        scored = descending
+            ? scored.OrderByDescending(s => s.Len).ToList()
+            : scored.OrderBy(s => s.Len).ToList();
+
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int rank = 1;
+        foreach (var (src, len) in scored)
+        {
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "SortByLength";
+            clone.Attributes["rank"] = rank.ToString(Inv);
+            clone.Attributes["length_m"] = len.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "SortByLength",
+                Name = $"#{rank} {src.Text ?? src.Kind.ToString()}",
+                Value = len.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = len
+            });
+            rank++;
+        }
+
+        string summary = entities.Count == 0
+            ? $"Sort by length: brak linii na „{sourceName}”."
+            : $"Sort by length ({(descending ? "desc" : "asc")}): {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult NearestNeighborConnect(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var centers = document.Entities
+            .Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0)
+            .Select(e => (Id: e.Id, Label: e.Text ?? e.Kind.ToString(),
+                C: new MapVertex(e.Vertices.Average(v => v.X), e.Vertices.Average(v => v.Y))))
+            .ToList();
+        if (centers.Count < 2)
+            return new ToolboxResult([], [], $"Nearest neighbor: za mało obiektów na „{sourceName}”.");
+
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        for (int i = 0; i < centers.Count; i++)
+        {
+            int bestJ = -1;
+            double bestD = double.PositiveInfinity;
+            for (int j = 0; j < centers.Count; j++)
+            {
+                if (i == j) continue;
+                double d = Dist(centers[i].C, centers[j].C);
+                if (d < bestD) { bestD = d; bestJ = j; }
+            }
+
+            if (bestJ < 0) continue;
+            var e = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Line,
+                Vertices = [centers[i].C.Clone(), centers[bestJ].C.Clone()],
+                Text = $"{centers[i].Label}→{centers[bestJ].Label}",
+                ObjectCode = "NN_CONNECT",
+                Attributes =
+                {
+                    ["analysis"] = "NearestNeighborConnect",
+                    ["dist_m"] = bestD.ToString("F3", Inv)
+                }
+            };
+            entities.Add(e);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "NearestNeighborConnect",
+                Name = e.Text,
+                Value = bestD.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = e.Id,
+                NumericValue = bestD
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Nearest neighbor: {entities.Count} połączeń z „{sourceName}”.");
+    }
+
+    public static ToolboxResult RandomPointsInPolygons(
+        DrawingDocument document, string sourceLayerId, string resultLayerId,
+        int pointsPerPolygon = 3, int seed = 7)
+    {
+        if (pointsPerPolygon < 1) throw new ArgumentOutOfRangeException(nameof(pointsPerPolygon));
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var rnd = new Random(seed);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e =>
+                     e.LayerId == sourceLayerId &&
+                     (e.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle) &&
+                     e.Vertices.Count >= 3))
+        {
+            if (!DrawingGeometry.TryGetExtent(src.Vertices, out double minX, out double minY, out double maxX, out double maxY))
+                continue;
+            int added = 0, attempts = 0;
+            while (added < pointsPerPolygon && attempts < pointsPerPolygon * 200)
+            {
+                attempts++;
+                double x = minX + rnd.NextDouble() * (maxX - minX);
+                double y = minY + rnd.NextDouble() * (maxY - minY);
+                var p = new MapVertex(x, y);
+                if (!DrawingGeometry.PointInPolygon(p, src.Vertices)) continue;
+                var e = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Point,
+                    Vertices = [p],
+                    Text = $"{src.Text ?? "poly"}#{added + 1}",
+                    ObjectCode = "RND_IN_POLY",
+                    Attributes =
+                    {
+                        ["analysis"] = "RandomPointsInPolygons",
+                        ["source"] = src.Text ?? src.Kind.ToString()
+                    }
+                };
+                entities.Add(e);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "RandomPointsInPolygons",
+                    Name = e.Text,
+                    Value = "1",
+                    Unit = "",
+                    EntityId = e.Id,
+                    NumericValue = 1
+                });
+                added++;
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? $"Random points in polygons: brak punktów z „{sourceName}”."
+            : $"Random points in polygons: {entities.Count} (≤{pointsPerPolygon}/poly, seed={seed}) „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult CentroidsConvexHull(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var cents = document.Entities
+            .Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0)
+            .Select(e => new MapVertex(e.Vertices.Average(v => v.X), e.Vertices.Average(v => v.Y)))
+            .ToList();
+        if (cents.Count < 3)
+            return new ToolboxResult([], [], $"Centroids hull: za mało centroidów na „{sourceName}”.");
+
+        // monotone chain
+        var pts = cents.OrderBy(p => p.X).ThenBy(p => p.Y).Select(p => p.Clone()).ToList();
+        List<MapVertex> lower = [];
+        foreach (MapVertex p in pts)
+        {
+            while (lower.Count >= 2 && Cross(lower[^2], lower[^1], p) <= 0) lower.RemoveAt(lower.Count - 1);
+            lower.Add(p.Clone());
+        }
+        List<MapVertex> upper = [];
+        for (int i = pts.Count - 1; i >= 0; i--)
+        {
+            MapVertex p = pts[i];
+            while (upper.Count >= 2 && Cross(upper[^2], upper[^1], p) <= 0) upper.RemoveAt(upper.Count - 1);
+            upper.Add(p.Clone());
+        }
+
+        lower.RemoveAt(lower.Count - 1);
+        upper.RemoveAt(upper.Count - 1);
+        var hull = lower.Concat(upper).ToList();
+        if (hull.Count < 3)
+            return new ToolboxResult([], [], $"Centroids hull: zdegenerowane z „{sourceName}”.");
+
+        double area = DrawingGeometry.PolygonArea(hull);
+        var e = new DrawingEntity
+        {
+            LayerId = resultLayerId,
+            Kind = DrawingEntityKind.Polygon,
+            Vertices = hull,
+            Text = "cent_hull",
+            ObjectCode = "CENT_HULL",
+            Attributes =
+            {
+                ["analysis"] = "CentroidsConvexHull",
+                ["n"] = cents.Count.ToString(Inv),
+                ["area_m2"] = area.ToString("F3", Inv)
+            }
+        };
+        return new ToolboxResult(
+            [e],
+            [new AnalysisResultRow
+            {
+                Category = "CentroidsConvexHull",
+                Name = "hull",
+                Value = area.ToString("F3", Inv),
+                Unit = "m²",
+                EntityId = e.Id,
+                NumericValue = area
+            }],
+            $"Centroids hull: n={cents.Count}, A={area:F2} m² („{sourceName}”).");
+    }
+
+    private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
+        (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
+
     private static List<MapVertex> DensifyVerticesByCount(
         IReadOnlyList<MapVertex> vertices, int nPerSeg, bool closed)
     {

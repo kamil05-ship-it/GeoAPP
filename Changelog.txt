@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.38:
+• Analizy overnight Fala O: Sort by length, Nearest neighbor, Random points in polygons, Centroids convex hull
+• Modelowanie CAD/MS Fala O (+4 → 72): Guard rail, Loading dock, MOVE solid Δ, Count by kind
+• UI Analizy: SortL · NN · RndP · CHull + RndN; Smoke MS 72
+• Smoke: AnalysisSmoke OVERNIGHT A–O; ModelingSmoke CAD/MS 72/72
+
 Nowości w wersji 0.7.37:
 • Analizy overnight Fala N: Split by max length, Mean coordinates, Rect grid, Filter by aspect ratio
 • Modelowanie CAD/MS Fala N (+4 → 68): Elevator shaft, Parking stall grid, SCALE solid, Recall named fence

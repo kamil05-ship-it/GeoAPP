@@ -259,6 +259,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void MeanXY_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightMeanCoordinates();
     private void RectGridOn_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightRectGrid();
     private void AspRatio_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterAspect();
+    private void SortLen_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightSortByLength();
+    private void NnConn_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightNearestNeighbor();
+    private void RndPoly_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightRandomPointsInPolygons();
+    private void CentHull_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightCentroidsHull();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

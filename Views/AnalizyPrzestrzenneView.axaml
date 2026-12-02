@@ -1160,6 +1160,34 @@
                                         <TextBlock Text="Asp" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SortLen_Click" ToolTip.Tip="Sortuj linie po długości">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↕L" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="SortL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="NnConn_Click" ToolTip.Tip="Połączenia nearest neighbor">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⟷" FontSize="16" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="NN" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="RndPoly_Click" ToolTip.Tip="Losowe punkty w poligonach">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="·□" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="RndP" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="CentHull_Click" ToolTip.Tip="Otoczka wypukła centroidów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⬡μ" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="CHull" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1289,9 +1317,14 @@
                                         <NumericUpDown Width="56" Minimum="0" Maximum="100" Increment="0.1"
                                                        FormatString="0.##" Value="{Binding AspectMax}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="RndN" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="1" Maximum="1000" Increment="1"
+                                                       FormatString="0" Value="{Binding RandomPointsPerPoly}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–N" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–O" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

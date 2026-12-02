@@ -240,6 +240,13 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _aspectMax, Math.Max(0, value));
     }
 
+    private int _randomPointsPerPoly = 3;
+    public int RandomPointsPerPoly
+    {
+        get => _randomPointsPerPoly;
+        set => SetProperty(ref _randomPointsPerPoly, Math.Max(1, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -1125,6 +1132,59 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Filter aspect: {ex.Message}"; }
+    }
+
+    public void RunOvernightSortByLength()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz linie (sort by length)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "SortLen", GeoprocessingOp.Buffer);
+            result.Name = "Sort by length";
+            var r = OvernightQgisService.SortByLength(Document, InputLayer.Id, result.Id, descending: true);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Sort by length: {ex.Message}"; }
+    }
+
+    public void RunOvernightNearestNeighbor()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (nearest neighbor)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "NN", GeoprocessingOp.Buffer);
+            result.Name = "Nearest neighbor";
+            var r = OvernightQgisService.NearestNeighborConnect(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Nearest neighbor: {ex.Message}"; }
+    }
+
+    public void RunOvernightRandomPointsInPolygons()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz poligony (random points)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "RndPoly", GeoprocessingOp.Buffer);
+            result.Name = "Random in polygons";
+            var r = OvernightQgisService.RandomPointsInPolygons(
+                Document, InputLayer.Id, result.Id, RandomPointsPerPoly);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Random in polygons: {ex.Message}"; }
+    }
+
+    public void RunOvernightCentroidsHull()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (centroids hull)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "CentHull", GeoprocessingOp.Union);
+            result.Name = "Centroids hull";
+            var r = OvernightQgisService.CentroidsConvexHull(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Centroids hull: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

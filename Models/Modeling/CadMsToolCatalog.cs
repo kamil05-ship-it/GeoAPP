@@ -87,7 +87,12 @@ public enum CadMsToolId
     ElevatorShaftLite = 65,
     ParkingStallGridLite = 66,
     SolidUniformScale = 67,
-    NamedFenceRecall = 68
+    NamedFenceRecall = 68,
+    // Fala O
+    GuardRailLite = 69,
+    LoadingDockLite = 70,
+    SolidMoveByDelta = 71,
+    SolidsCountByKind = 72
 }
 
 public static class CadMsToolCatalog
@@ -163,7 +168,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.ElevatorShaftLite, "ELEVATOR shaft", "Revit", "szyb windy lite"),
         new(CadMsToolId.ParkingStallGridLite, "Parking stall grid", "Civil/Revit", "siatka miejsc postojowych"),
         new(CadMsToolId.SolidUniformScale, "SCALE solid", "AutoCAD", "jednolita skala bryły"),
-        new(CadMsToolId.NamedFenceRecall, "Recall named fence", "MicroStation", "przywróć nazwany fence")
+        new(CadMsToolId.NamedFenceRecall, "Recall named fence", "MicroStation", "przywróć nazwany fence"),
+        new(CadMsToolId.GuardRailLite, "Guard rail", "Civil/MS", "barierka ochronna lite"),
+        new(CadMsToolId.LoadingDockLite, "Loading dock", "Revit", "dok załadunkowy lite"),
+        new(CadMsToolId.SolidMoveByDelta, "MOVE solid Δ", "AutoCAD", "przesuń bryłę o ΔX/ΔY/ΔZ"),
+        new(CadMsToolId.SolidsCountByKind, "Count by kind", "ACAD/Revit", "licznik brył wg rodzaju")
     ];
 
     public static int Count => All.Count;
