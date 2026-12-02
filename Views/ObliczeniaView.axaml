@@ -338,7 +338,9 @@
                                 <TextBlock Text="✓" FontSize="22" HorizontalAlignment="Center"/>
                                 <TextBlock Text="Kontrola kątów" FontSize="10" Foreground="LightGray"
                                            TextWrapping="Wrap" TextAlignment="Center"/>
-                                <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
                                 Click="OpenRaportyOperaty_Click">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
                                 <TextBlock Text="§" FontSize="22" HorizontalAlignment="Center"/>
@@ -354,21 +356,19 @@
                                            TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
                         </Button>
-                    </StackPanel>
-                        </Button>
                         <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
-                                Click="OpenRaportyOperaty_Click">
+                                Click="OpenAnalizaDokladnosciowa_Click">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
-                                <TextBlock Text="§" FontSize="22" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Raporty i operaty" FontSize="10" Foreground="LightGray"
+                                <TextBlock Text="◎" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Analiza dokładnościowa" FontSize="10" Foreground="LightGray"
                                            TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
                         </Button>
                         <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
-                                Click="OpenSiecNiwelacyjna_Click">
+                                Click="OpenAnalizaStatystyczna_Click">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
-                                <TextBlock Text="≋" FontSize="22" HorizontalAlignment="Center"/>
-                                <TextBlock Text="Sieć niwelacyjna" FontSize="10" Foreground="LightGray"
+                                <TextBlock Text="Σ" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Analiza statystyczna" FontSize="10" Foreground="LightGray"
                                            TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
                         </Button>
@@ -2750,6 +2750,137 @@
                     </Grid>
                 </Border>
 
+                <Border x:Name="AnalizaDokladnosciowaWindow"
+                        Canvas.Left="70" Canvas.Top="20" Width="720" Height="660"
+                        MinWidth="440" MinHeight="340"
+                        IsVisible="{Binding IsAnalizaDokladnosciowaWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="AnalizaDokladnosciowaWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding AnalizaDokladnosciowaWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeAnalizaDokladnosciowa_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeAnalizaDokladnosciowa_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseAnalizaDokladnosciowa_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,10" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Elipsy błędów, mP i dokładność względna z Qxx po MNW (poziom ufności)."
+                                           Foreground="LightGray" TextWrapping="Wrap"/>
+                                <TextBlock Text="Poziom ufności" Foreground="White" FontWeight="Bold"/>
+                                <ComboBox ItemsSource="{Binding AccConfidenceOptions}"
+                                          SelectedItem="{Binding SelectedAccConfidence, Mode=TwoWay}"/>
+                                <TextBlock Text="Opcjonalna para względna (nr punktów)" Foreground="White"/>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBox Width="100" PlaceholderText="A" Text="{Binding AccPairA, Mode=TwoWay}"/>
+                                    <TextBox Width="100" PlaceholderText="B" Text="{Binding AccPairB, Mode=TwoWay}"/>
+                                </StackPanel>
+                                <TextBlock Text="m₀ =" Foreground="White" FontWeight="Bold"/>
+                                <TextBox Text="{Binding AccSigma0}" IsReadOnly="True"/>
+                                <TextBlock Text="Punkty (a, b, φ, mP)" Foreground="White" FontWeight="Bold"/>
+                                <ItemsControl ItemsSource="{Binding AccPointLines}">
+                                    <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Foreground="#7EC8E3" FontSize="12" Margin="0,2"/></DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="Dokładność względna" Foreground="White" FontWeight="Bold"/>
+                                <ItemsControl ItemsSource="{Binding AccRelativeLines}">
+                                    <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Foreground="#C5E1A5" FontSize="12" Margin="0,2"/></DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="Protokół" Foreground="White" FontWeight="Bold"/>
+                                <TextBox Text="{Binding AccProtocol}" IsReadOnly="True" AcceptsReturn="True" Height="200"
+                                         TextWrapping="Wrap" FontFamily="Consolas, monospace" FontSize="11"/>
+                                <TextBlock Text="{Binding AccStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Zamknij" Click="CloseAnalizaDokladnosciowa_Click"/>
+                            <Button Content="Oblicz" Background="#27C93F" Foreground="Black" Click="RunAnalizaDokladnosciowa_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsAnalizaDokladnosciowaResizeGripVisible}"
+                            PointerPressed="AnalizaDokladnosciowaResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsAnalizaDokladnosciowaResizeGripVisible}"
+                            PointerPressed="AnalizaDokladnosciowaResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsAnalizaDokladnosciowaResizeGripVisible}"
+                            PointerPressed="AnalizaDokladnosciowaResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
+                <Border x:Name="AnalizaStatystycznaWindow"
+                        Canvas.Left="90" Canvas.Top="24" Width="720" Height="680"
+                        MinWidth="440" MinHeight="360"
+                        IsVisible="{Binding IsAnalizaStatystycznaWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="AnalizaStatystycznaWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding AnalizaStatystycznaWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeAnalizaStatystyczna_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeAnalizaStatystyczna_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseAnalizaStatystyczna_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,10" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Residua MNW: 3σ, τ Pope, Baarda; χ² jednostki wagowej; Jarque–Bera. Albo wklej v/σ."
+                                           Foreground="LightGray" TextWrapping="Wrap"/>
+                                <TextBlock Text="σ₀ a priori (test χ²)" Foreground="White" FontWeight="Bold"/>
+                                <TextBox Text="{Binding StatAprioriSigma, Mode=TwoWay}" PlaceholderText="1"/>
+                                <TextBlock Text="Wklej residua standaryzowane (opcjonalnie)" Foreground="White"/>
+                                <TextBox Text="{Binding StatManualResiduals, Mode=TwoWay}" AcceptsReturn="True" Height="80"
+                                         TextWrapping="Wrap" FontFamily="Consolas, monospace" FontSize="11"
+                                         PlaceholderText="np. 0.2 -0.1 1.5 0.3 -2.8 ..."/>
+                                <TextBlock Text="Wykryte outliery" Foreground="White" FontWeight="Bold"/>
+                                <ItemsControl ItemsSource="{Binding StatOutlierLines}">
+                                    <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Foreground="#FFAB91" FontSize="12" Margin="0,2"/></DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="Protokół" Foreground="White" FontWeight="Bold"/>
+                                <TextBox Text="{Binding StatProtocol}" IsReadOnly="True" AcceptsReturn="True" Height="220"
+                                         TextWrapping="Wrap" FontFamily="Consolas, monospace" FontSize="11"/>
+                                <TextBlock Text="{Binding StatStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Zamknij" Click="CloseAnalizaStatystyczna_Click"/>
+                            <Button Content="Z wklejonych" Click="RunAnalizaStatystycznaManual_Click"/>
+                            <Button Content="Z MNW" Background="#27C93F" Foreground="Black" Click="RunAnalizaStatystycznaMnw_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsAnalizaStatystycznaResizeGripVisible}"
+                            PointerPressed="AnalizaStatystycznaResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsAnalizaStatystycznaResizeGripVisible}"
+                            PointerPressed="AnalizaStatystycznaResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsAnalizaStatystycznaResizeGripVisible}"
+                            PointerPressed="AnalizaStatystycznaResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
                 <Border x:Name="KontrolaKatowWindow"
                         Canvas.Left="40" Canvas.Top="12" Width="760" Height="680"
                         MinWidth="460" MinHeight="360"
@@ -4030,6 +4161,8 @@
                     <Button IsVisible="{Binding IsDomiarHTaskbarVisible}" Content="{Binding DomiarHWindowTitle}" Click="RestoreDomiarH_Click"/>
                     <Button IsVisible="{Binding IsKalibracjaGnssTaskbarVisible}" Content="{Binding KalibracjaGnssWindowTitle}" Click="RestoreKalibracjaGnss_Click"/>
                     <Button IsVisible="{Binding IsRaportyTaskbarVisible}" Content="{Binding RaportyWindowTitle}" Click="RestoreRaporty_Click"/>
+                    <Button IsVisible="{Binding IsAnalizaDokladnosciowaTaskbarVisible}" Content="{Binding AnalizaDokladnosciowaWindowTitle}" Click="RestoreAnalizaDokladnosciowa_Click"/>
+                    <Button IsVisible="{Binding IsAnalizaStatystycznaTaskbarVisible}" Content="{Binding AnalizaStatystycznaWindowTitle}" Click="RestoreAnalizaStatystyczna_Click"/>
                     <Button IsVisible="{Binding IsKontrolaKatowTaskbarVisible}" Content="{Binding KontrolaKatowWindowTitle}" Click="RestoreKontrolaKatow_Click"/>
                     <Button IsVisible="{Binding IsWolneStanowiskoTaskbarVisible}" Content="{Binding WolneStanowiskoWindowTitle}" Click="RestoreWolneStanowisko_Click"/>
                     <Button IsVisible="{Binding IsWcieciePrzestrzenneTaskbarVisible}" Content="{Binding WcieciePrzestrzenneWindowTitle}" Click="RestoreWcieciePrzestrzenne_Click"/>

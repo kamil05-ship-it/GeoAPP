@@ -641,6 +641,138 @@ public partial class ObliczeniaViewModel
         IsRaportyWindowMinimized = false;
     }
 
+    // ========== Analiza dokładnościowa ==========
+    private bool _isAnalizaDokladnosciowaWindowOpen;
+    public bool IsAnalizaDokladnosciowaWindowOpen
+    {
+        get => _isAnalizaDokladnosciowaWindowOpen;
+        private set
+        {
+            if (!SetProperty(ref _isAnalizaDokladnosciowaWindowOpen, value)) return;
+            OnPropertyChanged(nameof(IsAnalizaDokladnosciowaWindowVisible));
+            OnPropertyChanged(nameof(IsAnalizaDokladnosciowaTaskbarVisible));
+        }
+    }
+    public bool IsAnalizaDokladnosciowaWindowVisible =>
+        IsAnalizaDokladnosciowaWindowOpen && !IsAnalizaDokladnosciowaWindowMinimized;
+    public bool IsAnalizaDokladnosciowaTaskbarVisible =>
+        IsAnalizaDokladnosciowaWindowOpen && IsAnalizaDokladnosciowaWindowMinimized;
+    private bool _isAnalizaDokladnosciowaWindowMinimized;
+    public bool IsAnalizaDokladnosciowaWindowMinimized
+    {
+        get => _isAnalizaDokladnosciowaWindowMinimized;
+        set
+        {
+            if (!SetProperty(ref _isAnalizaDokladnosciowaWindowMinimized, value)) return;
+            OnPropertyChanged(nameof(IsAnalizaDokladnosciowaWindowVisible));
+            OnPropertyChanged(nameof(IsAnalizaDokladnosciowaTaskbarVisible));
+        }
+    }
+    private bool _isAnalizaDokladnosciowaWindowMaximized;
+    public bool IsAnalizaDokladnosciowaWindowMaximized
+    {
+        get => _isAnalizaDokladnosciowaWindowMaximized;
+        set
+        {
+            if (!SetProperty(ref _isAnalizaDokladnosciowaWindowMaximized, value)) return;
+            OnPropertyChanged(nameof(IsAnalizaDokladnosciowaResizeGripVisible));
+        }
+    }
+    public bool IsAnalizaDokladnosciowaResizeGripVisible => !IsAnalizaDokladnosciowaWindowMaximized;
+    public string AnalizaDokladnosciowaWindowTitle =>
+        LocalizationService.Translate("Analiza dokładnościowa");
+
+    public void OpenAnalizaDokladnosciowaWindow()
+    {
+        IsAnalizaDokladnosciowaWindowMinimized = false;
+        IsAnalizaDokladnosciowaWindowMaximized = false;
+        IsAnalizaDokladnosciowaWindowOpen = true;
+        OnAnalizaDokladnosciowaOpened();
+    }
+    public void CloseAnalizaDokladnosciowaWindow()
+    {
+        IsAnalizaDokladnosciowaWindowOpen = false;
+        IsAnalizaDokladnosciowaWindowMinimized = false;
+        IsAnalizaDokladnosciowaWindowMaximized = false;
+    }
+    public void MinimizeAnalizaDokladnosciowaWindow()
+    {
+        if (!IsAnalizaDokladnosciowaWindowOpen) return;
+        IsAnalizaDokladnosciowaWindowMinimized = true;
+        IsAnalizaDokladnosciowaWindowMaximized = false;
+    }
+    public void RestoreAnalizaDokladnosciowaWindow()
+    {
+        if (!IsAnalizaDokladnosciowaWindowOpen) return;
+        IsAnalizaDokladnosciowaWindowMinimized = false;
+    }
+
+    // ========== Analiza statystyczna ==========
+    private bool _isAnalizaStatystycznaWindowOpen;
+    public bool IsAnalizaStatystycznaWindowOpen
+    {
+        get => _isAnalizaStatystycznaWindowOpen;
+        private set
+        {
+            if (!SetProperty(ref _isAnalizaStatystycznaWindowOpen, value)) return;
+            OnPropertyChanged(nameof(IsAnalizaStatystycznaWindowVisible));
+            OnPropertyChanged(nameof(IsAnalizaStatystycznaTaskbarVisible));
+        }
+    }
+    public bool IsAnalizaStatystycznaWindowVisible =>
+        IsAnalizaStatystycznaWindowOpen && !IsAnalizaStatystycznaWindowMinimized;
+    public bool IsAnalizaStatystycznaTaskbarVisible =>
+        IsAnalizaStatystycznaWindowOpen && IsAnalizaStatystycznaWindowMinimized;
+    private bool _isAnalizaStatystycznaWindowMinimized;
+    public bool IsAnalizaStatystycznaWindowMinimized
+    {
+        get => _isAnalizaStatystycznaWindowMinimized;
+        set
+        {
+            if (!SetProperty(ref _isAnalizaStatystycznaWindowMinimized, value)) return;
+            OnPropertyChanged(nameof(IsAnalizaStatystycznaWindowVisible));
+            OnPropertyChanged(nameof(IsAnalizaStatystycznaTaskbarVisible));
+        }
+    }
+    private bool _isAnalizaStatystycznaWindowMaximized;
+    public bool IsAnalizaStatystycznaWindowMaximized
+    {
+        get => _isAnalizaStatystycznaWindowMaximized;
+        set
+        {
+            if (!SetProperty(ref _isAnalizaStatystycznaWindowMaximized, value)) return;
+            OnPropertyChanged(nameof(IsAnalizaStatystycznaResizeGripVisible));
+        }
+    }
+    public bool IsAnalizaStatystycznaResizeGripVisible => !IsAnalizaStatystycznaWindowMaximized;
+    public string AnalizaStatystycznaWindowTitle =>
+        LocalizationService.Translate("Analiza statystyczna");
+
+    public void OpenAnalizaStatystycznaWindow()
+    {
+        IsAnalizaStatystycznaWindowMinimized = false;
+        IsAnalizaStatystycznaWindowMaximized = false;
+        IsAnalizaStatystycznaWindowOpen = true;
+        OnAnalizaStatystycznaOpened();
+    }
+    public void CloseAnalizaStatystycznaWindow()
+    {
+        IsAnalizaStatystycznaWindowOpen = false;
+        IsAnalizaStatystycznaWindowMinimized = false;
+        IsAnalizaStatystycznaWindowMaximized = false;
+    }
+    public void MinimizeAnalizaStatystycznaWindow()
+    {
+        if (!IsAnalizaStatystycznaWindowOpen) return;
+        IsAnalizaStatystycznaWindowMinimized = true;
+        IsAnalizaStatystycznaWindowMaximized = false;
+    }
+    public void RestoreAnalizaStatystycznaWindow()
+    {
+        if (!IsAnalizaStatystycznaWindowOpen) return;
+        IsAnalizaStatystycznaWindowMinimized = false;
+    }
+
     // ========== Kontrola kątów (osnowa) ==========
     private bool _isKontrolaKatowWindowOpen;
     public bool IsKontrolaKatowWindowOpen
@@ -968,6 +1100,10 @@ public partial class ObliczeniaViewModel
         OnPropertyChanged(nameof(DomiarHWindowTitle));
         OnPropertyChanged(nameof(KalibracjaGnssWindowTitle));
         OnPropertyChanged(nameof(RaportyWindowTitle));
+        OnPropertyChanged(nameof(AnalizaDokladnosciowaWindowTitle));
+        OnPropertyChanged(nameof(AnalizaStatystycznaWindowTitle));
+        OnPropertyChanged(nameof(AccConfidenceOptions));
+        OnPropertyChanged(nameof(SelectedAccConfidence));
         OnPropertyChanged(nameof(KontrolaKatowWindowTitle));
         OnPropertyChanged(nameof(WolneStanowiskoWindowTitle));
         OnPropertyChanged(nameof(WcieciePrzestrzenneWindowTitle));

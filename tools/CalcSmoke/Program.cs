@@ -221,4 +221,86 @@ Log($"GeoAPP CalcSmoke (faza 3) — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
     Log($"OK foto wcięcie (3 wiązki+noise) RMS={fotoNoise.RmsPerpendicularMeters:F5} m₀={fotoNoise.Sigma0:F4}");
 }
 
+// 10) Analiza dokładnościowa — elipsa z Qxx + skala 95% + propagacja klasyczna
+{
+    // Q = [[0.04, 0.01],[0.01, 0.09]], σ₀=1 → mx=0.2, my=0.3
+    var e1 = AccuracyAnalysisService.EllipseFromCofactors("P1", 0.04, 0.09, 0.01, sigma0: 1.0, confidenceScale: 1.0);
+    if (Math.Abs(e1.Mx - 0.2) > 1e-9 || Math.Abs(e1.My - 0.3) > 1e-9) Fail($"ellipse mx/my={e1.Mx},{e1.My}");
+    double mpExpect = Math.Sqrt(0.04 + 0.09);
+    if (Math.Abs(e1.Mp - mpExpect) > 1e-9) Fail($"mP={e1.Mp}");
+    // λ = ½(0.13) ± ½√(0.05²+4·0.01²) = 0.065 ± ½√0.0029
+    double disc = Math.Sqrt(0.0025 + 0.0004);
+    double aExpect = Math.Sqrt(0.5 * (0.13 + disc));
+    double bExpect = Math.Sqrt(0.5 * (0.13 - disc));
+    if (Math.Abs(e1.SemiMajor - aExpect) > 1e-9 || Math.Abs(e1.SemiMinor - bExpect) > 1e-9)
+        Fail($"ellipse a/b={e1.SemiMajor},{e1.SemiMinor}");
+
+    double k95 = AccuracyAnalysisService.ConfidenceScale2D(0.95);
+    if (Math.Abs(k95 - Math.Sqrt(5.99146454710798)) > 1e-6 && Math.Abs(k95 - Math.Sqrt(-2 * Math.Log(0.05))) > 1e-9)
+        Fail($"k95={k95}");
+    var e95 = AccuracyAnalysisService.EllipseFromCofactors("P1", 0.04, 0.09, 0.01, 1.0, k95);
+    if (Math.Abs(e95.Mp - mpExpect * k95) > 1e-9) Fail("95% mP scale");
+
+    var classic = AccuracyAnalysisService.EllipseFromClassic("C", 0.2, 0.3, 0.01);
+    if (Math.Abs(classic.Mp - mpExpect) > 1e-9) Fail("classic mP");
+
+    double md = AccuracyAnalysisService.PropagateDistanceErrorIndependent(
+        0, 0, 0.01, 0.01, 100, 0, 0.01, 0.01);
+    // d along X: md = √(0.01²+0.01²)=√0.0002
+    if (Math.Abs(md - Math.Sqrt(0.0002)) > 1e-12) Fail($"md classic={md}");
+    Log($"OK analiza dokładnościowa: a={e1.SemiMajor:F4} mP={e1.Mp:F4} k95={k95:F4}");
+}
+
+// 11) Analiza statystyczna — stats, 3σ, τ, Baarda, χ², F, JB
+{
+    double[] clean = [0.1, -0.2, 0.05, -0.05, 0.15, -0.1, 0.0, 0.08, -0.12, 0.02];
+    var stats = StatisticalGeodesyToolkit.ComputeStats(clean);
+    if (stats.Count != 10) Fail("stats n");
+    if (Math.Abs(stats.Mean - clean.Average()) > 1e-12) Fail("stats mean");
+    double rmsExpect = Math.Sqrt(clean.Sum(v => v * v) / clean.Length);
+    if (Math.Abs(stats.Rms - rmsExpect) > 1e-12) Fail($"RMS={stats.Rms}");
+
+    double[] withOut = [0.1, -0.1, 0.05, -0.05, 0.0, 0.02, -0.02, 0.03, -0.03, 5.0];
+    var three = StatisticalGeodesyToolkit.ThreeSigmaTest(withOut);
+    if (!three.Any(h => h.IsOutlier && h.Index == 9)) Fail("3σ powinien wykryć 5.0");
+
+    var tau = StatisticalGeodesyToolkit.TauTest(withOut, alpha: 0.05);
+    if (!tau.Any(h => h.IsOutlier && h.Index == 9)) Fail("τ powinien wykryć 5.0");
+
+    // Baarda: v=0.05, σ=0.01, qvv=1 → w=5; u_0.001≈3.29
+    var baarda = StatisticalGeodesyToolkit.BaardaDataSnooping(
+        [0.01, 0.05], [0.01, 0.01], [1.0, 1.0], alpha: 0.001);
+    if (baarda[0].IsOutlier) Fail("Baarda: małe v nie outlier");
+    if (!baarda[1].IsOutlier) Fail("Baarda: w=5 powinno odrzucić");
+    if (Math.Abs(baarda[1].Statistic - 5.0) > 1e-12) Fail($"Baarda w={baarda[1].Statistic}");
+
+    // χ²: m₀=σ₀ → χ²=r; dla r=10, α=0.05 nie odrzucamy
+    var chiOk = StatisticalGeodesyToolkit.ChiSquareUnitWeightTest(1.0, 1.0, 10, 0.05);
+    if (chiOk.RejectNull) Fail("χ²: m₀=σ₀ nie powinno odrzucać");
+    if (Math.Abs(chiOk.Statistic - 10.0) > 1e-12) Fail($"χ² stat={chiOk.Statistic}");
+    var chiBad = StatisticalGeodesyToolkit.ChiSquareUnitWeightTest(3.0, 1.0, 10, 0.05);
+    if (!chiBad.RejectNull) Fail("χ²: m₀=3σ₀ powinno odrzucić");
+
+    var fEq = StatisticalGeodesyToolkit.FTestModelComparison(1.0, 20, 1.0, 20, 0.05);
+    if (fEq.RejectNull) Fail("F: równe modele");
+    var fDiff = StatisticalGeodesyToolkit.FTestModelComparison(2.0, 20, 1.0, 20, 0.05);
+    if (!fDiff.RejectNull) Fail("F: m₀ 2 vs 1 powinno odrzucić");
+
+    // Normalne próbki — JB nie powinien odrzucać przy n=20
+    var rnd = new Random(42);
+    var normalish = Enumerable.Range(0, 20).Select(_ =>
+    {
+        // Box-Muller
+        double u1 = 1.0 - rnd.NextDouble();
+        double u2 = 1.0 - rnd.NextDouble();
+        return Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2 * Math.PI * u2);
+    }).ToArray();
+    var jb = StatisticalGeodesyToolkit.JarqueBeraNormalityTest(normalish, 0.01);
+    if (jb.RejectNull) Fail($"JB odrzucił normalne próbki JB={jb.Statistic}");
+
+    var full = StatisticalGeodesyToolkit.AnalyzeResiduals(withOut);
+    if (!full.Protocol.Contains("ANALIZA STATYSTYCZNA", StringComparison.Ordinal)) Fail("protokół stat");
+    Log($"OK analiza statystyczna: RMS={stats.Rms:F4} outliers3σ={three.Count(h => h.IsOutlier)} χ²ok={!chiOk.RejectNull}");
+}
+
 Log("CalcSmoke: ALL OK");
