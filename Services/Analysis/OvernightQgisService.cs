@@ -4233,6 +4233,176 @@ public static class OvernightQgisService
                 : $"Reverse vertices: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala S: 78–81 ──────────────────────────────────────────────────────
+
+    public static ToolboxResult SegmentMidpoints(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            int i = 0;
+            foreach (var (a, b) in DrawingGeometry.EnumerateSegments(src))
+            {
+                var mid = new MapVertex((a.X + b.X) * 0.5, (a.Y + b.Y) * 0.5);
+                double len = Dist(a, b);
+                var pt = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Point,
+                    Vertices = [mid],
+                    Text = $"{src.Text ?? src.Kind.ToString()}#{i}",
+                    ObjectCode = "SEG_MID",
+                    Attributes =
+                    {
+                        ["analysis"] = "SegmentMidpoints",
+                        ["len_m"] = len.ToString("F3", Inv)
+                    }
+                };
+                entities.Add(pt);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "SegmentMidpoints",
+                    Name = pt.Text,
+                    Value = len.ToString("F3", Inv),
+                    Unit = "m",
+                    EntityId = pt.Id,
+                    NumericValue = len
+                });
+                i++;
+            }
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Segment midpoints: brak segmentów na „{sourceName}”."
+                : $"Segment midpoints: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByBboxDiagonal(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double minDiagonalM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double minD = Math.Max(0, minDiagonalM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double minX = src.Vertices.Min(v => v.X), maxX = src.Vertices.Max(v => v.X);
+            double minY = src.Vertices.Min(v => v.Y), maxY = src.Vertices.Max(v => v.Y);
+            double diag = Math.Sqrt((maxX - minX) * (maxX - minX) + (maxY - minY) * (maxY - minY));
+            if (diag < minD) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByBboxDiagonal";
+            clone.Attributes["bbox_diag_m"] = diag.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByBboxDiagonal",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = diag.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = diag
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter bbox diag≥{minD:F2} m: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult CloseOpenRings(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 2))
+        {
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            var verts = src.Vertices.Select(v => v.Clone()).ToList();
+            bool closed = Dist(verts[0], verts[^1]) <= 1e-9;
+            if (!closed && verts.Count >= 2)
+                verts.Add(verts[0].Clone());
+            clone.Vertices = verts;
+            if (clone.Kind is DrawingEntityKind.Line or DrawingEntityKind.Polyline)
+                clone.Kind = DrawingEntityKind.Polygon;
+            clone.Attributes["analysis"] = "CloseOpenRings";
+            clone.Attributes["was_closed"] = closed ? "1" : "0";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "CloseOpenRings",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = closed ? "already" : "closed",
+                Unit = "",
+                EntityId = clone.Id,
+                NumericValue = closed ? 0 : 1
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Close rings: brak obiektów na „{sourceName}”."
+                : $"Close rings: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult BearingLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            int i = 0;
+            foreach (var (a, b) in DrawingGeometry.EnumerateSegments(src))
+            {
+                double dx = b.X - a.X, dy = b.Y - a.Y;
+                if (Math.Abs(dx) < 1e-12 && Math.Abs(dy) < 1e-12) continue;
+                double az = Math.Atan2(dx, dy) * 180.0 / Math.PI; // from north, clockwise-ish: atan2(E,N)
+                if (az < 0) az += 360;
+                var mid = new MapVertex((a.X + b.X) * 0.5, (a.Y + b.Y) * 0.5);
+                var label = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Text,
+                    Vertices = [mid],
+                    Text = $"{az:F1}°",
+                    ObjectCode = "BEARING",
+                    Attributes =
+                    {
+                        ["analysis"] = "BearingLabels",
+                        ["az_deg"] = az.ToString("F3", Inv)
+                    }
+                };
+                entities.Add(label);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "BearingLabels",
+                    Name = $"{src.Text ?? src.Kind.ToString()}#{i}",
+                    Value = az.ToString("F1", Inv),
+                    Unit = "°",
+                    EntityId = label.Id,
+                    NumericValue = az
+                });
+                i++;
+            }
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Bearing labels: brak segmentów na „{sourceName}”."
+                : $"Bearing labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

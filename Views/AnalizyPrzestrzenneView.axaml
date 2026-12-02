@@ -1272,6 +1272,34 @@
                                         <TextBlock Text="RevV" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SegMid_Click" ToolTip.Tip="Środki segmentów jako punkty">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="·|·" FontSize="14" HorizontalAlignment="Center" Foreground="#B39DDB"/>
+                                        <TextBlock Text="SMid" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="BboxDiag_Click" ToolTip.Tip="Filtr po przekątnej bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⬚↗" FontSize="14" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="BDiag" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnClose_Click" ToolTip.Tip="Domknij otwarte pierścienie (overnight)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="◯+" FontSize="14" HorizontalAlignment="Center" Foreground="#4DD0E1"/>
+                                        <TextBlock Text="Close" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBearing_Click" ToolTip.Tip="Etykiety azymutu segmentów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="θ°" FontSize="14" HorizontalAlignment="Center" Foreground="#FFAB91"/>
+                                        <TextBlock Text="Az" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1429,9 +1457,14 @@
                                         <TextBlock Text="Kind" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <TextBox Width="72" Text="{Binding OvernightKindFilter}" FontSize="10"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="BDiag" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                                       FormatString="0.##" Value="{Binding BboxDiagMinM}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–R" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–S" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

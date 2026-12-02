@@ -289,6 +289,13 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _overnightKindFilter, string.IsNullOrWhiteSpace(value) ? "Polygon" : value.Trim());
     }
 
+    private double _bboxDiagMinM = 1;
+    public double BboxDiagMinM
+    {
+        get => _bboxDiagMinM;
+        set => SetProperty(ref _bboxDiagMinM, Math.Max(0, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -1398,6 +1405,59 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Reverse vertices: {ex.Message}"; }
+    }
+
+    public void RunOvernightSegmentMidpoints()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (segment midpoints)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "SegMid", GeoprocessingOp.Buffer);
+            result.Name = "Segment midpoints";
+            var r = OvernightQgisService.SegmentMidpoints(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Segment midpoints: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterBboxDiag()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (bbox diagonal)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "BboxDiag", GeoprocessingOp.Buffer);
+            result.Name = $"Bbox diag≥{BboxDiagMinM:F1} m";
+            var r = OvernightQgisService.FilterByBboxDiagonal(
+                Document, InputLayer.Id, result.Id, BboxDiagMinM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter bbox diagonal: {ex.Message}"; }
+    }
+
+    public void RunOvernightCloseRings()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (close rings)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "CloseRing", GeoprocessingOp.Union);
+            result.Name = "Close rings";
+            var r = OvernightQgisService.CloseOpenRings(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Close rings: {ex.Message}"; }
+    }
+
+    public void RunOvernightBearingLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (bearing labels)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Bearing", GeoprocessingOp.Buffer);
+            result.Name = "Bearing labels";
+            var r = OvernightQgisService.BearingLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Bearing labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

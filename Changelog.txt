@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.42:
+• Analizy overnight Fala S: Segment midpoints, Filter bbox diagonal, Close rings, Bearing labels
+• Modelowanie CAD/MS Fala S (+4 → 88): Picnic table, Lamp post, FLIP Z solid, Mean height
+• UI Analizy: SMid · BDiag · Close · Az + BDiag m; Smoke MS 88
+• Smoke: AnalysisSmoke OVERNIGHT A–S; ModelingSmoke CAD/MS 88/88
+
 Nowości w wersji 0.7.41:
 • Analizy overnight Fala R: Star spokes, Filter by kind, Unique vertices, Reverse vertices
 • Modelowanie CAD/MS Fala R (+4 → 84): Bench, Trash bin, SHEAR XY solid, Footprint ΣA

@@ -1370,4 +1370,21 @@ DrawingLayer onRevOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnRev", Ge
 var onRev = OvernightQgisService.ReverseVertexOrder(onDoc, onSketch.Id, onRevOut.Id);
 Assert(onRev.Entities.Count >= 1, "reverse vertices");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–R)");
+// Fala S
+DrawingLayer onSMidOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSMid", GeoprocessingOp.Buffer);
+var onSMid = OvernightQgisService.SegmentMidpoints(onDoc, onSketch.Id, onSMidOut.Id);
+Assert(onSMid.Entities.Count >= 1, "segment midpoints");
+
+DrawingLayer onBDiagOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBDiag", GeoprocessingOp.Buffer);
+var onBDiag = OvernightQgisService.FilterByBboxDiagonal(onDoc, onSketch.Id, onBDiagOut.Id, 0.5);
+Assert(onBDiag.Entities.Count >= 1, "filter bbox diagonal");
+
+DrawingLayer onCloseOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnClose", GeoprocessingOp.Union);
+var onClose = OvernightQgisService.CloseOpenRings(onDoc, onSketch.Id, onCloseOut.Id);
+Assert(onClose.Entities.Count >= 1, "close rings");
+
+DrawingLayer onAzOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAz", GeoprocessingOp.Buffer);
+var onAz = OvernightQgisService.BearingLabels(onDoc, onSketch.Id, onAzOut.Id);
+Assert(onAz.Entities.Count >= 1, "bearing labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–S)");

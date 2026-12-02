@@ -107,7 +107,12 @@ public enum CadMsToolId
     BenchLite = 81,
     TrashBinLite = 82,
     SolidShearXY = 83,
-    SolidsTotalFootprintArea = 84
+    SolidsTotalFootprintArea = 84,
+    // Fala S
+    PicnicTableLite = 85,
+    LampPostLite = 86,
+    SolidFlipVertical = 87,
+    SolidsMeanHeight = 88
 }
 
 public static class CadMsToolCatalog
@@ -199,7 +204,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.BenchLite, "Bench lite", "Civil/Revit", "ławka parkowa lite"),
         new(CadMsToolId.TrashBinLite, "Trash bin", "Civil/Revit", "kosz na śmieci lite"),
         new(CadMsToolId.SolidShearXY, "SHEAR XY solid", "AutoCAD", "ścinanie footprintu XY"),
-        new(CadMsToolId.SolidsTotalFootprintArea, "Footprint ΣA", "ACAD/Revit", "suma powierzchni footprintów")
+        new(CadMsToolId.SolidsTotalFootprintArea, "Footprint ΣA", "ACAD/Revit", "suma powierzchni footprintów"),
+        new(CadMsToolId.PicnicTableLite, "Picnic table", "Civil/Revit", "stół picnic lite"),
+        new(CadMsToolId.LampPostLite, "Lamp post", "Civil/MS", "latarnia / słup oświetleniowy"),
+        new(CadMsToolId.SolidFlipVertical, "FLIP Z solid", "AutoCAD", "odwróć bryłę w Z"),
+        new(CadMsToolId.SolidsMeanHeight, "Mean height", "ACAD/Revit", "średnia wysokość brył")
     ];
 
     public static int Count => All.Count;

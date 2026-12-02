@@ -119,6 +119,10 @@ public static class CadMsToolkit
             CadMsToolId.TrashBinLite => TrashBinLite(cad),
             CadMsToolId.SolidShearXY => SolidShearXY(cad),
             CadMsToolId.SolidsTotalFootprintArea => SolidsTotalFootprintArea(cad),
+            CadMsToolId.PicnicTableLite => PicnicTableLite(cad),
+            CadMsToolId.LampPostLite => LampPostLite(cad),
+            CadMsToolId.SolidFlipVertical => SolidFlipVertical(cad),
+            CadMsToolId.SolidsMeanHeight => SolidsMeanHeight(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -2246,6 +2250,71 @@ public static class CadMsToolkit
         return Ok(CadMsToolId.SolidsTotalFootprintArea,
             $"Footprint ΣA: {cad.Solids.Count} brył, ΣA={sum:F2} m².",
             new { Count = cad.Solids.Count, SumAreaM2 = sum });
+    }
+
+    private static ToolResult PicnicTableLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(2.0, 0), new(2.0, 0.9), new(0, 0.9) };
+        const double h = 0.75;
+        var table = new ExtraCadSolid
+        {
+            Name = "PicnicTable",
+            Kind = "picnic_table",
+            Footprint = fp,
+            BottomZ = 100.7,
+            TopZ = 100.7 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "PicnicTableLite" }
+        };
+        cad.Solids.Add(table);
+        return Ok(CadMsToolId.PicnicTableLite, $"Picnic table: V≈{table.VolumeM3:F3} m³.", table);
+    }
+
+    private static ToolResult LampPostLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = CircleRing(new MapVertex(0, 0), 0.08, 12);
+        const double h = 4.5;
+        var lamp = new ExtraCadSolid
+        {
+            Name = "LampPost",
+            Kind = "lamp_post",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "LampPostLite", ["h_m"] = h.ToString("F1", Inv) }
+        };
+        cad.Solids.Add(lamp);
+        return Ok(CadMsToolId.LampPostLite, $"Lamp post: H={h:F1} m, V≈{lamp.VolumeM3:F3} m³.", lamp);
+    }
+
+    private static ToolResult SolidFlipVertical(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        double mid = (src.BottomZ + src.TopZ) * 0.5;
+        double bot = src.BottomZ, top = src.TopZ;
+        src.BottomZ = 2 * mid - top;
+        src.TopZ = 2 * mid - bot;
+        if (src.BottomZ > src.TopZ)
+            (src.BottomZ, src.TopZ) = (src.TopZ, src.BottomZ);
+        src.Attributes["cadms"] = "SolidFlipVertical";
+        src.Attributes["flipped_z"] = "1";
+        return Ok(CadMsToolId.SolidFlipVertical, $"FLIP Z: „{src.Name}” Z=[{src.BottomZ:F2}…{src.TopZ:F2}].", src);
+    }
+
+    private static ToolResult SolidsMeanHeight(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double mean = cad.Solids.Average(s => Math.Abs(s.TopZ - s.BottomZ));
+        cad.Notes = (cad.Notes ?? "") + $"\n[MeanH] n={cad.Solids.Count}, meanH={mean:F3} m";
+        foreach (ExtraCadSolid s in cad.Solids)
+            s.Attributes["h_m"] = Math.Abs(s.TopZ - s.BottomZ).ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidsMeanHeight,
+            $"Mean height: {cad.Solids.Count} brył, H̄={mean:F2} m.",
+            new { Count = cad.Solids.Count, MeanHeightM = mean });
     }
 
     // ── helpers ────────────────────────────────────────────────────────────
