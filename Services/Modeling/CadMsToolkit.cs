@@ -199,6 +199,10 @@ public static class CadMsToolkit
             CadMsToolId.SkateRampLite => SkateRampLite(cad),
             CadMsToolId.SolidRotateFootprintCcw90 => SolidRotateFootprintCcw90(cad),
             CadMsToolId.SolidsMaxHeightNote => SolidsMaxHeightNote(cad),
+            CadMsToolId.TicketBoothLite => TicketBoothLite(cad),
+            CadMsToolId.PlaygroundPadLite => PlaygroundPadLite(cad),
+            CadMsToolId.SolidShearFootprintY => SolidShearFootprintY(cad),
+            CadMsToolId.SolidsMinHeightNote => SolidsMinHeightNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -3654,6 +3658,71 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[MaxH] {name}={h:F3} m (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsMaxHeightNote,
             $"Max height: „{name}” H={h:F3} m ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult TicketBoothLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(2.2, 0), new(2.2, 2.0), new(0, 2.0) };
+        const double h = 2.4;
+        var booth = new ExtraCadSolid
+        {
+            Name = "TicketBooth",
+            Kind = "ticket_booth",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "TicketBoothLite" }
+        };
+        cad.Solids.Add(booth);
+        return Ok(CadMsToolId.TicketBoothLite, $"Ticket booth: V≈{booth.VolumeM3:F3} m³.", booth);
+    }
+
+    private static ToolResult PlaygroundPadLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(12.0, 0), new(12.0, 10.0), new(0, 10.0) };
+        const double h = 0.12;
+        var pad = new ExtraCadSolid
+        {
+            Name = "PlaygroundPad",
+            Kind = "playground_pad",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "PlaygroundPadLite" }
+        };
+        cad.Solids.Add(pad);
+        return Ok(CadMsToolId.PlaygroundPadLite, $"Playground pad: V≈{pad.VolumeM3:F3} m³.", pad);
+    }
+
+    private static ToolResult SolidShearFootprintY(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double k = 0.15;
+        double cx = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.X);
+        src.Footprint = src.Footprint.Select(v => new MapVertex(v.X, v.Y + k * (v.X - cx))).ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidShearFootprintY";
+        src.Attributes["k"] = k.ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidShearFootprintY, $"Shear FP Y k={k:F2}: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsMinHeightNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid? min = cad.Solids
+            .OrderBy(s => Math.Max(0, s.TopZ - s.BottomZ))
+            .FirstOrDefault();
+        string name = min?.Name ?? "?";
+        double h = min is null ? 0 : Math.Max(0, min.TopZ - min.BottomZ);
+        cad.Notes = (cad.Notes ?? "") + $"\n[MinH] {name}={h:F3} m (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsMinHeightNote,
+            $"Min height: „{name}” H={h:F3} m ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

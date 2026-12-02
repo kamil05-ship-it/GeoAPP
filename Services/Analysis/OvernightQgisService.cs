@@ -7460,6 +7460,160 @@ public static class OvernightQgisService
                 : $"Distance from origin: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala AM: 158–161 ───────────────────────────────────────────────────
+
+    public static ToolboxResult FirstLastChordLines(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 2))
+        {
+            MapVertex a = src.Vertices[0], b = src.Vertices[^1];
+            double d = Dist(a, b);
+            var chord = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Line,
+                Vertices = [a.Clone(), b.Clone()],
+                Text = src.Text ?? src.Kind.ToString(),
+                ObjectCode = "FLCHORD",
+                Attributes = { ["analysis"] = "FirstLastChordLines", ["len"] = d.ToString("F3", Inv) }
+            };
+            entities.Add(chord);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FirstLastChordLines",
+                Name = chord.Text,
+                Value = d.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = chord.Id,
+                NumericValue = d
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"First–last chord: brak obiektów na „{sourceName}”."
+                : $"First–last chord: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByMaxExtentWidth(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double maxWidthM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double maxW = Math.Max(0, maxWidthM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double w = src.Vertices.Max(v => v.X) - src.Vertices.Min(v => v.X);
+            if (w > maxW) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByMaxExtentWidth";
+            clone.Attributes["w"] = w.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByMaxExtentWidth",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = w.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = w
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter width≤{maxW:F1}: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult RotateAboutOwnCentroid(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double degrees)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double rad = degrees * Math.PI / 180.0;
+        double cos = Math.Cos(rad), sin = Math.Sin(rad);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v =>
+            {
+                double x = v.X - cx, y = v.Y - cy;
+                return new MapVertex(cx + x * cos - y * sin, cy + x * sin + y * cos);
+            }).ToList();
+            clone.Attributes["analysis"] = "RotateAboutOwnCentroid";
+            clone.Attributes["deg"] = degrees.ToString("F2", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "RotateAboutOwnCentroid",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = degrees.ToString("F2", Inv),
+                Unit = "°",
+                EntityId = clone.Id,
+                NumericValue = degrees
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Rotate @centroid: brak obiektów na „{sourceName}”."
+                : $"Rotate @centroid {degrees:F1}°: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult VertexCountLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            int n = src.Vertices.Count;
+            var label = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex(cx, cy)],
+                Text = $"V={n}",
+                ObjectCode = "VTXN",
+                Attributes =
+                {
+                    ["analysis"] = "VertexCountLabels",
+                    ["n"] = n.ToString(Inv)
+                }
+            };
+            entities.Add(label);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "VertexCountLabels",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = n.ToString(Inv),
+                Unit = "vtx",
+                EntityId = label.Id,
+                NumericValue = n
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Vertex count labels: brak obiektów na „{sourceName}”."
+                : $"Vertex count labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

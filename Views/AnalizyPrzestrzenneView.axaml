@@ -1832,6 +1832,34 @@
                                         <TextBlock Text="D0" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnFLC_Click" ToolTip.Tip="Cięciwa pierwszy–ostatni wierzchołek">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⟂" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="FLC" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMaxW_Click" ToolTip.Tip="Filtr max. szerokości extent">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="W≤" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="MaxW" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnRotOwn_Click" ToolTip.Tip="Obrót względem własnego centroidu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↻μ" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="RotOwn" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnVtxN_Click" ToolTip.Tip="Etykiety liczby wierzchołków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="Vn" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="VtxN" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -2131,9 +2159,17 @@
                                         <NumericUpDown Width="56" Minimum="-10" Maximum="10" Increment="0.05"
                                                        FormatString="0.##" Value="{Binding ShearOwnCentroidK}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="MaxW" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                                       FormatString="0.#" Value="{Binding FilterMaxExtentWidth}"/>
+                                        <TextBlock Text="Rot°" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-360" Maximum="360" Increment="1"
+                                                       FormatString="0.#" Value="{Binding RotateOwnCentroidDeg}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AL" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AM" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

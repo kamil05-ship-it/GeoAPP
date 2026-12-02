@@ -207,7 +207,12 @@ public enum CadMsToolId
     BandstandLite = 161,
     SkateRampLite = 162,
     SolidRotateFootprintCcw90 = 163,
-    SolidsMaxHeightNote = 164
+    SolidsMaxHeightNote = 164,
+    // Fala AM
+    TicketBoothLite = 165,
+    PlaygroundPadLite = 166,
+    SolidShearFootprintY = 167,
+    SolidsMinHeightNote = 168
 }
 
 public static class CadMsToolCatalog
@@ -379,7 +384,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.BandstandLite, "Bandstand", "Revit/Civil", "estrada / bandstand lite"),
         new(CadMsToolId.SkateRampLite, "Skate ramp", "Civil/Revit", "rampka skate lite"),
         new(CadMsToolId.SolidRotateFootprintCcw90, "Rotate FP 90° CCW", "AutoCAD", "obrót footprintu 90° CCW"),
-        new(CadMsToolId.SolidsMaxHeightNote, "Max height note", "ACAD/Revit", "max H → Notes")
+        new(CadMsToolId.SolidsMaxHeightNote, "Max height note", "ACAD/Revit", "max H → Notes"),
+        new(CadMsToolId.TicketBoothLite, "Ticket booth", "Revit/Civil", "budka biletowa lite"),
+        new(CadMsToolId.PlaygroundPadLite, "Playground pad", "Civil/Revit", "plac zabaw / pad lite"),
+        new(CadMsToolId.SolidShearFootprintY, "Shear FP Y", "AutoCAD", "ścinanie footprintu w Y"),
+        new(CadMsToolId.SolidsMinHeightNote, "Min height note", "ACAD/Revit", "min H → Notes")
     ];
 
     public static int Count => All.Count;

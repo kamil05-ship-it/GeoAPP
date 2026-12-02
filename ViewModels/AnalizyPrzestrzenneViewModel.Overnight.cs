@@ -576,6 +576,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _shearOwnCentroidK, value);
     }
 
+    private double _filterMaxExtentWidth = 100;
+    public double FilterMaxExtentWidth
+    {
+        get => _filterMaxExtentWidth;
+        set => SetProperty(ref _filterMaxExtentWidth, Math.Max(0, value));
+    }
+
+    private double _rotateOwnCentroidDeg = 15;
+    public double RotateOwnCentroidDeg
+    {
+        get => _rotateOwnCentroidDeg;
+        set => SetProperty(ref _rotateOwnCentroidDeg, value);
+    }
+
     public void RunHexGrid()
     {
         try
@@ -2764,6 +2778,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Distance from origin: {ex.Message}"; }
+    }
+
+    public void RunOvernightFirstLastChord()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (first–last chord)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "FLChord", GeoprocessingOp.Buffer);
+            result.Name = "First–last chord";
+            var r = OvernightQgisService.FirstLastChordLines(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"First–last chord: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterMaxExtentWidth()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (max width)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MaxW", GeoprocessingOp.Buffer);
+            result.Name = $"Width ≤ {FilterMaxExtentWidth:F1}";
+            var r = OvernightQgisService.FilterByMaxExtentWidth(
+                Document, InputLayer.Id, result.Id, FilterMaxExtentWidth);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter max width: {ex.Message}"; }
+    }
+
+    public void RunOvernightRotateOwnCentroid()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (rotate @centroid)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "RotOwn", GeoprocessingOp.Union);
+            result.Name = $"Rotate @centroid {RotateOwnCentroidDeg:F1}°";
+            var r = OvernightQgisService.RotateAboutOwnCentroid(
+                Document, InputLayer.Id, result.Id, RotateOwnCentroidDeg);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Rotate @centroid: {ex.Message}"; }
+    }
+
+    public void RunOvernightVertexCountLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (vertex count)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "VtxN", GeoprocessingOp.Buffer);
+            result.Name = "Vertex count labels";
+            var r = OvernightQgisService.VertexCountLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Vertex count labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

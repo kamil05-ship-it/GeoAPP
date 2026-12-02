@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.62:
+• Analizy overnight Fala AM: First–last chord, Filter max width, Rotate @centroid, Vertex count labels
+• Modelowanie CAD/MS Fala AM (+4 → 168): Ticket booth, Playground pad, Shear FP Y, Min height note
+• UI Analizy: FLC · MaxW · RotOwn · VtxN + MaxW/Rot°; Smoke MS 168
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AM; ModelingSmoke CAD/MS 168/168
+
 Nowości w wersji 0.7.61:
 • Analizy overnight Fala AL: Spokes to last, Filter exact segments, Shear X @centroid, Distance from origin
 • Modelowanie CAD/MS Fala AL (+4 → 164): Bandstand, Skate ramp, Rotate FP 90° CCW, Max height note

@@ -1713,4 +1713,21 @@ DrawingLayer onD0Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnD0", Geop
 var onD0 = OvernightQgisService.DistanceFromOriginLabels(onDoc, onSketch.Id, onD0Out.Id);
 Assert(onD0.Entities.Count >= 1, "distance from origin");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AL)");
+// Fala AM
+DrawingLayer onFlcOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnFlc", GeoprocessingOp.Buffer);
+var onFlc = OvernightQgisService.FirstLastChordLines(onDoc, onSketch.Id, onFlcOut.Id);
+Assert(onFlc.Entities.Count >= 1, "first-last chord");
+
+DrawingLayer onMaxWOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMaxW", GeoprocessingOp.Buffer);
+var onMaxW = OvernightQgisService.FilterByMaxExtentWidth(onDoc, onSketch.Id, onMaxWOut.Id, 100);
+Assert(onMaxW.Entities.Count >= 1, "filter max extent width");
+
+DrawingLayer onRotOwnOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnRotOwn", GeoprocessingOp.Union);
+var onRotOwn = OvernightQgisService.RotateAboutOwnCentroid(onDoc, onSketch.Id, onRotOwnOut.Id, 15);
+Assert(onRotOwn.Entities.Count >= 1, "rotate about own centroid");
+
+DrawingLayer onVtxNOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnVtxN", GeoprocessingOp.Buffer);
+var onVtxN = OvernightQgisService.VertexCountLabels(onDoc, onSketch.Id, onVtxNOut.Id);
+Assert(onVtxN.Entities.Count >= 1, "vertex count labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AM)");
