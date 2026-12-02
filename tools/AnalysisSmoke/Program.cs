@@ -1849,4 +1849,21 @@ DrawingLayer onKindLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnKindL"
 var onKindL = OvernightQgisService.EntityKindLabels(onDoc, onSketch.Id, onKindLOut.Id);
 Assert(onKindL.Entities.Count >= 1, "entity kind labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AT)");
+// Fala AU
+DrawingLayer onBbCtrOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbCtr", GeoprocessingOp.Buffer);
+var onBbCtr = OvernightQgisService.BoundingBoxCenterMarkers(onDoc, onSketch.Id, onBbCtrOut.Id);
+Assert(onBbCtr.Entities.Count >= 1, "bbox center markers");
+
+DrawingLayer onMinTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMinT", GeoprocessingOp.Buffer);
+var onMinT = OvernightQgisService.FilterByMinTextLength(onDoc, onSketch.Id, onMinTOut.Id, 1);
+Assert(onMinT.Entities.Count >= 1, "filter min text length");
+
+DrawingLayer onR90CwOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnR90Cw", GeoprocessingOp.Union);
+var onR90Cw = OvernightQgisService.Rotate90CwAboutOwnCentroid(onDoc, onSketch.Id, onR90CwOut.Id);
+Assert(onR90Cw.Entities.Count >= 1, "rotate 90 CW about own centroid");
+
+DrawingLayer onBbDiagLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbDiagL", GeoprocessingOp.Buffer);
+var onBbDiagL = OvernightQgisService.BoundingBoxDiagonalLengthLabels(onDoc, onSketch.Id, onBbDiagLOut.Id);
+Assert(onBbDiagL.Entities.Count >= 1, "bbox diagonal length labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AU)");

@@ -231,6 +231,10 @@ public static class CadMsToolkit
             CadMsToolId.StorageCageLite => StorageCageLite(cad),
             CadMsToolId.SolidFlipFootprintY => SolidFlipFootprintY(cad),
             CadMsToolId.SolidsMeanFootprintPerimeterNote => SolidsMeanFootprintPerimeterNote(cad),
+            CadMsToolId.FirstAidStationLite => FirstAidStationLite(cad),
+            CadMsToolId.FanShopLite => FanShopLite(cad),
+            CadMsToolId.SolidCenterFootprintOrigin => SolidCenterFootprintOrigin(cad),
+            CadMsToolId.SolidsMedianFootprintAreaNote => SolidsMedianFootprintAreaNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -4231,6 +4235,77 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[MeanFpP] P̄={mean:F3} m (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsMeanFootprintPerimeterNote,
             $"Mean FP perimeter: P̄={mean:F3} m ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult FirstAidStationLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(4.0, 0), new(4.0, 3.5), new(0, 3.5) };
+        const double h = 2.7;
+        var aid = new ExtraCadSolid
+        {
+            Name = "FirstAidStation",
+            Kind = "first_aid",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "FirstAidStationLite" }
+        };
+        cad.Solids.Add(aid);
+        return Ok(CadMsToolId.FirstAidStationLite, $"First-aid station: V≈{aid.VolumeM3:F3} m³.", aid);
+    }
+
+    private static ToolResult FanShopLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(6.0, 0), new(6.0, 4.5), new(0, 4.5) };
+        const double h = 3.2;
+        var shop = new ExtraCadSolid
+        {
+            Name = "FanShop",
+            Kind = "fan_shop",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "FanShopLite" }
+        };
+        cad.Solids.Add(shop);
+        return Ok(CadMsToolId.FanShopLite, $"Fan shop: V≈{shop.VolumeM3:F3} m³.", shop);
+    }
+
+    private static ToolResult SolidCenterFootprintOrigin(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        double cx = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.X);
+        double cy = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.Y);
+        src.Footprint = src.Footprint.Select(v => new MapVertex(v.X - cx, v.Y - cy)).ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidCenterFootprintOrigin";
+        return Ok(CadMsToolId.SolidCenterFootprintOrigin, $"Center FP @0: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsMedianFootprintAreaNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double med = 0;
+        if (cad.Solids.Count > 0)
+        {
+            var areas = cad.Solids
+                .Select(s => Math.Abs(DrawingGeometry.PolygonArea(s.Footprint)))
+                .OrderBy(a => a)
+                .ToList();
+            int mid = areas.Count / 2;
+            med = areas.Count % 2 == 0
+                ? (areas[mid - 1] + areas[mid]) * 0.5
+                : areas[mid];
+        }
+        cad.Notes = (cad.Notes ?? "") + $"\n[MedFpA] med={med:F3} m² (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsMedianFootprintAreaNote,
+            $"Median FP area: med={med:F3} m² ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

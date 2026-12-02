@@ -667,6 +667,13 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _scaleXOwnCentroidK, value);
     }
 
+    private int _filterMinTextLength = 1;
+    public int FilterMinTextLength
+    {
+        get => _filterMinTextLength;
+        set => SetProperty(ref _filterMinTextLength, Math.Max(0, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -3284,6 +3291,59 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Entity kind labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightBboxCenter()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (bbox center)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "BbCtr", GeoprocessingOp.Buffer);
+            result.Name = "BBox center";
+            var r = OvernightQgisService.BoundingBoxCenterMarkers(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"BBox center: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterMinTextLength()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (min |T|)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MinT", GeoprocessingOp.Buffer);
+            result.Name = $"|T| ≥ {FilterMinTextLength}";
+            var r = OvernightQgisService.FilterByMinTextLength(
+                Document, InputLayer.Id, result.Id, FilterMinTextLength);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter min text length: {ex.Message}"; }
+    }
+
+    public void RunOvernightRotate90CwOwnCentroid()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (R90 CW @μ)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "R90", GeoprocessingOp.Union);
+            result.Name = "Rotate 90° CW @centroid";
+            var r = OvernightQgisService.Rotate90CwAboutOwnCentroid(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Rotate 90° CW @centroid: {ex.Message}"; }
+    }
+
+    public void RunOvernightBboxDiagonalLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (bbox diag)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "BbDiag", GeoprocessingOp.Buffer);
+            result.Name = "BBox diagonal labels";
+            var r = OvernightQgisService.BoundingBoxDiagonalLengthLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"BBox diagonal labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

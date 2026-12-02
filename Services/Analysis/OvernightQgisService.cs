@@ -8711,6 +8711,165 @@ public static class OvernightQgisService
                 : $"Entity kind labels: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala AU: 190–193 ───────────────────────────────────────────────────
+
+    public static ToolboxResult BoundingBoxCenterMarkers(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double minX = src.Vertices.Min(v => v.X), maxX = src.Vertices.Max(v => v.X);
+            double minY = src.Vertices.Min(v => v.Y), maxY = src.Vertices.Max(v => v.Y);
+            double cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5;
+            var pt = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex(cx, cy)],
+                Text = src.Text ?? src.Kind.ToString(),
+                ObjectCode = "BBCENTER",
+                Attributes =
+                {
+                    ["analysis"] = "BoundingBoxCenterMarkers",
+                    ["cx"] = cx.ToString("F3", Inv),
+                    ["cy"] = cy.ToString("F3", Inv)
+                }
+            };
+            entities.Add(pt);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "BoundingBoxCenterMarkers",
+                Name = pt.Text,
+                Value = $"({cx:F3},{cy:F3})",
+                Unit = "m",
+                EntityId = pt.Id,
+                NumericValue = cx
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"BBox center: brak obiektów na „{sourceName}”."
+                : $"BBox center: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByMinTextLength(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, int minLen)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        int min = Math.Max(0, minLen);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            int n = src.Text?.Length ?? 0;
+            if (n < min) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByMinTextLength";
+            clone.Attributes["n"] = n.ToString(Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByMinTextLength",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = n.ToString(Inv),
+                Unit = "ch",
+                EntityId = clone.Id,
+                NumericValue = n
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter |T|≥{min}: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult Rotate90CwAboutOwnCentroid(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            // CW 90° about (cx,cy): (x,y) → (cx+(y-cy), cy-(x-cx))
+            clone.Vertices = src.Vertices
+                .Select(v => new MapVertex(cx + (v.Y - cy), cy - (v.X - cx)))
+                .ToList();
+            clone.Attributes["analysis"] = "Rotate90CwAboutOwnCentroid";
+            clone.Attributes["deg"] = "90";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "Rotate90CwAboutOwnCentroid",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = "90",
+                Unit = "°CW",
+                EntityId = clone.Id,
+                NumericValue = 90
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Rotate 90° CW @centroid: brak obiektów na „{sourceName}”."
+                : $"Rotate 90° CW @centroid: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult BoundingBoxDiagonalLengthLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double minX = src.Vertices.Min(v => v.X), maxX = src.Vertices.Max(v => v.X);
+            double minY = src.Vertices.Min(v => v.Y), maxY = src.Vertices.Max(v => v.Y);
+            double diag = Math.Sqrt((maxX - minX) * (maxX - minX) + (maxY - minY) * (maxY - minY));
+            double cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5;
+            string txt = diag.ToString("F2", Inv);
+            var label = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex(cx, cy)],
+                Text = txt,
+                ObjectCode = "BBDIAG_LBL",
+                Attributes =
+                {
+                    ["analysis"] = "BoundingBoxDiagonalLengthLabels",
+                    ["diag"] = txt
+                }
+            };
+            entities.Add(label);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "BoundingBoxDiagonalLengthLabels",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = txt,
+                Unit = "m",
+                EntityId = label.Id,
+                NumericValue = diag
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"BBox diagonal labels: brak obiektów na „{sourceName}”."
+                : $"BBox diagonal labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 
