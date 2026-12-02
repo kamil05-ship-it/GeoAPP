@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.61:
+• Analizy overnight Fala AL: Spokes to last, Filter exact segments, Shear X @centroid, Distance from origin
+• Modelowanie CAD/MS Fala AL (+4 → 164): Bandstand, Skate ramp, Rotate FP 90° CCW, Max height note
+• UI Analizy: SpkN · ExS · ShOwn · D0 + S=/ShOwn; Smoke MS 164
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AL; ModelingSmoke CAD/MS 164/164
+
 Nowości w wersji 0.7.60:
 • Analizy overnight Fala AK: Spokes from first, Filter max segments, Scale @centroid, Bearing from origin
 • Modelowanie CAD/MS Fala AK (+4 → 160): Bleacher, Hot tub pad, Rotate FP 90° CW, Unique kinds note

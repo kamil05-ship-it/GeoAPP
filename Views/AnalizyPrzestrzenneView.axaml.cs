@@ -351,6 +351,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void OnMaxSeg_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterMaxSegments();
     private void OnScOwn_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightScaleOwnCentroid();
     private void OnBrg0_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightBearingFromOrigin();
+    private void OnSpokeN_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightSpokesToLast();
+    private void OnExactS_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterExactSegments();
+    private void OnShOwn_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightShearOwnCentroid();
+    private void OnD0_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightDistanceFromOrigin();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

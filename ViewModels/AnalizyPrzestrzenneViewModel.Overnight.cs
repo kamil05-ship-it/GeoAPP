@@ -562,6 +562,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _scaleOwnCentroidK, value);
     }
 
+    private int _exactSegmentCount = 3;
+    public int ExactSegmentCount
+    {
+        get => _exactSegmentCount;
+        set => SetProperty(ref _exactSegmentCount, Math.Max(0, value));
+    }
+
+    private double _shearOwnCentroidK = 0.2;
+    public double ShearOwnCentroidK
+    {
+        get => _shearOwnCentroidK;
+        set => SetProperty(ref _shearOwnCentroidK, value);
+    }
+
     public void RunHexGrid()
     {
         try
@@ -2696,6 +2710,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Bearing from origin: {ex.Message}"; }
+    }
+
+    public void RunOvernightSpokesToLast()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (spokes→last)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "SpokesN", GeoprocessingOp.Buffer);
+            result.Name = "Spokes to last";
+            var r = OvernightQgisService.SpokesToLastVertex(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Spokes to last: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterExactSegments()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (exact segments)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ExactSeg", GeoprocessingOp.Buffer);
+            result.Name = $"Segs = {ExactSegmentCount}";
+            var r = OvernightQgisService.FilterByExactSegmentCount(
+                Document, InputLayer.Id, result.Id, ExactSegmentCount);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter exact segments: {ex.Message}"; }
+    }
+
+    public void RunOvernightShearOwnCentroid()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (shear @centroid)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ShOwn", GeoprocessingOp.Union);
+            result.Name = $"Shear X @centroid k={ShearOwnCentroidK:F2}";
+            var r = OvernightQgisService.ShearXAboutOwnCentroid(
+                Document, InputLayer.Id, result.Id, ShearOwnCentroidK);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Shear X @centroid: {ex.Message}"; }
+    }
+
+    public void RunOvernightDistanceFromOrigin()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (dist @0)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "D0", GeoprocessingOp.Buffer);
+            result.Name = "Distance from origin";
+            var r = OvernightQgisService.DistanceFromOriginLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Distance from origin: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

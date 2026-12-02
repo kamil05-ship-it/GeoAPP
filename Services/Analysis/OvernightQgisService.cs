@@ -7309,6 +7309,157 @@ public static class OvernightQgisService
                 : $"Bearing from origin: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala AL: 154–157 ───────────────────────────────────────────────────
+
+    public static ToolboxResult SpokesToLastVertex(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 2))
+        {
+            MapVertex tip = src.Vertices[^1];
+            for (int i = 0; i < src.Vertices.Count - 1; i++)
+            {
+                var spoke = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Line,
+                    Vertices = [src.Vertices[i].Clone(), tip.Clone()],
+                    Text = src.Text ?? src.Kind.ToString(),
+                    ObjectCode = "SPOKE_N",
+                    Attributes = { ["analysis"] = "SpokesToLastVertex", ["vi"] = i.ToString(Inv) }
+                };
+                entities.Add(spoke);
+                double d = Dist(src.Vertices[i], tip);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "SpokesToLastVertex",
+                    Name = $"{spoke.Text}@{i}",
+                    Value = d.ToString("F3", Inv),
+                    Unit = "m",
+                    EntityId = spoke.Id,
+                    NumericValue = d
+                });
+            }
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Spokes to last: brak obiektów na „{sourceName}”."
+                : $"Spokes to last: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByExactSegmentCount(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, int exactSegments)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        int want = Math.Max(0, exactSegments);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            int segs = Math.Max(0, src.Vertices.Count - 1);
+            if (segs != want) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByExactSegmentCount";
+            clone.Attributes["segs"] = segs.ToString(Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByExactSegmentCount",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = segs.ToString(Inv),
+                Unit = "seg",
+                EntityId = clone.Id,
+                NumericValue = segs
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter segs={want}: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult ShearXAboutOwnCentroid(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double shearK)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double k = shearK;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cy = src.Vertices.Average(v => v.Y);
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v => new MapVertex(v.X + k * (v.Y - cy), v.Y)).ToList();
+            clone.Attributes["analysis"] = "ShearXAboutOwnCentroid";
+            clone.Attributes["k"] = k.ToString("F4", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ShearXAboutOwnCentroid",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = k.ToString("F4", Inv),
+                Unit = "k",
+                EntityId = clone.Id,
+                NumericValue = k
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Shear X @centroid: brak obiektów na „{sourceName}”."
+                : $"Shear X @centroid k={k:F3}: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult DistanceFromOriginLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            double d = Math.Sqrt(cx * cx + cy * cy);
+            var label = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex(cx, cy)],
+                Text = $"{d:F1} m",
+                ObjectCode = "D0",
+                Attributes =
+                {
+                    ["analysis"] = "DistanceFromOriginLabels",
+                    ["d"] = d.ToString("F3", Inv)
+                }
+            };
+            entities.Add(label);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "DistanceFromOriginLabels",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = d.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = label.Id,
+                NumericValue = d
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Distance from origin: brak obiektów na „{sourceName}”."
+                : $"Distance from origin: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

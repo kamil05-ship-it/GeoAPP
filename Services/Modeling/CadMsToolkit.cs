@@ -195,6 +195,10 @@ public static class CadMsToolkit
             CadMsToolId.HotTubPadLite => HotTubPadLite(cad),
             CadMsToolId.SolidRotateFootprintCw90 => SolidRotateFootprintCw90(cad),
             CadMsToolId.SolidsUniqueKindsNote => SolidsUniqueKindsNote(cad),
+            CadMsToolId.BandstandLite => BandstandLite(cad),
+            CadMsToolId.SkateRampLite => SkateRampLite(cad),
+            CadMsToolId.SolidRotateFootprintCcw90 => SolidRotateFootprintCcw90(cad),
+            CadMsToolId.SolidsMaxHeightNote => SolidsMaxHeightNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -3581,6 +3585,75 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + "\n[Kinds] " + note;
         return Ok(CadMsToolId.SolidsUniqueKindsNote,
             $"Unique kinds: {kinds.Count} — {note}.");
+    }
+
+    private static ToolResult BandstandLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(8.0, 0), new(8.0, 6.0), new(0, 6.0) };
+        const double h = 1.2;
+        var band = new ExtraCadSolid
+        {
+            Name = "Bandstand",
+            Kind = "bandstand",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "BandstandLite" }
+        };
+        cad.Solids.Add(band);
+        return Ok(CadMsToolId.BandstandLite, $"Bandstand: V≈{band.VolumeM3:F3} m³.", band);
+    }
+
+    private static ToolResult SkateRampLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(6.0, 0), new(6.0, 2.5), new(0, 2.5) };
+        const double h = 1.5;
+        var ramp = new ExtraCadSolid
+        {
+            Name = "SkateRamp",
+            Kind = "skate_ramp",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h * 0.5, // approx wedge
+            Attributes = { ["cadms"] = "SkateRampLite" }
+        };
+        cad.Solids.Add(ramp);
+        return Ok(CadMsToolId.SkateRampLite, $"Skate ramp: V≈{ramp.VolumeM3:F3} m³.", ramp);
+    }
+
+    private static ToolResult SolidRotateFootprintCcw90(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        double cx = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.X);
+        double cy = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.Y);
+        // (x,y) relative → (-y, x) = 90° CCW
+        src.Footprint = src.Footprint.Select(v =>
+        {
+            double x = v.X - cx, y = v.Y - cy;
+            return new MapVertex(cx - y, cy + x);
+        }).ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidRotateFootprintCcw90";
+        return Ok(CadMsToolId.SolidRotateFootprintCcw90, $"Rotate FP 90° CCW: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsMaxHeightNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid? max = cad.Solids
+            .OrderByDescending(s => Math.Max(0, s.TopZ - s.BottomZ))
+            .FirstOrDefault();
+        string name = max?.Name ?? "?";
+        double h = max is null ? 0 : Math.Max(0, max.TopZ - max.BottomZ);
+        cad.Notes = (cad.Notes ?? "") + $"\n[MaxH] {name}={h:F3} m (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsMaxHeightNote,
+            $"Max height: „{name}” H={h:F3} m ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

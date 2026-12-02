@@ -1696,4 +1696,21 @@ DrawingLayer onBrg0Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBrg0", 
 var onBrg0 = OvernightQgisService.BearingFromOriginLabels(onDoc, onSketch.Id, onBrg0Out.Id);
 Assert(onBrg0.Entities.Count >= 1, "bearing from origin");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AK)");
+// Fala AL
+DrawingLayer onSpkNOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSpkN", GeoprocessingOp.Buffer);
+var onSpkN = OvernightQgisService.SpokesToLastVertex(onDoc, onSketch.Id, onSpkNOut.Id);
+Assert(onSpkN.Entities.Count >= 1, "spokes to last");
+
+DrawingLayer onExSOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExS", GeoprocessingOp.Buffer);
+var onExS = OvernightQgisService.FilterByExactSegmentCount(onDoc, onSketch.Id, onExSOut.Id, 3);
+Assert(onExS.Entities.Count >= 1, "filter exact segments");
+
+DrawingLayer onShOwnOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnShOwn", GeoprocessingOp.Union);
+var onShOwn = OvernightQgisService.ShearXAboutOwnCentroid(onDoc, onSketch.Id, onShOwnOut.Id, 0.2);
+Assert(onShOwn.Entities.Count >= 1, "shear X about own centroid");
+
+DrawingLayer onD0Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnD0", GeoprocessingOp.Buffer);
+var onD0 = OvernightQgisService.DistanceFromOriginLabels(onDoc, onSketch.Id, onD0Out.Id);
+Assert(onD0.Entities.Count >= 1, "distance from origin");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AL)");

@@ -202,7 +202,12 @@ public enum CadMsToolId
     BleacherLite = 157,
     HotTubPadLite = 158,
     SolidRotateFootprintCw90 = 159,
-    SolidsUniqueKindsNote = 160
+    SolidsUniqueKindsNote = 160,
+    // Fala AL
+    BandstandLite = 161,
+    SkateRampLite = 162,
+    SolidRotateFootprintCcw90 = 163,
+    SolidsMaxHeightNote = 164
 }
 
 public static class CadMsToolCatalog
@@ -370,7 +375,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.BleacherLite, "Bleacher", "Revit/Civil", "trybuna / bleacher lite"),
         new(CadMsToolId.HotTubPadLite, "Hot tub pad", "Revit/Civil", "podest jacuzzi lite"),
         new(CadMsToolId.SolidRotateFootprintCw90, "Rotate FP 90° CW", "AutoCAD", "obrót footprintu 90° CW"),
-        new(CadMsToolId.SolidsUniqueKindsNote, "Unique kinds note", "ACAD/Revit", "unikalne kind → Notes")
+        new(CadMsToolId.SolidsUniqueKindsNote, "Unique kinds note", "ACAD/Revit", "unikalne kind → Notes"),
+        new(CadMsToolId.BandstandLite, "Bandstand", "Revit/Civil", "estrada / bandstand lite"),
+        new(CadMsToolId.SkateRampLite, "Skate ramp", "Civil/Revit", "rampka skate lite"),
+        new(CadMsToolId.SolidRotateFootprintCcw90, "Rotate FP 90° CCW", "AutoCAD", "obrót footprintu 90° CCW"),
+        new(CadMsToolId.SolidsMaxHeightNote, "Max height note", "ACAD/Revit", "max H → Notes")
     ];
 
     public static int Count => All.Count;
