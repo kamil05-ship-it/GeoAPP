@@ -1560,4 +1560,21 @@ DrawingLayer onDiagLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnDiagL"
 var onDiagL = OvernightQgisService.DiagonalLabels(onDoc, onSketch.Id, onDiagLOut.Id);
 Assert(onDiagL.Entities.Count >= 1, "diagonal labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AC)");
+// Fala AD
+DrawingLayer onTickOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnTick", GeoprocessingOp.Buffer);
+var onTick = OvernightQgisService.SegmentTickMarks(onDoc, onSketch.Id, onTickOut.Id, 0.5);
+Assert(onTick.Entities.Count >= 1, "segment ticks");
+
+DrawingLayer onMaxBbOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMaxBb", GeoprocessingOp.Buffer);
+var onMaxBb = OvernightQgisService.FilterByMaxBboxArea(onDoc, onSketch.Id, onMaxBbOut.Id, 1e9);
+Assert(onMaxBb.Entities.Count >= 1, "filter max bbox area");
+
+DrawingLayer onR90CcwOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnR90Ccw", GeoprocessingOp.Union);
+var onR90Ccw = OvernightQgisService.Rotate90CcwAboutOrigin(onDoc, onSketch.Id, onR90CcwOut.Id);
+Assert(onR90Ccw.Entities.Count >= 1, "rotate 90 CCW");
+
+DrawingLayer onWidLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnWidL", GeoprocessingOp.Buffer);
+var onWidL = OvernightQgisService.ExtentWidthLabels(onDoc, onSketch.Id, onWidLOut.Id);
+Assert(onWidL.Entities.Count >= 1, "extent width labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AD)");

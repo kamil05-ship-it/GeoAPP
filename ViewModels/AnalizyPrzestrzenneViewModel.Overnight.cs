@@ -450,6 +450,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _filterMinBboxAreaM2, Math.Max(0, value));
     }
 
+    private double _tickHalfLenM = 0.5;
+    public double TickHalfLenM
+    {
+        get => _tickHalfLenM;
+        set => SetProperty(ref _tickHalfLenM, Math.Max(0.01, value));
+    }
+
+    private double _filterMaxBboxAreaM2 = 1e9;
+    public double FilterMaxBboxAreaM2
+    {
+        get => _filterMaxBboxAreaM2;
+        set => SetProperty(ref _filterMaxBboxAreaM2, Math.Max(0, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -2152,6 +2166,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Diagonal labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightSegmentTicks()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (ticks)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Ticks", GeoprocessingOp.Buffer);
+            result.Name = "Segment ticks";
+            var r = OvernightQgisService.SegmentTickMarks(
+                Document, InputLayer.Id, result.Id, TickHalfLenM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Segment ticks: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterMaxBboxArea()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (max bbox)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MaxBbox", GeoprocessingOp.Buffer);
+            result.Name = $"BBox ≤ {FilterMaxBboxAreaM2:F0} m²";
+            var r = OvernightQgisService.FilterByMaxBboxArea(
+                Document, InputLayer.Id, result.Id, FilterMaxBboxAreaM2);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter max bbox: {ex.Message}"; }
+    }
+
+    public void RunOvernightRotate90Ccw()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (rotate 90 CCW)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Rot90Ccw", GeoprocessingOp.Union);
+            result.Name = "Rotate 90° CCW @0";
+            var r = OvernightQgisService.Rotate90CcwAboutOrigin(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Rotate 90° CCW: {ex.Message}"; }
+    }
+
+    public void RunOvernightExtentWidthLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (width labels)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "WidthLbl", GeoprocessingOp.Buffer);
+            result.Name = "Extent width labels";
+            var r = OvernightQgisService.ExtentWidthLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Extent width labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.53:
+• Analizy overnight Fala AD: Segment ticks, Filter max bbox, Rotate 90° CCW, Extent width labels
+• Modelowanie CAD/MS Fala AD (+4 → 132): Dock platform, Dumpster enclosure, Nudge Z, Mean footprint note
+• UI Analizy: Tick · MaxBb · R90← · WidL + Tick/MaxBb; Smoke MS 132
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AD; ModelingSmoke CAD/MS 132/132
+
 Nowości w wersji 0.7.52:
 • Analizy overnight Fala AC: Interior angle labels, Filter min bbox, Rotate 90° CW, Diagonal labels
 • Modelowanie CAD/MS Fala AC (+4 → 128): Carport, Bike locker, Scale XY, Total volume note

@@ -1580,6 +1580,34 @@
                                         <TextBlock Text="DiagL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnTick_Click" ToolTip.Tip="Ticki ⊥ w środkach segmentów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="┼" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="Tick" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMaxBb_Click" ToolTip.Tip="Filtr max powierzchni bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="□≤" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="MaxBb" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnR90Ccw_Click" ToolTip.Tip="Obrót 90° CCW wokół 0">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↺90" FontSize="12" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="R90←" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnWidL_Click" ToolTip.Tip="Etykiety szerokości extent">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="W·" FontSize="14" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="WidL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1809,9 +1837,17 @@
                                         <NumericUpDown Width="64" Minimum="0" Maximum="1e9" Increment="1"
                                                        FormatString="0.#" Value="{Binding FilterMinBboxAreaM2}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Tick" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e4" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding TickHalfLenM}"/>
+                                        <TextBlock Text="MaxBb" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="64" Minimum="0" Maximum="1e9" Increment="10"
+                                                       FormatString="0.#" Value="{Binding FilterMaxBboxAreaM2}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AC" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AD" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

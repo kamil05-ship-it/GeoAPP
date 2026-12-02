@@ -163,6 +163,10 @@ public static class CadMsToolkit
             CadMsToolId.BikeLockerLite => BikeLockerLite(cad),
             CadMsToolId.SolidScaleUniformXY => SolidScaleUniformXY(cad),
             CadMsToolId.SolidsTotalVolumeNote => SolidsTotalVolumeNote(cad),
+            CadMsToolId.DockPlatformLite => DockPlatformLite(cad),
+            CadMsToolId.DumpsterEnclosureLite => DumpsterEnclosureLite(cad),
+            CadMsToolId.SolidNudgeZ => SolidNudgeZ(cad),
+            CadMsToolId.SolidsMeanFootprintNote => SolidsMeanFootprintNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -3050,6 +3054,67 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[TotalV] Σ={sum:F3} m³ (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsTotalVolumeNote,
             $"Total volume: ΣV={sum:F3} m³ ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult DockPlatformLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(8.0, 0), new(8.0, 3.0), new(0, 3.0) };
+        const double h = 0.35;
+        var dock = new ExtraCadSolid
+        {
+            Name = "DockPlatform",
+            Kind = "dock_platform",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "DockPlatformLite" }
+        };
+        cad.Solids.Add(dock);
+        return Ok(CadMsToolId.DockPlatformLite, $"Dock platform: V≈{dock.VolumeM3:F3} m³.", dock);
+    }
+
+    private static ToolResult DumpsterEnclosureLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(4.0, 0), new(4.0, 3.0), new(0, 3.0) };
+        const double h = 1.8;
+        var enc = new ExtraCadSolid
+        {
+            Name = "DumpsterEnclosure",
+            Kind = "dumpster_enclosure",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "DumpsterEnclosureLite" }
+        };
+        cad.Solids.Add(enc);
+        return Ok(CadMsToolId.DumpsterEnclosureLite, $"Dumpster enclosure: V≈{enc.VolumeM3:F3} m³.", enc);
+    }
+
+    private static ToolResult SolidNudgeZ(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double dz = 0.15;
+        src.BottomZ += dz;
+        src.TopZ += dz;
+        src.Attributes["cadms"] = "SolidNudgeZ";
+        src.Attributes["dz"] = dz.ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidNudgeZ, $"Nudge Z Δ={dz:F2}: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsMeanFootprintNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double mean = cad.Solids.Count == 0
+            ? 0
+            : cad.Solids.Average(s => Math.Abs(DrawingGeometry.PolygonArea(s.Footprint)));
+        cad.Notes = (cad.Notes ?? "") + $"\n[MeanFP] Ā={mean:F3} m² (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsMeanFootprintNote,
+            $"Mean footprint: Ā={mean:F3} m² ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

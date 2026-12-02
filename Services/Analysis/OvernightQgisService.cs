@@ -6036,6 +6036,167 @@ public static class OvernightQgisService
                 : $"Diagonal labels: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala AD: 122–125 ───────────────────────────────────────────────────
+
+    public static ToolboxResult SegmentTickMarks(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double tickHalfLenM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double half = Math.Max(0.01, tickHalfLenM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 2))
+        {
+            for (int i = 0; i + 1 < src.Vertices.Count; i++)
+            {
+                MapVertex a = src.Vertices[i], b = src.Vertices[i + 1];
+                double dx = b.X - a.X, dy = b.Y - a.Y;
+                double len = Math.Sqrt(dx * dx + dy * dy);
+                if (len < 1e-12) continue;
+                dx /= len; dy /= len;
+                double px = -dy, py = dx;
+                var mid = new MapVertex((a.X + b.X) * 0.5, (a.Y + b.Y) * 0.5);
+                var tick = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Line,
+                    Vertices =
+                    [
+                        new MapVertex(mid.X - px * half, mid.Y - py * half),
+                        new MapVertex(mid.X + px * half, mid.Y + py * half)
+                    ],
+                    Text = src.Text ?? src.Kind.ToString(),
+                    ObjectCode = "TICK",
+                    Attributes = { ["analysis"] = "SegmentTickMarks", ["si"] = i.ToString(Inv) }
+                };
+                entities.Add(tick);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "SegmentTickMarks",
+                    Name = $"{tick.Text}@{i}",
+                    Value = (half * 2).ToString("F3", Inv),
+                    Unit = "m",
+                    EntityId = tick.Id,
+                    NumericValue = half * 2
+                });
+            }
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Segment ticks: brak segmentów na „{sourceName}”."
+                : $"Segment ticks: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByMaxBboxArea(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double maxBboxAreaM2)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double maxA = Math.Max(0, maxBboxAreaM2);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double w = src.Vertices.Max(v => v.X) - src.Vertices.Min(v => v.X);
+            double h = src.Vertices.Max(v => v.Y) - src.Vertices.Min(v => v.Y);
+            double area = Math.Abs(w * h);
+            if (area > maxA) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByMaxBboxArea";
+            clone.Attributes["bbox_m2"] = area.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByMaxBboxArea",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = area.ToString("F3", Inv),
+                Unit = "m²",
+                EntityId = clone.Id,
+                NumericValue = area
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter bbox≤{maxA:F2} m²: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult Rotate90CcwAboutOrigin(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            // (x,y) → (-y, x)
+            clone.Vertices = src.Vertices.Select(v => new MapVertex(-v.Y, v.X)).ToList();
+            clone.Attributes["analysis"] = "Rotate90CcwAboutOrigin";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "Rotate90CcwAboutOrigin",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = "90",
+                Unit = "°CCW",
+                EntityId = clone.Id,
+                NumericValue = 90
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Rotate 90° CCW: brak obiektów na „{sourceName}”."
+                : $"Rotate 90° CCW about origin: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult ExtentWidthLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double minX = src.Vertices.Min(v => v.X), maxX = src.Vertices.Max(v => v.X);
+            double minY = src.Vertices.Min(v => v.Y), maxY = src.Vertices.Max(v => v.Y);
+            double w = maxX - minX;
+            var label = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex((minX + maxX) * 0.5, (minY + maxY) * 0.5)],
+                Text = $"W={w:F2}",
+                ObjectCode = "WIDTH",
+                Attributes =
+                {
+                    ["analysis"] = "ExtentWidthLabels",
+                    ["w_m"] = w.ToString("F3", Inv)
+                }
+            };
+            entities.Add(label);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ExtentWidthLabels",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = w.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = label.Id,
+                NumericValue = w
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Extent width labels: brak obiektów na „{sourceName}”."
+                : $"Extent width labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

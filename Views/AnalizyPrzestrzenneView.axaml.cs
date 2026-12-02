@@ -319,6 +319,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void OnMinBb_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterMinBboxArea();
     private void OnRot90_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightRotate90Cw();
     private void OnDiagL_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightDiagonalLabels();
+    private void OnTick_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightSegmentTicks();
+    private void OnMaxBb_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterMaxBboxArea();
+    private void OnR90Ccw_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightRotate90Ccw();
+    private void OnWidL_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightExtentWidthLabels();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {
