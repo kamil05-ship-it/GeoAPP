@@ -4732,6 +4732,168 @@ public static class OvernightQgisService
             $"Centroid path: {cents.Count} punktów, L={len:F2} m z „{sourceName}”.");
     }
 
+    // ── Fala V: 90–93 ──────────────────────────────────────────────────────
+
+    public static ToolboxResult SquareBuffers(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double halfSideM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double h = Math.Max(0.01, halfSideM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            var box = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Rectangle,
+                Vertices =
+                [
+                    new MapVertex(cx - h, cy - h), new MapVertex(cx + h, cy - h),
+                    new MapVertex(cx + h, cy + h), new MapVertex(cx - h, cy + h)
+                ],
+                Text = src.Text ?? src.Kind.ToString(),
+                ObjectCode = "SQ_BUF",
+                Attributes =
+                {
+                    ["analysis"] = "SquareBuffers",
+                    ["half_m"] = h.ToString("F3", Inv)
+                }
+            };
+            entities.Add(box);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "SquareBuffers",
+                Name = box.Text,
+                Value = (4 * h * h).ToString("F3", Inv),
+                Unit = "m²",
+                EntityId = box.Id,
+                NumericValue = 4 * h * h
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Square buffers: brak obiektów na „{sourceName}”."
+                : $"Square buffers (±{h:F2} m): {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult SwapXY(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v => new MapVertex(v.Y, v.X)).ToList();
+            clone.Attributes["analysis"] = "SwapXY";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "SwapXY",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = clone.Vertices.Count.ToString(Inv),
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = clone.Vertices.Count
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Swap XY: brak obiektów na „{sourceName}”."
+                : $"Swap XY: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult LayerExtentPolygon(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var verts = document.Entities
+            .Where(e => e.LayerId == sourceLayerId)
+            .SelectMany(e => e.Vertices)
+            .ToList();
+        if (verts.Count == 0)
+            return new ToolboxResult([], [], $"Layer extent: brak wierzchołków na „{sourceName}”.");
+
+        double minX = verts.Min(v => v.X), maxX = verts.Max(v => v.X);
+        double minY = verts.Min(v => v.Y), maxY = verts.Max(v => v.Y);
+        double area = Math.Max(0, maxX - minX) * Math.Max(0, maxY - minY);
+        var box = new DrawingEntity
+        {
+            LayerId = resultLayerId,
+            Kind = DrawingEntityKind.Rectangle,
+            Vertices =
+            [
+                new MapVertex(minX, minY), new MapVertex(maxX, minY),
+                new MapVertex(maxX, maxY), new MapVertex(minX, maxY)
+            ],
+            Text = $"Extent:{sourceName}",
+            ObjectCode = "LYR_EXT",
+            Attributes =
+            {
+                ["analysis"] = "LayerExtentPolygon",
+                ["area_m2"] = area.ToString("F3", Inv)
+            }
+        };
+        return new ToolboxResult([box],
+        [
+            new AnalysisResultRow
+            {
+                Category = "LayerExtentPolygon",
+                Name = box.Text,
+                Value = area.ToString("F3", Inv),
+                Unit = "m²",
+                EntityId = box.Id,
+                NumericValue = area
+            }
+        ], $"Layer extent: A={area:F2} m² z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FeatureCountLabel(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var feats = document.Entities.Where(e => e.LayerId == sourceLayerId).ToList();
+        if (feats.Count == 0)
+            return new ToolboxResult([], [], $"Feature count: brak obiektów na „{sourceName}”.");
+
+        var withVerts = feats.Where(e => e.Vertices.Count > 0).ToList();
+        double cx = withVerts.Count > 0 ? withVerts.SelectMany(e => e.Vertices).Average(v => v.X) : 0;
+        double cy = withVerts.Count > 0 ? withVerts.SelectMany(e => e.Vertices).Average(v => v.Y) : 0;
+        var label = new DrawingEntity
+        {
+            LayerId = resultLayerId,
+            Kind = DrawingEntityKind.Text,
+            Vertices = [new MapVertex(cx, cy)],
+            Text = $"n={feats.Count}",
+            ObjectCode = "FEAT_N",
+            Attributes =
+            {
+                ["analysis"] = "FeatureCountLabel",
+                ["n"] = feats.Count.ToString(Inv)
+            }
+        };
+        return new ToolboxResult([label],
+        [
+            new AnalysisResultRow
+            {
+                Category = "FeatureCountLabel",
+                Name = sourceName,
+                Value = feats.Count.ToString(Inv),
+                Unit = "obj",
+                EntityId = label.Id,
+                NumericValue = feats.Count
+            }
+        ], $"Feature count: n={feats.Count} na „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

@@ -287,6 +287,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void OnMaxP_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterMaxPerimeter();
     private void OnNoDeg_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightDropDegenerate();
     private void OnCentP_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightCentroidPath();
+    private void OnSqBuf_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightSquareBuffers();
+    private void OnSwapXY_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightSwapXY();
+    private void OnLyrExt_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightLayerExtent();
+    private void OnFeatN_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFeatureCountLabel();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

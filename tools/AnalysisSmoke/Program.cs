@@ -1421,4 +1421,21 @@ DrawingLayer onCPathOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCPath"
 var onCPath = OvernightQgisService.CentroidPath(onDoc, onNnSrc.Id, onCPathOut.Id);
 Assert(onCPath.Entities.Count == 1, "centroid path");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–U)");
+// Fala V
+DrawingLayer onSqOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSq", GeoprocessingOp.Buffer);
+var onSq = OvernightQgisService.SquareBuffers(onDoc, onSketch.Id, onSqOut.Id, 2);
+Assert(onSq.Entities.Count >= 1, "square buffers");
+
+DrawingLayer onSwapOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSwap", GeoprocessingOp.Union);
+var onSwap = OvernightQgisService.SwapXY(onDoc, onSketch.Id, onSwapOut.Id);
+Assert(onSwap.Entities.Count >= 1, "swap XY");
+
+DrawingLayer onLExtOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnLExt", GeoprocessingOp.Buffer);
+var onLExt = OvernightQgisService.LayerExtentPolygon(onDoc, onSketch.Id, onLExtOut.Id);
+Assert(onLExt.Entities.Count == 1, "layer extent");
+
+DrawingLayer onFeatNOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnFeatN", GeoprocessingOp.Buffer);
+var onFeatN = OvernightQgisService.FeatureCountLabel(onDoc, onSketch.Id, onFeatNOut.Id);
+Assert(onFeatN.Entities.Count == 1, "feature count label");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–V)");

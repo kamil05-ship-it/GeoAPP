@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.45:
+• Analizy overnight Fala V: Square buffers, Swap XY, Layer extent, Feature count label
+• Modelowanie CAD/MS Fala V (+4 → 100): Drinking fountain, Sign post, ARRAY 2×2, Min/Max Z
+• UI Analizy: SqBuf · Swap · LExt · FeatN + Sq½; Smoke MS 100
+• Smoke: AnalysisSmoke OVERNIGHT A–V; ModelingSmoke CAD/MS 100/100
+
 Nowości w wersji 0.7.44:
 • Analizy overnight Fala U: AABB, Filter max perimeter, Drop degenerate, Centroid path
 • Modelowanie CAD/MS Fala U (+4 → 96): Info kiosk, Tree pit, SET height, Sort by volume

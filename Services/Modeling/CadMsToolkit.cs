@@ -131,6 +131,10 @@ public static class CadMsToolkit
             CadMsToolId.TreePitLite => TreePitLite(cad),
             CadMsToolId.SolidSetHeight => SolidSetHeight(cad),
             CadMsToolId.SolidsSortByVolume => SolidsSortByVolume(cad),
+            CadMsToolId.DrinkingFountainLite => DrinkingFountainLite(cad),
+            CadMsToolId.SignPostLite => SignPostLite(cad),
+            CadMsToolId.SolidArray2x2 => SolidArray2x2(cad),
+            CadMsToolId.SolidsMinMaxZ => SolidsMinMaxZ(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -2456,6 +2460,87 @@ public static class CadMsToolkit
         double top = cad.Solids[0].VolumeM3;
         return Ok(CadMsToolId.SolidsSortByVolume,
             $"Sort by volume: {cad.Solids.Count} brył, max V={top:F2} m³.");
+    }
+
+    private static ToolResult DrinkingFountainLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = CircleRing(new MapVertex(0, 0), 0.35, 16);
+        const double h = 1.0;
+        var ftn = new ExtraCadSolid
+        {
+            Name = "DrinkingFountain",
+            Kind = "drinking_fountain",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "DrinkingFountainLite" }
+        };
+        cad.Solids.Add(ftn);
+        return Ok(CadMsToolId.DrinkingFountainLite, $"Drinking fountain: V≈{ftn.VolumeM3:F3} m³.", ftn);
+    }
+
+    private static ToolResult SignPostLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = CircleRing(new MapVertex(0, 0), 0.05, 10);
+        const double h = 2.8;
+        var post = new ExtraCadSolid
+        {
+            Name = "SignPost",
+            Kind = "sign_post",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "SignPostLite", ["h_m"] = h.ToString("F1", Inv) }
+        };
+        cad.Solids.Add(post);
+        return Ok(CadMsToolId.SignPostLite, $"Sign post: H={h:F1} m, V≈{post.VolumeM3:F3} m³.", post);
+    }
+
+    private static ToolResult SolidArray2x2(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid seed = cad.Solids[0];
+        const double sx = 4, sy = 4;
+        int added = 0;
+        for (int ix = 0; ix < 2; ix++)
+        for (int iy = 0; iy < 2; iy++)
+        {
+            if (ix == 0 && iy == 0) continue;
+            var clone = new ExtraCadSolid
+            {
+                Name = $"{seed.Name}_{ix}_{iy}",
+                Kind = seed.Kind + "+arr",
+                Footprint = seed.Footprint.Select(v => new MapVertex(v.X + ix * sx, v.Y + iy * sy)).ToList(),
+                BottomZ = seed.BottomZ,
+                TopZ = seed.TopZ,
+                VolumeM3 = seed.VolumeM3,
+                Attributes =
+                {
+                    ["cadms"] = "SolidArray2x2",
+                    ["ix"] = ix.ToString(Inv),
+                    ["iy"] = iy.ToString(Inv)
+                }
+            };
+            cad.Solids.Add(clone);
+            added++;
+        }
+
+        return Ok(CadMsToolId.SolidArray2x2, $"ARRAY 2×2: +{added} kopii „{seed.Name}”.");
+    }
+
+    private static ToolResult SolidsMinMaxZ(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double zMin = cad.Solids.Min(s => s.BottomZ);
+        double zMax = cad.Solids.Max(s => s.TopZ);
+        cad.Notes = (cad.Notes ?? "") + $"\n[MinMaxZ] zMin={zMin:F3} zMax={zMax:F3}";
+        return Ok(CadMsToolId.SolidsMinMaxZ,
+            $"Min/Max Z: zMin={zMin:F2}, zMax={zMax:F2} ({cad.Solids.Count} brył).",
+            new { ZMin = zMin, ZMax = zMax, Count = cad.Solids.Count });
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

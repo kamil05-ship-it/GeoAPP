@@ -122,7 +122,12 @@ public enum CadMsToolId
     InfoKioskLite = 93,
     TreePitLite = 94,
     SolidSetHeight = 95,
-    SolidsSortByVolume = 96
+    SolidsSortByVolume = 96,
+    // Fala V
+    DrinkingFountainLite = 97,
+    SignPostLite = 98,
+    SolidArray2x2 = 99,
+    SolidsMinMaxZ = 100
 }
 
 public static class CadMsToolCatalog
@@ -226,7 +231,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.InfoKioskLite, "Info kiosk", "Civil/Revit", "kiosk informacyjny lite"),
         new(CadMsToolId.TreePitLite, "Tree pit", "Civil/Landscape", "misą / tree pit"),
         new(CadMsToolId.SolidSetHeight, "SET height solid", "AutoCAD", "ustaw wysokość bryły"),
-        new(CadMsToolId.SolidsSortByVolume, "Sort by volume", "ACAD/Revit", "sortuj bryły po V")
+        new(CadMsToolId.SolidsSortByVolume, "Sort by volume", "ACAD/Revit", "sortuj bryły po V"),
+        new(CadMsToolId.DrinkingFountainLite, "Drinking fountain", "Civil/Revit", "poidełko lite"),
+        new(CadMsToolId.SignPostLite, "Sign post", "Civil/MS", "słupek znaku lite"),
+        new(CadMsToolId.SolidArray2x2, "ARRAY 2×2 solid", "AutoCAD", "szyk 2×2 bryły"),
+        new(CadMsToolId.SolidsMinMaxZ, "Min/Max Z", "ACAD/Revit", "min/max rzędna Z brył")
     ];
 
     public static int Count => All.Count;

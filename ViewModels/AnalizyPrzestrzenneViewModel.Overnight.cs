@@ -324,6 +324,13 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _degenerateTolM, Math.Max(1e-9, value));
     }
 
+    private double _squareBufferHalfM = 5;
+    public double SquareBufferHalfM
+    {
+        get => _squareBufferHalfM;
+        set => SetProperty(ref _squareBufferHalfM, Math.Max(0.01, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -1594,6 +1601,59 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Centroid path: {ex.Message}"; }
+    }
+
+    public void RunOvernightSquareBuffers()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (square buffers)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "SqBuf", GeoprocessingOp.Buffer);
+            result.Name = $"Square buf ±{SquareBufferHalfM:F1} m";
+            var r = OvernightQgisService.SquareBuffers(
+                Document, InputLayer.Id, result.Id, SquareBufferHalfM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Square buffers: {ex.Message}"; }
+    }
+
+    public void RunOvernightSwapXY()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (swap XY)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "SwapXY", GeoprocessingOp.Union);
+            result.Name = "Swap XY";
+            var r = OvernightQgisService.SwapXY(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Swap XY: {ex.Message}"; }
+    }
+
+    public void RunOvernightLayerExtent()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (layer extent)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "LyrExt", GeoprocessingOp.Buffer);
+            result.Name = "Layer extent";
+            var r = OvernightQgisService.LayerExtentPolygon(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Layer extent: {ex.Message}"; }
+    }
+
+    public void RunOvernightFeatureCountLabel()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (feature count)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "FeatN", GeoprocessingOp.Buffer);
+            result.Name = "Feature count";
+            var r = OvernightQgisService.FeatureCountLabel(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Feature count: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>
