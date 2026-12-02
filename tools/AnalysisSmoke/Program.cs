@@ -1900,4 +1900,21 @@ DrawingLayer onKindTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnKindT"
 var onKindT = OvernightQgisService.KindAndTextLabels(onDoc, onSketch.Id, onKindTOut.Id);
 Assert(onKindT.Entities.Count >= 1, "kind and text labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AW)");
+// Fala AX
+DrawingLayer onBbMinOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbMin", GeoprocessingOp.Buffer);
+var onBbMin = OvernightQgisService.BoundingBoxMinCornerMarkers(onDoc, onSketch.Id, onBbMinOut.Id);
+Assert(onBbMin.Entities.Count >= 1, "bbox min corner markers");
+
+DrawingLayer onEvenTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnEvenT", GeoprocessingOp.Buffer);
+var onEvenT = OvernightQgisService.FilterByEvenTextLength(onDoc, onSketch.Id, onEvenTOut.Id);
+Assert(onEvenT.Entities.Count >= 1, "filter even text length");
+
+DrawingLayer onTrExtOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnTrExt", GeoprocessingOp.Union);
+var onTrExt = OvernightQgisService.TranslateByExtentFraction(onDoc, onSketch.Id, onTrExtOut.Id, 0.1);
+Assert(onTrExt.Entities.Count >= 1, "translate by extent fraction");
+
+DrawingLayer onCodeKOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCodeK", GeoprocessingOp.Buffer);
+var onCodeK = OvernightQgisService.ObjectCodeOrKindLabels(onDoc, onSketch.Id, onCodeKOut.Id);
+Assert(onCodeK.Entities.Count >= 1, "object code or kind labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AX)");

@@ -243,6 +243,10 @@ public static class CadMsToolkit
             CadMsToolId.VipLoungeLite => VipLoungeLite(cad),
             CadMsToolId.SolidScaleUniformFootprint => SolidScaleUniformFootprint(cad),
             CadMsToolId.SolidsSumFootprintAreaNote => SolidsSumFootprintAreaNote(cad),
+            CadMsToolId.LaundryRoomLite => LaundryRoomLite(cad),
+            CadMsToolId.ControlBoothLite => ControlBoothLite(cad),
+            CadMsToolId.SolidRotateFootprint15 => SolidRotateFootprint15(cad),
+            CadMsToolId.SolidsMaxFootprintPerimeterNote => SolidsMaxFootprintPerimeterNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -4452,6 +4456,85 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[SumFpA] ΣA={sum:F3} m² (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsSumFootprintAreaNote,
             $"Σ FP area: ΣA={sum:F3} m² ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult LaundryRoomLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(5.5, 0), new(5.5, 4.0), new(0, 4.0) };
+        const double h = 2.9;
+        var room = new ExtraCadSolid
+        {
+            Name = "LaundryRoom",
+            Kind = "laundry_room",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "LaundryRoomLite" }
+        };
+        cad.Solids.Add(room);
+        return Ok(CadMsToolId.LaundryRoomLite, $"Laundry room: V≈{room.VolumeM3:F3} m³.", room);
+    }
+
+    private static ToolResult ControlBoothLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(3.5, 0), new(3.5, 3.0), new(0, 3.0) };
+        const double h = 2.6;
+        var booth = new ExtraCadSolid
+        {
+            Name = "ControlBooth",
+            Kind = "control_booth",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "ControlBoothLite" }
+        };
+        cad.Solids.Add(booth);
+        return Ok(CadMsToolId.ControlBoothLite, $"Control booth: V≈{booth.VolumeM3:F3} m³.", booth);
+    }
+
+    private static ToolResult SolidRotateFootprint15(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double deg = 15.0;
+        double rad = deg * Math.PI / 180.0;
+        double cos = Math.Cos(rad), sin = Math.Sin(rad);
+        double cx = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.X);
+        double cy = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.Y);
+        src.Footprint = src.Footprint.Select(v =>
+        {
+            double dx = v.X - cx, dy = v.Y - cy;
+            return new MapVertex(cx + dx * cos - dy * sin, cy + dx * sin + dy * cos);
+        }).ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidRotateFootprint15";
+        return Ok(CadMsToolId.SolidRotateFootprint15, $"Rotate FP 15°: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsMaxFootprintPerimeterNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid? max = null;
+        double maxP = double.NegativeInfinity;
+        foreach (ExtraCadSolid s in cad.Solids)
+        {
+            if (s.Footprint.Count < 2) continue;
+            double p = 0;
+            for (int i = 0; i + 1 < s.Footprint.Count; i++)
+                p += DrawingGeometry.Distance(s.Footprint[i], s.Footprint[i + 1]);
+            p += DrawingGeometry.Distance(s.Footprint[^1], s.Footprint[0]);
+            if (p > maxP) { maxP = p; max = s; }
+        }
+        string name = max?.Name ?? "?";
+        double peri = max is null ? 0 : maxP;
+        cad.Notes = (cad.Notes ?? "") + $"\n[MaxFpP] {name}={peri:F3} m (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsMaxFootprintPerimeterNote,
+            $"Max FP perimeter: „{name}” P={peri:F3} m ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

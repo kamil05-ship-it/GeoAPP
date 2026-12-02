@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.73:
+• Analizy overnight Fala AX: BBox min corner, Filter even text length, Translate ×extent, Code/kind labels
+• Modelowanie CAD/MS Fala AX (+4 → 212): Laundry room, Control booth, Rotate FP 15°, Max FP peri note
+• UI Analizy: BbMin · EvenT · TrExt · CodeK + TrExt; Smoke MS 212
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AX; ModelingSmoke CAD/MS 212/212
+
 Nowości w wersji 0.7.72:
 • Analizy overnight Fala AW: BBox W×H cross, Filter odd text length, Shear Y @centroid, Kind+text labels
 • Modelowanie CAD/MS Fala AW (+4 → 208): Training room, VIP lounge, Scale FP uniform, Σ FP area note

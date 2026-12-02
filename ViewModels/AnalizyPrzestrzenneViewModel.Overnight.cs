@@ -688,6 +688,13 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _shearYOwnCentroidK, value);
     }
 
+    private double _translateExtentFraction = 0.1;
+    public double TranslateExtentFraction
+    {
+        get => _translateExtentFraction;
+        set => SetProperty(ref _translateExtentFraction, value);
+    }
+
     public void RunHexGrid()
     {
         try
@@ -3464,6 +3471,59 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Kind+text labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightBboxMinCorner()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (bbox min)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "BbMin", GeoprocessingOp.Buffer);
+            result.Name = "BBox min corner";
+            var r = OvernightQgisService.BoundingBoxMinCornerMarkers(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"BBox min corner: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterEvenTextLength()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (|T| even)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "EvenT", GeoprocessingOp.Buffer);
+            result.Name = "|T| even";
+            var r = OvernightQgisService.FilterByEvenTextLength(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter even text length: {ex.Message}"; }
+    }
+
+    public void RunOvernightTranslateExtentFraction()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (translate×extent)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "TrExt", GeoprocessingOp.Union);
+            result.Name = $"Translate ×extent f={TranslateExtentFraction:F2}";
+            var r = OvernightQgisService.TranslateByExtentFraction(
+                Document, InputLayer.Id, result.Id, TranslateExtentFraction);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Translate by extent fraction: {ex.Message}"; }
+    }
+
+    public void RunOvernightObjectCodeOrKindLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (code/kind)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "CodeK", GeoprocessingOp.Buffer);
+            result.Name = "Code/kind labels";
+            var r = OvernightQgisService.ObjectCodeOrKindLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Code/kind labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

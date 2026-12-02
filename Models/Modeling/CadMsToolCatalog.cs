@@ -262,7 +262,12 @@ public enum CadMsToolId
     TrainingRoomLite = 205,
     VipLoungeLite = 206,
     SolidScaleUniformFootprint = 207,
-    SolidsSumFootprintAreaNote = 208
+    SolidsSumFootprintAreaNote = 208,
+    // Fala AX
+    LaundryRoomLite = 209,
+    ControlBoothLite = 210,
+    SolidRotateFootprint15 = 211,
+    SolidsMaxFootprintPerimeterNote = 212
 }
 
 public static class CadMsToolCatalog
@@ -478,7 +483,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.TrainingRoomLite, "Training room", "Revit/Civil", "sala treningowa lite"),
         new(CadMsToolId.VipLoungeLite, "VIP lounge", "Civil/Revit", "loża VIP lite"),
         new(CadMsToolId.SolidScaleUniformFootprint, "Scale FP uniform", "AutoCAD", "jednolita skala footprintu @centroid"),
-        new(CadMsToolId.SolidsSumFootprintAreaNote, "Σ FP area note", "ACAD/Revit", "ΣA footprint → Notes")
+        new(CadMsToolId.SolidsSumFootprintAreaNote, "Σ FP area note", "ACAD/Revit", "ΣA footprint → Notes"),
+        new(CadMsToolId.LaundryRoomLite, "Laundry room", "Revit/Civil", "pralnia lite"),
+        new(CadMsToolId.ControlBoothLite, "Control booth", "Civil/Revit", "kabina kontroli lite"),
+        new(CadMsToolId.SolidRotateFootprint15, "Rotate FP 15°", "AutoCAD", "obrót footprintu 15° wokół centroidu"),
+        new(CadMsToolId.SolidsMaxFootprintPerimeterNote, "Max FP peri note", "ACAD/Revit", "max P footprint → Notes")
     ];
 
     public static int Count => All.Count;
