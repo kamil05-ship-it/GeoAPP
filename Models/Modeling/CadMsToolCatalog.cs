@@ -187,7 +187,12 @@ public enum CadMsToolId
     GazeboLite = 145,
     PergolaLite = 146,
     SolidMirrorAboutX = 147,
-    SolidsSumHeightNote = 148
+    SolidsSumHeightNote = 148,
+    // Fala AI
+    FoodTruckPadLite = 149,
+    ShadeSailLite = 150,
+    SolidScaleHeight = 151,
+    SolidsMeanVolumeNote = 152
 }
 
 public static class CadMsToolCatalog
@@ -343,7 +348,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.GazeboLite, "Gazebo", "Revit", "altana / gazebo lite"),
         new(CadMsToolId.PergolaLite, "Pergola", "Revit/Civil", "pergola lite"),
         new(CadMsToolId.SolidMirrorAboutX, "Mirror about X", "AutoCAD", "odbij footprint względem X"),
-        new(CadMsToolId.SolidsSumHeightNote, "Sum height note", "ACAD/Revit", "ΣH brył → Notes")
+        new(CadMsToolId.SolidsSumHeightNote, "Sum height note", "ACAD/Revit", "ΣH brył → Notes"),
+        new(CadMsToolId.FoodTruckPadLite, "Food truck pad", "Civil/Revit", "stanowisko food truck lite"),
+        new(CadMsToolId.ShadeSailLite, "Shade sail", "Revit/Civil", "żagiel przeciwsłoneczny lite"),
+        new(CadMsToolId.SolidScaleHeight, "Scale height", "AutoCAD", "skala wysokości bryły od BottomZ"),
+        new(CadMsToolId.SolidsMeanVolumeNote, "Mean volume note", "ACAD/Revit", "średnia V → Notes")
     ];
 
     public static int Count => All.Count;

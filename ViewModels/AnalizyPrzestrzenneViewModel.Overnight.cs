@@ -513,6 +513,27 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _openRingTolM, Math.Max(1e-9, value));
     }
 
+    private double _hashSpacingM = 5;
+    public double HashSpacingM
+    {
+        get => _hashSpacingM;
+        set => SetProperty(ref _hashSpacingM, Math.Max(0.05, value));
+    }
+
+    private double _hashHalfLenM = 0.4;
+    public double HashHalfLenM
+    {
+        get => _hashHalfLenM;
+        set => SetProperty(ref _hashHalfLenM, Math.Max(0.01, value));
+    }
+
+    private int _filterMinSegments = 2;
+    public int FilterMinSegments
+    {
+        get => _filterMinSegments;
+        set => SetProperty(ref _filterMinSegments, Math.Max(1, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -2484,6 +2505,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Layer mean centroid: {ex.Message}"; }
+    }
+
+    public void RunOvernightHashMarks()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (hash marks)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Hash", GeoprocessingOp.Buffer);
+            result.Name = "Hash marks";
+            var r = OvernightQgisService.HashMarksAlong(
+                Document, InputLayer.Id, result.Id, HashSpacingM, HashHalfLenM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Hash marks: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterMinSegments()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (min segments)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MinSeg", GeoprocessingOp.Buffer);
+            result.Name = $"Segs ≥ {FilterMinSegments}";
+            var r = OvernightQgisService.FilterByMinSegmentCount(
+                Document, InputLayer.Id, result.Id, FilterMinSegments);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter min segments: {ex.Message}"; }
+    }
+
+    public void RunOvernightInvertOrigin()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (invert @0)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Inv0", GeoprocessingOp.Union);
+            result.Name = "Invert through origin";
+            var r = OvernightQgisService.InvertThroughOrigin(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Invert @0: {ex.Message}"; }
+    }
+
+    public void RunOvernightFeatureIndexLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (index labels)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "IdxLbl", GeoprocessingOp.Buffer);
+            result.Name = "Feature index labels";
+            var r = OvernightQgisService.FeatureIndexLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Feature index labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

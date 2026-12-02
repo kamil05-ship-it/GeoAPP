@@ -1645,4 +1645,21 @@ DrawingLayer onMeanCOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMeanC"
 var onMeanC = OvernightQgisService.LayerMeanCentroidLabel(onDoc, onSketch.Id, onMeanCOut.Id);
 Assert(onMeanC.Entities.Count == 1, "layer mean centroid");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AH)");
+// Fala AI
+DrawingLayer onHashOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnHash", GeoprocessingOp.Buffer);
+var onHash = OvernightQgisService.HashMarksAlong(onDoc, onSketch.Id, onHashOut.Id, 5, 0.4);
+Assert(onHash.Entities.Count >= 1, "hash marks");
+
+DrawingLayer onMinSOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMinS", GeoprocessingOp.Buffer);
+var onMinS = OvernightQgisService.FilterByMinSegmentCount(onDoc, onSketch.Id, onMinSOut.Id, 1);
+Assert(onMinS.Entities.Count >= 1, "filter min segments");
+
+DrawingLayer onInv0Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnInv0", GeoprocessingOp.Union);
+var onInv0 = OvernightQgisService.InvertThroughOrigin(onDoc, onSketch.Id, onInv0Out.Id);
+Assert(onInv0.Entities.Count >= 1, "invert through origin");
+
+DrawingLayer onIdxLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnIdxL", GeoprocessingOp.Buffer);
+var onIdxL = OvernightQgisService.FeatureIndexLabels(onDoc, onSketch.Id, onIdxLOut.Id);
+Assert(onIdxL.Entities.Count >= 1, "feature index labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AI)");

@@ -339,6 +339,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void OnOpen_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterOpenRings();
     private void OnNDiag_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightNormalizeDiagonal();
     private void OnMeanC_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightLayerMeanCentroid();
+    private void OnHash_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightHashMarks();
+    private void OnMinSeg_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterMinSegments();
+    private void OnInv0_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightInvertOrigin();
+    private void OnIdxL_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFeatureIndexLabels();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

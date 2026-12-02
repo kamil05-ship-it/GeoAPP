@@ -183,6 +183,10 @@ public static class CadMsToolkit
             CadMsToolId.PergolaLite => PergolaLite(cad),
             CadMsToolId.SolidMirrorAboutX => SolidMirrorAboutX(cad),
             CadMsToolId.SolidsSumHeightNote => SolidsSumHeightNote(cad),
+            CadMsToolId.FoodTruckPadLite => FoodTruckPadLite(cad),
+            CadMsToolId.ShadeSailLite => ShadeSailLite(cad),
+            CadMsToolId.SolidScaleHeight => SolidScaleHeight(cad),
+            CadMsToolId.SolidsMeanVolumeNote => SolidsMeanVolumeNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -3377,6 +3381,66 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[SumH] ΣH={sumH:F3} m (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsSumHeightNote,
             $"Sum height: ΣH={sumH:F3} m ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult FoodTruckPadLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(8.0, 0), new(8.0, 3.5), new(0, 3.5) };
+        const double h = 0.2;
+        var pad = new ExtraCadSolid
+        {
+            Name = "FoodTruckPad",
+            Kind = "food_truck_pad",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "FoodTruckPadLite" }
+        };
+        cad.Solids.Add(pad);
+        return Ok(CadMsToolId.FoodTruckPadLite, $"Food truck pad: V≈{pad.VolumeM3:F3} m³.", pad);
+    }
+
+    private static ToolResult ShadeSailLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(6.0, 0), new(5.5, 4.0), new(0.5, 4.0) };
+        const double h = 0.08;
+        var sail = new ExtraCadSolid
+        {
+            Name = "ShadeSail",
+            Kind = "shade_sail",
+            Footprint = fp,
+            BottomZ = 103.5,
+            TopZ = 103.5 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "ShadeSailLite" }
+        };
+        cad.Solids.Add(sail);
+        return Ok(CadMsToolId.ShadeSailLite, $"Shade sail: V≈{sail.VolumeM3:F3} m³.", sail);
+    }
+
+    private static ToolResult SolidScaleHeight(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double k = 1.2;
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.TopZ = src.BottomZ + h * k;
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * Math.Max(0, src.TopZ - src.BottomZ);
+        src.Attributes["cadms"] = "SolidScaleHeight";
+        src.Attributes["k"] = k.ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidScaleHeight, $"Scale height ×{k:F2}: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsMeanVolumeNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double mean = cad.Solids.Count == 0 ? 0 : cad.Solids.Average(s => s.VolumeM3);
+        cad.Notes = (cad.Notes ?? "") + $"\n[MeanV] V̄={mean:F3} m³ (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsMeanVolumeNote,
+            $"Mean volume: V̄={mean:F3} m³ ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

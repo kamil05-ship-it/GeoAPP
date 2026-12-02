@@ -1720,6 +1720,34 @@
                                         <TextBlock Text="MeanC" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnHash_Click" ToolTip.Tip="Hash marks wzdłuż linii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="###" FontSize="12" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="Hash" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMinSeg_Click" ToolTip.Tip="Filtr min. liczby segmentów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="S≥" FontSize="14" HorizontalAlignment="Center" Foreground="#FFAB91"/>
+                                        <TextBlock Text="MinS" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnInv0_Click" ToolTip.Tip="Inwersja przez (0,0) = obrót 180°">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="180°" FontSize="12" HorizontalAlignment="Center" Foreground="#B39DDB"/>
+                                        <TextBlock Text="Inv0" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnIdxL_Click" ToolTip.Tip="Etykiety indeksu obiektów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="#·" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="IdxL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1984,9 +2012,20 @@
                                         <NumericUpDown Width="56" Minimum="1e-9" Maximum="100" Increment="0.01"
                                                        FormatString="0.###" Value="{Binding OpenRingTolM}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Hash" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.05" Maximum="1e5" Increment="1"
+                                                       FormatString="0.##" Value="{Binding HashSpacingM}"/>
+                                        <TextBlock Text="H½" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e3" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding HashHalfLenM}"/>
+                                        <TextBlock Text="MinS" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="1" Maximum="1000" Increment="1"
+                                                       FormatString="0" Value="{Binding FilterMinSegments}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AH" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AI" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

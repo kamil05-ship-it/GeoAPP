@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.58:
+• Analizy overnight Fala AI: Hash marks, Filter min segments, Invert @0, Feature index labels
+• Modelowanie CAD/MS Fala AI (+4 → 152): Food truck pad, Shade sail, Scale height, Mean volume note
+• UI Analizy: Hash · MinS · Inv0 · IdxL + Hash/H½/MinS; Smoke MS 152
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AI; ModelingSmoke CAD/MS 152/152
+
 Nowości w wersji 0.7.57:
 • Analizy overnight Fala AH: Dual offsets, Filter open rings, Normalize by diagonal, Layer mean centroid
 • Modelowanie CAD/MS Fala AH (+4 → 148): Gazebo, Pergola, Mirror about X, Sum height note

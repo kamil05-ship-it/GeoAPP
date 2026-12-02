@@ -6834,6 +6834,176 @@ public static class OvernightQgisService
             $"Layer mean centroid: n={pts.Count} @ ({cx:F2},{cy:F2}) „{sourceName}”.");
     }
 
+    // ── Fala AI: 142–145 ───────────────────────────────────────────────────
+
+    public static ToolboxResult HashMarksAlong(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double spacingM, double halfLenM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double sp = Math.Max(0.05, spacingM);
+        double half = Math.Max(0.01, halfLenM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 2))
+        {
+            double traveled = 0;
+            double nextAt = 0;
+            for (int i = 0; i + 1 < src.Vertices.Count; i++)
+            {
+                MapVertex a = src.Vertices[i], b = src.Vertices[i + 1];
+                double dx = b.X - a.X, dy = b.Y - a.Y;
+                double seg = Math.Sqrt(dx * dx + dy * dy);
+                if (seg < 1e-12) continue;
+                double ux = dx / seg, uy = dy / seg;
+                double px = -uy, py = ux;
+                while (nextAt <= traveled + seg + 1e-9)
+                {
+                    double t = (nextAt - traveled) / seg;
+                    if (t < 0) t = 0;
+                    if (t > 1) break;
+                    var mid = new MapVertex(a.X + ux * seg * t, a.Y + uy * seg * t);
+                    var mark = new DrawingEntity
+                    {
+                        LayerId = resultLayerId,
+                        Kind = DrawingEntityKind.Line,
+                        Vertices =
+                        [
+                            new MapVertex(mid.X - px * half, mid.Y - py * half),
+                            new MapVertex(mid.X + px * half, mid.Y + py * half)
+                        ],
+                        Text = src.Text ?? src.Kind.ToString(),
+                        ObjectCode = "HASH",
+                        Attributes = { ["analysis"] = "HashMarksAlong", ["s_m"] = nextAt.ToString("F3", Inv) }
+                    };
+                    entities.Add(mark);
+                    rows.Add(new AnalysisResultRow
+                    {
+                        Category = "HashMarksAlong",
+                        Name = $"{mark.Text}@{nextAt:F1}",
+                        Value = nextAt.ToString("F3", Inv),
+                        Unit = "m",
+                        EntityId = mark.Id,
+                        NumericValue = nextAt
+                    });
+                    nextAt += sp;
+                }
+                traveled += seg;
+            }
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Hash marks: brak linii na „{sourceName}”."
+                : $"Hash marks: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByMinSegmentCount(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, int minSegments)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        int minSeg = Math.Max(1, minSegments);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            int segs = Math.Max(0, src.Vertices.Count - 1);
+            if (segs < minSeg) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByMinSegmentCount";
+            clone.Attributes["segs"] = segs.ToString(Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByMinSegmentCount",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = segs.ToString(Inv),
+                Unit = "seg",
+                EntityId = clone.Id,
+                NumericValue = segs
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter segs≥{minSeg}: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult InvertThroughOrigin(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v => new MapVertex(-v.X, -v.Y)).ToList();
+            clone.Attributes["analysis"] = "InvertThroughOrigin";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "InvertThroughOrigin",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = "180",
+                Unit = "°",
+                EntityId = clone.Id,
+                NumericValue = 180
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Invert @0: brak obiektów na „{sourceName}”."
+                : $"Invert through origin: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FeatureIndexLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int idx = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            idx++;
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            var label = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex(cx, cy)],
+                Text = $"#{idx}",
+                ObjectCode = "IDX",
+                Attributes =
+                {
+                    ["analysis"] = "FeatureIndexLabels",
+                    ["i"] = idx.ToString(Inv)
+                }
+            };
+            entities.Add(label);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FeatureIndexLabels",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = idx.ToString(Inv),
+                Unit = "#",
+                EntityId = label.Id,
+                NumericValue = idx
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Feature index labels: brak obiektów na „{sourceName}”."
+                : $"Feature index labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 
