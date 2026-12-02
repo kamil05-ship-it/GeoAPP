@@ -1951,4 +1951,21 @@ DrawingLayer onFCharOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnFChar"
 var onFChar = OvernightQgisService.FirstCharLabels(onDoc, onSketch.Id, onFCharOut.Id);
 Assert(onFChar.Entities.Count >= 1, "first char labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AZ)");
+// Fala BA
+DrawingLayer onBbInsOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbIns", GeoprocessingOp.Union);
+var onBbIns = OvernightQgisService.BoundingBoxInsetRing(onDoc, onSketch.Id, onBbInsOut.Id, 1.0);
+Assert(onBbIns.Entities.Count >= 1, "bbox inset ring");
+
+DrawingLayer onEqTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnEqT", GeoprocessingOp.Buffer);
+var onEqT = OvernightQgisService.FilterByTextEquals(onDoc, onSketch.Id, onEqTOut.Id, "P");
+Assert(onEqT.Entities.Count >= 1, "filter text equals");
+
+DrawingLayer onCtrMaxOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCtrMax", GeoprocessingOp.Union);
+var onCtrMax = OvernightQgisService.ContractToMaxCorner(onDoc, onSketch.Id, onCtrMaxOut.Id, 0.8);
+Assert(onCtrMax.Entities.Count >= 1, "contract to max corner");
+
+DrawingLayer onLCharOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnLChar", GeoprocessingOp.Buffer);
+var onLChar = OvernightQgisService.LastCharLabels(onDoc, onSketch.Id, onLCharOut.Id);
+Assert(onLChar.Entities.Count >= 1, "last char labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…BA)");

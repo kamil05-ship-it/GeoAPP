@@ -2224,6 +2224,34 @@
                                         <TextBlock Text="FChar" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBbIns_Click" ToolTip.Tip="Pierścień inset bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="□▾" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="BbIns" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnEqT_Click" ToolTip.Tip="Filtr tekstu równego…">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="T≡" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="EqT" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnCtrMax_Click" ToolTip.Tip="Skurcz do narożnika max">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="×⌝" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="CtrMax" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnLChar_Click" ToolTip.Tip="Etykiety ostatniej litery tekstu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="Tₙ" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="LChar" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -2609,9 +2637,19 @@
                                         <NumericUpDown Width="56" Minimum="-100" Maximum="100" Increment="0.1"
                                                        FormatString="0.##" Value="{Binding ExpandFromMinCornerK}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="BbIns" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e6" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding BboxInsetMeters}"/>
+                                        <TextBlock Text="EqT" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <TextBox Width="48" Text="{Binding FilterTextEquals}"/>
+                                        <TextBlock Text="CtrMax" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-100" Maximum="100" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding ContractToMaxCornerK}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AZ" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…BA" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.76:
+• Analizy overnight Fala BA: BBox inset ring, Filter text equals, Contract to max corner, Last-char labels
+• Modelowanie CAD/MS Fala BA (+4 → 224): Clinic room, Therapy room, Scale height ×, Median FP aspect note
+• UI Analizy: BbIns · EqT · CtrMax · LChar + BbIns/EqT/CtrMax; Smoke MS 224
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…BA; ModelingSmoke CAD/MS 224/224
+
 Nowości w wersji 0.7.75:
 • Analizy overnight Fala AZ: BBox diagonal mids, Filter text ends with, Expand from min corner, First-char labels
 • Modelowanie CAD/MS Fala AZ (+4 → 220): Broadcast suite, Pharmacy, Shear FP XY, Mean FP aspect note

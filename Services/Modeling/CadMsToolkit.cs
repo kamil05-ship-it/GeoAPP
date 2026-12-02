@@ -255,6 +255,10 @@ public static class CadMsToolkit
             CadMsToolId.PharmacyLite => PharmacyLite(cad),
             CadMsToolId.SolidShearFootprintUniform => SolidShearFootprintUniform(cad),
             CadMsToolId.SolidsMeanFootprintAspectNote => SolidsMeanFootprintAspectNote(cad),
+            CadMsToolId.ClinicRoomLite => ClinicRoomLite(cad),
+            CadMsToolId.TherapyRoomLite => TherapyRoomLite(cad),
+            CadMsToolId.SolidScaleHeightUniform => SolidScaleHeightUniform(cad),
+            CadMsToolId.SolidsMedianFootprintAspectNote => SolidsMedianFootprintAspectNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -4697,6 +4701,79 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[MeanFpAsp] W/H̄={mean:F3} (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsMeanFootprintAspectNote,
             $"Mean FP aspect: W/H̄={mean:F3} ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult ClinicRoomLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(4.0, 0), new(4.0, 3.5), new(0, 3.5) };
+        const double h = 2.7;
+        var room = new ExtraCadSolid
+        {
+            Name = "ClinicRoom",
+            Kind = "clinic_room",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "ClinicRoomLite" }
+        };
+        cad.Solids.Add(room);
+        return Ok(CadMsToolId.ClinicRoomLite, $"Clinic room: V≈{room.VolumeM3:F3} m³.", room);
+    }
+
+    private static ToolResult TherapyRoomLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(6.0, 0), new(6.0, 5.0), new(0, 5.0) };
+        const double h = 3.0;
+        var room = new ExtraCadSolid
+        {
+            Name = "TherapyRoom",
+            Kind = "therapy_room",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "TherapyRoomLite" }
+        };
+        cad.Solids.Add(room);
+        return Ok(CadMsToolId.TherapyRoomLite, $"Therapy room: V≈{room.VolumeM3:F3} m³.", room);
+    }
+
+    private static ToolResult SolidScaleHeightUniform(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double k = 1.25;
+        double h0 = Math.Max(0, src.TopZ - src.BottomZ);
+        src.TopZ = src.BottomZ + h0 * k;
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * Math.Max(0, src.TopZ - src.BottomZ);
+        src.Attributes["cadms"] = "SolidScaleHeightUniform";
+        return Ok(CadMsToolId.SolidScaleHeightUniform, $"Scale height ×{k:F2}: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsMedianFootprintAspectNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double med = 0;
+        if (cad.Solids.Count > 0)
+        {
+            var aspects = cad.Solids.Select(s =>
+            {
+                if (s.Footprint.Count == 0) return 0.0;
+                double w = s.Footprint.Max(v => v.X) - s.Footprint.Min(v => v.X);
+                double h = s.Footprint.Max(v => v.Y) - s.Footprint.Min(v => v.Y);
+                return h < 1e-9 ? 0 : w / h;
+            }).OrderBy(a => a).ToList();
+            int mid = aspects.Count / 2;
+            med = aspects.Count % 2 == 0
+                ? (aspects[mid - 1] + aspects[mid]) * 0.5
+                : aspects[mid];
+        }
+        cad.Notes = (cad.Notes ?? "") + $"\n[MedFpAsp] med W/H={med:F3} (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsMedianFootprintAspectNote,
+            $"Median FP aspect: med W/H={med:F3} ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

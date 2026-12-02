@@ -730,6 +730,27 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _expandFromMinCornerK, value);
     }
 
+    private double _bboxInsetMeters = 1.0;
+    public double BboxInsetMeters
+    {
+        get => _bboxInsetMeters;
+        set => SetProperty(ref _bboxInsetMeters, Math.Max(0, value));
+    }
+
+    private string _filterTextEquals = "P";
+    public string FilterTextEquals
+    {
+        get => _filterTextEquals;
+        set => SetProperty(ref _filterTextEquals, value ?? "");
+    }
+
+    private double _contractToMaxCornerK = 0.8;
+    public double ContractToMaxCornerK
+    {
+        get => _contractToMaxCornerK;
+        set => SetProperty(ref _contractToMaxCornerK, value);
+    }
+
     public void RunHexGrid()
     {
         try
@@ -3667,6 +3688,61 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"First-char labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightBboxInsetRing()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (bbox inset)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "BbIns", GeoprocessingOp.Union);
+            result.Name = $"BBox inset Δ={BboxInsetMeters:F2}";
+            var r = OvernightQgisService.BoundingBoxInsetRing(
+                Document, InputLayer.Id, result.Id, BboxInsetMeters);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"BBox inset ring: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterTextEquals()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (T=…)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "EqT", GeoprocessingOp.Buffer);
+            result.Name = $"T = „{FilterTextEquals}”";
+            var r = OvernightQgisService.FilterByTextEquals(
+                Document, InputLayer.Id, result.Id, FilterTextEquals);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter text equals: {ex.Message}"; }
+    }
+
+    public void RunOvernightContractToMaxCorner()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (contract max)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "CtrMax", GeoprocessingOp.Union);
+            result.Name = $"Contract to max ×{ContractToMaxCornerK:F2}";
+            var r = OvernightQgisService.ContractToMaxCorner(
+                Document, InputLayer.Id, result.Id, ContractToMaxCornerK);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Contract to max corner: {ex.Message}"; }
+    }
+
+    public void RunOvernightLastCharLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (last char)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "LChar", GeoprocessingOp.Buffer);
+            result.Name = "Last-char labels";
+            var r = OvernightQgisService.LastCharLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Last-char labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

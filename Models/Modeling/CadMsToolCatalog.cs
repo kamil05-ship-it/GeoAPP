@@ -277,7 +277,12 @@ public enum CadMsToolId
     BroadcastSuiteLite = 217,
     PharmacyLite = 218,
     SolidShearFootprintUniform = 219,
-    SolidsMeanFootprintAspectNote = 220
+    SolidsMeanFootprintAspectNote = 220,
+    // Fala BA
+    ClinicRoomLite = 221,
+    TherapyRoomLite = 222,
+    SolidScaleHeightUniform = 223,
+    SolidsMedianFootprintAspectNote = 224
 }
 
 public static class CadMsToolCatalog
@@ -505,7 +510,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.BroadcastSuiteLite, "Broadcast suite", "Revit/Civil", "studio transmisji lite"),
         new(CadMsToolId.PharmacyLite, "Pharmacy", "Civil/Revit", "apteka lite"),
         new(CadMsToolId.SolidShearFootprintUniform, "Shear FP XY", "AutoCAD", "ścinanie footprintu X+Y @centroid"),
-        new(CadMsToolId.SolidsMeanFootprintAspectNote, "Mean FP aspect note", "ACAD/Revit", "średni W/H footprint → Notes")
+        new(CadMsToolId.SolidsMeanFootprintAspectNote, "Mean FP aspect note", "ACAD/Revit", "średni W/H footprint → Notes"),
+        new(CadMsToolId.ClinicRoomLite, "Clinic room", "Revit/Civil", "gabinet lite"),
+        new(CadMsToolId.TherapyRoomLite, "Therapy room", "Civil/Revit", "sala terapii lite"),
+        new(CadMsToolId.SolidScaleHeightUniform, "Scale height ×", "AutoCAD", "skala wysokości bryły ×k od BottomZ"),
+        new(CadMsToolId.SolidsMedianFootprintAspectNote, "Median FP aspect note", "ACAD/Revit", "mediana W/H footprint → Notes")
     ];
 
     public static int Count => All.Count;
