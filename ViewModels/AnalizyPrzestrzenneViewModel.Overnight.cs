@@ -296,6 +296,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _bboxDiagMinM, Math.Max(0, value));
     }
 
+    private double _filterMinPerimeterM = 5;
+    public double FilterMinPerimeterM
+    {
+        get => _filterMinPerimeterM;
+        set => SetProperty(ref _filterMinPerimeterM, Math.Max(0, value));
+    }
+
+    private int _keepEveryNth = 2;
+    public int KeepEveryNth
+    {
+        get => _keepEveryNth;
+        set => SetProperty(ref _keepEveryNth, Math.Max(2, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -1458,6 +1472,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Bearing labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightChordLines()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (chord lines)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Chords", GeoprocessingOp.Buffer);
+            result.Name = "Chord lines";
+            var r = OvernightQgisService.ChordLines(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Chord lines: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterMinPerimeter()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (min perimeter)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MinPeri", GeoprocessingOp.Buffer);
+            result.Name = $"Peri≥{FilterMinPerimeterM:F1} m";
+            var r = OvernightQgisService.FilterByMinPerimeter(
+                Document, InputLayer.Id, result.Id, FilterMinPerimeterM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter min perimeter: {ex.Message}"; }
+    }
+
+    public void RunOvernightKeepEveryNth()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (keep every Nth)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "EveryNth", GeoprocessingOp.Union);
+            result.Name = $"Every {KeepEveryNth}th vertex";
+            var r = OvernightQgisService.KeepEveryNthVertex(
+                Document, InputLayer.Id, result.Id, KeepEveryNth);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Keep every Nth: {ex.Message}"; }
+    }
+
+    public void RunOvernightVertexIndexLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (vertex indices)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "VtxIdx", GeoprocessingOp.Buffer);
+            result.Name = "Vertex index labels";
+            var r = OvernightQgisService.VertexIndexLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Vertex index labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

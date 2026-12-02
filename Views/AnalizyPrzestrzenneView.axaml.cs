@@ -279,6 +279,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void BboxDiag_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterBboxDiag();
     private void OnClose_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightCloseRings();
     private void OnBearing_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightBearingLabels();
+    private void OnChord_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightChordLines();
+    private void OnPeri_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterMinPerimeter();
+    private void OnNth_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightKeepEveryNth();
+    private void OnVtxIdx_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightVertexIndexLabels();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

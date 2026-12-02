@@ -1300,6 +1300,34 @@
                                         <TextBlock Text="Az" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnChord_Click" ToolTip.Tip="Cięciwy first→last">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⟷" FontSize="16" HorizontalAlignment="Center" Foreground="#9FA8DA"/>
+                                        <TextBlock Text="Chord" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnPeri_Click" ToolTip.Tip="Filtr po min. obwodzie">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="P≥" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Peri" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnNth_Click" ToolTip.Tip="Zachowaj co N-ty wierzchołek">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⋮N" FontSize="14" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Nth" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnVtxIdx_Click" ToolTip.Tip="Etykiety indeksów wierzchołków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="#i" FontSize="14" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="VIdx" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1461,10 +1489,16 @@
                                         <TextBlock Text="BDiag" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
                                                        FormatString="0.##" Value="{Binding BboxDiagMinM}"/>
+                                        <TextBlock Text="Peri" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                                       FormatString="0.##" Value="{Binding FilterMinPerimeterM}"/>
+                                        <TextBlock Text="Nth" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="2" Maximum="1000" Increment="1"
+                                                       FormatString="0" Value="{Binding KeepEveryNth}"/>
                                     </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–S" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–T" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

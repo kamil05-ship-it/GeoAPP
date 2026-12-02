@@ -4403,6 +4403,168 @@ public static class OvernightQgisService
                 : $"Bearing labels: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala T: 82–85 ──────────────────────────────────────────────────────
+
+    public static ToolboxResult ChordLines(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 2))
+        {
+            MapVertex a = src.Vertices[0], b = src.Vertices[^1];
+            double len = Dist(a, b);
+            var chord = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Line,
+                Vertices = [a.Clone(), b.Clone()],
+                Text = src.Text ?? src.Kind.ToString(),
+                ObjectCode = "CHORD",
+                Attributes =
+                {
+                    ["analysis"] = "ChordLines",
+                    ["chord_m"] = len.ToString("F3", Inv)
+                }
+            };
+            entities.Add(chord);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ChordLines",
+                Name = chord.Text,
+                Value = len.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = chord.Id,
+                NumericValue = len
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Chord lines: brak obiektów na „{sourceName}”."
+                : $"Chord lines: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByMinPerimeter(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double minPerimeterM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double minP = Math.Max(0, minPerimeterM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 2))
+        {
+            double peri = 0;
+            foreach (var (a, b) in DrawingGeometry.EnumerateSegments(src))
+                peri += Dist(a, b);
+            if (peri < minP) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByMinPerimeter";
+            clone.Attributes["peri_m"] = peri.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByMinPerimeter",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = peri.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = peri
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter peri≥{minP:F2} m: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult KeepEveryNthVertex(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, int step)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        int n = Math.Max(2, step);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 2))
+        {
+            var kept = new List<MapVertex>();
+            for (int i = 0; i < src.Vertices.Count; i++)
+            {
+                if (i == 0 || i == src.Vertices.Count - 1 || i % n == 0)
+                    kept.Add(src.Vertices[i].Clone());
+            }
+            if (kept.Count < 2) continue;
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = kept;
+            clone.Attributes["analysis"] = "KeepEveryNthVertex";
+            clone.Attributes["step"] = n.ToString(Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "KeepEveryNthVertex",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = $"{src.Vertices.Count}→{kept.Count}",
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = kept.Count
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Keep every {n}th vertex: brak obiektów na „{sourceName}”."
+                : $"Keep every {n}th vertex: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult VertexIndexLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            for (int i = 0; i < src.Vertices.Count; i++)
+            {
+                MapVertex v = src.Vertices[i];
+                var label = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Text,
+                    Vertices = [v.Clone()],
+                    Text = i.ToString(Inv),
+                    ObjectCode = "VTX_IDX",
+                    Attributes =
+                    {
+                        ["analysis"] = "VertexIndexLabels",
+                        ["i"] = i.ToString(Inv),
+                        ["src"] = src.Id
+                    }
+                };
+                entities.Add(label);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "VertexIndexLabels",
+                    Name = $"{src.Text ?? src.Kind.ToString()}[{i}]",
+                    Value = i.ToString(Inv),
+                    Unit = "",
+                    EntityId = label.Id,
+                    NumericValue = i
+                });
+            }
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Vertex index labels: brak wierzchołków na „{sourceName}”."
+                : $"Vertex index labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

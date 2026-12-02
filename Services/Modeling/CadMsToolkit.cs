@@ -123,6 +123,10 @@ public static class CadMsToolkit
             CadMsToolId.LampPostLite => LampPostLite(cad),
             CadMsToolId.SolidFlipVertical => SolidFlipVertical(cad),
             CadMsToolId.SolidsMeanHeight => SolidsMeanHeight(cad),
+            CadMsToolId.BusShelterLite => BusShelterLite(cad),
+            CadMsToolId.FireHydrantLite => FireHydrantLite(cad),
+            CadMsToolId.SolidCenterOrigin => SolidCenterOrigin(cad),
+            CadMsToolId.SolidsMaxExtent => SolidsMaxExtent(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -2315,6 +2319,78 @@ public static class CadMsToolkit
         return Ok(CadMsToolId.SolidsMeanHeight,
             $"Mean height: {cad.Solids.Count} brył, H̄={mean:F2} m.",
             new { Count = cad.Solids.Count, MeanHeightM = mean });
+    }
+
+    private static ToolResult BusShelterLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(3.5, 0), new(3.5, 1.2), new(0, 1.2) };
+        const double h = 2.4;
+        var shelter = new ExtraCadSolid
+        {
+            Name = "BusShelter",
+            Kind = "bus_shelter",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "BusShelterLite" }
+        };
+        cad.Solids.Add(shelter);
+        return Ok(CadMsToolId.BusShelterLite, $"Bus shelter: V≈{shelter.VolumeM3:F3} m³.", shelter);
+    }
+
+    private static ToolResult FireHydrantLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = CircleRing(new MapVertex(0, 0), 0.15, 12);
+        const double h = 0.85;
+        var hyd = new ExtraCadSolid
+        {
+            Name = "FireHydrant",
+            Kind = "fire_hydrant",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "FireHydrantLite" }
+        };
+        cad.Solids.Add(hyd);
+        return Ok(CadMsToolId.FireHydrantLite, $"Fire hydrant: V≈{hyd.VolumeM3:F3} m³.", hyd);
+    }
+
+    private static ToolResult SolidCenterOrigin(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        if (src.Footprint.Count == 0)
+            return Fail(CadMsToolId.SolidCenterOrigin, "Brak footprintu.");
+        double cx = src.Footprint.Average(v => v.X);
+        double cy = src.Footprint.Average(v => v.Y);
+        src.Footprint = src.Footprint.Select(v => new MapVertex(v.X - cx, v.Y - cy)).ToList();
+        src.Attributes["cadms"] = "SolidCenterOrigin";
+        src.Attributes["dx"] = (-cx).ToString("F3", Inv);
+        src.Attributes["dy"] = (-cy).ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidCenterOrigin,
+            $"Center @ origin: „{src.Name}” Δ=({-cx:F2},{-cy:F2}).", src);
+    }
+
+    private static ToolResult SolidsMaxExtent(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double minX = double.PositiveInfinity, minY = double.PositiveInfinity;
+        double maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
+        foreach (ExtraCadSolid s in cad.Solids)
+        foreach (MapVertex v in s.Footprint)
+        {
+            minX = Math.Min(minX, v.X); minY = Math.Min(minY, v.Y);
+            maxX = Math.Max(maxX, v.X); maxY = Math.Max(maxY, v.Y);
+        }
+        double w = maxX - minX, h = maxY - minY, diag = Math.Sqrt(w * w + h * h);
+        cad.Notes = (cad.Notes ?? "") + $"\n[MaxExtent] W={w:F3} H={h:F3} diag={diag:F3}";
+        return Ok(CadMsToolId.SolidsMaxExtent,
+            $"Max extent XY: W={w:F2} m, H={h:F2} m, diag={diag:F2} m.",
+            new { WidthM = w, HeightM = h, DiagonalM = diag });
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

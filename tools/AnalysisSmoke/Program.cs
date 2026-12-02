@@ -1387,4 +1387,21 @@ DrawingLayer onAzOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAz", Geop
 var onAz = OvernightQgisService.BearingLabels(onDoc, onSketch.Id, onAzOut.Id);
 Assert(onAz.Entities.Count >= 1, "bearing labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–S)");
+// Fala T
+DrawingLayer onChordOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnChord", GeoprocessingOp.Buffer);
+var onChord = OvernightQgisService.ChordLines(onDoc, onSketch.Id, onChordOut.Id);
+Assert(onChord.Entities.Count >= 1, "chord lines");
+
+DrawingLayer onPeriOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnPeri", GeoprocessingOp.Buffer);
+var onPeri = OvernightQgisService.FilterByMinPerimeter(onDoc, onSketch.Id, onPeriOut.Id, 0.1);
+Assert(onPeri.Entities.Count >= 1, "filter min perimeter");
+
+DrawingLayer onNthOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnNth", GeoprocessingOp.Union);
+var onNth = OvernightQgisService.KeepEveryNthVertex(onDoc, onSketch.Id, onNthOut.Id, 2);
+Assert(onNth.Entities.Count >= 1, "keep every Nth");
+
+DrawingLayer onVIdxOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnVIdx", GeoprocessingOp.Buffer);
+var onVIdx = OvernightQgisService.VertexIndexLabels(onDoc, onSketch.Id, onVIdxOut.Id);
+Assert(onVIdx.Entities.Count >= 2, "vertex index labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–T)");

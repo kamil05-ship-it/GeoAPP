@@ -112,7 +112,12 @@ public enum CadMsToolId
     PicnicTableLite = 85,
     LampPostLite = 86,
     SolidFlipVertical = 87,
-    SolidsMeanHeight = 88
+    SolidsMeanHeight = 88,
+    // Fala T
+    BusShelterLite = 89,
+    FireHydrantLite = 90,
+    SolidCenterOrigin = 91,
+    SolidsMaxExtent = 92
 }
 
 public static class CadMsToolCatalog
@@ -208,7 +213,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.PicnicTableLite, "Picnic table", "Civil/Revit", "stół picnic lite"),
         new(CadMsToolId.LampPostLite, "Lamp post", "Civil/MS", "latarnia / słup oświetleniowy"),
         new(CadMsToolId.SolidFlipVertical, "FLIP Z solid", "AutoCAD", "odwróć bryłę w Z"),
-        new(CadMsToolId.SolidsMeanHeight, "Mean height", "ACAD/Revit", "średnia wysokość brył")
+        new(CadMsToolId.SolidsMeanHeight, "Mean height", "ACAD/Revit", "średnia wysokość brył"),
+        new(CadMsToolId.BusShelterLite, "Bus shelter", "Civil/Revit", "wiatrownica / bus shelter"),
+        new(CadMsToolId.FireHydrantLite, "Fire hydrant", "Civil/MS", "hydrant lite"),
+        new(CadMsToolId.SolidCenterOrigin, "Center @ origin", "AutoCAD", "przenieś centroid footprintu do 0,0"),
+        new(CadMsToolId.SolidsMaxExtent, "Max extent XY", "ACAD/Revit", "max zakres XY brył")
     ];
 
     public static int Count => All.Count;

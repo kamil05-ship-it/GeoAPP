@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.43:
+• Analizy overnight Fala T: Chord lines, Filter min perimeter, Keep every Nth vertex, Vertex index labels
+• Modelowanie CAD/MS Fala T (+4 → 92): Bus shelter, Fire hydrant, Center @ origin, Max extent XY
+• UI Analizy: Chord · Peri · Nth · VIdx + Peri/Nth; Smoke MS 92
+• Smoke: AnalysisSmoke OVERNIGHT A–T; ModelingSmoke CAD/MS 92/92
+
 Nowości w wersji 0.7.42:
 • Analizy overnight Fala S: Segment midpoints, Filter bbox diagonal, Close rings, Bearing labels
 • Modelowanie CAD/MS Fala S (+4 → 88): Picnic table, Lamp post, FLIP Z solid, Mean height
