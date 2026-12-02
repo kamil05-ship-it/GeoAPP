@@ -235,8 +235,8 @@ public static class PipelineMethodCatalog
             ShortLabel = "PG+GNSS*",
             DisplayName = "Pose-graph + GNSS-aware",
             Description =
-                "Pose-graph+ z kotwicami absolutnymi gdy w trajektorii są etykiety/pozycje GPS. " +
-                "*inspiracja hd_mapper odo+GNSS fusion (MapsHD/HDMapping)."
+                "Pose-graph+ z soft-pull do śladu GPS (NMEA/GPX/CSV z 0.7.17): ENU→Umeyama→LIO. " +
+                "Fallback: etykiety gps/gnss/rtk. *inspiracja hd_mapper odo+GNSS (MapsHD/HDMapping)."
         }
     ];
 

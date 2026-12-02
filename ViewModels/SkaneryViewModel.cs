@@ -381,9 +381,13 @@ public partial class SkaneryViewModel : ViewModelBase
             var lio = SelectedLioMethod.LioId ?? LioMethodId.GeoAppHybrid;
             var slam = SelectedSlamMethod.SlamId ?? SlamMethodId.PoseGraphBatch;
             var progress = CreateJobProgress();
+            IReadOnlyList<GpsTrackSample>? gpsForSlam =
+                slam == SlamMethodId.PoseGraphGnssAware && _gpsTrack.Count >= 3 ? _gpsTrack : null;
+            if (gpsForSlam is not null)
+                AppendLog($"PG+GNSS: przekażę ślad GPS ({gpsForSlam.Count} próbek) do SLAM.");
             var result = await PointCloudProcessingPipeline
                 .ProcessAsync(_rawCloud, kind, lio, slam, SelectedTlsMode,
-                    _tlsTargets.Count >= 3 ? _tlsTargets : null, progress, ct)
+                    _tlsTargets.Count >= 3 ? _tlsTargets : null, progress, ct, gpsForSlam)
                 .ConfigureAwait(true);
             _processedCloud = result.AlignedCloud;
             SetTrajectory(result.Trajectory);
@@ -1527,16 +1531,22 @@ public partial class SkaneryViewModel : ViewModelBase
             _processCts = new CancellationTokenSource();
             var ct = _processCts.Token;
             var progress = new Progress<string>(msg => { StatusText = msg; AppendLog(msg); });
+            var slamId = SelectedSlamMethod.SlamId ?? SlamMethodId.PoseGraphBatch;
             var opts = new ContinuousScanAssembler.AssembleOptions
             {
                 MaxFrames = Math.Clamp(AssembleMaxFrames, 2, 200),
                 EveryNthPoint = Math.Max(1, AssembleEveryNth),
                 MaxPointsPerFrame = 35_000,
                 Lio = SelectedLioMethod.LioId ?? LioMethodId.GeoAppHybrid,
-                Slam = SelectedSlamMethod.SlamId ?? SlamMethodId.PoseGraphBatch,
+                Slam = slamId,
                 UseImuPrior = true,
-                AssembleFromHdMappingPoses = fromHdMappingPoses
+                AssembleFromHdMappingPoses = fromHdMappingPoses,
+                GpsTrack = slamId == SlamMethodId.PoseGraphGnssAware && _gpsTrack.Count >= 3
+                    ? _gpsTrack
+                    : null
             };
+            if (opts.GpsTrack is not null)
+                AppendLog($"Continuous + PG+GNSS: ślad GPS {opts.GpsTrack.Count} próbek.");
             var result = await ContinuousScanAssembler.AssembleAsync(folder, opts, progress, ct).ConfigureAwait(true);
             _processedCloud = result.Cloud;
             _rawCloud = result.Cloud;

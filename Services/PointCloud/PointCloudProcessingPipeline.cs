@@ -27,10 +27,11 @@ public static class PointCloudProcessingPipeline
         TlsRegistrationMode tlsMode = TlsRegistrationMode.IcpMultiView,
         IReadOnlyList<TlsSurveyTarget>? tlsTargets = null,
         IProgress<PointCloudJobProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IReadOnlyList<GpsTrackSample>? gpsTrack = null)
     {
         return await Task.Run(
-                () => Process(cloud, kind, lioMethod, slamMethod, tlsMode, tlsTargets, progress, ct), ct)
+                () => Process(cloud, kind, lioMethod, slamMethod, tlsMode, tlsTargets, progress, ct, gpsTrack), ct)
             .ConfigureAwait(false);
     }
 
@@ -42,7 +43,8 @@ public static class PointCloudProcessingPipeline
         TlsRegistrationMode tlsMode = TlsRegistrationMode.IcpMultiView,
         IReadOnlyList<TlsSurveyTarget>? tlsTargets = null,
         IProgress<PointCloudJobProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IReadOnlyList<GpsTrackSample>? gpsTrack = null)
     {
         if (kind == ScannerKind.Auto)
             kind = DetectKind(cloud);
@@ -52,7 +54,7 @@ public static class PointCloudProcessingPipeline
         {
             ScannerKind.Tls => ProcessTls(cloud, slamMethod, tlsMode, tlsTargets, progress, ct),
             ScannerKind.Als => ProcessAls(cloud, slamMethod, progress, ct),
-            _ => LioSlamPipeline.RunMls(cloud, lioMethod, slamMethod, progress, ct)
+            _ => LioSlamPipeline.RunMls(cloud, lioMethod, slamMethod, progress, ct, gpsTrack)
         };
     }
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using GeoAPP.Models.PointCloud;
+using GeoAPP.Services.Drone;
 
 namespace GeoAPP.Services.PointCloud;
 
@@ -17,7 +18,8 @@ public static class LioSlamPipeline
         LioMethodId lioId,
         SlamMethodId slamId,
         IProgress<PointCloudJobProgress>? progress,
-        CancellationToken ct)
+        CancellationToken ct,
+        IReadOnlyList<GpsTrackSample>? gpsTrack = null)
     {
         var lioOpt = PipelineMethodCatalog.FindLio(lioId);
         var slamOpt = PipelineMethodCatalog.FindSlam(slamId);
@@ -76,7 +78,7 @@ public static class LioSlamPipeline
         }
 
         // back-end SLAM
-        ApplySlam(slamId, chunks, poseList, trajectory, log, progress, ct);
+        ApplySlam(slamId, chunks, poseList, trajectory, log, progress, ct, gpsTrack);
 
         PointCloudProgress.Report(progress, "MLS: składanie chmury (CPU Parallel)…", 0.92, "mls");
         world = new PointCloudBuffer { Name = cloud.Name + "_mls", ScannerKind = ScannerKind.Mls };
@@ -213,12 +215,13 @@ public static class LioSlamPipeline
         List<TrajectoryPose> trajectory,
         List<string> log,
         IProgress<string>? progress,
-        CancellationToken ct)
+        CancellationToken ct,
+        IReadOnlyList<GpsTrackSample>? gpsTrack = null)
     {
         IProgress<PointCloudJobProgress>? adapted = progress is null
             ? null
             : new Progress<PointCloudJobProgress>(p => progress.Report(p.Message));
-        ApplySlam(slamId, chunks, poses, trajectory, log, adapted, ct);
+        ApplySlam(slamId, chunks, poses, trajectory, log, adapted, ct, gpsTrack);
     }
 
     private static void ApplySlam(
@@ -228,7 +231,8 @@ public static class LioSlamPipeline
         List<TrajectoryPose> trajectory,
         List<string> log,
         IProgress<PointCloudJobProgress>? progress,
-        CancellationToken ct)
+        CancellationToken ct,
+        IReadOnlyList<GpsTrackSample>? gpsTrack = null)
     {
         switch (slamId)
         {
@@ -294,7 +298,7 @@ public static class LioSlamPipeline
                     poses[i] = abs;
                 }
                 GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false);
-                ApplyGnssAnchors(poses, trajectory, log);
+                ApplyGnssAnchors(poses, trajectory, log, gpsTrack);
                 BatchSmooth(poses, log);
                 break;
 
@@ -362,14 +366,22 @@ public static class LioSlamPipeline
     }
 
     /// <summary>
-    /// Kotwice GNSS-lite: jeśli etykieta pozy zawiera „gps”/„gnss”/„rtk”, lekko przyciąga translację
-    /// do średniej sąsiadów oznaczonych (zachowuje względny LIO, redukuje dryf absolutny).
+    /// Kotwice GNSS: (1) ślad GPS → ENU → Umeyama do układu LIO → soft-pull XY;
+    /// (2) fallback: etykiety gps/gnss/rtk w trajektorii (pull sąsiadów).
+    /// Inspiracja: HDMapping hd_mapper odo+GNSS fusion — własne C#, nie port.
     /// </summary>
     private static void ApplyGnssAnchors(
         List<PointCloudIcp.RigidTransform> poses,
         List<TrajectoryPose> trajectory,
-        List<string> log)
+        List<string> log,
+        IReadOnlyList<GpsTrackSample>? gpsTrack = null)
     {
+        if (gpsTrack is { Count: >= 2 } && poses.Count >= 2)
+        {
+            if (TryApplyGpsTrackAnchors(poses, trajectory, gpsTrack, log))
+                return;
+        }
+
         var anchors = new List<int>();
         for (int i = 0; i < trajectory.Count; i++)
         {
@@ -381,11 +393,10 @@ public static class LioSlamPipeline
         }
         if (anchors.Count == 0)
         {
-            log.Add("GNSS-aware: brak kotwic w etykietach trajektorii — sam pose-graph.");
+            log.Add("GNSS-aware: brak śladu GPS / kotwic w etykietach — sam pose-graph.");
             return;
         }
 
-        // lekki pull sąsiadów (±2) ku pozycji kotwicy (tylko XY)
         foreach (int a in anchors)
         {
             var pa = poses[a];
@@ -408,7 +419,132 @@ public static class LioSlamPipeline
                 trajectory[j] = poses[j].ToPose(trajectory[j].Time, trajectory[j].Label + "_gnss");
             }
         }
-        log.Add($"GNSS-aware: {anchors.Count} kotwic, pull sąsiadów XY.");
+        log.Add($"GNSS-aware (etykiety): {anchors.Count} kotwic, pull sąsiadów XY.");
+    }
+
+    /// <summary>
+    /// Mapuje GPS→ENU, dopasowuje czasowo do poz LIO, Umeyama (GPS→LIO), soft-pull translacji.
+    /// </summary>
+    internal static bool TryApplyGpsTrackAnchors(
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        IReadOnlyList<GpsTrackSample> gpsTrack,
+        List<string> log,
+        double pullWeight = 0.35)
+    {
+        try
+        {
+            var frame = new GnssLocalFrame(
+                gpsTrack[0].LatitudeDeg, gpsTrack[0].LongitudeDeg, gpsTrack[0].AltitudeM);
+            var gpsEnu = GpsTrajectoryAligner.ToEnuTrajectory(gpsTrack, frame);
+            if (gpsEnu.Count < 3) return false;
+
+            var pairs = new List<UmeyamaSimilarity3D.Pair>();
+            var matchedLocalIdx = new List<int>();
+            var matchedGps = new List<TrajectoryPose>();
+
+            for (int i = 0; i < trajectory.Count; i++)
+            {
+                double t = trajectory[i].Time;
+                int best = 0;
+                double bestDt = double.PositiveInfinity;
+                for (int g = 0; g < gpsEnu.Count; g++)
+                {
+                    double dt = Math.Abs(gpsEnu[g].Time - t);
+                    if (dt < bestDt) { bestDt = dt; best = g; }
+                }
+                // odrzuć skrajnie złe dopasowanie czasu (poza zakresem toru)
+                if (bestDt > 30) continue;
+                var lp = poses[i];
+                var gp = gpsEnu[best];
+                pairs.Add(new UmeyamaSimilarity3D.Pair(gp.X, gp.Y, gp.Z, lp.Tx, lp.Ty, lp.Tz));
+                matchedLocalIdx.Add(i);
+                matchedGps.Add(gp);
+            }
+
+            if (pairs.Count < 2)
+            {
+                // fallback arc-length: równomierne próbki
+                pairs.Clear();
+                matchedLocalIdx.Clear();
+                matchedGps.Clear();
+                int take = Math.Min(Math.Max(2, poses.Count), Math.Min(gpsEnu.Count, 24));
+                for (int k = 0; k < take; k++)
+                {
+                    double f = take == 1 ? 0 : k / (double)(take - 1);
+                    int li = (int)Math.Round(f * (poses.Count - 1));
+                    int gi = (int)Math.Round(f * (gpsEnu.Count - 1));
+                    var lp = poses[li];
+                    var gp = gpsEnu[gi];
+                    pairs.Add(new UmeyamaSimilarity3D.Pair(gp.X, gp.Y, gp.Z, lp.Tx, lp.Ty, lp.Tz));
+                    matchedLocalIdx.Add(li);
+                    matchedGps.Add(gp);
+                }
+                log.Add($"GNSS-aware: pairing=arc ({pairs.Count} par) — czasy nie pokrywały się.");
+            }
+            else
+            {
+                log.Add($"GNSS-aware: pairing=time ({pairs.Count} par GPS↔LIO).");
+            }
+
+            if (pairs.Count < 2) return false;
+
+            SimilarityTransform3D xf;
+            if (pairs.Count >= 3)
+            {
+                xf = UmeyamaSimilarity3D.Fit(pairs, allowScale: true);
+                log.Add("GNSS-aware Umeyama GPS→LIO: " + xf.Summary);
+            }
+            else
+            {
+                // 2 pary: sam offset translacji (średnia GPS→LIO), s=1, R=I
+                double dtx = 0, dty = 0, dtz = 0;
+                foreach (var p in pairs)
+                {
+                    dtx += p.Tx - p.Sx;
+                    dty += p.Ty - p.Sy;
+                    dtz += p.Tz - p.Sz;
+                }
+                dtx /= pairs.Count; dty /= pairs.Count; dtz /= pairs.Count;
+                xf = new SimilarityTransform3D
+                {
+                    Scale = 1, Tx = dtx, Ty = dty, Tz = dtz,
+                    R00 = 1, R11 = 1, R22 = 1,
+                    PairCount = pairs.Count, AllowScale = false
+                };
+                log.Add($"GNSS-aware translate-only GPS→LIO: Δ=({dtx:F2},{dty:F2},{dtz:F2}) n={pairs.Count}");
+            }
+
+            double w = Math.Clamp(pullWeight, 0.05, 0.85);
+            int pulled = 0;
+            for (int k = 0; k < matchedLocalIdx.Count; k++)
+            {
+                int i = matchedLocalIdx[k];
+                var gp = matchedGps[k];
+                xf.Apply(gp.X, gp.Y, gp.Z, out double tx, out double ty, out double tz);
+                var p = poses[i];
+                poses[i] = new PointCloudIcp.RigidTransform
+                {
+                    Tx = p.Tx * (1 - w) + tx * w,
+                    Ty = p.Ty * (1 - w) + ty * w,
+                    Tz = p.Tz * (1 - w * 0.5) + tz * (w * 0.5),
+                    Yaw = p.Yaw,
+                    Pitch = p.Pitch,
+                    Roll = p.Roll,
+                    Rmse = p.Rmse,
+                    Iterations = p.Iterations
+                };
+                trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_gps");
+                pulled++;
+            }
+            log.Add($"GNSS-aware: soft-pull {pulled} poz (w={w:F2}) ze śladu GPS ({gpsTrack.Count} próbek).");
+            return pulled > 0;
+        }
+        catch (Exception ex)
+        {
+            log.Add("GNSS-aware: ślad GPS pominięty (" + ex.Message + ").");
+            return false;
+        }
     }
 
     private static void HierarchicalRefine(
