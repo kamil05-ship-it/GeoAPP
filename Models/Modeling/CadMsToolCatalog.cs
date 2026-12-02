@@ -167,7 +167,12 @@ public enum CadMsToolId
     DockPlatformLite = 129,
     DumpsterEnclosureLite = 130,
     SolidNudgeZ = 131,
-    SolidsMeanFootprintNote = 132
+    SolidsMeanFootprintNote = 132,
+    // Fala AE
+    EvChargingPadLite = 133,
+    ParcelLockerLite = 134,
+    SolidSwapFootprintXY = 135,
+    SolidsMaxVolumeNote = 136
 }
 
 public static class CadMsToolCatalog
@@ -307,7 +312,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.DockPlatformLite, "Dock platform", "Revit/Civil", "platforma doku lite"),
         new(CadMsToolId.DumpsterEnclosureLite, "Dumpster enclosure", "Civil/Revit", "ogrodek na kontenery lite"),
         new(CadMsToolId.SolidNudgeZ, "Nudge Z solid", "AutoCAD", "lekki przesuw Z bryły"),
-        new(CadMsToolId.SolidsMeanFootprintNote, "Mean footprint note", "ACAD/Revit", "średnia A footprint → Notes")
+        new(CadMsToolId.SolidsMeanFootprintNote, "Mean footprint note", "ACAD/Revit", "średnia A footprint → Notes"),
+        new(CadMsToolId.EvChargingPadLite, "EV charging pad", "Civil/Revit", "stanowisko ładowania EV lite"),
+        new(CadMsToolId.ParcelLockerLite, "Parcel locker", "Civil/Revit", "paczkomat lite"),
+        new(CadMsToolId.SolidSwapFootprintXY, "Swap FP XY", "AutoCAD", "zamień X↔Y footprintu"),
+        new(CadMsToolId.SolidsMaxVolumeNote, "Max volume note", "ACAD/Revit", "max V → Notes")
     ];
 
     public static int Count => All.Count;

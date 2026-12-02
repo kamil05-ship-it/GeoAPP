@@ -464,6 +464,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _filterMaxBboxAreaM2, Math.Max(0, value));
     }
 
+    private double _vertexDotHalfM = 0.25;
+    public double VertexDotHalfM
+    {
+        get => _vertexDotHalfM;
+        set => SetProperty(ref _vertexDotHalfM, Math.Max(0.01, value));
+    }
+
+    private double _closedRingTolM = 0.01;
+    public double ClosedRingTolM
+    {
+        get => _closedRingTolM;
+        set => SetProperty(ref _closedRingTolM, Math.Max(1e-9, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -2220,6 +2234,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Extent width labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightVertexDots()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (vertex dots)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "VDots", GeoprocessingOp.Buffer);
+            result.Name = "Vertex dots";
+            var r = OvernightQgisService.VertexDotMarkers(
+                Document, InputLayer.Id, result.Id, VertexDotHalfM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Vertex dots: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterClosedRings()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (closed rings)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Closed", GeoprocessingOp.Buffer);
+            result.Name = "Closed rings only";
+            var r = OvernightQgisService.FilterClosedRingsOnly(
+                Document, InputLayer.Id, result.Id, ClosedRingTolM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter closed rings: {ex.Message}"; }
+    }
+
+    public void RunOvernightTranslateToOrigin()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (→origin)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ToOrigin", GeoprocessingOp.Union);
+            result.Name = "Centroid → origin";
+            var r = OvernightQgisService.TranslateCentroidToOrigin(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Translate→origin: {ex.Message}"; }
+    }
+
+    public void RunOvernightExtentHeightLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (height labels)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "HeightLbl", GeoprocessingOp.Buffer);
+            result.Name = "Extent height labels";
+            var r = OvernightQgisService.ExtentHeightLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Extent height labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

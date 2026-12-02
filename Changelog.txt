@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.54:
+• Analizy overnight Fala AE: Vertex dots, Filter closed rings, Centroid→origin, Extent height labels
+• Modelowanie CAD/MS Fala AE (+4 → 136): EV charging pad, Parcel locker, Swap FP XY, Max volume note
+• UI Analizy: VDot · Closed · To0 · HeiL + VDot/ClTol; Smoke MS 136
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AE; ModelingSmoke CAD/MS 136/136
+
 Nowości w wersji 0.7.53:
 • Analizy overnight Fala AD: Segment ticks, Filter max bbox, Rotate 90° CCW, Extent width labels
 • Modelowanie CAD/MS Fala AD (+4 → 132): Dock platform, Dumpster enclosure, Nudge Z, Mean footprint note

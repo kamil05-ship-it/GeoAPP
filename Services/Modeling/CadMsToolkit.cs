@@ -167,6 +167,10 @@ public static class CadMsToolkit
             CadMsToolId.DumpsterEnclosureLite => DumpsterEnclosureLite(cad),
             CadMsToolId.SolidNudgeZ => SolidNudgeZ(cad),
             CadMsToolId.SolidsMeanFootprintNote => SolidsMeanFootprintNote(cad),
+            CadMsToolId.EvChargingPadLite => EvChargingPadLite(cad),
+            CadMsToolId.ParcelLockerLite => ParcelLockerLite(cad),
+            CadMsToolId.SolidSwapFootprintXY => SolidSwapFootprintXY(cad),
+            CadMsToolId.SolidsMaxVolumeNote => SolidsMaxVolumeNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -3115,6 +3119,66 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[MeanFP] Ā={mean:F3} m² (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsMeanFootprintNote,
             $"Mean footprint: Ā={mean:F3} m² ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult EvChargingPadLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(2.5, 0), new(2.5, 5.0), new(0, 5.0) };
+        const double h = 0.15;
+        var pad = new ExtraCadSolid
+        {
+            Name = "EvChargingPad",
+            Kind = "ev_charging_pad",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "EvChargingPadLite" }
+        };
+        cad.Solids.Add(pad);
+        return Ok(CadMsToolId.EvChargingPadLite, $"EV charging pad: V≈{pad.VolumeM3:F3} m³.", pad);
+    }
+
+    private static ToolResult ParcelLockerLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(1.2, 0), new(1.2, 0.5), new(0, 0.5) };
+        const double h = 2.0;
+        var locker = new ExtraCadSolid
+        {
+            Name = "ParcelLocker",
+            Kind = "parcel_locker",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "ParcelLockerLite" }
+        };
+        cad.Solids.Add(locker);
+        return Ok(CadMsToolId.ParcelLockerLite, $"Parcel locker: V≈{locker.VolumeM3:F3} m³.", locker);
+    }
+
+    private static ToolResult SolidSwapFootprintXY(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        src.Footprint = src.Footprint.Select(v => new MapVertex(v.Y, v.X)).ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidSwapFootprintXY";
+        return Ok(CadMsToolId.SolidSwapFootprintXY, $"Swap FP XY: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsMaxVolumeNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid? max = cad.Solids.OrderByDescending(s => s.VolumeM3).FirstOrDefault();
+        string name = max?.Name ?? "?";
+        double v = max?.VolumeM3 ?? 0;
+        cad.Notes = (cad.Notes ?? "") + $"\n[MaxV] {name}={v:F3} m³ (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsMaxVolumeNote,
+            $"Max volume: „{name}” V={v:F3} m³ ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

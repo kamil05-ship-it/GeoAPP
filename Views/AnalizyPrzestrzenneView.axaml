@@ -1608,6 +1608,34 @@
                                         <TextBlock Text="WidL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnVDot_Click" ToolTip.Tip="Markery rombów na wierzchołkach">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="◆" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="VDot" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnClosed_Click" ToolTip.Tip="Tylko zamknięte pierścienie">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="◎" FontSize="14" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Closed" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnTo0_Click" ToolTip.Tip="Centroid → (0,0)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="→0" FontSize="14" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="To0" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnHeiL_Click" ToolTip.Tip="Etykiety wysokości extent">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="H·" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="HeiL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1845,9 +1873,17 @@
                                         <NumericUpDown Width="64" Minimum="0" Maximum="1e9" Increment="10"
                                                        FormatString="0.#" Value="{Binding FilterMaxBboxAreaM2}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="VDot" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e3" Increment="0.05"
+                                                       FormatString="0.##" Value="{Binding VertexDotHalfM}"/>
+                                        <TextBlock Text="ClTol" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="1e-9" Maximum="100" Increment="0.01"
+                                                       FormatString="0.###" Value="{Binding ClosedRingTolM}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AD" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AE" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

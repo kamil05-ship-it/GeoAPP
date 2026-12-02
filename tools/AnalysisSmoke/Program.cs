@@ -1577,4 +1577,21 @@ DrawingLayer onWidLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnWidL", 
 var onWidL = OvernightQgisService.ExtentWidthLabels(onDoc, onSketch.Id, onWidLOut.Id);
 Assert(onWidL.Entities.Count >= 1, "extent width labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AD)");
+// Fala AE
+DrawingLayer onVDotOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnVDot", GeoprocessingOp.Buffer);
+var onVDot = OvernightQgisService.VertexDotMarkers(onDoc, onSketch.Id, onVDotOut.Id, 0.25);
+Assert(onVDot.Entities.Count >= 1, "vertex dots");
+
+DrawingLayer onClosedOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnClosed", GeoprocessingOp.Buffer);
+var onClosed = OvernightQgisService.FilterClosedRingsOnly(onDoc, onSketch.Id, onClosedOut.Id, 0.01);
+Assert(onClosed.Entities.Count >= 1, "filter closed rings");
+
+DrawingLayer onTo0Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnTo0", GeoprocessingOp.Union);
+var onTo0 = OvernightQgisService.TranslateCentroidToOrigin(onDoc, onSketch.Id, onTo0Out.Id);
+Assert(onTo0.Entities.Count >= 1, "translate to origin");
+
+DrawingLayer onHeiLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnHeiL", GeoprocessingOp.Buffer);
+var onHeiL = OvernightQgisService.ExtentHeightLabels(onDoc, onSketch.Id, onHeiLOut.Id);
+Assert(onHeiL.Entities.Count >= 1, "extent height labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AE)");

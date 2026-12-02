@@ -6197,6 +6197,163 @@ public static class OvernightQgisService
                 : $"Extent width labels: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala AE: 126–129 ───────────────────────────────────────────────────
+
+    public static ToolboxResult VertexDotMarkers(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double halfSizeM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double hs = Math.Max(0.01, halfSizeM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            for (int i = 0; i < src.Vertices.Count; i++)
+            {
+                MapVertex v = src.Vertices[i];
+                var diamond = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Polygon,
+                    Vertices =
+                    [
+                        new MapVertex(v.X, v.Y + hs),
+                        new MapVertex(v.X + hs, v.Y),
+                        new MapVertex(v.X, v.Y - hs),
+                        new MapVertex(v.X - hs, v.Y)
+                    ],
+                    Text = src.Text ?? src.Kind.ToString(),
+                    ObjectCode = "VDOT",
+                    Attributes = { ["analysis"] = "VertexDotMarkers", ["vi"] = i.ToString(Inv) }
+                };
+                entities.Add(diamond);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "VertexDotMarkers",
+                    Name = $"{diamond.Text}@{i}",
+                    Value = hs.ToString("F3", Inv),
+                    Unit = "m",
+                    EntityId = diamond.Id,
+                    NumericValue = hs
+                });
+            }
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Vertex dots: brak wierzchołków na „{sourceName}”."
+                : $"Vertex dots: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterClosedRingsOnly(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double closeTolM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double tol = Math.Max(1e-9, closeTolM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 3))
+        {
+            bool closed = Dist(src.Vertices[0], src.Vertices[^1]) <= tol;
+            if (!closed) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterClosedRingsOnly";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterClosedRingsOnly",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = src.Vertices.Count.ToString(Inv),
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = src.Vertices.Count
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter closed rings: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult TranslateCentroidToOrigin(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v => new MapVertex(v.X - cx, v.Y - cy)).ToList();
+            clone.Attributes["analysis"] = "TranslateCentroidToOrigin";
+            clone.Attributes["dx"] = (-cx).ToString("F3", Inv);
+            clone.Attributes["dy"] = (-cy).ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "TranslateCentroidToOrigin",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = $"{-cx:F2},{-cy:F2}",
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = Math.Sqrt(cx * cx + cy * cy)
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Translate→origin: brak obiektów na „{sourceName}”."
+                : $"Translate centroid→origin: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult ExtentHeightLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double minX = src.Vertices.Min(v => v.X), maxX = src.Vertices.Max(v => v.X);
+            double minY = src.Vertices.Min(v => v.Y), maxY = src.Vertices.Max(v => v.Y);
+            double h = maxY - minY;
+            var label = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex((minX + maxX) * 0.5, (minY + maxY) * 0.5)],
+                Text = $"H={h:F2}",
+                ObjectCode = "HEIGHT",
+                Attributes =
+                {
+                    ["analysis"] = "ExtentHeightLabels",
+                    ["h_m"] = h.ToString("F3", Inv)
+                }
+            };
+            entities.Add(label);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ExtentHeightLabels",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = h.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = label.Id,
+                NumericValue = h
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Extent height labels: brak obiektów na „{sourceName}”."
+                : $"Extent height labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 
