@@ -242,7 +242,12 @@ public enum CadMsToolId
     BullpenLite = 189,
     WarmupTrackLite = 190,
     SolidFlipFootprintX = 191,
-    SolidsMinFootprintAreaNote = 192
+    SolidsMinFootprintAreaNote = 192,
+    // Fala AT
+    MediaBoothLite = 193,
+    StorageCageLite = 194,
+    SolidFlipFootprintY = 195,
+    SolidsMeanFootprintPerimeterNote = 196
 }
 
 public static class CadMsToolCatalog
@@ -442,7 +447,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.BullpenLite, "Bullpen", "Revit/Civil", "bullpen lite"),
         new(CadMsToolId.WarmupTrackLite, "Warmup track", "Civil/Revit", "tor rozgrzewkowy lite"),
         new(CadMsToolId.SolidFlipFootprintX, "Flip FP X", "AutoCAD", "odbij footprint względem pionu przez centroid"),
-        new(CadMsToolId.SolidsMinFootprintAreaNote, "Min FP area note", "ACAD/Revit", "min A footprint → Notes")
+        new(CadMsToolId.SolidsMinFootprintAreaNote, "Min FP area note", "ACAD/Revit", "min A footprint → Notes"),
+        new(CadMsToolId.MediaBoothLite, "Media booth", "Revit/Civil", "stoisko mediów lite"),
+        new(CadMsToolId.StorageCageLite, "Storage cage", "Civil/Revit", "klatka magazynowa lite"),
+        new(CadMsToolId.SolidFlipFootprintY, "Flip FP Y", "AutoCAD", "odbij footprint względem poziomu przez centroid"),
+        new(CadMsToolId.SolidsMeanFootprintPerimeterNote, "Mean FP peri note", "ACAD/Revit", "średnia P footprint → Notes")
     ];
 
     public static int Count => All.Count;

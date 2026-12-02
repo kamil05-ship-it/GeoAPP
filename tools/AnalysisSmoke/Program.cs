@@ -1832,4 +1832,21 @@ DrawingLayer onTxtLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnTxtL", 
 var onTxtL = OvernightQgisService.TextLengthLabels(onDoc, onSketch.Id, onTxtLOut.Id);
 Assert(onTxtL.Entities.Count >= 1, "text length labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AS)");
+// Fala AT
+DrawingLayer onBbEdgOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbEdg", GeoprocessingOp.Buffer);
+var onBbEdg = OvernightQgisService.BoundingBoxEdgeMarkers(onDoc, onSketch.Id, onBbEdgOut.Id);
+Assert(onBbEdg.Entities.Count >= 4, "bbox edge markers");
+
+DrawingLayer onMaxTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMaxT", GeoprocessingOp.Buffer);
+var onMaxT = OvernightQgisService.FilterByMaxTextLength(onDoc, onSketch.Id, onMaxTOut.Id, 100);
+Assert(onMaxT.Entities.Count >= 1, "filter max text length");
+
+DrawingLayer onScXOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnScX", GeoprocessingOp.Union);
+var onScX = OvernightQgisService.ScaleXAboutOwnCentroid(onDoc, onSketch.Id, onScXOut.Id, 1.1);
+Assert(onScX.Entities.Count >= 1, "scale X about own centroid");
+
+DrawingLayer onKindLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnKindL", GeoprocessingOp.Buffer);
+var onKindL = OvernightQgisService.EntityKindLabels(onDoc, onSketch.Id, onKindLOut.Id);
+Assert(onKindL.Entities.Count >= 1, "entity kind labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AT)");

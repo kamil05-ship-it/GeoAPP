@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.69:
+• Analizy overnight Fala AT: BBox edges, Filter max text length, Scale X @centroid, Entity kind labels
+• Modelowanie CAD/MS Fala AT (+4 → 196): Media booth, Storage cage, Flip FP Y, Mean FP peri note
+• UI Analizy: BbEdg · MaxT · ScX · KindL + MaxT/ScX; Smoke MS 196
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AT; ModelingSmoke CAD/MS 196/196
+
 Nowości w wersji 0.7.68:
 • Analizy overnight Fala AS: Last vertex markers, Filter non-empty text, Scale Y @centroid, Text length labels
 • Modelowanie CAD/MS Fala AS (+4 → 192): Bullpen, Warmup track, Flip FP X, Min FP area note

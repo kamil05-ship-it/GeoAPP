@@ -653,6 +653,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _scaleYOwnCentroidK, value);
     }
 
+    private int _filterMaxTextLength = 100;
+    public int FilterMaxTextLength
+    {
+        get => _filterMaxTextLength;
+        set => SetProperty(ref _filterMaxTextLength, Math.Max(0, value));
+    }
+
+    private double _scaleXOwnCentroidK = 1.1;
+    public double ScaleXOwnCentroidK
+    {
+        get => _scaleXOwnCentroidK;
+        set => SetProperty(ref _scaleXOwnCentroidK, value);
+    }
+
     public void RunHexGrid()
     {
         try
@@ -3216,6 +3230,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Text length labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightBboxEdges()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (bbox edges)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "BbEdg", GeoprocessingOp.Buffer);
+            result.Name = "BBox edges";
+            var r = OvernightQgisService.BoundingBoxEdgeMarkers(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"BBox edges: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterMaxTextLength()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (max |T|)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MaxT", GeoprocessingOp.Buffer);
+            result.Name = $"|T| ≤ {FilterMaxTextLength}";
+            var r = OvernightQgisService.FilterByMaxTextLength(
+                Document, InputLayer.Id, result.Id, FilterMaxTextLength);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter max text length: {ex.Message}"; }
+    }
+
+    public void RunOvernightScaleXOwnCentroid()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (scale X @μ)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ScX", GeoprocessingOp.Union);
+            result.Name = $"Scale X @centroid ×{ScaleXOwnCentroidK:F2}";
+            var r = OvernightQgisService.ScaleXAboutOwnCentroid(
+                Document, InputLayer.Id, result.Id, ScaleXOwnCentroidK);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Scale X @centroid: {ex.Message}"; }
+    }
+
+    public void RunOvernightEntityKindLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (kind labels)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "KindL", GeoprocessingOp.Buffer);
+            result.Name = "Entity kind labels";
+            var r = OvernightQgisService.EntityKindLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Entity kind labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

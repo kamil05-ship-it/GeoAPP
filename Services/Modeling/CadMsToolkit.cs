@@ -227,6 +227,10 @@ public static class CadMsToolkit
             CadMsToolId.WarmupTrackLite => WarmupTrackLite(cad),
             CadMsToolId.SolidFlipFootprintX => SolidFlipFootprintX(cad),
             CadMsToolId.SolidsMinFootprintAreaNote => SolidsMinFootprintAreaNote(cad),
+            CadMsToolId.MediaBoothLite => MediaBoothLite(cad),
+            CadMsToolId.StorageCageLite => StorageCageLite(cad),
+            CadMsToolId.SolidFlipFootprintY => SolidFlipFootprintY(cad),
+            CadMsToolId.SolidsMeanFootprintPerimeterNote => SolidsMeanFootprintPerimeterNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -4156,6 +4160,77 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[MinFpA] {name}={a:F3} m² (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsMinFootprintAreaNote,
             $"Min FP area: „{name}” A={a:F3} m² ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult MediaBoothLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(3.0, 0), new(3.0, 2.5), new(0, 2.5) };
+        const double h = 2.5;
+        var booth = new ExtraCadSolid
+        {
+            Name = "MediaBooth",
+            Kind = "media_booth",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "MediaBoothLite" }
+        };
+        cad.Solids.Add(booth);
+        return Ok(CadMsToolId.MediaBoothLite, $"Media booth: V≈{booth.VolumeM3:F3} m³.", booth);
+    }
+
+    private static ToolResult StorageCageLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(5.0, 0), new(5.0, 4.0), new(0, 4.0) };
+        const double h = 2.8;
+        var cage = new ExtraCadSolid
+        {
+            Name = "StorageCage",
+            Kind = "storage_cage",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "StorageCageLite" }
+        };
+        cad.Solids.Add(cage);
+        return Ok(CadMsToolId.StorageCageLite, $"Storage cage: V≈{cage.VolumeM3:F3} m³.", cage);
+    }
+
+    private static ToolResult SolidFlipFootprintY(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        double cy = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.Y);
+        src.Footprint = src.Footprint.Select(v => new MapVertex(v.X, 2 * cy - v.Y)).ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidFlipFootprintY";
+        return Ok(CadMsToolId.SolidFlipFootprintY, $"Flip FP Y: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsMeanFootprintPerimeterNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double mean = 0;
+        if (cad.Solids.Count > 0)
+        {
+            mean = cad.Solids.Average(s =>
+            {
+                if (s.Footprint.Count < 2) return 0;
+                double p = 0;
+                for (int i = 0; i + 1 < s.Footprint.Count; i++)
+                    p += DrawingGeometry.Distance(s.Footprint[i], s.Footprint[i + 1]);
+                p += DrawingGeometry.Distance(s.Footprint[^1], s.Footprint[0]);
+                return p;
+            });
+        }
+        cad.Notes = (cad.Notes ?? "") + $"\n[MeanFpP] P̄={mean:F3} m (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsMeanFootprintPerimeterNote,
+            $"Mean FP perimeter: P̄={mean:F3} m ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────
