@@ -239,9 +239,9 @@
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding RunAllCadMsToolsSmokeCommand}"
-                                        ToolTip.Tip="Smoke wszystkich 76 narzędzi CAD/MS">
+                                        ToolTip.Tip="Smoke wszystkich 80 narzędzi CAD/MS">
                                     <StackPanel Spacing="2">
-                                        <TextBlock Text="76" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="80" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#80CBC4"/>
                                         <TextBlock Text="Smoke MS" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>

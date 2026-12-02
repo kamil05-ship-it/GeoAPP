@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.40:
+• Analizy overnight Fala Q: Filter empty, Edge length labels, Translate vertices along, Pairwise distances
+• Modelowanie CAD/MS Fala Q (+4 → 80): Bollard row, Planter box, ROTATE Z solid, Solids AABB
+• UI Analizy: Empty · ELen · Along · PairD + Along m; Smoke MS 80
+• Smoke: AnalysisSmoke OVERNIGHT A–Q; ModelingSmoke CAD/MS 80/80
+
 Nowości w wersji 0.7.39:
 • Analizy overnight Fala P: Filter by vertex count, Segment length stats, Concentric buffers, Extract by centroid extent
 • Modelowanie CAD/MS Fala P (+4 → 76): Handrail, Bike rack, Clone solid offset, Purge zero-V solids

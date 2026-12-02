@@ -3896,6 +3896,189 @@ public static class OvernightQgisService
         return ring;
     }
 
+    // ── Fala Q: 70–73 ──────────────────────────────────────────────────────
+
+    public static ToolboxResult FilterEmptyGeometries(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            bool empty = src.Vertices.Count == 0 ||
+                         (src.Kind is DrawingEntityKind.Line or DrawingEntityKind.Polyline && src.Vertices.Count < 2) ||
+                         (src.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle && src.Vertices.Count < 3);
+            if (empty) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterEmptyGeometries";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterEmptyGeometries",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = "keep",
+                Unit = "",
+                EntityId = clone.Id,
+                NumericValue = 1
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter empty: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult EdgeLengthLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            foreach (var (a, b) in DrawingGeometry.EnumerateSegments(src))
+            {
+                double len = Dist(a, b);
+                if (len < 1e-12) continue;
+                MapVertex mid = new((a.X + b.X) * 0.5, (a.Y + b.Y) * 0.5);
+                var e = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Point,
+                    Vertices = [mid],
+                    Text = $"{len:F2} m",
+                    ObjectCode = "EDGE_LEN",
+                    Attributes =
+                    {
+                        ["analysis"] = "EdgeLengthLabels",
+                        ["length_m"] = len.ToString("F3", Inv),
+                        ["source"] = src.Text ?? src.Kind.ToString()
+                    }
+                };
+                entities.Add(e);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "EdgeLengthLabels",
+                    Name = e.Text,
+                    Value = len.ToString("F3", Inv),
+                    Unit = "m",
+                    EntityId = e.Id,
+                    NumericValue = len
+                });
+            }
+        }
+
+        string summary = entities.Count == 0
+            ? $"Edge length labels: brak krawędzi na „{sourceName}”."
+            : $"Edge length labels: {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult TranslateVerticesAlong(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double shiftMeters = 1)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count < 2) continue;
+            var verts = new List<MapVertex>();
+            for (int i = 0; i < src.Vertices.Count; i++)
+            {
+                MapVertex cur = src.Vertices[i];
+                MapVertex nxt = i + 1 < src.Vertices.Count ? src.Vertices[i + 1] : src.Vertices[i - 1];
+                double dx = nxt.X - cur.X, dy = nxt.Y - cur.Y;
+                double len = Math.Sqrt(dx * dx + dy * dy);
+                if (len < 1e-12) { verts.Add(cur.Clone()); continue; }
+                dx /= len; dy /= len;
+                // if last vertex, use previous direction
+                if (i + 1 >= src.Vertices.Count)
+                {
+                    MapVertex prev = src.Vertices[i - 1];
+                    dx = cur.X - prev.X; dy = cur.Y - prev.Y;
+                    len = Math.Sqrt(dx * dx + dy * dy);
+                    if (len < 1e-12) { verts.Add(cur.Clone()); continue; }
+                    dx /= len; dy /= len;
+                }
+
+                verts.Add(new MapVertex(cur.X + dx * shiftMeters, cur.Y + dy * shiftMeters));
+            }
+
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = verts;
+            clone.Attributes["analysis"] = "TranslateVerticesAlong";
+            clone.Attributes["shift_m"] = shiftMeters.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "TranslateVerticesAlong",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = shiftMeters.ToString("F2", Inv),
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = shiftMeters
+            });
+        }
+
+        string summary = entities.Count == 0
+            ? $"Translate vertices along: brak obiektów na „{sourceName}”."
+            : $"Translate vertices along ({shiftMeters:F2} m): {entities.Count} z „{sourceName}”.";
+        return new ToolboxResult(entities, rows, summary);
+    }
+
+    public static ToolboxResult PairwiseDistanceMatrix(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var cents = document.Entities
+            .Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0)
+            .Select(e => (Label: e.Text ?? e.Kind.ToString(),
+                C: new MapVertex(e.Vertices.Average(v => v.X), e.Vertices.Average(v => v.Y))))
+            .ToList();
+        if (cents.Count < 2)
+            return new ToolboxResult([], [], $"Pairwise distances: za mało obiektów na „{sourceName}”.");
+
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        for (int i = 0; i < cents.Count; i++)
+        for (int j = i + 1; j < cents.Count; j++)
+        {
+            double d = Dist(cents[i].C, cents[j].C);
+            var e = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Line,
+                Vertices = [cents[i].C.Clone(), cents[j].C.Clone()],
+                Text = $"{cents[i].Label}–{cents[j].Label}",
+                ObjectCode = "PAIR_DIST",
+                Attributes =
+                {
+                    ["analysis"] = "PairwiseDistanceMatrix",
+                    ["dist_m"] = d.ToString("F3", Inv)
+                }
+            };
+            entities.Add(e);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "PairwiseDistanceMatrix",
+                Name = e.Text,
+                Value = d.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = e.Id,
+                NumericValue = d
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Pairwise distances: {entities.Count} par z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

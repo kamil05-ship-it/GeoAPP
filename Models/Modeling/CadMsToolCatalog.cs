@@ -97,7 +97,12 @@ public enum CadMsToolId
     HandrailLite = 73,
     BikeRackLite = 74,
     SolidCloneOffset = 75,
-    PurgeZeroVolumeSolids = 76
+    PurgeZeroVolumeSolids = 76,
+    // Fala Q
+    BollardRowLite = 77,
+    PlanterBoxLite = 78,
+    SolidRotateZ = 79,
+    SolidsBoundingBox = 80
 }
 
 public static class CadMsToolCatalog
@@ -181,7 +186,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.HandrailLite, "Handrail", "Revit", "poręcz lite"),
         new(CadMsToolId.BikeRackLite, "Bike rack", "Civil/Revit", "stojak rowerowy lite"),
         new(CadMsToolId.SolidCloneOffset, "Clone solid offset", "AutoCAD", "klon bryły z offsetem"),
-        new(CadMsToolId.PurgeZeroVolumeSolids, "Purge zero-V solids", "ACAD", "usuń bryły V≈0")
+        new(CadMsToolId.PurgeZeroVolumeSolids, "Purge zero-V solids", "ACAD", "usuń bryły V≈0"),
+        new(CadMsToolId.BollardRowLite, "Bollard row", "Civil/MS", "rząd słupków lite"),
+        new(CadMsToolId.PlanterBoxLite, "Planter box", "Revit", "donica / planter"),
+        new(CadMsToolId.SolidRotateZ, "ROTATE Z solid", "AutoCAD", "obrót bryły wokół Z"),
+        new(CadMsToolId.SolidsBoundingBox, "Solids AABB", "ACAD/Revit", "AABB wszystkich brył")
     ];
 
     public static int Count => All.Count;

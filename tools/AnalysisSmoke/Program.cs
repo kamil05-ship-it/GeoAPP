@@ -1330,4 +1330,24 @@ DrawingLayer onCExtOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCExt", 
 var onCExt = OvernightQgisService.ExtractByCentroidExtent(onDoc, onNnSrc.Id, onCExtOut.Id, -1, -1, 20, 20);
 Assert(onCExt.Entities.Count >= 2, "extract by centroid extent");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–P)");
+// Fala Q
+DrawingLayer onEmptySrc = AnalysisResultStore.EnsureResultLayer(onDoc, "OnEmptySrc", GeoprocessingOp.Buffer);
+onDoc.Entities.Add(new DrawingEntity { LayerId = onEmptySrc.Id, Kind = DrawingEntityKind.Point, Text = "ok", Vertices = [new MapVertex(1, 1)] });
+onDoc.Entities.Add(new DrawingEntity { LayerId = onEmptySrc.Id, Kind = DrawingEntityKind.Polyline, Text = "bad", Vertices = [new MapVertex(0, 0)] });
+DrawingLayer onNoEmptyOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnNoEmpty", GeoprocessingOp.Buffer);
+var onNoEmpty = OvernightQgisService.FilterEmptyGeometries(onDoc, onEmptySrc.Id, onNoEmptyOut.Id);
+Assert(onNoEmpty.Entities.Count == 1, "filter empty");
+
+DrawingLayer onELenOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnELen", GeoprocessingOp.Buffer);
+var onELen = OvernightQgisService.EdgeLengthLabels(onDoc, onSketch.Id, onELenOut.Id);
+Assert(onELen.Entities.Count >= 1, "edge length labels");
+
+DrawingLayer onAlongOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAlong", GeoprocessingOp.Union);
+var onAlong = OvernightQgisService.TranslateVerticesAlong(onDoc, onSketch.Id, onAlongOut.Id, 0.5);
+Assert(onAlong.Entities.Count >= 1, "translate vertices along");
+
+DrawingLayer onPairOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnPair", GeoprocessingOp.Buffer);
+var onPair = OvernightQgisService.PairwiseDistanceMatrix(onDoc, onNnSrc.Id, onPairOut.Id);
+Assert(onPair.Entities.Count >= 3, "pairwise distances");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Q)");

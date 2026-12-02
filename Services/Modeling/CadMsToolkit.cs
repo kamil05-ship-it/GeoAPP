@@ -111,6 +111,10 @@ public static class CadMsToolkit
             CadMsToolId.BikeRackLite => BikeRackLite(cad),
             CadMsToolId.SolidCloneOffset => SolidCloneOffset(cad),
             CadMsToolId.PurgeZeroVolumeSolids => PurgeZeroVolumeSolids(cad),
+            CadMsToolId.BollardRowLite => BollardRowLite(cad),
+            CadMsToolId.PlanterBoxLite => PlanterBoxLite(cad),
+            CadMsToolId.SolidRotateZ => SolidRotateZ(cad),
+            CadMsToolId.SolidsBoundingBox => SolidsBoundingBox(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -2071,6 +2075,109 @@ public static class CadMsToolkit
         cad.Solids = cad.Solids.Where(s => s.VolumeM3 > 1e-9).ToList();
         return Ok(CadMsToolId.PurgeZeroVolumeSolids,
             $"Purge zero-V solids: {before} → {cad.Solids.Count}.");
+    }
+
+    private static ToolResult BollardRowLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        const int n = 5;
+        int added = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double x = i * 1.5;
+            var fp = CircleRing(new MapVertex(x, 0), 0.12, 12);
+            cad.Solids.Add(new ExtraCadSolid
+            {
+                Name = $"Bollard{i + 1}",
+                Kind = "bollard",
+                Footprint = fp,
+                BottomZ = 100,
+                TopZ = 100.9,
+                VolumeM3 = DrawingGeometry.PolygonArea(fp) * 0.9,
+                Attributes = { ["cadms"] = "BollardRowLite", ["i"] = (i + 1).ToString(Inv) }
+            });
+            added++;
+        }
+
+        return Ok(CadMsToolId.BollardRowLite, $"Bollard row: {added} słupków.");
+    }
+
+    private static ToolResult PlanterBoxLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(1.2, 0), new(1.2, 1.2), new(0, 1.2) };
+        const double h = 0.6;
+        var box = new ExtraCadSolid
+        {
+            Name = "PlanterBox",
+            Kind = "planter",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "PlanterBoxLite" }
+        };
+        cad.Solids.Add(box);
+        return Ok(CadMsToolId.PlanterBoxLite, $"Planter box: V≈{box.VolumeM3:F3} m³.", box);
+    }
+
+    private static ToolResult SolidRotateZ(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double deg = 45;
+        double rad = deg * Math.PI / 180.0;
+        double cos = Math.Cos(rad), sin = Math.Sin(rad);
+        double cx = src.Footprint.Average(v => v.X);
+        double cy = src.Footprint.Average(v => v.Y);
+        src.Footprint = src.Footprint.Select(v =>
+        {
+            double dx = v.X - cx, dy = v.Y - cy;
+            return new MapVertex(cx + dx * cos - dy * sin, cy + dx * sin + dy * cos);
+        }).ToList();
+        src.Attributes["rot_z_deg"] = deg.ToString("F1", Inv);
+        src.Attributes["cadms"] = "SolidRotateZ";
+        return Ok(CadMsToolId.SolidRotateZ, $"ROTATE Z {deg:F0}°: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsBoundingBox(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double minX = double.PositiveInfinity, minY = double.PositiveInfinity;
+        double maxX = double.NegativeInfinity, maxY = double.NegativeInfinity;
+        double minZ = double.PositiveInfinity, maxZ = double.NegativeInfinity;
+        foreach (ExtraCadSolid s in cad.Solids)
+        {
+            foreach (MapVertex v in s.Footprint)
+            {
+                minX = Math.Min(minX, v.X); minY = Math.Min(minY, v.Y);
+                maxX = Math.Max(maxX, v.X); maxY = Math.Max(maxY, v.Y);
+            }
+            minZ = Math.Min(minZ, s.BottomZ);
+            maxZ = Math.Max(maxZ, s.TopZ);
+        }
+
+        var fp = new List<MapVertex>
+        {
+            new(minX, minY), new(maxX, minY), new(maxX, maxY), new(minX, maxY)
+        };
+        var box = new ExtraCadSolid
+        {
+            Name = "SolidsAABB",
+            Kind = "aabb",
+            Footprint = fp,
+            BottomZ = minZ,
+            TopZ = maxZ,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * Math.Max(0.01, maxZ - minZ),
+            Attributes =
+            {
+                ["cadms"] = "SolidsBoundingBox",
+                ["parts"] = cad.Solids.Count.ToString(Inv)
+            }
+        };
+        cad.Solids.Add(box);
+        return Ok(CadMsToolId.SolidsBoundingBox,
+            $"Solids AABB: {cad.Solids.Count - 1}→box V≈{box.VolumeM3:F3} m³.", box);
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

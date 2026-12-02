@@ -275,6 +275,13 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _concentricStepM, Math.Max(0.01, value));
     }
 
+    private double _vertexAlongShiftM = 1;
+    public double VertexAlongShiftM
+    {
+        get => _vertexAlongShiftM;
+        set => SetProperty(ref _vertexAlongShiftM, value);
+    }
+
     public void RunHexGrid()
     {
         try
@@ -1278,6 +1285,59 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Extract by centroid extent: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterEmpty()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (filter empty)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "NoEmpty", GeoprocessingOp.Buffer);
+            result.Name = "Filter empty";
+            var r = OvernightQgisService.FilterEmptyGeometries(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter empty: {ex.Message}"; }
+    }
+
+    public void RunOvernightEdgeLengthLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (edge lengths)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "EdgeLen", GeoprocessingOp.Buffer);
+            result.Name = "Edge length labels";
+            var r = OvernightQgisService.EdgeLengthLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Edge length labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightTranslateVerticesAlong()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (shift along)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ShiftAlong", GeoprocessingOp.Union);
+            result.Name = "Translate vertices along";
+            var r = OvernightQgisService.TranslateVerticesAlong(
+                Document, InputLayer.Id, result.Id, VertexAlongShiftM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Translate vertices along: {ex.Message}"; }
+    }
+
+    public void RunOvernightPairwiseDistances()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (pairwise distances)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "PairDist", GeoprocessingOp.Buffer);
+            result.Name = "Pairwise distances";
+            var r = OvernightQgisService.PairwiseDistanceMatrix(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Pairwise distances: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>
