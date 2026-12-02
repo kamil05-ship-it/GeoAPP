@@ -127,7 +127,12 @@ public enum CadMsToolId
     DrinkingFountainLite = 97,
     SignPostLite = 98,
     SolidArray2x2 = 99,
-    SolidsMinMaxZ = 100
+    SolidsMinMaxZ = 100,
+    // Fala W
+    PlanterRingLite = 101,
+    FlagPoleLite = 102,
+    SolidInsetFootprint = 103,
+    SolidsRenamePrefix = 104
 }
 
 public static class CadMsToolCatalog
@@ -235,7 +240,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.DrinkingFountainLite, "Drinking fountain", "Civil/Revit", "poidełko lite"),
         new(CadMsToolId.SignPostLite, "Sign post", "Civil/MS", "słupek znaku lite"),
         new(CadMsToolId.SolidArray2x2, "ARRAY 2×2 solid", "AutoCAD", "szyk 2×2 bryły"),
-        new(CadMsToolId.SolidsMinMaxZ, "Min/Max Z", "ACAD/Revit", "min/max rzędna Z brył")
+        new(CadMsToolId.SolidsMinMaxZ, "Min/Max Z", "ACAD/Revit", "min/max rzędna Z brył"),
+        new(CadMsToolId.PlanterRingLite, "Planter ring", "Civil/Landscape", "pierścień donicy lite"),
+        new(CadMsToolId.FlagPoleLite, "Flag pole", "Civil/MS", "maszt flagowy lite"),
+        new(CadMsToolId.SolidInsetFootprint, "Inset footprint", "AutoCAD", "wcięcie footprintu bryły"),
+        new(CadMsToolId.SolidsRenamePrefix, "Rename prefix", "ACAD/Revit", "prefiks nazw brył")
     ];
 
     public static int Count => All.Count;

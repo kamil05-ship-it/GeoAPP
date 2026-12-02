@@ -1438,4 +1438,21 @@ DrawingLayer onFeatNOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnFeatN"
 var onFeatN = OvernightQgisService.FeatureCountLabel(onDoc, onSketch.Id, onFeatNOut.Id);
 Assert(onFeatN.Entities.Count == 1, "feature count label");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–V)");
+// Fala W
+DrawingLayer onCircOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCirc", GeoprocessingOp.Buffer);
+var onCirc = OvernightQgisService.CircleBuffers(onDoc, onSketch.Id, onCircOut.Id, 2);
+Assert(onCirc.Entities.Count >= 1, "circle buffers");
+
+DrawingLayer onClampOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnClamp", GeoprocessingOp.Union);
+var onClamp = OvernightQgisService.ClampCoordinates(onDoc, onSketch.Id, onClampOut.Id, -100, -100, 100, 100);
+Assert(onClamp.Entities.Count >= 1, "clamp coords");
+
+DrawingLayer onBDiagLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBDiagL", GeoprocessingOp.Buffer);
+var onBDiagL = OvernightQgisService.BboxDiagonals(onDoc, onSketch.Id, onBDiagLOut.Id);
+Assert(onBDiagL.Entities.Count >= 1, "bbox diagonals");
+
+DrawingLayer onExKindOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExKind", GeoprocessingOp.Buffer);
+var onExKind = OvernightQgisService.ExcludeByEntityKind(onDoc, onKindSrc.Id, onExKindOut.Id, "Point");
+Assert(onExKind.Entities.Count == 1, "exclude by kind");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–W)");

@@ -291,6 +291,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void OnSwapXY_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightSwapXY();
     private void OnLyrExt_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightLayerExtent();
     private void OnFeatN_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFeatureCountLabel();
+    private void OnCircBuf_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightCircleBuffers();
+    private void OnClamp_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightClampCoords();
+    private void OnBDiagL_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightBboxDiagonals();
+    private void OnExKind_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightExcludeByKind();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

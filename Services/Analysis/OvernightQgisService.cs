@@ -4894,6 +4894,170 @@ public static class OvernightQgisService
         ], $"Feature count: n={feats.Count} na „{sourceName}”.");
     }
 
+    // ── Fala W: 94–97 ──────────────────────────────────────────────────────
+
+    public static ToolboxResult CircleBuffers(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double radiusM, int segments = 24)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double r = Math.Max(0.01, radiusM);
+        int segs = Math.Clamp(segments, 8, 128);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            var ring = new List<MapVertex>(segs);
+            for (int i = 0; i < segs; i++)
+            {
+                double a = 2 * Math.PI * i / segs;
+                ring.Add(new MapVertex(cx + r * Math.Cos(a), cy + r * Math.Sin(a)));
+            }
+            var circ = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Polygon,
+                Vertices = ring,
+                Text = src.Text ?? src.Kind.ToString(),
+                ObjectCode = "CIRC_BUF",
+                Attributes =
+                {
+                    ["analysis"] = "CircleBuffers",
+                    ["r_m"] = r.ToString("F3", Inv)
+                }
+            };
+            entities.Add(circ);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "CircleBuffers",
+                Name = circ.Text,
+                Value = (Math.PI * r * r).ToString("F3", Inv),
+                Unit = "m²",
+                EntityId = circ.Id,
+                NumericValue = Math.PI * r * r
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Circle buffers: brak obiektów na „{sourceName}”."
+                : $"Circle buffers (r={r:F2} m): {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult ClampCoordinates(
+        DrawingDocument document, string sourceLayerId, string resultLayerId,
+        double minX, double minY, double maxX, double maxY)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        if (maxX < minX) (minX, maxX) = (maxX, minX);
+        if (maxY < minY) (minY, maxY) = (maxY, minY);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v => new MapVertex(
+                Math.Clamp(v.X, minX, maxX), Math.Clamp(v.Y, minY, maxY))).ToList();
+            clone.Attributes["analysis"] = "ClampCoordinates";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ClampCoordinates",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = clone.Vertices.Count.ToString(Inv),
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = clone.Vertices.Count
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Clamp coords: brak obiektów na „{sourceName}”."
+                : $"Clamp coords [{minX:F1},{minY:F1}]–[{maxX:F1},{maxY:F1}]: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult BboxDiagonals(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double minX = src.Vertices.Min(v => v.X), maxX = src.Vertices.Max(v => v.X);
+            double minY = src.Vertices.Min(v => v.Y), maxY = src.Vertices.Max(v => v.Y);
+            var a = new MapVertex(minX, minY);
+            var b = new MapVertex(maxX, maxY);
+            double len = Dist(a, b);
+            var diag = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Line,
+                Vertices = [a, b],
+                Text = src.Text ?? src.Kind.ToString(),
+                ObjectCode = "BBOX_DIAG",
+                Attributes =
+                {
+                    ["analysis"] = "BboxDiagonals",
+                    ["len_m"] = len.ToString("F3", Inv)
+                }
+            };
+            entities.Add(diag);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "BboxDiagonals",
+                Name = diag.Text,
+                Value = len.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = diag.Id,
+                NumericValue = len
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"BBox diagonals: brak obiektów na „{sourceName}”."
+                : $"BBox diagonals: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult ExcludeByEntityKind(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, string kindName)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        if (!Enum.TryParse<DrawingEntityKind>(kindName?.Trim() ?? "", true, out DrawingEntityKind drop))
+            return new ToolboxResult([], [], $"Exclude by kind: nieznany kind „{kindName}”.");
+
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Kind == drop) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "ExcludeByEntityKind";
+            clone.Attributes["excluded"] = drop.ToString();
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ExcludeByEntityKind",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = src.Kind.ToString(),
+                Unit = "",
+                EntityId = clone.Id,
+                NumericValue = 1
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Exclude kind={drop}: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

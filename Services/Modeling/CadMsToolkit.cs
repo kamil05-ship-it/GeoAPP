@@ -135,6 +135,10 @@ public static class CadMsToolkit
             CadMsToolId.SignPostLite => SignPostLite(cad),
             CadMsToolId.SolidArray2x2 => SolidArray2x2(cad),
             CadMsToolId.SolidsMinMaxZ => SolidsMinMaxZ(cad),
+            CadMsToolId.PlanterRingLite => PlanterRingLite(cad),
+            CadMsToolId.FlagPoleLite => FlagPoleLite(cad),
+            CadMsToolId.SolidInsetFootprint => SolidInsetFootprint(cad),
+            CadMsToolId.SolidsRenamePrefix => SolidsRenamePrefix(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -2541,6 +2545,77 @@ public static class CadMsToolkit
         return Ok(CadMsToolId.SolidsMinMaxZ,
             $"Min/Max Z: zMin={zMin:F2}, zMax={zMax:F2} ({cad.Solids.Count} brył).",
             new { ZMin = zMin, ZMax = zMax, Count = cad.Solids.Count });
+    }
+
+    private static ToolResult PlanterRingLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = CircleRing(new MapVertex(0, 0), 0.9, 20);
+        const double h = 0.45;
+        var ring = new ExtraCadSolid
+        {
+            Name = "PlanterRing",
+            Kind = "planter_ring",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h * 0.35, // hollow-ish
+            Attributes = { ["cadms"] = "PlanterRingLite" }
+        };
+        cad.Solids.Add(ring);
+        return Ok(CadMsToolId.PlanterRingLite, $"Planter ring: V≈{ring.VolumeM3:F3} m³.", ring);
+    }
+
+    private static ToolResult FlagPoleLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = CircleRing(new MapVertex(0, 0), 0.04, 10);
+        const double h = 6.0;
+        var pole = new ExtraCadSolid
+        {
+            Name = "FlagPole",
+            Kind = "flag_pole",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "FlagPoleLite", ["h_m"] = h.ToString("F1", Inv) }
+        };
+        cad.Solids.Add(pole);
+        return Ok(CadMsToolId.FlagPoleLite, $"Flag pole: H={h:F1} m, V≈{pole.VolumeM3:F3} m³.", pole);
+    }
+
+    private static ToolResult SolidInsetFootprint(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        if (src.Footprint.Count < 3)
+            return Fail(CadMsToolId.SolidInsetFootprint, "Za mało punktów footprintu.");
+        double cx = src.Footprint.Average(v => v.X);
+        double cy = src.Footprint.Average(v => v.Y);
+        const double factor = 0.85;
+        src.Footprint = src.Footprint.Select(v =>
+            new MapVertex(cx + (v.X - cx) * factor, cy + (v.Y - cy) * factor)).ToList();
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * Math.Max(0.01, src.TopZ - src.BottomZ);
+        src.Attributes["cadms"] = "SolidInsetFootprint";
+        src.Attributes["inset"] = factor.ToString("F2", Inv);
+        return Ok(CadMsToolId.SolidInsetFootprint, $"Inset footprint ×{factor:F2}: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsRenamePrefix(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        const string prefix = "MS_";
+        int n = 0;
+        foreach (ExtraCadSolid s in cad.Solids)
+        {
+            if (s.Name.StartsWith(prefix, StringComparison.Ordinal)) continue;
+            s.Name = prefix + s.Name;
+            s.Attributes["cadms_rename"] = "SolidsRenamePrefix";
+            n++;
+        }
+
+        return Ok(CadMsToolId.SolidsRenamePrefix, $"Rename prefix „{prefix}”: {n}/{cad.Solids.Count} brył.");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

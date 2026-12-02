@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.46:
+• Analizy overnight Fala W: Circle buffers, Clamp coords, BBox diagonals, Exclude by kind
+• Modelowanie CAD/MS Fala W (+4 → 104): Planter ring, Flag pole, Inset footprint, Rename prefix
+• UI Analizy: Circ · Clamp · Diag · ExK + Circ r; Smoke MS 104
+• Smoke: AnalysisSmoke OVERNIGHT A–W; ModelingSmoke CAD/MS 104/104
+
 Nowości w wersji 0.7.45:
 • Analizy overnight Fala V: Square buffers, Swap XY, Layer extent, Feature count label
 • Modelowanie CAD/MS Fala V (+4 → 100): Drinking fountain, Sign post, ARRAY 2×2, Min/Max Z

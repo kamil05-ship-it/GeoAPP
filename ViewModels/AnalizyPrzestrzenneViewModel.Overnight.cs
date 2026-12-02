@@ -331,6 +331,41 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _squareBufferHalfM, Math.Max(0.01, value));
     }
 
+    private double _circleBufferRadiusM = 5;
+    public double CircleBufferRadiusM
+    {
+        get => _circleBufferRadiusM;
+        set => SetProperty(ref _circleBufferRadiusM, Math.Max(0.01, value));
+    }
+
+    private double _clampMinX = -1e6;
+    public double ClampMinX
+    {
+        get => _clampMinX;
+        set => SetProperty(ref _clampMinX, value);
+    }
+
+    private double _clampMinY = -1e6;
+    public double ClampMinY
+    {
+        get => _clampMinY;
+        set => SetProperty(ref _clampMinY, value);
+    }
+
+    private double _clampMaxX = 1e6;
+    public double ClampMaxX
+    {
+        get => _clampMaxX;
+        set => SetProperty(ref _clampMaxX, value);
+    }
+
+    private double _clampMaxY = 1e6;
+    public double ClampMaxY
+    {
+        get => _clampMaxY;
+        set => SetProperty(ref _clampMaxY, value);
+    }
+
     public void RunHexGrid()
     {
         try
@@ -1654,6 +1689,61 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Feature count: {ex.Message}"; }
+    }
+
+    public void RunOvernightCircleBuffers()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (circle buffers)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "CircBuf", GeoprocessingOp.Buffer);
+            result.Name = $"Circle buf r={CircleBufferRadiusM:F1} m";
+            var r = OvernightQgisService.CircleBuffers(
+                Document, InputLayer.Id, result.Id, CircleBufferRadiusM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Circle buffers: {ex.Message}"; }
+    }
+
+    public void RunOvernightClampCoords()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (clamp coords)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ClampXY", GeoprocessingOp.Union);
+            result.Name = "Clamp coordinates";
+            var r = OvernightQgisService.ClampCoordinates(
+                Document, InputLayer.Id, result.Id, ClampMinX, ClampMinY, ClampMaxX, ClampMaxY);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Clamp coords: {ex.Message}"; }
+    }
+
+    public void RunOvernightBboxDiagonals()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (bbox diagonals)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "BboxDiagL", GeoprocessingOp.Buffer);
+            result.Name = "BBox diagonals";
+            var r = OvernightQgisService.BboxDiagonals(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"BBox diagonals: {ex.Message}"; }
+    }
+
+    public void RunOvernightExcludeByKind()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (exclude by kind)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ExKind", GeoprocessingOp.Buffer);
+            result.Name = $"Exclude kind={OvernightKindFilter}";
+            var r = OvernightQgisService.ExcludeByEntityKind(
+                Document, InputLayer.Id, result.Id, OvernightKindFilter);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Exclude by kind: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>
