@@ -5374,6 +5374,173 @@ public static class OvernightQgisService
                 : $"Area labels: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala Z: 106–109 ────────────────────────────────────────────────────
+
+    public static ToolboxResult ZigZagOffset(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double offsetM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double off = offsetM;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 2))
+        {
+            var verts = new List<MapVertex>();
+            for (int i = 0; i < src.Vertices.Count; i++)
+            {
+                MapVertex cur = src.Vertices[i];
+                MapVertex prev = src.Vertices[Math.Max(0, i - 1)];
+                MapVertex next = src.Vertices[Math.Min(src.Vertices.Count - 1, i + 1)];
+                double dx = next.X - prev.X, dy = next.Y - prev.Y;
+                double len = Math.Sqrt(dx * dx + dy * dy);
+                if (len < 1e-12) { verts.Add(cur.Clone()); continue; }
+                double nx = -dy / len, ny = dx / len;
+                double s = (i % 2 == 0) ? off : -off;
+                verts.Add(new MapVertex(cur.X + nx * s, cur.Y + ny * s));
+            }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = verts;
+            clone.Attributes["analysis"] = "ZigZagOffset";
+            clone.Attributes["off_m"] = off.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ZigZagOffset",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = off.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = off
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Zig-zag offset: brak obiektów na „{sourceName}”."
+                : $"Zig-zag offset (±{off:F2} m): {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterNonZeroLength(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double minLengthM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double minL = Math.Max(0, minLengthM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            double len = 0;
+            foreach (var (a, b) in DrawingGeometry.EnumerateSegments(src))
+                len += Dist(a, b);
+            if (len < minL) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterNonZeroLength";
+            clone.Attributes["len_m"] = len.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterNonZeroLength",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = len.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = len
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter L≥{minL:F3} m: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult NormalizeToUnitBox(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var all = document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0).ToList();
+        if (all.Count == 0)
+            return new ToolboxResult([], [], $"Normalize unit box: brak obiektów na „{sourceName}”.");
+
+        double minX = all.SelectMany(e => e.Vertices).Min(v => v.X);
+        double maxX = all.SelectMany(e => e.Vertices).Max(v => v.X);
+        double minY = all.SelectMany(e => e.Vertices).Min(v => v.Y);
+        double maxY = all.SelectMany(e => e.Vertices).Max(v => v.Y);
+        double w = Math.Max(1e-9, maxX - minX);
+        double h = Math.Max(1e-9, maxY - minY);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in all)
+        {
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v =>
+                new MapVertex((v.X - minX) / w, (v.Y - minY) / h)).ToList();
+            clone.Attributes["analysis"] = "NormalizeToUnitBox";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "NormalizeToUnitBox",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = "0–1",
+                Unit = "",
+                EntityId = clone.Id,
+                NumericValue = 1
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Normalize unit box: {entities.Count} z „{sourceName}” (W={w:F2}, H={h:F2}).");
+    }
+
+    public static ToolboxResult PerimeterLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 2))
+        {
+            double peri = 0;
+            foreach (var (a, b) in DrawingGeometry.EnumerateSegments(src))
+                peri += Dist(a, b);
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            var label = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Text,
+                Vertices = [new MapVertex(cx, cy)],
+                Text = $"{peri:F1} m",
+                ObjectCode = "PERI_LBL",
+                Attributes =
+                {
+                    ["analysis"] = "PerimeterLabels",
+                    ["peri_m"] = peri.ToString("F3", Inv)
+                }
+            };
+            entities.Add(label);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "PerimeterLabels",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = peri.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = label.Id,
+                NumericValue = peri
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Perimeter labels: brak obiektów na „{sourceName}”."
+                : $"Perimeter labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

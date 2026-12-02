@@ -147,6 +147,10 @@ public static class CadMsToolkit
             CadMsToolId.SpeedBumpLite => SpeedBumpLite(cad),
             CadMsToolId.SolidLowerTop => SolidLowerTop(cad),
             CadMsToolId.SolidsCloneOffsetGrid => SolidsCloneOffsetGrid(cad),
+            CadMsToolId.ZebraCrossingLite => ZebraCrossingLite(cad),
+            CadMsToolId.ManholeLite => ManholeLite(cad),
+            CadMsToolId.SolidZeroBase => SolidZeroBase(cad),
+            CadMsToolId.SolidsNamesCsvNote => SolidsNamesCsvNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -2771,6 +2775,72 @@ public static class CadMsToolkit
         }
 
         return Ok(CadMsToolId.SolidsCloneOffsetGrid, $"Clone offset grid: +{added} z „{seed.Name}”.");
+    }
+
+    private static ToolResult ZebraCrossingLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        int added = 0;
+        for (int i = 0; i < 6; i++)
+        {
+            double x0 = i * 0.6;
+            var fp = new List<MapVertex> { new(x0, 0), new(x0 + 0.4, 0), new(x0 + 0.4, 3.0), new(x0, 3.0) };
+            const double h = 0.02;
+            cad.Solids.Add(new ExtraCadSolid
+            {
+                Name = $"Zebra{i + 1}",
+                Kind = "zebra_stripe",
+                Footprint = fp,
+                BottomZ = 100,
+                TopZ = 100 + h,
+                VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+                Attributes = { ["cadms"] = "ZebraCrossingLite", ["i"] = (i + 1).ToString(Inv) }
+            });
+            added++;
+        }
+
+        return Ok(CadMsToolId.ZebraCrossingLite, $"Zebra crossing: {added} pasów.");
+    }
+
+    private static ToolResult ManholeLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = CircleRing(new MapVertex(0, 0), 0.35, 16);
+        const double h = 0.05;
+        var mh = new ExtraCadSolid
+        {
+            Name = "Manhole",
+            Kind = "manhole",
+            Footprint = fp,
+            BottomZ = 99.95,
+            TopZ = 100,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "ManholeLite" }
+        };
+        cad.Solids.Add(mh);
+        return Ok(CadMsToolId.ManholeLite, $"Manhole: V≈{mh.VolumeM3:F3} m³.", mh);
+    }
+
+    private static ToolResult SolidZeroBase(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        double h = Math.Max(0.01, src.TopZ - src.BottomZ);
+        src.BottomZ = 0;
+        src.TopZ = h;
+        src.Attributes["cadms"] = "SolidZeroBase";
+        src.Attributes["h_m"] = h.ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidZeroBase, $"Zero base Z: „{src.Name}” H={h:F2} m.", src);
+    }
+
+    private static ToolResult SolidsNamesCsvNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        string csv = string.Join(",", cad.Solids.Select(s => s.Name));
+        cad.Notes = (cad.Notes ?? "") + "\n[NamesCSV] " + csv;
+        return Ok(CadMsToolId.SolidsNamesCsvNote,
+            $"Names CSV note: {cad.Solids.Count} nazw → Notes.",
+            new { Count = cad.Solids.Count, Csv = csv });
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

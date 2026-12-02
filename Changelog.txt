@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.49:
+• Analizy overnight Fala Z (A–Z): Zig-zag offset, Filter non-zero length, Normalize unit box, Perimeter labels
+• Modelowanie CAD/MS Fala Z (+4 → 116): Zebra crossing, Manhole, Zero base Z, Names CSV note
+• UI Analizy: Zig · Non0 · Unit · PeriL + Zig/L≥; Smoke MS 116
+• Smoke: AnalysisSmoke OVERNIGHT A–Z; ModelingSmoke CAD/MS 116/116
+
 Nowości w wersji 0.7.48:
 • Analizy overnight Fala Y: Cross markers, Filter max vertices, Shear XY, Area labels
 • Modelowanie CAD/MS Fala Y (+4 → 112): Waste container, Speed bump, Lower top, Clone offset grid

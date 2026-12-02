@@ -401,6 +401,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _shearK, value);
     }
 
+    private double _zigZagOffsetM = 0.5;
+    public double ZigZagOffsetM
+    {
+        get => _zigZagOffsetM;
+        set => SetProperty(ref _zigZagOffsetM, value);
+    }
+
+    private double _nonZeroMinLengthM = 0.01;
+    public double NonZeroMinLengthM
+    {
+        get => _nonZeroMinLengthM;
+        set => SetProperty(ref _nonZeroMinLengthM, Math.Max(0, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -1888,6 +1902,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Area labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightZigZag()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (zig-zag)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ZigZag", GeoprocessingOp.Union);
+            result.Name = $"Zig-zag ±{ZigZagOffsetM:F2} m";
+            var r = OvernightQgisService.ZigZagOffset(
+                Document, InputLayer.Id, result.Id, ZigZagOffsetM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Zig-zag: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterNonZeroLength()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (non-zero length)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "NonZeroL", GeoprocessingOp.Buffer);
+            result.Name = $"L≥{NonZeroMinLengthM:F3} m";
+            var r = OvernightQgisService.FilterNonZeroLength(
+                Document, InputLayer.Id, result.Id, NonZeroMinLengthM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter non-zero length: {ex.Message}"; }
+    }
+
+    public void RunOvernightNormalizeUnitBox()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (normalize unit box)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "UnitBox", GeoprocessingOp.Union);
+            result.Name = "Normalize unit box";
+            var r = OvernightQgisService.NormalizeToUnitBox(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Normalize unit box: {ex.Message}"; }
+    }
+
+    public void RunOvernightPerimeterLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (perimeter labels)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "PeriLbl", GeoprocessingOp.Buffer);
+            result.Name = "Perimeter labels";
+            var r = OvernightQgisService.PerimeterLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Perimeter labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

@@ -1489,4 +1489,21 @@ DrawingLayer onAreaLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAreaL"
 var onAreaL = OvernightQgisService.AreaLabels(onDoc, onKindSrc.Id, onAreaLOut.Id);
 Assert(onAreaL.Entities.Count >= 1, "area labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Y)");
+// Fala Z
+DrawingLayer onZigOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnZig", GeoprocessingOp.Union);
+var onZig = OvernightQgisService.ZigZagOffset(onDoc, onSketch.Id, onZigOut.Id, 0.5);
+Assert(onZig.Entities.Count >= 1, "zig-zag offset");
+
+DrawingLayer onNon0Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnNon0", GeoprocessingOp.Buffer);
+var onNon0 = OvernightQgisService.FilterNonZeroLength(onDoc, onSketch.Id, onNon0Out.Id, 0.01);
+Assert(onNon0.Entities.Count >= 1, "filter non-zero length");
+
+DrawingLayer onUnitOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnUnit", GeoprocessingOp.Union);
+var onUnit = OvernightQgisService.NormalizeToUnitBox(onDoc, onSketch.Id, onUnitOut.Id);
+Assert(onUnit.Entities.Count >= 1, "normalize unit box");
+
+DrawingLayer onPeriLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnPeriL", GeoprocessingOp.Buffer);
+var onPeriL = OvernightQgisService.PerimeterLabels(onDoc, onSketch.Id, onPeriLOut.Id);
+Assert(onPeriL.Entities.Count >= 1, "perimeter labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z)");

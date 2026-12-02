@@ -142,7 +142,12 @@ public enum CadMsToolId
     WasteContainerLite = 109,
     SpeedBumpLite = 110,
     SolidLowerTop = 111,
-    SolidsCloneOffsetGrid = 112
+    SolidsCloneOffsetGrid = 112,
+    // Fala Z
+    ZebraCrossingLite = 113,
+    ManholeLite = 114,
+    SolidZeroBase = 115,
+    SolidsNamesCsvNote = 116
 }
 
 public static class CadMsToolCatalog
@@ -262,7 +267,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.WasteContainerLite, "Waste container", "Civil/Revit", "kontener na odpady lite"),
         new(CadMsToolId.SpeedBumpLite, "Speed bump", "Civil/MS", "próg zwalniający lite"),
         new(CadMsToolId.SolidLowerTop, "Lower top", "AutoCAD", "obniż TopZ bryły"),
-        new(CadMsToolId.SolidsCloneOffsetGrid, "Clone offset grid", "ACAD", "klon bryły w siatce 1×2")
+        new(CadMsToolId.SolidsCloneOffsetGrid, "Clone offset grid", "ACAD", "klon bryły w siatce 1×2"),
+        new(CadMsToolId.ZebraCrossingLite, "Zebra crossing", "Civil/MS", "przejście dla pieszych lite"),
+        new(CadMsToolId.ManholeLite, "Manhole", "Civil/MS", "właz / studzienka lite"),
+        new(CadMsToolId.SolidZeroBase, "Zero base Z", "AutoCAD", "BottomZ→0, zachowaj H"),
+        new(CadMsToolId.SolidsNamesCsvNote, "Names CSV note", "ACAD/Revit", "lista nazw brył do Notes")
     ];
 
     public static int Count => All.Count;

@@ -303,6 +303,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void OnMaxVt_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterMaxVertices();
     private void OnShear_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightShearXY();
     private void OnAreaL_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightAreaLabels();
+    private void OnZigZag_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightZigZag();
+    private void OnNonZero_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterNonZeroLength();
+    private void OnUnitBox_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightNormalizeUnitBox();
+    private void OnPeriL_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightPerimeterLabels();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {
