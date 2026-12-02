@@ -1440,6 +1440,34 @@
                                         <TextBlock Text="SegN" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnXMark_Click" ToolTip.Tip="Krzyżyki na centroidach">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="＋" FontSize="16" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="XMark" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMaxVt_Click" ToolTip.Tip="Filtr max. liczby wierzchołków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="V≤" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="MaxV" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnShear_Click" ToolTip.Tip="Ścinanie XY geometrii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⧸" FontSize="16" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Shear" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnAreaL_Click" ToolTip.Tip="Etykiety powierzchni poligonów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="A·" FontSize="14" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="Area" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1634,9 +1662,20 @@
                                         <TextBlock Text="Txt" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <TextBox Width="96" Text="{Binding OvernightTextFilter}" FontSize="10"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="X½" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e5" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding CrossMarkerHalfM}"/>
+                                        <TextBlock Text="MaxV" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e6" Increment="1"
+                                                       FormatString="0" Value="{Binding FilterMaxVertices}"/>
+                                        <TextBlock Text="Shear" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-10" Maximum="10" Increment="0.05"
+                                                       FormatString="0.##" Value="{Binding ShearK}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–X" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Y" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

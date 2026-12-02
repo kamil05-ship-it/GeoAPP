@@ -5215,6 +5215,165 @@ public static class OvernightQgisService
                 : $"Segment count labels: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala Y: 102–105 ────────────────────────────────────────────────────
+
+    public static ToolboxResult CrossMarkers(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double halfLenM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double h = Math.Max(0.01, halfLenM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            var hLine = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Line,
+                Vertices = [new MapVertex(cx - h, cy), new MapVertex(cx + h, cy)],
+                Text = src.Text ?? src.Kind.ToString(),
+                ObjectCode = "X_MARK",
+                Attributes = { ["analysis"] = "CrossMarkers", ["arm"] = "h" }
+            };
+            var vLine = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Line,
+                Vertices = [new MapVertex(cx, cy - h), new MapVertex(cx, cy + h)],
+                Text = src.Text ?? src.Kind.ToString(),
+                ObjectCode = "X_MARK",
+                Attributes = { ["analysis"] = "CrossMarkers", ["arm"] = "v" }
+            };
+            entities.Add(hLine);
+            entities.Add(vLine);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "CrossMarkers",
+                Name = hLine.Text,
+                Value = h.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = hLine.Id,
+                NumericValue = h
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Cross markers: brak obiektów na „{sourceName}”."
+                : $"Cross markers: {entities.Count / 2} × z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByMaxVertexCount(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, int maxVertices)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        int maxV = Math.Max(0, maxVertices);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count > maxV) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByMaxVertexCount";
+            clone.Attributes["vt"] = src.Vertices.Count.ToString(Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByMaxVertexCount",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = src.Vertices.Count.ToString(Inv),
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = src.Vertices.Count
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter vt≤{maxV}: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult ShearXY(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double shearK)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v => new MapVertex(v.X + shearK * v.Y, v.Y)).ToList();
+            clone.Attributes["analysis"] = "ShearXY";
+            clone.Attributes["k"] = shearK.ToString("F4", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ShearXY",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = shearK.ToString("F3", Inv),
+                Unit = "k",
+                EntityId = clone.Id,
+                NumericValue = shearK
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Shear XY: brak obiektów na „{sourceName}”."
+                : $"Shear XY k={shearK:F3}: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult AreaLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e =>
+                     e.LayerId == sourceLayerId &&
+                     (e.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle) &&
+                     e.Vertices.Count >= 3))
+        {
+            double area = Math.Abs(DrawingGeometry.PolygonArea(src.Vertices));
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            var label = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Text,
+                Vertices = [new MapVertex(cx, cy)],
+                Text = $"{area:F1} m²",
+                ObjectCode = "AREA_LBL",
+                Attributes =
+                {
+                    ["analysis"] = "AreaLabels",
+                    ["area_m2"] = area.ToString("F3", Inv)
+                }
+            };
+            entities.Add(label);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "AreaLabels",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = area.ToString("F3", Inv),
+                Unit = "m²",
+                EntityId = label.Id,
+                NumericValue = area
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Area labels: brak poligonów na „{sourceName}”."
+                : $"Area labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

@@ -299,6 +299,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void OnTxtHas_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterTextContains();
     private void OnSc0_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightScaleFromOrigin();
     private void OnSegN_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightSegmentCountLabels();
+    private void OnXMark_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightCrossMarkers();
+    private void OnMaxVt_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterMaxVertices();
+    private void OnShear_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightShearXY();
+    private void OnAreaL_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightAreaLabels();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

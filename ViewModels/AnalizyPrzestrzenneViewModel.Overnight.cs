@@ -387,6 +387,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _scaleFromOrigin, value);
     }
 
+    private double _crossMarkerHalfM = 1;
+    public double CrossMarkerHalfM
+    {
+        get => _crossMarkerHalfM;
+        set => SetProperty(ref _crossMarkerHalfM, Math.Max(0.01, value));
+    }
+
+    private double _shearK = 0.25;
+    public double ShearK
+    {
+        get => _shearK;
+        set => SetProperty(ref _shearK, value);
+    }
+
     public void RunHexGrid()
     {
         try
@@ -1820,6 +1834,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Segment count labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightCrossMarkers()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (cross markers)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "XMark", GeoprocessingOp.Buffer);
+            result.Name = "Cross markers";
+            var r = OvernightQgisService.CrossMarkers(
+                Document, InputLayer.Id, result.Id, CrossMarkerHalfM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Cross markers: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterMaxVertices()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (max vertices)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MaxVt", GeoprocessingOp.Buffer);
+            result.Name = $"vt≤{FilterMaxVertices}";
+            var r = OvernightQgisService.FilterByMaxVertexCount(
+                Document, InputLayer.Id, result.Id, FilterMaxVertices);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter max vertices: {ex.Message}"; }
+    }
+
+    public void RunOvernightShearXY()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (shear XY)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ShearXY", GeoprocessingOp.Union);
+            result.Name = $"Shear k={ShearK:F2}";
+            var r = OvernightQgisService.ShearXY(Document, InputLayer.Id, result.Id, ShearK);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Shear XY: {ex.Message}"; }
+    }
+
+    public void RunOvernightAreaLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (area labels)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "AreaLbl", GeoprocessingOp.Buffer);
+            result.Name = "Area labels";
+            var r = OvernightQgisService.AreaLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Area labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

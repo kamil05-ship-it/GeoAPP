@@ -143,6 +143,10 @@ public static class CadMsToolkit
             CadMsToolId.FencePanelLite => FencePanelLite(cad),
             CadMsToolId.SolidRaiseBottom => SolidRaiseBottom(cad),
             CadMsToolId.SolidsPurgeByKind => SolidsPurgeByKind(cad),
+            CadMsToolId.WasteContainerLite => WasteContainerLite(cad),
+            CadMsToolId.SpeedBumpLite => SpeedBumpLite(cad),
+            CadMsToolId.SolidLowerTop => SolidLowerTop(cad),
+            CadMsToolId.SolidsCloneOffsetGrid => SolidsCloneOffsetGrid(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -2688,6 +2692,85 @@ public static class CadMsToolkit
         int removed = before - cad.Solids.Count;
         return Ok(CadMsToolId.SolidsPurgeByKind,
             $"Purge by kind (aabb/tmp): −{removed}, left={cad.Solids.Count}.");
+    }
+
+    private static ToolResult WasteContainerLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(1.2, 0), new(1.2, 0.8), new(0, 0.8) };
+        const double h = 1.3;
+        var bin = new ExtraCadSolid
+        {
+            Name = "WasteContainer",
+            Kind = "waste_container",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "WasteContainerLite" }
+        };
+        cad.Solids.Add(bin);
+        return Ok(CadMsToolId.WasteContainerLite, $"Waste container: V≈{bin.VolumeM3:F3} m³.", bin);
+    }
+
+    private static ToolResult SpeedBumpLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(3.5, 0), new(3.5, 0.4), new(0, 0.4) };
+        const double h = 0.08;
+        var bump = new ExtraCadSolid
+        {
+            Name = "SpeedBump",
+            Kind = "speed_bump",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "SpeedBumpLite" }
+        };
+        cad.Solids.Add(bump);
+        return Ok(CadMsToolId.SpeedBumpLite, $"Speed bump: V≈{bump.VolumeM3:F3} m³.", bump);
+    }
+
+    private static ToolResult SolidLowerTop(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double dz = 0.4;
+        src.TopZ = Math.Max(src.BottomZ + 0.05, src.TopZ - dz);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * Math.Max(0.01, src.TopZ - src.BottomZ);
+        src.Attributes["cadms"] = "SolidLowerTop";
+        src.Attributes["dz"] = (-dz).ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidLowerTop, $"Lower top −{dz:F2} m: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsCloneOffsetGrid(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid seed = cad.Solids[0];
+        const double dx = 5, dy = 3;
+        int added = 0;
+        for (int i = 1; i <= 2; i++)
+        {
+            var clone = new ExtraCadSolid
+            {
+                Name = $"{seed.Name}_g{i}",
+                Kind = seed.Kind + "+grid",
+                Footprint = seed.Footprint.Select(v => new MapVertex(v.X + i * dx, v.Y + (i % 2) * dy)).ToList(),
+                BottomZ = seed.BottomZ,
+                TopZ = seed.TopZ,
+                VolumeM3 = seed.VolumeM3,
+                Attributes =
+                {
+                    ["cadms"] = "SolidsCloneOffsetGrid",
+                    ["i"] = i.ToString(Inv)
+                }
+            };
+            cad.Solids.Add(clone);
+            added++;
+        }
+
+        return Ok(CadMsToolId.SolidsCloneOffsetGrid, $"Clone offset grid: +{added} z „{seed.Name}”.");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

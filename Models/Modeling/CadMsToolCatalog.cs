@@ -137,7 +137,12 @@ public enum CadMsToolId
     MailboxLite = 105,
     FencePanelLite = 106,
     SolidRaiseBottom = 107,
-    SolidsPurgeByKind = 108
+    SolidsPurgeByKind = 108,
+    // Fala Y
+    WasteContainerLite = 109,
+    SpeedBumpLite = 110,
+    SolidLowerTop = 111,
+    SolidsCloneOffsetGrid = 112
 }
 
 public static class CadMsToolCatalog
@@ -253,7 +258,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.MailboxLite, "Mailbox", "Civil/Revit", "skrzynka pocztowa lite"),
         new(CadMsToolId.FencePanelLite, "Fence panel", "Civil/MS", "panel ogrodzeniowy lite"),
         new(CadMsToolId.SolidRaiseBottom, "Raise bottom", "AutoCAD", "podnieś BottomZ bryły"),
-        new(CadMsToolId.SolidsPurgeByKind, "Purge by kind", "ACAD/Revit", "usuń bryły wg kind")
+        new(CadMsToolId.SolidsPurgeByKind, "Purge by kind", "ACAD/Revit", "usuń bryły wg kind"),
+        new(CadMsToolId.WasteContainerLite, "Waste container", "Civil/Revit", "kontener na odpady lite"),
+        new(CadMsToolId.SpeedBumpLite, "Speed bump", "Civil/MS", "próg zwalniający lite"),
+        new(CadMsToolId.SolidLowerTop, "Lower top", "AutoCAD", "obniż TopZ bryły"),
+        new(CadMsToolId.SolidsCloneOffsetGrid, "Clone offset grid", "ACAD", "klon bryły w siatce 1×2")
     ];
 
     public static int Count => All.Count;

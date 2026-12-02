@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.48:
+• Analizy overnight Fala Y: Cross markers, Filter max vertices, Shear XY, Area labels
+• Modelowanie CAD/MS Fala Y (+4 → 112): Waste container, Speed bump, Lower top, Clone offset grid
+• UI Analizy: XMark · MaxV · Shear · Area + X½/MaxV/Shear; Smoke MS 112
+• Smoke: AnalysisSmoke OVERNIGHT A–Y; ModelingSmoke CAD/MS 112/112
+
 Nowości w wersji 0.7.47:
 • Analizy overnight Fala X: Triangle markers, Filter text contains, Scale from origin, Segment count labels
 • Modelowanie CAD/MS Fala X (+4 → 108): Mailbox, Fence panel, Raise bottom, Purge by kind

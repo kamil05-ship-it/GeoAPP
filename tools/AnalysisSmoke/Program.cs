@@ -1472,4 +1472,21 @@ DrawingLayer onSegNOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSegN", 
 var onSegN = OvernightQgisService.SegmentCountLabels(onDoc, onSketch.Id, onSegNOut.Id);
 Assert(onSegN.Entities.Count >= 1, "segment count labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–X)");
+// Fala Y
+DrawingLayer onXMarkOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnXMark", GeoprocessingOp.Buffer);
+var onXMark = OvernightQgisService.CrossMarkers(onDoc, onSketch.Id, onXMarkOut.Id, 1);
+Assert(onXMark.Entities.Count >= 2, "cross markers");
+
+DrawingLayer onMaxVtOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMaxVt", GeoprocessingOp.Buffer);
+var onMaxVt = OvernightQgisService.FilterByMaxVertexCount(onDoc, onSketch.Id, onMaxVtOut.Id, 100);
+Assert(onMaxVt.Entities.Count >= 1, "filter max vertices");
+
+DrawingLayer onShearOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnShear", GeoprocessingOp.Union);
+var onShear = OvernightQgisService.ShearXY(onDoc, onSketch.Id, onShearOut.Id, 0.2);
+Assert(onShear.Entities.Count >= 1, "shear XY");
+
+DrawingLayer onAreaLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAreaL", GeoprocessingOp.Buffer);
+var onAreaL = OvernightQgisService.AreaLabels(onDoc, onKindSrc.Id, onAreaLOut.Id);
+Assert(onAreaL.Entities.Count >= 1, "area labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Y)");
