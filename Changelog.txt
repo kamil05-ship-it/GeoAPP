@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.41:
+• Analizy overnight Fala R: Star spokes, Filter by kind, Unique vertices, Reverse vertices
+• Modelowanie CAD/MS Fala R (+4 → 84): Bench, Trash bin, SHEAR XY solid, Footprint ΣA
+• UI Analizy: Star · Kind · UVtx · RevV + Kind filter; Smoke MS 84
+• Smoke: AnalysisSmoke OVERNIGHT A–R; ModelingSmoke CAD/MS 84/84
+
 Nowości w wersji 0.7.40:
 • Analizy overnight Fala Q: Filter empty, Edge length labels, Translate vertices along, Pairwise distances
 • Modelowanie CAD/MS Fala Q (+4 → 80): Bollard row, Planter box, ROTATE Z solid, Solids AABB

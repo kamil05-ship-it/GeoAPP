@@ -282,6 +282,13 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _vertexAlongShiftM, value);
     }
 
+    private string _overnightKindFilter = "Polygon";
+    public string OvernightKindFilter
+    {
+        get => _overnightKindFilter;
+        set => SetProperty(ref _overnightKindFilter, string.IsNullOrWhiteSpace(value) ? "Polygon" : value.Trim());
+    }
+
     public void RunHexGrid()
     {
         try
@@ -1338,6 +1345,59 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Pairwise distances: {ex.Message}"; }
+    }
+
+    public void RunOvernightStarSpokes()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (star spokes)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "StarSpokes", GeoprocessingOp.Buffer);
+            result.Name = "Star spokes";
+            var r = OvernightQgisService.CreateStarSpokes(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Star spokes: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterByKind()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (filter by kind)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ByKind", GeoprocessingOp.Buffer);
+            result.Name = $"Filter kind={OvernightKindFilter}";
+            var r = OvernightQgisService.FilterByEntityKind(
+                Document, InputLayer.Id, result.Id, OvernightKindFilter);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter by kind: {ex.Message}"; }
+    }
+
+    public void RunOvernightUniqueVertices()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (unique vertices)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "UniqVtx", GeoprocessingOp.Buffer);
+            result.Name = "Unique vertices";
+            var r = OvernightQgisService.ExtractUniqueVertices(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Unique vertices: {ex.Message}"; }
+    }
+
+    public void RunOvernightReverseVertices()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (reverse vertices)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "RevVtx", GeoprocessingOp.Union);
+            result.Name = "Reverse vertices";
+            var r = OvernightQgisService.ReverseVertexOrder(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Reverse vertices: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

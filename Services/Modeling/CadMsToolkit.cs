@@ -115,6 +115,10 @@ public static class CadMsToolkit
             CadMsToolId.PlanterBoxLite => PlanterBoxLite(cad),
             CadMsToolId.SolidRotateZ => SolidRotateZ(cad),
             CadMsToolId.SolidsBoundingBox => SolidsBoundingBox(cad),
+            CadMsToolId.BenchLite => BenchLite(cad),
+            CadMsToolId.TrashBinLite => TrashBinLite(cad),
+            CadMsToolId.SolidShearXY => SolidShearXY(cad),
+            CadMsToolId.SolidsTotalFootprintArea => SolidsTotalFootprintArea(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -2178,6 +2182,70 @@ public static class CadMsToolkit
         cad.Solids.Add(box);
         return Ok(CadMsToolId.SolidsBoundingBox,
             $"Solids AABB: {cad.Solids.Count - 1}→box V≈{box.VolumeM3:F3} m³.", box);
+    }
+
+    private static ToolResult BenchLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(1.8, 0), new(1.8, 0.45), new(0, 0.45) };
+        const double h = 0.45;
+        var bench = new ExtraCadSolid
+        {
+            Name = "Bench",
+            Kind = "bench",
+            Footprint = fp,
+            BottomZ = 100.4,
+            TopZ = 100.4 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "BenchLite" }
+        };
+        cad.Solids.Add(bench);
+        return Ok(CadMsToolId.BenchLite, $"Bench: V≈{bench.VolumeM3:F3} m³.", bench);
+    }
+
+    private static ToolResult TrashBinLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = CircleRing(new MapVertex(0.5, 0.5), 0.22, 16);
+        const double h = 0.95;
+        var bin = new ExtraCadSolid
+        {
+            Name = "TrashBin",
+            Kind = "trash_bin",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "TrashBinLite" }
+        };
+        cad.Solids.Add(bin);
+        return Ok(CadMsToolId.TrashBinLite, $"Trash bin: V≈{bin.VolumeM3:F3} m³.", bin);
+    }
+
+    private static ToolResult SolidShearXY(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double k = 0.35; // shear factor: x' = x + k*y
+        double cy = src.Footprint.Count > 0 ? src.Footprint.Average(v => v.Y) : 0;
+        src.Footprint = src.Footprint.Select(v =>
+            new MapVertex(v.X + k * (v.Y - cy), v.Y)).ToList();
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * Math.Max(0.01, src.TopZ - src.BottomZ);
+        src.Attributes["cadms"] = "SolidShearXY";
+        src.Attributes["shear_k"] = k.ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidShearXY, $"SHEAR XY k={k:F2}: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsTotalFootprintArea(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double sum = cad.Solids.Sum(s => Math.Abs(DrawingGeometry.PolygonArea(s.Footprint)));
+        cad.Notes = (cad.Notes ?? "") + $"\n[FootprintΣA] n={cad.Solids.Count}, ΣA={sum:F3} m²";
+        foreach (ExtraCadSolid s in cad.Solids)
+            s.Attributes["fp_area_m2"] = Math.Abs(DrawingGeometry.PolygonArea(s.Footprint)).ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidsTotalFootprintArea,
+            $"Footprint ΣA: {cad.Solids.Count} brył, ΣA={sum:F2} m².",
+            new { Count = cad.Solids.Count, SumAreaM2 = sum });
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

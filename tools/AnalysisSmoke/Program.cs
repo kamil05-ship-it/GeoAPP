@@ -1350,4 +1350,24 @@ DrawingLayer onPairOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnPair", 
 var onPair = OvernightQgisService.PairwiseDistanceMatrix(onDoc, onNnSrc.Id, onPairOut.Id);
 Assert(onPair.Entities.Count >= 3, "pairwise distances");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Q)");
+// Fala R
+DrawingLayer onStarOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnStar", GeoprocessingOp.Buffer);
+var onStar = OvernightQgisService.CreateStarSpokes(onDoc, onSketch.Id, onStarOut.Id);
+Assert(onStar.Entities.Count >= 1, "star spokes");
+
+DrawingLayer onKindSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "OnKindSrc", GeoprocessingOp.Buffer);
+onDoc.Entities.Add(new DrawingEntity { LayerId = onKindSrc.Id, Kind = DrawingEntityKind.Point, Text = "pt", Vertices = [new MapVertex(0, 0)] });
+onDoc.Entities.Add(new DrawingEntity { LayerId = onKindSrc.Id, Kind = DrawingEntityKind.Polygon, Text = "poly", Vertices = [new MapVertex(0, 0), new MapVertex(2, 0), new MapVertex(2, 2), new MapVertex(0, 2)] });
+DrawingLayer onKindOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnKind", GeoprocessingOp.Buffer);
+var onKind = OvernightQgisService.FilterByEntityKind(onDoc, onKindSrc.Id, onKindOut.Id, "Polygon");
+Assert(onKind.Entities.Count == 1, "filter by kind");
+
+DrawingLayer onUVtxOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnUVtx", GeoprocessingOp.Buffer);
+var onUVtx = OvernightQgisService.ExtractUniqueVertices(onDoc, onSketch.Id, onUVtxOut.Id);
+Assert(onUVtx.Entities.Count >= 2, "unique vertices");
+
+DrawingLayer onRevOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnRev", GeoprocessingOp.Union);
+var onRev = OvernightQgisService.ReverseVertexOrder(onDoc, onSketch.Id, onRevOut.Id);
+Assert(onRev.Entities.Count >= 1, "reverse vertices");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–R)");

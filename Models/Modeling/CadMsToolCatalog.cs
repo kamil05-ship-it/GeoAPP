@@ -102,7 +102,12 @@ public enum CadMsToolId
     BollardRowLite = 77,
     PlanterBoxLite = 78,
     SolidRotateZ = 79,
-    SolidsBoundingBox = 80
+    SolidsBoundingBox = 80,
+    // Fala R
+    BenchLite = 81,
+    TrashBinLite = 82,
+    SolidShearXY = 83,
+    SolidsTotalFootprintArea = 84
 }
 
 public static class CadMsToolCatalog
@@ -190,7 +195,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.BollardRowLite, "Bollard row", "Civil/MS", "rząd słupków lite"),
         new(CadMsToolId.PlanterBoxLite, "Planter box", "Revit", "donica / planter"),
         new(CadMsToolId.SolidRotateZ, "ROTATE Z solid", "AutoCAD", "obrót bryły wokół Z"),
-        new(CadMsToolId.SolidsBoundingBox, "Solids AABB", "ACAD/Revit", "AABB wszystkich brył")
+        new(CadMsToolId.SolidsBoundingBox, "Solids AABB", "ACAD/Revit", "AABB wszystkich brył"),
+        new(CadMsToolId.BenchLite, "Bench lite", "Civil/Revit", "ławka parkowa lite"),
+        new(CadMsToolId.TrashBinLite, "Trash bin", "Civil/Revit", "kosz na śmieci lite"),
+        new(CadMsToolId.SolidShearXY, "SHEAR XY solid", "AutoCAD", "ścinanie footprintu XY"),
+        new(CadMsToolId.SolidsTotalFootprintArea, "Footprint ΣA", "ACAD/Revit", "suma powierzchni footprintów")
     ];
 
     public static int Count => All.Count;

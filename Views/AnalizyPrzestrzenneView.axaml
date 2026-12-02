@@ -1244,6 +1244,34 @@
                                         <TextBlock Text="PairD" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="StarSp_Click" ToolTip.Tip="Promienie centroid→wierzchołki">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="✱" FontSize="16" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Star" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ByKind_Click" ToolTip.Tip="Filtr według rodzaju geometrii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="K?" FontSize="14" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Kind" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="UniqVtx_Click" ToolTip.Tip="Unikalne wierzchołki jako punkty">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⊙υ" FontSize="14" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="UVtx" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="RevVtx_Click" ToolTip.Tip="Odwróć kolejność wierzchołków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↺" FontSize="16" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="RevV" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1398,10 +1426,12 @@
                                         <TextBlock Text="Along" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <NumericUpDown Width="56" Minimum="-1e4" Maximum="1e4" Increment="0.5"
                                                        FormatString="0.##" Value="{Binding VertexAlongShiftM}"/>
+                                        <TextBlock Text="Kind" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <TextBox Width="72" Text="{Binding OvernightKindFilter}" FontSize="10"/>
                                     </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Q" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–R" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

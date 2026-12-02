@@ -4079,6 +4079,160 @@ public static class OvernightQgisService
             $"Pairwise distances: {entities.Count} par z „{sourceName}”.");
     }
 
+    // ── Fala R: 74–77 ──────────────────────────────────────────────────────
+
+    public static ToolboxResult CreateStarSpokes(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 2))
+        {
+            var c = new MapVertex(src.Vertices.Average(v => v.X), src.Vertices.Average(v => v.Y));
+            int i = 0;
+            foreach (MapVertex v in src.Vertices)
+            {
+                if (Dist(c, v) < 1e-12) continue;
+                var spoke = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Line,
+                    Vertices = [c.Clone(), v.Clone()],
+                    Text = $"{src.Text ?? src.Kind.ToString()}#{i}",
+                    ObjectCode = "STAR_SPOKE",
+                    Attributes =
+                    {
+                        ["analysis"] = "CreateStarSpokes",
+                        ["src"] = src.Id
+                    }
+                };
+                entities.Add(spoke);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "CreateStarSpokes",
+                    Name = spoke.Text,
+                    Value = Dist(c, v).ToString("F3", Inv),
+                    Unit = "m",
+                    EntityId = spoke.Id,
+                    NumericValue = Dist(c, v)
+                });
+                i++;
+            }
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Star spokes: brak obiektów na „{sourceName}”."
+                : $"Star spokes: {entities.Count} promieni z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByEntityKind(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, string kindName)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        if (!Enum.TryParse<DrawingEntityKind>(kindName?.Trim() ?? "", true, out DrawingEntityKind want))
+            return new ToolboxResult([], [], $"Filter by kind: nieznany kind „{kindName}”.");
+
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Kind != want) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByEntityKind";
+            clone.Attributes["kind"] = want.ToString();
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByEntityKind",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = want.ToString(),
+                Unit = "",
+                EntityId = clone.Id,
+                NumericValue = 1
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter by kind={want}: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult ExtractUniqueVertices(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var seen = new HashSet<string>();
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            foreach (MapVertex v in src.Vertices)
+            {
+                string key = $"{Math.Round(v.X, 6).ToString(Inv)}|{Math.Round(v.Y, 6).ToString(Inv)}";
+                if (!seen.Add(key)) continue;
+                var pt = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Point,
+                    Vertices = [v.Clone()],
+                    Text = $"V{entities.Count + 1}",
+                    ObjectCode = "UNIQ_VTX",
+                    Attributes = { ["analysis"] = "ExtractUniqueVertices" }
+                };
+                entities.Add(pt);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "ExtractUniqueVertices",
+                    Name = pt.Text,
+                    Value = $"{v.X.ToString("F3", Inv)},{v.Y.ToString("F3", Inv)}",
+                    Unit = "",
+                    EntityId = pt.Id,
+                    NumericValue = entities.Count
+                });
+            }
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Unique vertices: brak wierzchołków na „{sourceName}”."
+                : $"Unique vertices: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult ReverseVertexOrder(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 2))
+        {
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.AsEnumerable().Reverse().Select(v => v.Clone()).ToList();
+            clone.Attributes["analysis"] = "ReverseVertexOrder";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ReverseVertexOrder",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = clone.Vertices.Count.ToString(Inv),
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = clone.Vertices.Count
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Reverse vertices: brak obiektów na „{sourceName}”."
+                : $"Reverse vertices: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 
