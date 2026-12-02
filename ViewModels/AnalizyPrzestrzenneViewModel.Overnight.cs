@@ -366,6 +366,27 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _clampMaxY, value);
     }
 
+    private double _triangleMarkerHalfM = 1;
+    public double TriangleMarkerHalfM
+    {
+        get => _triangleMarkerHalfM;
+        set => SetProperty(ref _triangleMarkerHalfM, Math.Max(0.01, value));
+    }
+
+    private string _overnightTextFilter = "";
+    public string OvernightTextFilter
+    {
+        get => _overnightTextFilter;
+        set => SetProperty(ref _overnightTextFilter, value ?? "");
+    }
+
+    private double _scaleFromOrigin = 1.1;
+    public double ScaleFromOriginFactor
+    {
+        get => _scaleFromOrigin;
+        set => SetProperty(ref _scaleFromOrigin, value);
+    }
+
     public void RunHexGrid()
     {
         try
@@ -1744,6 +1765,61 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Exclude by kind: {ex.Message}"; }
+    }
+
+    public void RunOvernightTriangleMarkers()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (triangle markers)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "TriMark", GeoprocessingOp.Buffer);
+            result.Name = "Triangle markers";
+            var r = OvernightQgisService.TriangleMarkers(
+                Document, InputLayer.Id, result.Id, TriangleMarkerHalfM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Triangle markers: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterTextContains()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (text contains)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "TxtHas", GeoprocessingOp.Buffer);
+            result.Name = $"Text contains „{OvernightTextFilter}”";
+            var r = OvernightQgisService.FilterByTextContains(
+                Document, InputLayer.Id, result.Id, OvernightTextFilter);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter text: {ex.Message}"; }
+    }
+
+    public void RunOvernightScaleFromOrigin()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (scale from origin)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ScOrig", GeoprocessingOp.Union);
+            result.Name = $"Scale ×{ScaleFromOriginFactor:F2} @0";
+            var r = OvernightQgisService.ScaleFromOrigin(
+                Document, InputLayer.Id, result.Id, ScaleFromOriginFactor);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Scale from origin: {ex.Message}"; }
+    }
+
+    public void RunOvernightSegmentCountLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (segment count)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "SegN", GeoprocessingOp.Buffer);
+            result.Name = "Segment count labels";
+            var r = OvernightQgisService.SegmentCountLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Segment count labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

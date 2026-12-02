@@ -5058,6 +5058,163 @@ public static class OvernightQgisService
             $"Exclude kind={drop}: keep={entities.Count}, drop={dropped} („{sourceName}”).");
     }
 
+    // ── Fala X: 98–101 ─────────────────────────────────────────────────────
+
+    public static ToolboxResult TriangleMarkers(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double halfSideM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double h = Math.Max(0.01, halfSideM);
+        double hh = h * Math.Sqrt(3) / 2.0;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            var tri = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Polygon,
+                Vertices =
+                [
+                    new MapVertex(cx, cy + hh * 2.0 / 3.0),
+                    new MapVertex(cx - h, cy - hh / 3.0),
+                    new MapVertex(cx + h, cy - hh / 3.0)
+                ],
+                Text = src.Text ?? src.Kind.ToString(),
+                ObjectCode = "TRI_MARK",
+                Attributes = { ["analysis"] = "TriangleMarkers" }
+            };
+            entities.Add(tri);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "TriangleMarkers",
+                Name = tri.Text,
+                Value = h.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = tri.Id,
+                NumericValue = h
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Triangle markers: brak obiektów na „{sourceName}”."
+                : $"Triangle markers: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByTextContains(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, string needle)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        string n = needle ?? "";
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            string t = src.Text ?? "";
+            if (n.Length > 0 && t.IndexOf(n, StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                dropped++;
+                continue;
+            }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByTextContains";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByTextContains",
+                Name = t.Length == 0 ? src.Kind.ToString() : t,
+                Value = "keep",
+                Unit = "",
+                EntityId = clone.Id,
+                NumericValue = 1
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter text contains „{n}”: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult ScaleFromOrigin(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double scale)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double s = Math.Abs(scale) < 1e-12 ? 1 : scale;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v => new MapVertex(v.X * s, v.Y * s)).ToList();
+            clone.Attributes["analysis"] = "ScaleFromOrigin";
+            clone.Attributes["scale"] = s.ToString("F6", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ScaleFromOrigin",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = s.ToString("F3", Inv),
+                Unit = "×",
+                EntityId = clone.Id,
+                NumericValue = s
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Scale from origin: brak obiektów na „{sourceName}”."
+                : $"Scale from origin ×{s:F3}: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult SegmentCountLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            int segs = DrawingGeometry.EnumerateSegments(src).Count();
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            var label = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Text,
+                Vertices = [new MapVertex(cx, cy)],
+                Text = segs.ToString(Inv),
+                ObjectCode = "SEG_N",
+                Attributes =
+                {
+                    ["analysis"] = "SegmentCountLabels",
+                    ["segs"] = segs.ToString(Inv)
+                }
+            };
+            entities.Add(label);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "SegmentCountLabels",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = segs.ToString(Inv),
+                Unit = "seg",
+                EntityId = label.Id,
+                NumericValue = segs
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Segment count labels: brak obiektów na „{sourceName}”."
+                : $"Segment count labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

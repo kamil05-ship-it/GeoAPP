@@ -1455,4 +1455,21 @@ DrawingLayer onExKindOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExKin
 var onExKind = OvernightQgisService.ExcludeByEntityKind(onDoc, onKindSrc.Id, onExKindOut.Id, "Point");
 Assert(onExKind.Entities.Count == 1, "exclude by kind");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–W)");
+// Fala X
+DrawingLayer onTriOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnTri", GeoprocessingOp.Buffer);
+var onTri = OvernightQgisService.TriangleMarkers(onDoc, onSketch.Id, onTriOut.Id, 1);
+Assert(onTri.Entities.Count >= 1, "triangle markers");
+
+DrawingLayer onTxtOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnTxt", GeoprocessingOp.Buffer);
+var onTxt = OvernightQgisService.FilterByTextContains(onDoc, onKindSrc.Id, onTxtOut.Id, "poly");
+Assert(onTxt.Entities.Count == 1, "filter text contains");
+
+DrawingLayer onSc0Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSc0", GeoprocessingOp.Union);
+var onSc0 = OvernightQgisService.ScaleFromOrigin(onDoc, onSketch.Id, onSc0Out.Id, 1.1);
+Assert(onSc0.Entities.Count >= 1, "scale from origin");
+
+DrawingLayer onSegNOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSegN", GeoprocessingOp.Buffer);
+var onSegN = OvernightQgisService.SegmentCountLabels(onDoc, onSketch.Id, onSegNOut.Id);
+Assert(onSegN.Entities.Count >= 1, "segment count labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–X)");

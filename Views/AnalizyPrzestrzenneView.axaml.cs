@@ -295,6 +295,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void OnClamp_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightClampCoords();
     private void OnBDiagL_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightBboxDiagonals();
     private void OnExKind_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightExcludeByKind();
+    private void OnTri_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightTriangleMarkers();
+    private void OnTxtHas_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterTextContains();
+    private void OnSc0_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightScaleFromOrigin();
+    private void OnSegN_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightSegmentCountLabels();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

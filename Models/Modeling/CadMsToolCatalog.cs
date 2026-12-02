@@ -132,7 +132,12 @@ public enum CadMsToolId
     PlanterRingLite = 101,
     FlagPoleLite = 102,
     SolidInsetFootprint = 103,
-    SolidsRenamePrefix = 104
+    SolidsRenamePrefix = 104,
+    // Fala X
+    MailboxLite = 105,
+    FencePanelLite = 106,
+    SolidRaiseBottom = 107,
+    SolidsPurgeByKind = 108
 }
 
 public static class CadMsToolCatalog
@@ -244,7 +249,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.PlanterRingLite, "Planter ring", "Civil/Landscape", "pierścień donicy lite"),
         new(CadMsToolId.FlagPoleLite, "Flag pole", "Civil/MS", "maszt flagowy lite"),
         new(CadMsToolId.SolidInsetFootprint, "Inset footprint", "AutoCAD", "wcięcie footprintu bryły"),
-        new(CadMsToolId.SolidsRenamePrefix, "Rename prefix", "ACAD/Revit", "prefiks nazw brył")
+        new(CadMsToolId.SolidsRenamePrefix, "Rename prefix", "ACAD/Revit", "prefiks nazw brył"),
+        new(CadMsToolId.MailboxLite, "Mailbox", "Civil/Revit", "skrzynka pocztowa lite"),
+        new(CadMsToolId.FencePanelLite, "Fence panel", "Civil/MS", "panel ogrodzeniowy lite"),
+        new(CadMsToolId.SolidRaiseBottom, "Raise bottom", "AutoCAD", "podnieś BottomZ bryły"),
+        new(CadMsToolId.SolidsPurgeByKind, "Purge by kind", "ACAD/Revit", "usuń bryły wg kind")
     ];
 
     public static int Count => All.Count;

@@ -139,6 +139,10 @@ public static class CadMsToolkit
             CadMsToolId.FlagPoleLite => FlagPoleLite(cad),
             CadMsToolId.SolidInsetFootprint => SolidInsetFootprint(cad),
             CadMsToolId.SolidsRenamePrefix => SolidsRenamePrefix(cad),
+            CadMsToolId.MailboxLite => MailboxLite(cad),
+            CadMsToolId.FencePanelLite => FencePanelLite(cad),
+            CadMsToolId.SolidRaiseBottom => SolidRaiseBottom(cad),
+            CadMsToolId.SolidsPurgeByKind => SolidsPurgeByKind(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -2616,6 +2620,74 @@ public static class CadMsToolkit
         }
 
         return Ok(CadMsToolId.SolidsRenamePrefix, $"Rename prefix „{prefix}”: {n}/{cad.Solids.Count} brył.");
+    }
+
+    private static ToolResult MailboxLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(0.35, 0), new(0.35, 0.25), new(0, 0.25) };
+        const double h = 1.1;
+        var box = new ExtraCadSolid
+        {
+            Name = "Mailbox",
+            Kind = "mailbox",
+            Footprint = fp,
+            BottomZ = 100.9,
+            TopZ = 100.9 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "MailboxLite" }
+        };
+        cad.Solids.Add(box);
+        return Ok(CadMsToolId.MailboxLite, $"Mailbox: V≈{box.VolumeM3:F3} m³.", box);
+    }
+
+    private static ToolResult FencePanelLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(2.5, 0), new(2.5, 0.05), new(0, 0.05) };
+        const double h = 1.8;
+        var panel = new ExtraCadSolid
+        {
+            Name = "FencePanel",
+            Kind = "fence_panel",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "FencePanelLite" }
+        };
+        cad.Solids.Add(panel);
+        return Ok(CadMsToolId.FencePanelLite, $"Fence panel: V≈{panel.VolumeM3:F3} m³.", panel);
+    }
+
+    private static ToolResult SolidRaiseBottom(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double dz = 0.5;
+        src.BottomZ += dz;
+        src.TopZ += dz;
+        src.Attributes["cadms"] = "SolidRaiseBottom";
+        src.Attributes["dz"] = dz.ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidRaiseBottom, $"Raise bottom +{dz:F2} m: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsPurgeByKind(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        // purge demo kinds that look empty/temp — remove solids with kind containing "aabb" or "tmp"
+        int before = cad.Solids.Count;
+        cad.Solids = cad.Solids
+            .Where(s =>
+            {
+                string k = s.Kind ?? "";
+                return k.IndexOf("aabb", StringComparison.OrdinalIgnoreCase) < 0
+                       && k.IndexOf("tmp", StringComparison.OrdinalIgnoreCase) < 0;
+            })
+            .ToList();
+        int removed = before - cad.Solids.Count;
+        return Ok(CadMsToolId.SolidsPurgeByKind,
+            $"Purge by kind (aabb/tmp): −{removed}, left={cad.Solids.Count}.");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

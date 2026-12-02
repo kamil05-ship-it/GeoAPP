@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.47:
+• Analizy overnight Fala X: Triangle markers, Filter text contains, Scale from origin, Segment count labels
+• Modelowanie CAD/MS Fala X (+4 → 108): Mailbox, Fence panel, Raise bottom, Purge by kind
+• UI Analizy: Tri · Txt · Sc0 · SegN + Tri½/×0/Txt; Smoke MS 108
+• Smoke: AnalysisSmoke OVERNIGHT A–X; ModelingSmoke CAD/MS 108/108
+
 Nowości w wersji 0.7.46:
 • Analizy overnight Fala W: Circle buffers, Clamp coords, BBox diagonals, Exclude by kind
 • Modelowanie CAD/MS Fala W (+4 → 104): Planter ring, Flag pole, Inset footprint, Rename prefix
