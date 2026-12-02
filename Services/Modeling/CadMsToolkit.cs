@@ -175,6 +175,10 @@ public static class CadMsToolkit
             CadMsToolId.BusStopPadLite => BusStopPadLite(cad),
             CadMsToolId.SolidRotateFootprint45 => SolidRotateFootprint45(cad),
             CadMsToolId.SolidsMinVolumeNote => SolidsMinVolumeNote(cad),
+            CadMsToolId.BikeShelterLite => BikeShelterLite(cad),
+            CadMsToolId.SmokingShelterLite => SmokingShelterLite(cad),
+            CadMsToolId.SolidShearFootprintX => SolidShearFootprintX(cad),
+            CadMsToolId.SolidsCountNote => SolidsCountNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -3251,6 +3255,66 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[MinV] {name}={v:F3} m³ (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsMinVolumeNote,
             $"Min volume: „{name}” V={v:F3} m³ ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult BikeShelterLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(4.0, 0), new(4.0, 2.0), new(0, 2.0) };
+        const double h = 2.2;
+        var shelter = new ExtraCadSolid
+        {
+            Name = "BikeShelter",
+            Kind = "bike_shelter",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "BikeShelterLite" }
+        };
+        cad.Solids.Add(shelter);
+        return Ok(CadMsToolId.BikeShelterLite, $"Bike shelter: V≈{shelter.VolumeM3:F3} m³.", shelter);
+    }
+
+    private static ToolResult SmokingShelterLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(2.5, 0), new(2.5, 1.5), new(0, 1.5) };
+        const double h = 2.3;
+        var shelter = new ExtraCadSolid
+        {
+            Name = "SmokingShelter",
+            Kind = "smoking_shelter",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "SmokingShelterLite" }
+        };
+        cad.Solids.Add(shelter);
+        return Ok(CadMsToolId.SmokingShelterLite, $"Smoking shelter: V≈{shelter.VolumeM3:F3} m³.", shelter);
+    }
+
+    private static ToolResult SolidShearFootprintX(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double k = 0.15;
+        double cy = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.Y);
+        src.Footprint = src.Footprint.Select(v => new MapVertex(v.X + k * (v.Y - cy), v.Y)).ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidShearFootprintX";
+        src.Attributes["k"] = k.ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidShearFootprintX, $"Shear FP X k={k:F2}: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsCountNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        int n = cad.Solids.Count;
+        cad.Notes = (cad.Notes ?? "") + $"\n[SolidsN] n={n}";
+        return Ok(CadMsToolId.SolidsCountNote, $"Solids count: n={n}.");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

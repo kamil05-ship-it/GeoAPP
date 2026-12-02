@@ -1611,4 +1611,21 @@ DrawingLayer onCDistOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCDist"
 var onCDist = OvernightQgisService.CentroidDistanceLabels(onDoc, onSketch.Id, onCDistOut.Id);
 Assert(onCDist.Entities.Count >= 1, "centroid distance labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AF)");
+// Fala AG
+DrawingLayer onFilCOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnFilC", GeoprocessingOp.Buffer);
+var onFilC = OvernightQgisService.CornerFilletChords(onDoc, onSketch.Id, onFilCOut.Id, 0.5);
+Assert(onFilC.Entities.Count >= 1, "fillet chords");
+
+DrawingLayer onEvenOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnEven", GeoprocessingOp.Buffer);
+var onEven = OvernightQgisService.FilterByEvenVertexCount(onDoc, onSketch.Id, onEvenOut.Id);
+Assert(onEven.Entities.Count >= 1, "filter even vertices");
+
+DrawingLayer onYeqXOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnYeqX", GeoprocessingOp.Union);
+var onYeqX = OvernightQgisService.ReflectAboutYEqualsX(onDoc, onSketch.Id, onYeqXOut.Id);
+Assert(onYeqX.Entities.Count >= 1, "reflect y=x");
+
+DrawingLayer onBbAOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbA", GeoprocessingOp.Buffer);
+var onBbA = OvernightQgisService.BoundingBoxAreaLabels(onDoc, onSketch.Id, onBbAOut.Id);
+Assert(onBbA.Entities.Count >= 1, "bbox area labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AG)");

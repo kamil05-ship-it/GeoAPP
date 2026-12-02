@@ -177,7 +177,12 @@ public enum CadMsToolId
     SolarCanopyLite = 137,
     BusStopPadLite = 138,
     SolidRotateFootprint45 = 139,
-    SolidsMinVolumeNote = 140
+    SolidsMinVolumeNote = 140,
+    // Fala AG
+    BikeShelterLite = 141,
+    SmokingShelterLite = 142,
+    SolidShearFootprintX = 143,
+    SolidsCountNote = 144
 }
 
 public static class CadMsToolCatalog
@@ -325,7 +330,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.SolarCanopyLite, "Solar canopy", "Revit/Civil", "wiata fotowoltaiczna lite"),
         new(CadMsToolId.BusStopPadLite, "Bus stop pad", "Civil/MS", "peron przystankowy lite"),
         new(CadMsToolId.SolidRotateFootprint45, "Rotate FP 45°", "AutoCAD", "obrót footprintu 45° wokół centroidu"),
-        new(CadMsToolId.SolidsMinVolumeNote, "Min volume note", "ACAD/Revit", "min V → Notes")
+        new(CadMsToolId.SolidsMinVolumeNote, "Min volume note", "ACAD/Revit", "min V → Notes"),
+        new(CadMsToolId.BikeShelterLite, "Bike shelter", "Civil/Revit", "wiata rowerowa lite"),
+        new(CadMsToolId.SmokingShelterLite, "Smoking shelter", "Civil/Revit", "palarnia / smoking shelter lite"),
+        new(CadMsToolId.SolidShearFootprintX, "Shear FP X", "AutoCAD", "ścinanie footprintu w X"),
+        new(CadMsToolId.SolidsCountNote, "Solids count note", "ACAD/Revit", "liczba brył → Notes")
     ];
 
     public static int Count => All.Count;

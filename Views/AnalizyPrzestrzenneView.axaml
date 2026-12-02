@@ -1664,6 +1664,34 @@
                                         <TextBlock Text="CDist" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnFilC_Click" ToolTip.Tip="Cięciwy fillet przy narożnikach">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⌐" FontSize="14" HorizontalAlignment="Center" Foreground="#F48FB1"/>
+                                        <TextBlock Text="FilC" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnEvenV_Click" ToolTip.Tip="Filtr parzystej liczby wierzchołków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="V=2k" FontSize="11" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="EvenV" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnYeqX_Click" ToolTip.Tip="Odbicie względem y=x (X↔Y)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="X↔Y" FontSize="12" HorizontalAlignment="Center" Foreground="#C5E1A5"/>
+                                        <TextBlock Text="Y=X" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBbA_Click" ToolTip.Tip="Etykiety powierzchni bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="□A" FontSize="14" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="BbA" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1916,10 +1944,13 @@
                                         <TextBlock Text="Sc0u" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <NumericUpDown Width="56" Minimum="-100" Maximum="100" Increment="0.1"
                                                        FormatString="0.##" Value="{Binding ScaleAboutOriginK}"/>
+                                        <TextBlock Text="FilC" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e4" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding FilletChordCutM}"/>
                                     </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AF" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AG" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

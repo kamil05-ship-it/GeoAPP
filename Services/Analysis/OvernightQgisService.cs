@@ -6513,6 +6513,160 @@ public static class OvernightQgisService
                 : $"Centroid distance labels: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala AG: 134–137 ───────────────────────────────────────────────────
+
+    public static ToolboxResult CornerFilletChords(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double cutDistM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double cut = Math.Max(0.01, cutDistM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 3))
+        {
+            for (int i = 1; i + 1 < src.Vertices.Count; i++)
+            {
+                MapVertex a = src.Vertices[i - 1], b = src.Vertices[i], c = src.Vertices[i + 1];
+                double dx1 = a.X - b.X, dy1 = a.Y - b.Y;
+                double dx2 = c.X - b.X, dy2 = c.Y - b.Y;
+                double l1 = Math.Sqrt(dx1 * dx1 + dy1 * dy1);
+                double l2 = Math.Sqrt(dx2 * dx2 + dy2 * dy2);
+                if (l1 < 1e-12 || l2 < 1e-12) continue;
+                double t1 = Math.Min(cut, l1 * 0.45);
+                double t2 = Math.Min(cut, l2 * 0.45);
+                var p1 = new MapVertex(b.X + dx1 / l1 * t1, b.Y + dy1 / l1 * t1);
+                var p2 = new MapVertex(b.X + dx2 / l2 * t2, b.Y + dy2 / l2 * t2);
+                var chord = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Line,
+                    Vertices = [p1, p2],
+                    Text = src.Text ?? src.Kind.ToString(),
+                    ObjectCode = "FILLET",
+                    Attributes = { ["analysis"] = "CornerFilletChords", ["vi"] = i.ToString(Inv) }
+                };
+                entities.Add(chord);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "CornerFilletChords",
+                    Name = $"{chord.Text}@{i}",
+                    Value = cut.ToString("F3", Inv),
+                    Unit = "m",
+                    EntityId = chord.Id,
+                    NumericValue = cut
+                });
+            }
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Fillet chords: brak kątów na „{sourceName}”."
+                : $"Fillet chords: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByEvenVertexCount(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if ((src.Vertices.Count & 1) != 0) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByEvenVertexCount";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByEvenVertexCount",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = src.Vertices.Count.ToString(Inv),
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = src.Vertices.Count
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter even vertices: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult ReflectAboutYEqualsX(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v => new MapVertex(v.Y, v.X)).ToList();
+            clone.Attributes["analysis"] = "ReflectAboutYEqualsX";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ReflectAboutYEqualsX",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = clone.Vertices.Count.ToString(Inv),
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = clone.Vertices.Count
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Reflect y=x: brak obiektów na „{sourceName}”."
+                : $"Reflect about y=x: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult BoundingBoxAreaLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double minX = src.Vertices.Min(v => v.X), maxX = src.Vertices.Max(v => v.X);
+            double minY = src.Vertices.Min(v => v.Y), maxY = src.Vertices.Max(v => v.Y);
+            double area = Math.Abs((maxX - minX) * (maxY - minY));
+            var label = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex((minX + maxX) * 0.5, (minY + maxY) * 0.5)],
+                Text = $"A={area:F1}",
+                ObjectCode = "BBAREA",
+                Attributes =
+                {
+                    ["analysis"] = "BoundingBoxAreaLabels",
+                    ["area_m2"] = area.ToString("F3", Inv)
+                }
+            };
+            entities.Add(label);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "BoundingBoxAreaLabels",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = area.ToString("F3", Inv),
+                Unit = "m²",
+                EntityId = label.Id,
+                NumericValue = area
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"BBox area labels: brak obiektów na „{sourceName}”."
+                : $"BBox area labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

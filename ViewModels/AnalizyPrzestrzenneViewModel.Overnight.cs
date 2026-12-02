@@ -492,6 +492,13 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _scaleAboutOriginK, value);
     }
 
+    private double _filletChordCutM = 0.5;
+    public double FilletChordCutM
+    {
+        get => _filletChordCutM;
+        set => SetProperty(ref _filletChordCutM, Math.Max(0.01, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -2356,6 +2363,59 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Centroid distance: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilletChords()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (fillet chords)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "FilletC", GeoprocessingOp.Buffer);
+            result.Name = "Fillet chords";
+            var r = OvernightQgisService.CornerFilletChords(
+                Document, InputLayer.Id, result.Id, FilletChordCutM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Fillet chords: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterEvenVertices()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (even vertices)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "EvenVt", GeoprocessingOp.Buffer);
+            result.Name = "Even vertex count";
+            var r = OvernightQgisService.FilterByEvenVertexCount(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter even vertices: {ex.Message}"; }
+    }
+
+    public void RunOvernightReflectYeqX()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (reflect y=x)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "YeqX", GeoprocessingOp.Union);
+            result.Name = "Reflect y=x";
+            var r = OvernightQgisService.ReflectAboutYEqualsX(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Reflect y=x: {ex.Message}"; }
+    }
+
+    public void RunOvernightBboxAreaLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (bbox area)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "BbArea", GeoprocessingOp.Buffer);
+            result.Name = "BBox area labels";
+            var r = OvernightQgisService.BoundingBoxAreaLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"BBox area labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>
