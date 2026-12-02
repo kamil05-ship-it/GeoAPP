@@ -1584,5 +1584,331 @@ public partial class ObliczeniaViewModel
         RedHorizontal = RedAtRef = RedAtm = RedFinal = RedProtocol = "";
         RedStatus = LocalizationService.Translate(msg);
     }
+
+    // ── Wcięcie przestrzenne ─────────────────────────────────────────────────
+    private static readonly string[] WcieciePrzestrzenneModeKeys = ["Wcięcie (punkt)", "Stanowisko 3D"];
+    public IReadOnlyList<string> WcieciePrzestrzenneModeOptions =>
+        WcieciePrzestrzenneModeKeys.Select(LocalizationService.Translate).ToArray();
+    private string _selectedWcieciePrzestrzenneMode = WcieciePrzestrzenneModeKeys[0];
+    public string SelectedWcieciePrzestrzenneMode
+    {
+        get => LocalizationService.Translate(_selectedWcieciePrzestrzenneMode);
+        set
+        {
+            string key = WcieciePrzestrzenneModeKeys.FirstOrDefault(m =>
+                m == value || LocalizationService.Translate(m) == value) ?? WcieciePrzestrzenneModeKeys[0];
+            SetProperty(ref _selectedWcieciePrzestrzenneMode, key);
+        }
+    }
+
+    public ObservableCollection<SpatialIntersectionObsRow> SpatialIntersectionObservations { get; } = [];
+    public ObservableCollection<string> SpatialIntersectionResidualLines { get; } = [];
+
+    private string _wpResultNumber = ""; public string WpResultNumber { get => _wpResultNumber; set => SetProperty(ref _wpResultNumber, value); }
+    private string _wpResultCode = "WP"; public string WpResultCode { get => _wpResultCode; set => SetProperty(ref _wpResultCode, value); }
+    private string _wpResultX = ""; public string WpResultX { get => _wpResultX; private set => SetProperty(ref _wpResultX, value); }
+    private string _wpResultY = ""; public string WpResultY { get => _wpResultY; private set => SetProperty(ref _wpResultY, value); }
+    private string _wpResultH = ""; public string WpResultH { get => _wpResultH; private set => SetProperty(ref _wpResultH, value); }
+    private string _wpSigma0 = ""; public string WpSigma0 { get => _wpSigma0; private set => SetProperty(ref _wpSigma0, value); }
+    private string _wpOrientation = ""; public string WpOrientation { get => _wpOrientation; private set => SetProperty(ref _wpOrientation, value); }
+    private string _wpPrecision = ""; public string WpPrecision { get => _wpPrecision; private set => SetProperty(ref _wpPrecision, value); }
+    private string _wpProtocol = ""; public string WpProtocol { get => _wpProtocol; private set => SetProperty(ref _wpProtocol, value); }
+    private string _wpStatus = ""; public string WpStatus { get => _wpStatus; private set => SetProperty(ref _wpStatus, value); }
+    private bool _canSaveWp; public bool CanSaveWp { get => _canSaveWp; private set => SetProperty(ref _canSaveWp, value); }
+    private SpatialIntersectionCalculator.Result? _lastWpResult;
+
+    private void OnWcieciePrzestrzenneOpened()
+    {
+        if (SpatialIntersectionObservations.Count == 0)
+        {
+            AddSpatialIntersectionObservation();
+            AddSpatialIntersectionObservation();
+        }
+        if (string.IsNullOrWhiteSpace(WpResultNumber))
+            WpResultNumber = GetNextAvailablePointNumber();
+        OnPropertyChanged(nameof(CalcPointChoices));
+        OnPropertyChanged(nameof(WcieciePrzestrzenneModeOptions));
+        WpStatus = LocalizationService.Translate(
+            "Podaj punkty znane + kierunek (azymut / limbus), zenit i/lub odległość skośną. Tryb: wcięcie lub stanowisko 3D.");
+    }
+
+    public void AddSpatialIntersectionObservation()
+    {
+        SpatialIntersectionObservations.Add(new SpatialIntersectionObsRow
+        {
+            SigmaDir = UseGons ? "0.3" : "0.005",
+            SigmaZenith = UseGons ? "0.3" : "0.005",
+            SigmaSlope = "0.005",
+            InstrumentHeight = "1.5",
+            TargetHeight = "0"
+        });
+    }
+
+    public void RemoveSpatialIntersectionObservation(SpatialIntersectionObsRow row) =>
+        SpatialIntersectionObservations.Remove(row);
+
+    public void FillSpatialIntersectionObsFromPoint(SpatialIntersectionObsRow row)
+    {
+        ApplyPointXYH(row.PointNumber, (x, y, h) =>
+        {
+            row.X = x;
+            row.Y = y;
+            if (!string.IsNullOrEmpty(h)) row.H = h;
+            if (string.IsNullOrWhiteSpace(row.Name) && !string.IsNullOrWhiteSpace(row.PointNumber))
+                row.Name = row.PointNumber!;
+        });
+    }
+
+    public void FillAllSpatialIntersectionObsFromPoints()
+    {
+        foreach (SpatialIntersectionObsRow row in SpatialIntersectionObservations)
+            FillSpatialIntersectionObsFromPoint(row);
+        WpStatus = LocalizationService.Translate("Uzupełniono X/Y/H z numerów punktów projektu.");
+    }
+
+    public void RunWcieciePrzestrzenne()
+    {
+        try
+        {
+            var mode = _selectedWcieciePrzestrzenneMode == WcieciePrzestrzenneModeKeys[1]
+                ? SpatialIntersectionCalculator.Mode.FreeStation3D
+                : SpatialIntersectionCalculator.Mode.Intersection;
+
+            var controls = new List<SpatialIntersectionCalculator.ControlPoint3D>();
+            var observations = new List<SpatialIntersectionCalculator.SpatialObservation>();
+            var nameSet = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (SpatialIntersectionObsRow row in SpatialIntersectionObservations)
+            {
+                if (!string.IsNullOrWhiteSpace(row.PointNumber) &&
+                    (string.IsNullOrWhiteSpace(row.X) || string.IsNullOrWhiteSpace(row.Y) || string.IsNullOrWhiteSpace(row.H)))
+                    FillSpatialIntersectionObsFromPoint(row);
+
+                string name = string.IsNullOrWhiteSpace(row.Name)
+                    ? row.PointNumber?.Trim() ?? ""
+                    : row.Name.Trim();
+                if (string.IsNullOrWhiteSpace(name))
+                    continue;
+
+                if (!TryReadCoordinate(row.X, out double x) ||
+                    !TryReadCoordinate(row.Y, out double y) ||
+                    !TryReadCoordinate(row.H, out double h))
+                    throw new FormatException($"Punkt „{name}”: podaj X/Y/H.");
+
+                bool hasDir = TryReadCoordinate(row.Direction, out double dirVal);
+                bool hasZen = TryReadCoordinate(row.Zenith, out double zenVal);
+                bool hasSlope = TryReadCoordinate(row.Slope, out double slopeVal);
+                if (!hasDir && !hasZen && !hasSlope)
+                    continue;
+
+                if (!TryReadCoordinate(row.InstrumentHeight, out double ih)) ih = 0;
+                if (!TryReadCoordinate(row.TargetHeight, out double th)) th = 0;
+
+                double defAng = UseGons
+                    ? IntersectionCalculator.ToRadians(0.3, true)
+                    : IntersectionCalculator.ToRadians(0.005, false);
+                double sigmaDir = TryReadCoordinate(row.SigmaDir, out double sd)
+                    ? IntersectionCalculator.ToRadians(sd, UseGons) : defAng;
+                double sigmaZen = TryReadCoordinate(row.SigmaZenith, out double sz)
+                    ? IntersectionCalculator.ToRadians(sz, UseGons) : defAng;
+                double sigmaSlope = TryReadCoordinate(row.SigmaSlope, out double ss) ? ss : 0.005;
+
+                if (nameSet.Add(name))
+                    controls.Add(new SpatialIntersectionCalculator.ControlPoint3D(name, x, y, h));
+
+                observations.Add(new SpatialIntersectionCalculator.SpatialObservation(
+                    name,
+                    hasDir ? IntersectionCalculator.ToRadians(dirVal, UseGons) : null,
+                    hasZen ? IntersectionCalculator.ToRadians(zenVal, UseGons) : null,
+                    hasSlope ? slopeVal : null,
+                    ih, th, sigmaDir, sigmaZen, sigmaSlope));
+            }
+
+            _lastWpResult = SpatialIntersectionCalculator.Adjust(mode, controls, observations);
+            var r = _lastWpResult.Value;
+            WpResultX = Fmt(r.X);
+            WpResultY = Fmt(r.Y);
+            WpResultH = Fmt(r.H);
+            WpSigma0 = Fmt(r.Sigma0);
+            WpOrientation = r.OrientationRadians is double oz
+                ? Fmt(oz * (UseGons ? 200.0 / Math.PI : 180.0 / Math.PI))
+                : "";
+            WpPrecision = $"mX={r.Mx:F4} mY={r.My:F4} mH={r.Mh:F4} mP={r.Mp:F4}";
+            WpProtocol = r.Protocol;
+            SpatialIntersectionResidualLines.Clear();
+            foreach (var res in r.Residuals)
+            {
+                string v = res.Kind == SpatialIntersectionCalculator.ObservationKind.SlopeDistance
+                    ? $"v={res.Correction:F4} m"
+                    : $"v={res.Correction * (UseGons ? 200.0 / Math.PI : 180.0 / Math.PI):F4}";
+                SpatialIntersectionResidualLines.Add($"{res.Kind} → {res.ControlName}: {v}");
+            }
+            CanSaveWp = true;
+            WpStatus = r.Summary;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
+        {
+            _lastWpResult = null;
+            CanSaveWp = false;
+            WpResultX = WpResultY = WpResultH = WpSigma0 = WpOrientation = WpPrecision = WpProtocol = "";
+            SpatialIntersectionResidualLines.Clear();
+            WpStatus = ex.Message;
+        }
+    }
+
+    public void SaveWcieciePrzestrzenneResult()
+    {
+        if (!CanSaveWp || _lastWpResult is null)
+        {
+            WpStatus = LocalizationService.Translate("Brak poprawnego wyniku.");
+            return;
+        }
+
+        var r = _lastWpResult.Value;
+        if (!TryAddResultPoint(WpResultNumber, Fmt(r.X), Fmt(r.Y), Fmt(r.H), WpResultCode,
+                "Wcięcie przestrzenne", r.Summary))
+        {
+            WpStatus = LocalizationService.Translate("Nie udało się zapisać punktu (numer zajęty lub błąd).");
+            return;
+        }
+
+        WpStatus = LocalizationService.Translate("Zapisano punkt: ") + WpResultNumber;
+        CloseWcieciePrzestrzenneWindow();
+    }
+
+    // ── Fotogrametryczne wcięcie przestrzenne ────────────────────────────────
+    public ObservableCollection<PhotoSpaceRayRow> PhotoSpaceRays { get; } = [];
+    public ObservableCollection<string> PhotoSpaceResidualLines { get; } = [];
+
+    private string _fpResultNumber = ""; public string FpResultNumber { get => _fpResultNumber; set => SetProperty(ref _fpResultNumber, value); }
+    private string _fpResultCode = "FP"; public string FpResultCode { get => _fpResultCode; set => SetProperty(ref _fpResultCode, value); }
+    private string _fpResultX = ""; public string FpResultX { get => _fpResultX; private set => SetProperty(ref _fpResultX, value); }
+    private string _fpResultY = ""; public string FpResultY { get => _fpResultY; private set => SetProperty(ref _fpResultY, value); }
+    private string _fpResultZ = ""; public string FpResultZ { get => _fpResultZ; private set => SetProperty(ref _fpResultZ, value); }
+    private string _fpSigma0 = ""; public string FpSigma0 { get => _fpSigma0; private set => SetProperty(ref _fpSigma0, value); }
+    private string _fpRms = ""; public string FpRms { get => _fpRms; private set => SetProperty(ref _fpRms, value); }
+    private string _fpPrecision = ""; public string FpPrecision { get => _fpPrecision; private set => SetProperty(ref _fpPrecision, value); }
+    private string _fpProtocol = ""; public string FpProtocol { get => _fpProtocol; private set => SetProperty(ref _fpProtocol, value); }
+    private string _fpStatus = ""; public string FpStatus { get => _fpStatus; private set => SetProperty(ref _fpStatus, value); }
+    private bool _canSaveFp; public bool CanSaveFp { get => _canSaveFp; private set => SetProperty(ref _canSaveFp, value); }
+    private PhotogrammetricSpaceIntersectionCalculator.Result? _lastFpResult;
+
+    private void OnFotoWcieciePrzestrzenneOpened()
+    {
+        if (PhotoSpaceRays.Count == 0)
+        {
+            AddPhotoSpaceRay();
+            AddPhotoSpaceRay();
+        }
+        if (string.IsNullOrWhiteSpace(FpResultNumber))
+            FpResultNumber = GetNextAvailablePointNumber();
+        FpStatus = LocalizationService.Translate(
+            "Podaj ≥2 wiązki: środek kamery (X,Y,Z), ωφκ, f, punkt główny, współrzędne obrazu. Opcjonalnie K1–K3, P1–P2.");
+    }
+
+    public void AddPhotoSpaceRay()
+    {
+        PhotoSpaceRays.Add(new PhotoSpaceRayRow
+        {
+            Name = $"img{PhotoSpaceRays.Count + 1}",
+            Omega = "0",
+            Phi = "0",
+            Kappa = "0",
+            PrincipalX = "0",
+            PrincipalY = "0",
+            Weight = "1"
+        });
+    }
+
+    public void RemovePhotoSpaceRay(PhotoSpaceRayRow row) => PhotoSpaceRays.Remove(row);
+
+    public void RunFotoWcieciePrzestrzenne()
+    {
+        try
+        {
+            var rays = new List<PhotogrammetricSpaceIntersectionCalculator.ImageRay>();
+            foreach (PhotoSpaceRayRow row in PhotoSpaceRays)
+            {
+                if (string.IsNullOrWhiteSpace(row.Name)) continue;
+                if (!TryReadCoordinate(row.CameraX, out double cx) ||
+                    !TryReadCoordinate(row.CameraY, out double cy) ||
+                    !TryReadCoordinate(row.CameraZ, out double cz) ||
+                    !TryReadCoordinate(row.Focal, out double f) ||
+                    !TryReadCoordinate(row.ImageX, out double ix) ||
+                    !TryReadCoordinate(row.ImageY, out double iy))
+                    continue;
+
+                if (!TryReadCoordinate(row.Omega, out double om)) om = 0;
+                if (!TryReadCoordinate(row.Phi, out double ph)) ph = 0;
+                if (!TryReadCoordinate(row.Kappa, out double ka)) ka = 0;
+                if (!TryReadCoordinate(row.PrincipalX, out double px)) px = 0;
+                if (!TryReadCoordinate(row.PrincipalY, out double py)) py = 0;
+                if (!TryReadCoordinate(row.Weight, out double w) || !(w > 0)) w = 1;
+
+                PhotogrammetricSpaceIntersectionCalculator.Distortion? dist = null;
+                double k1 = 0, k2 = 0, k3 = 0, p1 = 0, p2 = 0;
+                bool hasDist = false;
+                if (TryReadCoordinate(row.K1, out k1)) hasDist = true;
+                if (TryReadCoordinate(row.K2, out k2)) hasDist = true;
+                if (TryReadCoordinate(row.K3, out k3)) hasDist = true;
+                if (TryReadCoordinate(row.P1, out p1)) hasDist = true;
+                if (TryReadCoordinate(row.P2, out p2)) hasDist = true;
+                if (hasDist)
+                    dist = new PhotogrammetricSpaceIntersectionCalculator.Distortion(k1, k2, k3, p1, p2);
+
+                rays.Add(new PhotogrammetricSpaceIntersectionCalculator.ImageRay(
+                    row.Name.Trim(),
+                    cx, cy, cz,
+                    IntersectionCalculator.ToRadians(om, UseGons),
+                    IntersectionCalculator.ToRadians(ph, UseGons),
+                    IntersectionCalculator.ToRadians(ka, UseGons),
+                    f, px, py, ix, iy, dist, null, w));
+            }
+
+            _lastFpResult = PhotogrammetricSpaceIntersectionCalculator.Intersect(rays);
+            var r = _lastFpResult.Value;
+            FpResultX = Fmt(r.X);
+            FpResultY = Fmt(r.Y);
+            FpResultZ = Fmt(r.Z);
+            FpSigma0 = Fmt(r.Sigma0);
+            FpRms = Fmt(r.RmsPerpendicularMeters);
+            FpPrecision = $"mX={r.Mx:F4} mY={r.My:F4} mZ={r.Mz:F4} mP={r.Mp:F4}";
+            FpProtocol = r.Protocol;
+            PhotoSpaceResidualLines.Clear();
+            foreach (var res in r.Residuals)
+                PhotoSpaceResidualLines.Add($"{res.Name}: ⊥={res.PerpendicularDistanceMeters:F5} m");
+            CanSaveFp = true;
+            FpStatus = r.Summary;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
+        {
+            _lastFpResult = null;
+            CanSaveFp = false;
+            FpResultX = FpResultY = FpResultZ = FpSigma0 = FpRms = FpPrecision = FpProtocol = "";
+            PhotoSpaceResidualLines.Clear();
+            FpStatus = ex.Message;
+        }
+    }
+
+    public void SaveFotoWcieciePrzestrzenneResult()
+    {
+        if (!CanSaveFp || _lastFpResult is null)
+        {
+            FpStatus = LocalizationService.Translate("Brak poprawnego wyniku.");
+            return;
+        }
+
+        var r = _lastFpResult.Value;
+        if (!TryAddResultPoint(FpResultNumber, Fmt(r.X), Fmt(r.Y), Fmt(r.Z), FpResultCode,
+                "Fotogrametryczne wcięcie przestrzenne", r.Summary))
+        {
+            FpStatus = LocalizationService.Translate("Nie udało się zapisać punktu (numer zajęty lub błąd).");
+            return;
+        }
+
+        FpStatus = LocalizationService.Translate("Zapisano punkt: ") + FpResultNumber;
+        CloseFotoWcieciePrzestrzenneWindow();
+    }
 }
+
 

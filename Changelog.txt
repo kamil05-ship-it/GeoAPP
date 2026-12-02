@@ -1,3 +1,8 @@
+Nowości w wersji 0.7.79:
+• Obliczenia → Wcięcia: **Wcięcie przestrzenne** (3D) — punkt X/Y/H z kierunków + zenitów ± skośnych; MNW m₀/residua; tryb stanowisko 3D
+• Obliczenia → Wcięcia: **Fotogrametryczne wcięcie przestrzenne** — przecięcie ≥2 wiązek EO/IO (ωφκ, f, PP; opc. Brown–Conrady); RMS⊥ / m₀
+• CalcSmoke: syntetyczne exact + nadliczbowe z szumem dla obu modułów
+
 Nowości w wersji 0.7.78:
 • Klasyfikacja: RF z głębokimi drzewami (MaxDepth, domyślnie 6) zamiast samych stumpów — wyższa accuracy
 • Auto keepCreated: CAR TerraScan (klasa 0 tło + 19 pojazd) nie traci tła przy „Pomiń 0/1”

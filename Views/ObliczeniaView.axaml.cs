@@ -64,6 +64,8 @@ public partial class ObliczeniaView : UserControl
     private Rect _raportyRestoreBounds;
     private Rect _kontrolaKatowRestoreBounds;
     private Rect _wolneStanowiskoRestoreBounds;
+    private Rect _wcieciePrzestrzenneRestoreBounds;
+    private Rect _fotoWcieciePrzestrzenneRestoreBounds;
     private Rect _redukcjeRestoreBounds;
 
     public ObliczeniaView()
@@ -1552,6 +1554,89 @@ public partial class ObliczeniaView : UserControl
 
     private void SaveWolneStanowisko_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
         ViewModel?.SaveWolneStanowiskoResult();
+
+    private void OpenWcieciePrzestrzenne_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenWcieciePrzestrzenneWindow();
+
+    private void CloseWcieciePrzestrzenne_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseWcieciePrzestrzenneWindow();
+
+    private void MinimizeWcieciePrzestrzenne_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeWcieciePrzestrzenneWindow();
+
+    private void RestoreWcieciePrzestrzenne_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreWcieciePrzestrzenneWindow();
+
+    private void MaximizeWcieciePrzestrzenne_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(WcieciePrzestrzenneWindow, ref _wcieciePrzestrzenneRestoreBounds,
+            ViewModel?.IsWcieciePrzestrzenneWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsWcieciePrzestrzenneWindowMaximized = value; });
+    }
+
+    private void WcieciePrzestrzenneWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(WcieciePrzestrzenneWindow, e);
+
+    private void WcieciePrzestrzenneResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(WcieciePrzestrzenneWindow, sender, e, ViewModel?.IsWcieciePrzestrzenneWindowMaximized == true);
+
+    private void AddSpatialIntersectionObs_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.AddSpatialIntersectionObservation();
+
+    private void FillSpatialIntersectionObs_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.FillAllSpatialIntersectionObsFromPoints();
+
+    private void RemoveSpatialIntersectionObs_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: SpatialIntersectionObsRow row })
+            ViewModel?.RemoveSpatialIntersectionObservation(row);
+    }
+
+    private void RunWcieciePrzestrzenne_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RunWcieciePrzestrzenne();
+
+    private void SaveWcieciePrzestrzenne_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.SaveWcieciePrzestrzenneResult();
+
+    private void OpenFotoWcieciePrzestrzenne_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenFotoWcieciePrzestrzenneWindow();
+
+    private void CloseFotoWcieciePrzestrzenne_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseFotoWcieciePrzestrzenneWindow();
+
+    private void MinimizeFotoWcieciePrzestrzenne_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeFotoWcieciePrzestrzenneWindow();
+
+    private void RestoreFotoWcieciePrzestrzenne_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreFotoWcieciePrzestrzenneWindow();
+
+    private void MaximizeFotoWcieciePrzestrzenne_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(FotoWcieciePrzestrzenneWindow, ref _fotoWcieciePrzestrzenneRestoreBounds,
+            ViewModel?.IsFotoWcieciePrzestrzenneWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsFotoWcieciePrzestrzenneWindowMaximized = value; });
+    }
+
+    private void FotoWcieciePrzestrzenneWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(FotoWcieciePrzestrzenneWindow, e);
+
+    private void FotoWcieciePrzestrzenneResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(FotoWcieciePrzestrzenneWindow, sender, e, ViewModel?.IsFotoWcieciePrzestrzenneWindowMaximized == true);
+
+    private void AddPhotoSpaceRay_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.AddPhotoSpaceRay();
+
+    private void RemovePhotoSpaceRay_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: PhotoSpaceRayRow row })
+            ViewModel?.RemovePhotoSpaceRay(row);
+    }
+
+    private void RunFotoWcieciePrzestrzenne_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RunFotoWcieciePrzestrzenne();
+
+    private void SaveFotoWcieciePrzestrzenne_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.SaveFotoWcieciePrzestrzenneResult();
 
     private void OpenRedukcje_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
         ViewModel?.OpenRedukcjeWindow();
