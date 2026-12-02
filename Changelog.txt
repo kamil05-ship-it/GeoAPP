@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.74:
+• Analizy overnight Fala AY: BBox max corner, Filter text starts with, Scale XY @centroid, Attribute key count labels
+• Modelowanie CAD/MS Fala AY (+4 → 216): Meeting room, Nurse station, Rotate FP −15°, Min FP peri note
+• UI Analizy: BbMax · StartsT · ScXY · AttrN + StartsT/ScXY; Smoke MS 216
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AY; ModelingSmoke CAD/MS 216/216
+
 Nowości w wersji 0.7.73:
 • Analizy overnight Fala AX: BBox min corner, Filter even text length, Translate ×extent, Code/kind labels
 • Modelowanie CAD/MS Fala AX (+4 → 212): Laundry room, Control booth, Rotate FP 15°, Max FP peri note

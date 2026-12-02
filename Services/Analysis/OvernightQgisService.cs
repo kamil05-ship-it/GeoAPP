@@ -9355,6 +9355,164 @@ public static class OvernightQgisService
                 : $"Code/kind labels: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala AY: 206–209 ───────────────────────────────────────────────────
+
+    public static ToolboxResult BoundingBoxMaxCornerMarkers(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double maxX = src.Vertices.Max(v => v.X), maxY = src.Vertices.Max(v => v.Y);
+            var pt = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex(maxX, maxY)],
+                Text = src.Text ?? src.Kind.ToString(),
+                ObjectCode = "BBMAX",
+                Attributes =
+                {
+                    ["analysis"] = "BoundingBoxMaxCornerMarkers",
+                    ["x"] = maxX.ToString("F3", Inv),
+                    ["y"] = maxY.ToString("F3", Inv)
+                }
+            };
+            entities.Add(pt);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "BoundingBoxMaxCornerMarkers",
+                Name = pt.Text,
+                Value = $"({maxX:F3},{maxY:F3})",
+                Unit = "m",
+                EntityId = pt.Id,
+                NumericValue = maxX
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"BBox max corner: brak obiektów na „{sourceName}”."
+                : $"BBox max corner: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByTextStartsWith(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, string prefix)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        string pfx = prefix ?? "";
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            string t = src.Text ?? "";
+            if (!t.StartsWith(pfx, StringComparison.Ordinal)) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByTextStartsWith";
+            clone.Attributes["prefix"] = pfx;
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByTextStartsWith",
+                Name = t.Length == 0 ? src.Kind.ToString() : t,
+                Value = pfx,
+                Unit = "",
+                EntityId = clone.Id,
+                NumericValue = t.Length
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter T starts „{pfx}”: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult ScaleXYAboutOwnCentroid(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double scaleX, double scaleY)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double kx = Math.Abs(scaleX) < 1e-12 ? 1 : scaleX;
+        double ky = Math.Abs(scaleY) < 1e-12 ? 1 : scaleY;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices
+                .Select(v => new MapVertex(cx + (v.X - cx) * kx, cy + (v.Y - cy) * ky))
+                .ToList();
+            clone.Attributes["analysis"] = "ScaleXYAboutOwnCentroid";
+            clone.Attributes["kx"] = kx.ToString("F4", Inv);
+            clone.Attributes["ky"] = ky.ToString("F4", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ScaleXYAboutOwnCentroid",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = $"{kx:F3}×{ky:F3}",
+                Unit = "×XY",
+                EntityId = clone.Id,
+                NumericValue = kx
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Scale XY @centroid: brak obiektów na „{sourceName}”."
+                : $"Scale XY @centroid ×{kx:F3}/×{ky:F3}: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult AttributeKeyCountLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            int n = src.Attributes?.Count ?? 0;
+            string txt = n.ToString(Inv);
+            var label = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex(cx, cy)],
+                Text = txt,
+                ObjectCode = "ATTRN_LBL",
+                Attributes =
+                {
+                    ["analysis"] = "AttributeKeyCountLabels",
+                    ["n"] = txt
+                }
+            };
+            entities.Add(label);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "AttributeKeyCountLabels",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = txt,
+                Unit = "keys",
+                EntityId = label.Id,
+                NumericValue = n
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Attribute key count labels: brak obiektów na „{sourceName}”."
+                : $"Attribute key count labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

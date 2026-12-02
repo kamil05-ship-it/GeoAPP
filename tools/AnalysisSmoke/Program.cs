@@ -1917,4 +1917,21 @@ DrawingLayer onCodeKOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCodeK"
 var onCodeK = OvernightQgisService.ObjectCodeOrKindLabels(onDoc, onSketch.Id, onCodeKOut.Id);
 Assert(onCodeK.Entities.Count >= 1, "object code or kind labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AX)");
+// Fala AY
+DrawingLayer onBbMaxOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbMax", GeoprocessingOp.Buffer);
+var onBbMax = OvernightQgisService.BoundingBoxMaxCornerMarkers(onDoc, onSketch.Id, onBbMaxOut.Id);
+Assert(onBbMax.Entities.Count >= 1, "bbox max corner markers");
+
+DrawingLayer onStartsTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnStartsT", GeoprocessingOp.Buffer);
+var onStartsT = OvernightQgisService.FilterByTextStartsWith(onDoc, onSketch.Id, onStartsTOut.Id, "L");
+Assert(onStartsT.Entities.Count >= 1, "filter text starts with");
+
+DrawingLayer onScXYOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnScXY", GeoprocessingOp.Union);
+var onScXY = OvernightQgisService.ScaleXYAboutOwnCentroid(onDoc, onSketch.Id, onScXYOut.Id, 1.1, 0.9);
+Assert(onScXY.Entities.Count >= 1, "scale XY about own centroid");
+
+DrawingLayer onAttrNOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAttrN", GeoprocessingOp.Buffer);
+var onAttrN = OvernightQgisService.AttributeKeyCountLabels(onDoc, onSketch.Id, onAttrNOut.Id);
+Assert(onAttrN.Entities.Count >= 1, "attribute key count labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AY)");

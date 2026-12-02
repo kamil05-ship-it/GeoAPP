@@ -247,6 +247,10 @@ public static class CadMsToolkit
             CadMsToolId.ControlBoothLite => ControlBoothLite(cad),
             CadMsToolId.SolidRotateFootprint15 => SolidRotateFootprint15(cad),
             CadMsToolId.SolidsMaxFootprintPerimeterNote => SolidsMaxFootprintPerimeterNote(cad),
+            CadMsToolId.MeetingRoomLite => MeetingRoomLite(cad),
+            CadMsToolId.NurseStationLite => NurseStationLite(cad),
+            CadMsToolId.SolidRotateFootprintNeg15 => SolidRotateFootprintNeg15(cad),
+            CadMsToolId.SolidsMinFootprintPerimeterNote => SolidsMinFootprintPerimeterNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -4535,6 +4539,85 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[MaxFpP] {name}={peri:F3} m (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsMaxFootprintPerimeterNote,
             $"Max FP perimeter: „{name}” P={peri:F3} m ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult MeetingRoomLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(6.5, 0), new(6.5, 5.0), new(0, 5.0) };
+        const double h = 3.1;
+        var room = new ExtraCadSolid
+        {
+            Name = "MeetingRoom",
+            Kind = "meeting_room",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "MeetingRoomLite" }
+        };
+        cad.Solids.Add(room);
+        return Ok(CadMsToolId.MeetingRoomLite, $"Meeting room: V≈{room.VolumeM3:F3} m³.", room);
+    }
+
+    private static ToolResult NurseStationLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(4.5, 0), new(4.5, 3.5), new(0, 3.5) };
+        const double h = 2.8;
+        var station = new ExtraCadSolid
+        {
+            Name = "NurseStation",
+            Kind = "nurse_station",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "NurseStationLite" }
+        };
+        cad.Solids.Add(station);
+        return Ok(CadMsToolId.NurseStationLite, $"Nurse station: V≈{station.VolumeM3:F3} m³.", station);
+    }
+
+    private static ToolResult SolidRotateFootprintNeg15(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double deg = -15.0;
+        double rad = deg * Math.PI / 180.0;
+        double cos = Math.Cos(rad), sin = Math.Sin(rad);
+        double cx = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.X);
+        double cy = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.Y);
+        src.Footprint = src.Footprint.Select(v =>
+        {
+            double dx = v.X - cx, dy = v.Y - cy;
+            return new MapVertex(cx + dx * cos - dy * sin, cy + dx * sin + dy * cos);
+        }).ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidRotateFootprintNeg15";
+        return Ok(CadMsToolId.SolidRotateFootprintNeg15, $"Rotate FP −15°: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsMinFootprintPerimeterNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid? min = null;
+        double minP = double.PositiveInfinity;
+        foreach (ExtraCadSolid s in cad.Solids)
+        {
+            if (s.Footprint.Count < 2) continue;
+            double p = 0;
+            for (int i = 0; i + 1 < s.Footprint.Count; i++)
+                p += DrawingGeometry.Distance(s.Footprint[i], s.Footprint[i + 1]);
+            p += DrawingGeometry.Distance(s.Footprint[^1], s.Footprint[0]);
+            if (p < minP) { minP = p; min = s; }
+        }
+        string name = min?.Name ?? "?";
+        double peri = min is null ? 0 : minP;
+        cad.Notes = (cad.Notes ?? "") + $"\n[MinFpP] {name}={peri:F3} m (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsMinFootprintPerimeterNote,
+            $"Min FP perimeter: „{name}” P={peri:F3} m ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

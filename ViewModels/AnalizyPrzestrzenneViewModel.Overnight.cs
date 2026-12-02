@@ -695,6 +695,27 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _translateExtentFraction, value);
     }
 
+    private string _filterTextStartsWith = "L";
+    public string FilterTextStartsWith
+    {
+        get => _filterTextStartsWith;
+        set => SetProperty(ref _filterTextStartsWith, value ?? "");
+    }
+
+    private double _scaleXyOwnCentroidKx = 1.1;
+    public double ScaleXyOwnCentroidKx
+    {
+        get => _scaleXyOwnCentroidKx;
+        set => SetProperty(ref _scaleXyOwnCentroidKx, value);
+    }
+
+    private double _scaleXyOwnCentroidKy = 0.9;
+    public double ScaleXyOwnCentroidKy
+    {
+        get => _scaleXyOwnCentroidKy;
+        set => SetProperty(ref _scaleXyOwnCentroidKy, value);
+    }
+
     public void RunHexGrid()
     {
         try
@@ -3524,6 +3545,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Code/kind labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightBboxMaxCorner()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (bbox max)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "BbMax", GeoprocessingOp.Buffer);
+            result.Name = "BBox max corner";
+            var r = OvernightQgisService.BoundingBoxMaxCornerMarkers(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"BBox max corner: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterTextStartsWith()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (T starts…)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "StartsT", GeoprocessingOp.Buffer);
+            result.Name = $"T starts „{FilterTextStartsWith}”";
+            var r = OvernightQgisService.FilterByTextStartsWith(
+                Document, InputLayer.Id, result.Id, FilterTextStartsWith);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter text starts with: {ex.Message}"; }
+    }
+
+    public void RunOvernightScaleXyOwnCentroid()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (scale XY @μ)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ScXY", GeoprocessingOp.Union);
+            result.Name = $"Scale XY @centroid ×{ScaleXyOwnCentroidKx:F2}/×{ScaleXyOwnCentroidKy:F2}";
+            var r = OvernightQgisService.ScaleXYAboutOwnCentroid(
+                Document, InputLayer.Id, result.Id, ScaleXyOwnCentroidKx, ScaleXyOwnCentroidKy);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Scale XY @centroid: {ex.Message}"; }
+    }
+
+    public void RunOvernightAttributeKeyCountLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (attr keys)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "AttrN", GeoprocessingOp.Buffer);
+            result.Name = "Attribute key count labels";
+            var r = OvernightQgisService.AttributeKeyCountLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Attribute key count labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>
