@@ -235,6 +235,10 @@ public static class CadMsToolkit
             CadMsToolId.FanShopLite => FanShopLite(cad),
             CadMsToolId.SolidCenterFootprintOrigin => SolidCenterFootprintOrigin(cad),
             CadMsToolId.SolidsMedianFootprintAreaNote => SolidsMedianFootprintAreaNote(cad),
+            CadMsToolId.WeightRoomLite => WeightRoomLite(cad),
+            CadMsToolId.CameraTowerLite => CameraTowerLite(cad),
+            CadMsToolId.SolidOffsetFootprintXY => SolidOffsetFootprintXY(cad),
+            CadMsToolId.SolidsMedianFootprintPerimeterNote => SolidsMedianFootprintPerimeterNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -4306,6 +4310,81 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[MedFpA] med={med:F3} m² (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsMedianFootprintAreaNote,
             $"Median FP area: med={med:F3} m² ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult WeightRoomLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(8.0, 0), new(8.0, 6.0), new(0, 6.0) };
+        const double h = 3.5;
+        var room = new ExtraCadSolid
+        {
+            Name = "WeightRoom",
+            Kind = "weight_room",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "WeightRoomLite" }
+        };
+        cad.Solids.Add(room);
+        return Ok(CadMsToolId.WeightRoomLite, $"Weight room: V≈{room.VolumeM3:F3} m³.", room);
+    }
+
+    private static ToolResult CameraTowerLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(2.5, 0), new(2.5, 2.5), new(0, 2.5) };
+        const double h = 12.0;
+        var tower = new ExtraCadSolid
+        {
+            Name = "CameraTower",
+            Kind = "camera_tower",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "CameraTowerLite" }
+        };
+        cad.Solids.Add(tower);
+        return Ok(CadMsToolId.CameraTowerLite, $"Camera tower: V≈{tower.VolumeM3:F3} m³.", tower);
+    }
+
+    private static ToolResult SolidOffsetFootprintXY(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double dx = 2.0, dy = 1.0;
+        src.Footprint = src.Footprint.Select(v => new MapVertex(v.X + dx, v.Y + dy)).ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidOffsetFootprintXY";
+        return Ok(CadMsToolId.SolidOffsetFootprintXY, $"Offset FP XY Δ({dx:F1},{dy:F1}): „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsMedianFootprintPerimeterNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double med = 0;
+        if (cad.Solids.Count > 0)
+        {
+            var perims = cad.Solids.Select(s =>
+            {
+                if (s.Footprint.Count < 2) return 0.0;
+                double p = 0;
+                for (int i = 0; i + 1 < s.Footprint.Count; i++)
+                    p += DrawingGeometry.Distance(s.Footprint[i], s.Footprint[i + 1]);
+                p += DrawingGeometry.Distance(s.Footprint[^1], s.Footprint[0]);
+                return p;
+            }).OrderBy(p => p).ToList();
+            int mid = perims.Count / 2;
+            med = perims.Count % 2 == 0
+                ? (perims[mid - 1] + perims[mid]) * 0.5
+                : perims[mid];
+        }
+        cad.Notes = (cad.Notes ?? "") + $"\n[MedFpP] med={med:F3} m (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsMedianFootprintPerimeterNote,
+            $"Median FP perimeter: med={med:F3} m ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.71:
+• Analizy overnight Fala AV: BBox mid-edges, Filter exact text length, Rotate 90° CCW @centroid, Entity id labels
+• Modelowanie CAD/MS Fala AV (+4 → 204): Weight room, Camera tower, Offset FP XY, Median FP peri note
+• UI Analizy: BbMid · ExactT · R90↺ · IdL + ExactT; Smoke MS 204
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AV; ModelingSmoke CAD/MS 204/204
+
 Nowości w wersji 0.7.70:
 • Analizy overnight Fala AU: BBox center, Filter min text length, Rotate 90° CW @centroid, BBox diagonal labels
 • Modelowanie CAD/MS Fala AU (+4 → 200): First-aid station, Fan shop, Center FP @0, Median FP area note

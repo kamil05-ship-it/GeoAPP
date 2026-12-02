@@ -391,6 +391,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void OnMinT_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterMinTextLength();
     private void OnR90_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightRotate90CwOwnCentroid();
     private void OnBbDiag_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightBboxDiagonalLabels();
+    private void OnBbMid_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightBboxMidEdges();
+    private void OnExactT_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterExactTextLength();
+    private void OnR90CcwOwn_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightRotate90CcwOwnCentroid();
+    private void OnIdShort_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightEntityIdShortLabels();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

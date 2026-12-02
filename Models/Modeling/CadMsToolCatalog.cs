@@ -252,7 +252,12 @@ public enum CadMsToolId
     FirstAidStationLite = 197,
     FanShopLite = 198,
     SolidCenterFootprintOrigin = 199,
-    SolidsMedianFootprintAreaNote = 200
+    SolidsMedianFootprintAreaNote = 200,
+    // Fala AV
+    WeightRoomLite = 201,
+    CameraTowerLite = 202,
+    SolidOffsetFootprintXY = 203,
+    SolidsMedianFootprintPerimeterNote = 204
 }
 
 public static class CadMsToolCatalog
@@ -460,7 +465,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.FirstAidStationLite, "First-aid station", "Revit/Civil", "punkt pierwszej pomocy lite"),
         new(CadMsToolId.FanShopLite, "Fan shop", "Civil/Revit", "sklep kibica lite"),
         new(CadMsToolId.SolidCenterFootprintOrigin, "Center FP @0", "AutoCAD", "przesuń centroid footprintu do (0,0)"),
-        new(CadMsToolId.SolidsMedianFootprintAreaNote, "Median FP area note", "ACAD/Revit", "mediana A footprint → Notes")
+        new(CadMsToolId.SolidsMedianFootprintAreaNote, "Median FP area note", "ACAD/Revit", "mediana A footprint → Notes"),
+        new(CadMsToolId.WeightRoomLite, "Weight room", "Revit/Civil", "siłownia lite"),
+        new(CadMsToolId.CameraTowerLite, "Camera tower", "Civil/Revit", "wieża kamer lite"),
+        new(CadMsToolId.SolidOffsetFootprintXY, "Offset FP XY", "AutoCAD", "przesuń footprint o ΔX/ΔY"),
+        new(CadMsToolId.SolidsMedianFootprintPerimeterNote, "Median FP peri note", "ACAD/Revit", "mediana P footprint → Notes")
     ];
 
     public static int Count => All.Count;

@@ -1866,4 +1866,21 @@ DrawingLayer onBbDiagLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbDi
 var onBbDiagL = OvernightQgisService.BoundingBoxDiagonalLengthLabels(onDoc, onSketch.Id, onBbDiagLOut.Id);
 Assert(onBbDiagL.Entities.Count >= 1, "bbox diagonal length labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AU)");
+// Fala AV
+DrawingLayer onBbMidOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbMid", GeoprocessingOp.Buffer);
+var onBbMid = OvernightQgisService.BoundingBoxMidEdgeMarkers(onDoc, onSketch.Id, onBbMidOut.Id);
+Assert(onBbMid.Entities.Count >= 4, "bbox mid-edge markers");
+
+DrawingLayer onExactTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExactT", GeoprocessingOp.Buffer);
+var onExactT = OvernightQgisService.FilterByExactTextLength(onDoc, onSketch.Id, onExactTOut.Id, 1);
+Assert(onExactT.Entities.Count >= 1, "filter exact text length");
+
+DrawingLayer onR90CcwOwnOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnR90CcwOwn", GeoprocessingOp.Union);
+var onR90CcwOwn = OvernightQgisService.Rotate90CcwAboutOwnCentroid(onDoc, onSketch.Id, onR90CcwOwnOut.Id);
+Assert(onR90CcwOwn.Entities.Count >= 1, "rotate 90 CCW about own centroid");
+
+DrawingLayer onIdShortOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnIdShort", GeoprocessingOp.Buffer);
+var onIdShort = OvernightQgisService.EntityIdShortLabels(onDoc, onSketch.Id, onIdShortOut.Id);
+Assert(onIdShort.Entities.Count >= 1, "entity id short labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AV)");

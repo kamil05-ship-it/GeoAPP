@@ -674,6 +674,13 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _filterMinTextLength, Math.Max(0, value));
     }
 
+    private int _filterExactTextLength = 1;
+    public int FilterExactTextLength
+    {
+        get => _filterExactTextLength;
+        set => SetProperty(ref _filterExactTextLength, Math.Max(0, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -3344,6 +3351,59 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"BBox diagonal labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightBboxMidEdges()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (bbox mid-edges)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "BbMid", GeoprocessingOp.Buffer);
+            result.Name = "BBox mid-edges";
+            var r = OvernightQgisService.BoundingBoxMidEdgeMarkers(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"BBox mid-edges: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterExactTextLength()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (|T|=N)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ExactT", GeoprocessingOp.Buffer);
+            result.Name = $"|T| = {FilterExactTextLength}";
+            var r = OvernightQgisService.FilterByExactTextLength(
+                Document, InputLayer.Id, result.Id, FilterExactTextLength);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter exact text length: {ex.Message}"; }
+    }
+
+    public void RunOvernightRotate90CcwOwnCentroid()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (R90 CCW @μ)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "R90Ccw", GeoprocessingOp.Union);
+            result.Name = "Rotate 90° CCW @centroid";
+            var r = OvernightQgisService.Rotate90CcwAboutOwnCentroid(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Rotate 90° CCW @centroid: {ex.Message}"; }
+    }
+
+    public void RunOvernightEntityIdShortLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (id labels)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "IdL", GeoprocessingOp.Buffer);
+            result.Name = "Entity id labels";
+            var r = OvernightQgisService.EntityIdShortLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Entity id labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>
