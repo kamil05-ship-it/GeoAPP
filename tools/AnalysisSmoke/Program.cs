@@ -1543,4 +1543,21 @@ DrawingLayer onAspLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAspL", 
 var onAspL = OvernightQgisService.AspectRatioLabels(onDoc, onSketch.Id, onAspLOut.Id);
 Assert(onAspL.Entities.Count >= 1, "aspect ratio labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z+AA+AB)");
+// Fala AC
+DrawingLayer onAngOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAng", GeoprocessingOp.Buffer);
+var onAng = OvernightQgisService.InteriorAngleLabels(onDoc, onSketch.Id, onAngOut.Id);
+Assert(onAng.Entities.Count >= 1, "interior angle labels");
+
+DrawingLayer onMinBbOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMinBb", GeoprocessingOp.Buffer);
+var onMinBb = OvernightQgisService.FilterByMinBboxArea(onDoc, onSketch.Id, onMinBbOut.Id, 1);
+Assert(onMinBb.Entities.Count >= 1, "filter min bbox area");
+
+DrawingLayer onR90Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnR90", GeoprocessingOp.Union);
+var onR90 = OvernightQgisService.Rotate90CwAboutOrigin(onDoc, onSketch.Id, onR90Out.Id);
+Assert(onR90.Entities.Count >= 1, "rotate 90 CW");
+
+DrawingLayer onDiagLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnDiagL", GeoprocessingOp.Buffer);
+var onDiagL = OvernightQgisService.DiagonalLabels(onDoc, onSketch.Id, onDiagLOut.Id);
+Assert(onDiagL.Entities.Count >= 1, "diagonal labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AC)");

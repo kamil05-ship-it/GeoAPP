@@ -315,6 +315,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void OnMaxA_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterMaxArea();
     private void OnFlipX_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFlipX();
     private void OnAspect_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightAspectRatioLabels();
+    private void OnAngL_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightInteriorAngleLabels();
+    private void OnMinBb_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterMinBboxArea();
+    private void OnRot90_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightRotate90Cw();
+    private void OnDiagL_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightDiagonalLabels();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

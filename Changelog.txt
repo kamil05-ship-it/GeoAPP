@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.52:
+• Analizy overnight Fala AC: Interior angle labels, Filter min bbox, Rotate 90° CW, Diagonal labels
+• Modelowanie CAD/MS Fala AC (+4 → 128): Carport, Bike locker, Scale XY, Total volume note
+• UI Analizy: Ang · MinBb · R90 · DiagL + MinBb; Smoke MS 128
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AC; ModelingSmoke CAD/MS 128/128
+
 Nowości w wersji 0.7.51:
 • Analizy overnight Fala AB: Bisector rays, Filter max area, Flip X, Aspect ratio labels
 • Modelowanie CAD/MS Fala AB (+4 → 124): Awning, Barrier gate, Mirror about Y, Kind count note

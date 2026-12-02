@@ -157,7 +157,12 @@ public enum CadMsToolId
     AwningLite = 121,
     BarrierGateLite = 122,
     SolidMirrorAboutY = 123,
-    SolidsKindCountNote = 124
+    SolidsKindCountNote = 124,
+    // Fala AC
+    CarportLite = 125,
+    BikeLockerLite = 126,
+    SolidScaleUniformXY = 127,
+    SolidsTotalVolumeNote = 128
 }
 
 public static class CadMsToolCatalog
@@ -289,7 +294,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.AwningLite, "Awning", "Revit", "markiza / awning lite"),
         new(CadMsToolId.BarrierGateLite, "Barrier gate", "Civil/MS", "szlaban / barrier gate lite"),
         new(CadMsToolId.SolidMirrorAboutY, "Mirror about Y", "AutoCAD", "odbij footprint względem Y"),
-        new(CadMsToolId.SolidsKindCountNote, "Kind count note", "ACAD/Revit", "licznik kind → Notes")
+        new(CadMsToolId.SolidsKindCountNote, "Kind count note", "ACAD/Revit", "licznik kind → Notes"),
+        new(CadMsToolId.CarportLite, "Carport", "Revit/Civil", "wiata samochodowa lite"),
+        new(CadMsToolId.BikeLockerLite, "Bike locker", "Civil/Revit", "boks rowerowy lite"),
+        new(CadMsToolId.SolidScaleUniformXY, "Scale XY solid", "AutoCAD", "jednolita skala footprintu XY"),
+        new(CadMsToolId.SolidsTotalVolumeNote, "Total volume note", "ACAD/Revit", "ΣV do Notes")
     ];
 
     public static int Count => All.Count;

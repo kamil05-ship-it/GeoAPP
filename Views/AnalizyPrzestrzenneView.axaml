@@ -1552,6 +1552,34 @@
                                         <TextBlock Text="Asp" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnAngL_Click" ToolTip.Tip="Etykiety kątów wewnętrznych">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="∠°" FontSize="14" HorizontalAlignment="Center" Foreground="#F48FB1"/>
+                                        <TextBlock Text="Ang" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMinBb_Click" ToolTip.Tip="Filtr min powierzchni bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="□≥" FontSize="14" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="MinBb" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnRot90_Click" ToolTip.Tip="Obrót 90° CW wokół 0">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↻90" FontSize="12" HorizontalAlignment="Center" Foreground="#C5E1A5"/>
+                                        <TextBlock Text="R90" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnDiagL_Click" ToolTip.Tip="Etykiety przekątnej bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="╱D" FontSize="14" HorizontalAlignment="Center" Foreground="#B0BEC5"/>
+                                        <TextBlock Text="DiagL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1777,10 +1805,13 @@
                                         <TextBlock Text="MaxA" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <NumericUpDown Width="64" Minimum="0" Maximum="1e9" Increment="10"
                                                        FormatString="0.#" Value="{Binding FilterMaxAreaM2}"/>
+                                        <TextBlock Text="MinBb" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="64" Minimum="0" Maximum="1e9" Increment="1"
+                                                       FormatString="0.#" Value="{Binding FilterMinBboxAreaM2}"/>
                                     </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z+AA+AB" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AC" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

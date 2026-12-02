@@ -159,6 +159,10 @@ public static class CadMsToolkit
             CadMsToolId.BarrierGateLite => BarrierGateLite(cad),
             CadMsToolId.SolidMirrorAboutY => SolidMirrorAboutY(cad),
             CadMsToolId.SolidsKindCountNote => SolidsKindCountNote(cad),
+            CadMsToolId.CarportLite => CarportLite(cad),
+            CadMsToolId.BikeLockerLite => BikeLockerLite(cad),
+            CadMsToolId.SolidScaleUniformXY => SolidScaleUniformXY(cad),
+            CadMsToolId.SolidsTotalVolumeNote => SolidsTotalVolumeNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -2984,6 +2988,68 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + "\n[KindCount] " + note;
         return Ok(CadMsToolId.SolidsKindCountNote,
             $"Kind count: {cad.Solids.Count} brył — {note}.");
+    }
+
+    private static ToolResult CarportLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(5.5, 0), new(5.5, 2.8), new(0, 2.8) };
+        const double h = 2.4;
+        var carport = new ExtraCadSolid
+        {
+            Name = "Carport",
+            Kind = "carport",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "CarportLite" }
+        };
+        cad.Solids.Add(carport);
+        return Ok(CadMsToolId.CarportLite, $"Carport: V≈{carport.VolumeM3:F3} m³.", carport);
+    }
+
+    private static ToolResult BikeLockerLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(2.0, 0), new(2.0, 1.0), new(0, 1.0) };
+        const double h = 1.3;
+        var locker = new ExtraCadSolid
+        {
+            Name = "BikeLocker",
+            Kind = "bike_locker",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "BikeLockerLite" }
+        };
+        cad.Solids.Add(locker);
+        return Ok(CadMsToolId.BikeLockerLite, $"Bike locker: V≈{locker.VolumeM3:F3} m³.", locker);
+    }
+
+    private static ToolResult SolidScaleUniformXY(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double k = 1.1;
+        double cx = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.X);
+        double cy = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.Y);
+        src.Footprint = src.Footprint.Select(v => new MapVertex(cx + (v.X - cx) * k, cy + (v.Y - cy) * k)).ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidScaleUniformXY";
+        src.Attributes["k"] = k.ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidScaleUniformXY, $"Scale XY ×{k:F2}: „{src.Name}” V≈{src.VolumeM3:F3}.", src);
+    }
+
+    private static ToolResult SolidsTotalVolumeNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double sum = cad.Solids.Sum(s => s.VolumeM3);
+        cad.Notes = (cad.Notes ?? "") + $"\n[TotalV] Σ={sum:F3} m³ (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsTotalVolumeNote,
+            $"Total volume: ΣV={sum:F3} m³ ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

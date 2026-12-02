@@ -443,6 +443,13 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _filterMaxAreaM2, Math.Max(0, value));
     }
 
+    private double _filterMinBboxAreaM2 = 1;
+    public double FilterMinBboxAreaM2
+    {
+        get => _filterMinBboxAreaM2;
+        set => SetProperty(ref _filterMinBboxAreaM2, Math.Max(0, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -2092,6 +2099,59 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Aspect ratio labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightInteriorAngleLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (kąty)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Angles", GeoprocessingOp.Buffer);
+            result.Name = "Interior angle labels";
+            var r = OvernightQgisService.InteriorAngleLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Interior angles: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterMinBboxArea()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (min bbox)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MinBbox", GeoprocessingOp.Buffer);
+            result.Name = $"BBox ≥ {FilterMinBboxAreaM2:F0} m²";
+            var r = OvernightQgisService.FilterByMinBboxArea(
+                Document, InputLayer.Id, result.Id, FilterMinBboxAreaM2);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter min bbox: {ex.Message}"; }
+    }
+
+    public void RunOvernightRotate90Cw()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (rotate 90)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Rot90", GeoprocessingOp.Union);
+            result.Name = "Rotate 90° CW @0";
+            var r = OvernightQgisService.Rotate90CwAboutOrigin(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Rotate 90° CW: {ex.Message}"; }
+    }
+
+    public void RunOvernightDiagonalLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (diagonal labels)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "DiagLbl", GeoprocessingOp.Buffer);
+            result.Name = "Diagonal labels";
+            var r = OvernightQgisService.DiagonalLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Diagonal labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>
