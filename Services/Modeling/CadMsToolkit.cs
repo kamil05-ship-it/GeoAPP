@@ -251,6 +251,10 @@ public static class CadMsToolkit
             CadMsToolId.NurseStationLite => NurseStationLite(cad),
             CadMsToolId.SolidRotateFootprintNeg15 => SolidRotateFootprintNeg15(cad),
             CadMsToolId.SolidsMinFootprintPerimeterNote => SolidsMinFootprintPerimeterNote(cad),
+            CadMsToolId.BroadcastSuiteLite => BroadcastSuiteLite(cad),
+            CadMsToolId.PharmacyLite => PharmacyLite(cad),
+            CadMsToolId.SolidShearFootprintUniform => SolidShearFootprintUniform(cad),
+            CadMsToolId.SolidsMeanFootprintAspectNote => SolidsMeanFootprintAspectNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -4618,6 +4622,81 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[MinFpP] {name}={peri:F3} m (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsMinFootprintPerimeterNote,
             $"Min FP perimeter: „{name}” P={peri:F3} m ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult BroadcastSuiteLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(8.0, 0), new(8.0, 5.5), new(0, 5.5) };
+        const double h = 3.4;
+        var suite = new ExtraCadSolid
+        {
+            Name = "BroadcastSuite",
+            Kind = "broadcast_suite",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "BroadcastSuiteLite" }
+        };
+        cad.Solids.Add(suite);
+        return Ok(CadMsToolId.BroadcastSuiteLite, $"Broadcast suite: V≈{suite.VolumeM3:F3} m³.", suite);
+    }
+
+    private static ToolResult PharmacyLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(5.0, 0), new(5.0, 4.0), new(0, 4.0) };
+        const double h = 2.9;
+        var shop = new ExtraCadSolid
+        {
+            Name = "Pharmacy",
+            Kind = "pharmacy",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "PharmacyLite" }
+        };
+        cad.Solids.Add(shop);
+        return Ok(CadMsToolId.PharmacyLite, $"Pharmacy: V≈{shop.VolumeM3:F3} m³.", shop);
+    }
+
+    private static ToolResult SolidShearFootprintUniform(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double k = 0.15;
+        double cx = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.X);
+        double cy = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.Y);
+        src.Footprint = src.Footprint
+            .Select(v => new MapVertex(
+                v.X + k * (v.Y - cy),
+                v.Y + k * (v.X - cx)))
+            .ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidShearFootprintUniform";
+        return Ok(CadMsToolId.SolidShearFootprintUniform, $"Shear FP XY k={k:F2}: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsMeanFootprintAspectNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double mean = 0;
+        if (cad.Solids.Count > 0)
+        {
+            mean = cad.Solids.Average(s =>
+            {
+                if (s.Footprint.Count == 0) return 0;
+                double w = s.Footprint.Max(v => v.X) - s.Footprint.Min(v => v.X);
+                double h = s.Footprint.Max(v => v.Y) - s.Footprint.Min(v => v.Y);
+                return h < 1e-9 ? 0 : w / h;
+            });
+        }
+        cad.Notes = (cad.Notes ?? "") + $"\n[MeanFpAsp] W/H̄={mean:F3} (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsMeanFootprintAspectNote,
+            $"Mean FP aspect: W/H̄={mean:F3} ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

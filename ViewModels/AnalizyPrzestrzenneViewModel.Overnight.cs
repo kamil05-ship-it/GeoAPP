@@ -716,6 +716,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _scaleXyOwnCentroidKy, value);
     }
 
+    private string _filterTextEndsWith = "1";
+    public string FilterTextEndsWith
+    {
+        get => _filterTextEndsWith;
+        set => SetProperty(ref _filterTextEndsWith, value ?? "");
+    }
+
+    private double _expandFromMinCornerK = 1.2;
+    public double ExpandFromMinCornerK
+    {
+        get => _expandFromMinCornerK;
+        set => SetProperty(ref _expandFromMinCornerK, value);
+    }
+
     public void RunHexGrid()
     {
         try
@@ -3599,6 +3613,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Attribute key count labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightBboxDiagMids()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (bbox diag mids)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "BbDiagM", GeoprocessingOp.Buffer);
+            result.Name = "BBox diagonal mids";
+            var r = OvernightQgisService.BoundingBoxDiagonalMidMarkers(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"BBox diagonal mids: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterTextEndsWith()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (T ends…)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "EndsT", GeoprocessingOp.Buffer);
+            result.Name = $"T ends „{FilterTextEndsWith}”";
+            var r = OvernightQgisService.FilterByTextEndsWith(
+                Document, InputLayer.Id, result.Id, FilterTextEndsWith);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter text ends with: {ex.Message}"; }
+    }
+
+    public void RunOvernightExpandFromMinCorner()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (expand min corner)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ExpMin", GeoprocessingOp.Union);
+            result.Name = $"Expand from min ×{ExpandFromMinCornerK:F2}";
+            var r = OvernightQgisService.ExpandFromMinCorner(
+                Document, InputLayer.Id, result.Id, ExpandFromMinCornerK);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Expand from min corner: {ex.Message}"; }
+    }
+
+    public void RunOvernightFirstCharLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (first char)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "FChar", GeoprocessingOp.Buffer);
+            result.Name = "First-char labels";
+            var r = OvernightQgisService.FirstCharLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"First-char labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

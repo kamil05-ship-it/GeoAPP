@@ -9513,6 +9513,166 @@ public static class OvernightQgisService
                 : $"Attribute key count labels: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala AZ: 210–213 ───────────────────────────────────────────────────
+
+    public static ToolboxResult BoundingBoxDiagonalMidMarkers(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double minX = src.Vertices.Min(v => v.X), maxX = src.Vertices.Max(v => v.X);
+            double minY = src.Vertices.Min(v => v.Y), maxY = src.Vertices.Max(v => v.Y);
+            // Quarters along both diagonals (true midpoints coincide at center).
+            var mids = new (string Tag, MapVertex P)[]
+            {
+                ("D1a", new MapVertex(minX + (maxX - minX) * 0.25, minY + (maxY - minY) * 0.25)),
+                ("D1b", new MapVertex(minX + (maxX - minX) * 0.75, minY + (maxY - minY) * 0.75)),
+                ("D2a", new MapVertex(minX + (maxX - minX) * 0.25, maxY - (maxY - minY) * 0.25)),
+                ("D2b", new MapVertex(minX + (maxX - minX) * 0.75, maxY - (maxY - minY) * 0.75))
+            };
+            foreach (var (tag, p) in mids)
+            {
+                var pt = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Point,
+                    Vertices = [p],
+                    Text = $"{src.Text ?? src.Kind.ToString()}:{tag}",
+                    ObjectCode = "BBDIAGMID",
+                    Attributes = { ["analysis"] = "BoundingBoxDiagonalMidMarkers", ["tag"] = tag }
+                };
+                entities.Add(pt);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "BoundingBoxDiagonalMidMarkers",
+                    Name = pt.Text,
+                    Value = tag,
+                    Unit = "",
+                    EntityId = pt.Id,
+                    NumericValue = p.X
+                });
+            }
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"BBox diagonal mids: brak obiektów na „{sourceName}”."
+                : $"BBox diagonal mids: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByTextEndsWith(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, string suffix)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        string sfx = suffix ?? "";
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            string t = src.Text ?? "";
+            if (!t.EndsWith(sfx, StringComparison.Ordinal)) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByTextEndsWith";
+            clone.Attributes["suffix"] = sfx;
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByTextEndsWith",
+                Name = t.Length == 0 ? src.Kind.ToString() : t,
+                Value = sfx,
+                Unit = "",
+                EntityId = clone.Id,
+                NumericValue = t.Length
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter T ends „{sfx}”: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult ExpandFromMinCorner(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double scale)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double k = Math.Abs(scale) < 1e-12 ? 1 : scale;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double ox = src.Vertices.Min(v => v.X), oy = src.Vertices.Min(v => v.Y);
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v => new MapVertex(ox + (v.X - ox) * k, oy + (v.Y - oy) * k)).ToList();
+            clone.Attributes["analysis"] = "ExpandFromMinCorner";
+            clone.Attributes["k"] = k.ToString("F4", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ExpandFromMinCorner",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = k.ToString("F4", Inv),
+                Unit = "×",
+                EntityId = clone.Id,
+                NumericValue = k
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Expand from min corner: brak obiektów na „{sourceName}”."
+                : $"Expand from min corner ×{k:F3}: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FirstCharLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            string t = src.Text ?? "";
+            string ch = t.Length == 0 ? "?" : t[..1];
+            var label = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex(cx, cy)],
+                Text = ch,
+                ObjectCode = "FCHAR_LBL",
+                Attributes =
+                {
+                    ["analysis"] = "FirstCharLabels",
+                    ["ch"] = ch
+                }
+            };
+            entities.Add(label);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FirstCharLabels",
+                Name = t.Length == 0 ? src.Kind.ToString() : t,
+                Value = ch,
+                Unit = "",
+                EntityId = label.Id,
+                NumericValue = ch[0]
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"First-char labels: brak obiektów na „{sourceName}”."
+                : $"First-char labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

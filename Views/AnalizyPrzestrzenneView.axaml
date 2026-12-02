@@ -2196,6 +2196,34 @@
                                         <TextBlock Text="AttrN" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBbDiagM_Click" ToolTip.Tip="Punkty na przekątnych bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↘·" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="BbDM" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnEndsT_Click" ToolTip.Tip="Filtr tekstu kończącego się na…">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="T$" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="EndsT" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnExpMin_Click" ToolTip.Tip="Rozszerzenie od narożnika min">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="×⌞" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="ExpMin" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnFChar_Click" ToolTip.Tip="Etykiety pierwszej litery tekstu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="T₀" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="FChar" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -2574,9 +2602,16 @@
                                         <NumericUpDown Width="48" Minimum="-100" Maximum="100" Increment="0.1"
                                                        FormatString="0.##" Value="{Binding ScaleXyOwnCentroidKy}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="EndsT" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <TextBox Width="48" Text="{Binding FilterTextEndsWith}"/>
+                                        <TextBlock Text="ExpMin" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-100" Maximum="100" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding ExpandFromMinCornerK}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AY" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AZ" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

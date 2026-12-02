@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.75:
+• Analizy overnight Fala AZ: BBox diagonal mids, Filter text ends with, Expand from min corner, First-char labels
+• Modelowanie CAD/MS Fala AZ (+4 → 220): Broadcast suite, Pharmacy, Shear FP XY, Mean FP aspect note
+• UI Analizy: BbDM · EndsT · ExpMin · FChar + EndsT/ExpMin; Smoke MS 220
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AZ; ModelingSmoke CAD/MS 220/220
+
 Nowości w wersji 0.7.74:
 • Analizy overnight Fala AY: BBox max corner, Filter text starts with, Scale XY @centroid, Attribute key count labels
 • Modelowanie CAD/MS Fala AY (+4 → 216): Meeting room, Nurse station, Rotate FP −15°, Min FP peri note

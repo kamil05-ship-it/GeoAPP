@@ -1934,4 +1934,21 @@ DrawingLayer onAttrNOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAttrN"
 var onAttrN = OvernightQgisService.AttributeKeyCountLabels(onDoc, onSketch.Id, onAttrNOut.Id);
 Assert(onAttrN.Entities.Count >= 1, "attribute key count labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AY)");
+// Fala AZ
+DrawingLayer onBbDiagMOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbDiagM", GeoprocessingOp.Buffer);
+var onBbDiagM = OvernightQgisService.BoundingBoxDiagonalMidMarkers(onDoc, onSketch.Id, onBbDiagMOut.Id);
+Assert(onBbDiagM.Entities.Count >= 4, "bbox diagonal mid markers");
+
+DrawingLayer onEndsTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnEndsT", GeoprocessingOp.Buffer);
+var onEndsT = OvernightQgisService.FilterByTextEndsWith(onDoc, onSketch.Id, onEndsTOut.Id, "1");
+Assert(onEndsT.Entities.Count >= 1, "filter text ends with");
+
+DrawingLayer onExpMinOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExpMin", GeoprocessingOp.Union);
+var onExpMin = OvernightQgisService.ExpandFromMinCorner(onDoc, onSketch.Id, onExpMinOut.Id, 1.2);
+Assert(onExpMin.Entities.Count >= 1, "expand from min corner");
+
+DrawingLayer onFCharOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnFChar", GeoprocessingOp.Buffer);
+var onFChar = OvernightQgisService.FirstCharLabels(onDoc, onSketch.Id, onFCharOut.Id);
+Assert(onFChar.Entities.Count >= 1, "first char labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AZ)");

@@ -272,7 +272,12 @@ public enum CadMsToolId
     MeetingRoomLite = 213,
     NurseStationLite = 214,
     SolidRotateFootprintNeg15 = 215,
-    SolidsMinFootprintPerimeterNote = 216
+    SolidsMinFootprintPerimeterNote = 216,
+    // Fala AZ
+    BroadcastSuiteLite = 217,
+    PharmacyLite = 218,
+    SolidShearFootprintUniform = 219,
+    SolidsMeanFootprintAspectNote = 220
 }
 
 public static class CadMsToolCatalog
@@ -496,7 +501,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.MeetingRoomLite, "Meeting room", "Revit/Civil", "sala spotkań lite"),
         new(CadMsToolId.NurseStationLite, "Nurse station", "Civil/Revit", "stanowisko pielęgniarskie lite"),
         new(CadMsToolId.SolidRotateFootprintNeg15, "Rotate FP −15°", "AutoCAD", "obrót footprintu −15° wokół centroidu"),
-        new(CadMsToolId.SolidsMinFootprintPerimeterNote, "Min FP peri note", "ACAD/Revit", "min P footprint → Notes")
+        new(CadMsToolId.SolidsMinFootprintPerimeterNote, "Min FP peri note", "ACAD/Revit", "min P footprint → Notes"),
+        new(CadMsToolId.BroadcastSuiteLite, "Broadcast suite", "Revit/Civil", "studio transmisji lite"),
+        new(CadMsToolId.PharmacyLite, "Pharmacy", "Civil/Revit", "apteka lite"),
+        new(CadMsToolId.SolidShearFootprintUniform, "Shear FP XY", "AutoCAD", "ścinanie footprintu X+Y @centroid"),
+        new(CadMsToolId.SolidsMeanFootprintAspectNote, "Mean FP aspect note", "ACAD/Revit", "średni W/H footprint → Notes")
     ];
 
     public static int Count => All.Count;
