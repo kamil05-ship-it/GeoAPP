@@ -223,6 +223,10 @@ public static class CadMsToolkit
             CadMsToolId.DugoutLite => DugoutLite(cad),
             CadMsToolId.SolidRotateFootprint180 => SolidRotateFootprint180(cad),
             CadMsToolId.SolidsMaxFootprintAreaNote => SolidsMaxFootprintAreaNote(cad),
+            CadMsToolId.BullpenLite => BullpenLite(cad),
+            CadMsToolId.WarmupTrackLite => WarmupTrackLite(cad),
+            CadMsToolId.SolidFlipFootprintX => SolidFlipFootprintX(cad),
+            CadMsToolId.SolidsMinFootprintAreaNote => SolidsMinFootprintAreaNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -4089,6 +4093,69 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[MaxFpA] {name}={a:F3} m² (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsMaxFootprintAreaNote,
             $"Max FP area: „{name}” A={a:F3} m² ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult BullpenLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(12.0, 0), new(12.0, 8.0), new(0, 8.0) };
+        const double h = 0.15;
+        var pen = new ExtraCadSolid
+        {
+            Name = "Bullpen",
+            Kind = "bullpen",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "BullpenLite" }
+        };
+        cad.Solids.Add(pen);
+        return Ok(CadMsToolId.BullpenLite, $"Bullpen: V≈{pen.VolumeM3:F3} m³.", pen);
+    }
+
+    private static ToolResult WarmupTrackLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(40.0, 0), new(40.0, 3.0), new(0, 3.0) };
+        const double h = 0.08;
+        var track = new ExtraCadSolid
+        {
+            Name = "WarmupTrack",
+            Kind = "warmup_track",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "WarmupTrackLite" }
+        };
+        cad.Solids.Add(track);
+        return Ok(CadMsToolId.WarmupTrackLite, $"Warmup track: V≈{track.VolumeM3:F3} m³.", track);
+    }
+
+    private static ToolResult SolidFlipFootprintX(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        double cx = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.X);
+        src.Footprint = src.Footprint.Select(v => new MapVertex(2 * cx - v.X, v.Y)).ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidFlipFootprintX";
+        return Ok(CadMsToolId.SolidFlipFootprintX, $"Flip FP X: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsMinFootprintAreaNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid? min = cad.Solids
+            .OrderBy(s => Math.Abs(DrawingGeometry.PolygonArea(s.Footprint)))
+            .FirstOrDefault();
+        string name = min?.Name ?? "?";
+        double a = min is null ? 0 : Math.Abs(DrawingGeometry.PolygonArea(min.Footprint));
+        cad.Notes = (cad.Notes ?? "") + $"\n[MinFpA] {name}={a:F3} m² (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsMinFootprintAreaNote,
+            $"Min FP area: „{name}” A={a:F3} m² ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

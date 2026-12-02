@@ -8410,6 +8410,149 @@ public static class OvernightQgisService
                 : $"Object code labels: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala AS: 182–185 ───────────────────────────────────────────────────
+
+    public static ToolboxResult LastVertexMarkers(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            var pt = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [src.Vertices[^1].Clone()],
+                Text = src.Text ?? src.Kind.ToString(),
+                ObjectCode = "VTX_N",
+                Attributes = { ["analysis"] = "LastVertexMarkers" }
+            };
+            entities.Add(pt);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "LastVertexMarkers",
+                Name = pt.Text,
+                Value = (src.Vertices.Count - 1).ToString(Inv),
+                Unit = "idx",
+                EntityId = pt.Id,
+                NumericValue = src.Vertices.Count - 1
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Last vertex markers: brak obiektów na „{sourceName}”."
+                : $"Last vertex markers: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByNonEmptyText(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (string.IsNullOrWhiteSpace(src.Text)) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByNonEmptyText";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByNonEmptyText",
+                Name = src.Text,
+                Value = src.Text.Length.ToString(Inv),
+                Unit = "ch",
+                EntityId = clone.Id,
+                NumericValue = src.Text.Length
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter non-empty text: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult ScaleYAboutOwnCentroid(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double scaleY)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double ky = Math.Abs(scaleY) < 1e-12 ? 1 : scaleY;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cy = src.Vertices.Average(v => v.Y);
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v => new MapVertex(v.X, cy + (v.Y - cy) * ky)).ToList();
+            clone.Attributes["analysis"] = "ScaleYAboutOwnCentroid";
+            clone.Attributes["ky"] = ky.ToString("F4", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ScaleYAboutOwnCentroid",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = ky.ToString("F4", Inv),
+                Unit = "×Y",
+                EntityId = clone.Id,
+                NumericValue = ky
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Scale Y @centroid: brak obiektów na „{sourceName}”."
+                : $"Scale Y @centroid ×{ky:F3}: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult TextLengthLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            int n = src.Text?.Length ?? 0;
+            var label = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex(cx, cy)],
+                Text = $"T={n}",
+                ObjectCode = "TXTLEN",
+                Attributes =
+                {
+                    ["analysis"] = "TextLengthLabels",
+                    ["n"] = n.ToString(Inv)
+                }
+            };
+            entities.Add(label);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "TextLengthLabels",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = n.ToString(Inv),
+                Unit = "ch",
+                EntityId = label.Id,
+                NumericValue = n
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Text length labels: brak obiektów na „{sourceName}”."
+                : $"Text length labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

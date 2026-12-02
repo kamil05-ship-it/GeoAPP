@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.68:
+• Analizy overnight Fala AS: Last vertex markers, Filter non-empty text, Scale Y @centroid, Text length labels
+• Modelowanie CAD/MS Fala AS (+4 → 192): Bullpen, Warmup track, Flip FP X, Min FP area note
+• UI Analizy: VtxN · HasT · ScY · TxtL + ScY; Smoke MS 192
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AS; ModelingSmoke CAD/MS 192/192
+
 Nowości w wersji 0.7.67:
 • Analizy overnight Fala AR: First vertex markers, Filter min seg length, Rotate 180° @centroid, Object code labels
 • Modelowanie CAD/MS Fala AR (+4 → 188): Scoreboard, Dugout, Rotate FP 180°, Max FP area note

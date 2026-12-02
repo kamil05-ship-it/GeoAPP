@@ -1815,4 +1815,21 @@ DrawingLayer onCodeLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCodeL"
 var onCodeL = OvernightQgisService.ObjectCodeLabels(onDoc, onSketch.Id, onCodeLOut.Id);
 Assert(onCodeL.Entities.Count >= 1, "object code labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AR)");
+// Fala AS
+DrawingLayer onVtxN2Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnVtxN2", GeoprocessingOp.Buffer);
+var onVtxN2 = OvernightQgisService.LastVertexMarkers(onDoc, onSketch.Id, onVtxN2Out.Id);
+Assert(onVtxN2.Entities.Count >= 1, "last vertex markers");
+
+DrawingLayer onHasTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnHasT", GeoprocessingOp.Buffer);
+var onHasT = OvernightQgisService.FilterByNonEmptyText(onDoc, onSketch.Id, onHasTOut.Id);
+Assert(onHasT.Entities.Count >= 1, "filter non-empty text");
+
+DrawingLayer onScYOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnScY", GeoprocessingOp.Union);
+var onScY = OvernightQgisService.ScaleYAboutOwnCentroid(onDoc, onSketch.Id, onScYOut.Id, 1.1);
+Assert(onScY.Entities.Count >= 1, "scale Y about own centroid");
+
+DrawingLayer onTxtLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnTxtL", GeoprocessingOp.Buffer);
+var onTxtL = OvernightQgisService.TextLengthLabels(onDoc, onSketch.Id, onTxtLOut.Id);
+Assert(onTxtL.Entities.Count >= 1, "text length labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AS)");

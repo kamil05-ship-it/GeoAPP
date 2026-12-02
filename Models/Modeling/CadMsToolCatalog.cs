@@ -237,7 +237,12 @@ public enum CadMsToolId
     ScoreboardLite = 185,
     DugoutLite = 186,
     SolidRotateFootprint180 = 187,
-    SolidsMaxFootprintAreaNote = 188
+    SolidsMaxFootprintAreaNote = 188,
+    // Fala AS
+    BullpenLite = 189,
+    WarmupTrackLite = 190,
+    SolidFlipFootprintX = 191,
+    SolidsMinFootprintAreaNote = 192
 }
 
 public static class CadMsToolCatalog
@@ -433,7 +438,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.ScoreboardLite, "Scoreboard", "Revit/Civil", "tablica wyników lite"),
         new(CadMsToolId.DugoutLite, "Dugout", "Civil/Revit", "ława rezerwowych lite"),
         new(CadMsToolId.SolidRotateFootprint180, "Rotate FP 180°", "AutoCAD", "obrót footprintu 180°"),
-        new(CadMsToolId.SolidsMaxFootprintAreaNote, "Max FP area note", "ACAD/Revit", "max A footprint → Notes")
+        new(CadMsToolId.SolidsMaxFootprintAreaNote, "Max FP area note", "ACAD/Revit", "max A footprint → Notes"),
+        new(CadMsToolId.BullpenLite, "Bullpen", "Revit/Civil", "bullpen lite"),
+        new(CadMsToolId.WarmupTrackLite, "Warmup track", "Civil/Revit", "tor rozgrzewkowy lite"),
+        new(CadMsToolId.SolidFlipFootprintX, "Flip FP X", "AutoCAD", "odbij footprint względem pionu przez centroid"),
+        new(CadMsToolId.SolidsMinFootprintAreaNote, "Min FP area note", "ACAD/Revit", "min A footprint → Notes")
     ];
 
     public static int Count => All.Count;

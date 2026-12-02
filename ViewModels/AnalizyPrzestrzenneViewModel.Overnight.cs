@@ -646,6 +646,13 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _filterMinSegmentLength, Math.Max(0, value));
     }
 
+    private double _scaleYOwnCentroidK = 1.1;
+    public double ScaleYOwnCentroidK
+    {
+        get => _scaleYOwnCentroidK;
+        set => SetProperty(ref _scaleYOwnCentroidK, value);
+    }
+
     public void RunHexGrid()
     {
         try
@@ -3156,6 +3163,59 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Object code labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightLastVertexMarkers()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (vtxN)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "VtxN", GeoprocessingOp.Buffer);
+            result.Name = "Last vertex markers";
+            var r = OvernightQgisService.LastVertexMarkers(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Last vertex markers: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterNonEmptyText()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (non-empty text)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "HasTxt", GeoprocessingOp.Buffer);
+            result.Name = "Non-empty text";
+            var r = OvernightQgisService.FilterByNonEmptyText(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter non-empty text: {ex.Message}"; }
+    }
+
+    public void RunOvernightScaleYOwnCentroid()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (scale Y @μ)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ScY", GeoprocessingOp.Union);
+            result.Name = $"Scale Y @centroid ×{ScaleYOwnCentroidK:F2}";
+            var r = OvernightQgisService.ScaleYAboutOwnCentroid(
+                Document, InputLayer.Id, result.Id, ScaleYOwnCentroidK);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Scale Y @centroid: {ex.Message}"; }
+    }
+
+    public void RunOvernightTextLengthLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (text length)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "TxtLen", GeoprocessingOp.Buffer);
+            result.Name = "Text length labels";
+            var r = OvernightQgisService.TextLengthLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Text length labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>
