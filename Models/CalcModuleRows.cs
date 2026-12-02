@@ -86,6 +86,47 @@ public partial class FreeStationShotRow : ObservableObject
     [ObservableProperty] private string _resultY = "";
 }
 
+/// <summary>Wiersz obserwacji wcięcia przestrzennego (kierunek / zenit / skośna).</summary>
+public partial class SpatialIntersectionObsRow : ObservableObject
+{
+    [ObservableProperty] private string? _pointNumber;
+    [ObservableProperty] private string _name = "";
+    [ObservableProperty] private string _x = "";
+    [ObservableProperty] private string _y = "";
+    [ObservableProperty] private string _h = "";
+    [ObservableProperty] private string _direction = "";
+    [ObservableProperty] private string _zenith = "";
+    [ObservableProperty] private string _slope = "";
+    [ObservableProperty] private string _instrumentHeight = "1.5";
+    [ObservableProperty] private string _targetHeight = "0";
+    [ObservableProperty] private string _sigmaDir = "";
+    [ObservableProperty] private string _sigmaZenith = "";
+    [ObservableProperty] private string _sigmaSlope = "0.005";
+}
+
+/// <summary>Wiersz wiązki fotogrametrycznego wcięcia przestrzennego.</summary>
+public partial class PhotoSpaceRayRow : ObservableObject
+{
+    [ObservableProperty] private string _name = "";
+    [ObservableProperty] private string _cameraX = "";
+    [ObservableProperty] private string _cameraY = "";
+    [ObservableProperty] private string _cameraZ = "";
+    [ObservableProperty] private string _omega = "0";
+    [ObservableProperty] private string _phi = "0";
+    [ObservableProperty] private string _kappa = "0";
+    [ObservableProperty] private string _focal = "";
+    [ObservableProperty] private string _principalX = "0";
+    [ObservableProperty] private string _principalY = "0";
+    [ObservableProperty] private string _imageX = "";
+    [ObservableProperty] private string _imageY = "";
+    [ObservableProperty] private string _k1 = "";
+    [ObservableProperty] private string _k2 = "";
+    [ObservableProperty] private string _k3 = "";
+    [ObservableProperty] private string _p1 = "";
+    [ObservableProperty] private string _p2 = "";
+    [ObservableProperty] private string _weight = "1";
+}
+
 public partial class AxisVertexRow : ObservableObject
 {
     [ObservableProperty] private string? _pointNumber;

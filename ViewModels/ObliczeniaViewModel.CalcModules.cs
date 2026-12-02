@@ -767,6 +767,132 @@ public partial class ObliczeniaViewModel
         IsWolneStanowiskoWindowMinimized = false;
     }
 
+    // ========== Wcięcie przestrzenne ==========
+    private bool _isWcieciePrzestrzenneWindowOpen;
+    public bool IsWcieciePrzestrzenneWindowOpen
+    {
+        get => _isWcieciePrzestrzenneWindowOpen;
+        private set
+        {
+            if (!SetProperty(ref _isWcieciePrzestrzenneWindowOpen, value)) return;
+            OnPropertyChanged(nameof(IsWcieciePrzestrzenneWindowVisible));
+            OnPropertyChanged(nameof(IsWcieciePrzestrzenneTaskbarVisible));
+        }
+    }
+    public bool IsWcieciePrzestrzenneWindowVisible => IsWcieciePrzestrzenneWindowOpen && !IsWcieciePrzestrzenneWindowMinimized;
+    public bool IsWcieciePrzestrzenneTaskbarVisible => IsWcieciePrzestrzenneWindowOpen && IsWcieciePrzestrzenneWindowMinimized;
+    private bool _isWcieciePrzestrzenneWindowMinimized;
+    public bool IsWcieciePrzestrzenneWindowMinimized
+    {
+        get => _isWcieciePrzestrzenneWindowMinimized;
+        set
+        {
+            if (!SetProperty(ref _isWcieciePrzestrzenneWindowMinimized, value)) return;
+            OnPropertyChanged(nameof(IsWcieciePrzestrzenneWindowVisible));
+            OnPropertyChanged(nameof(IsWcieciePrzestrzenneTaskbarVisible));
+        }
+    }
+    private bool _isWcieciePrzestrzenneWindowMaximized;
+    public bool IsWcieciePrzestrzenneWindowMaximized
+    {
+        get => _isWcieciePrzestrzenneWindowMaximized;
+        set
+        {
+            if (!SetProperty(ref _isWcieciePrzestrzenneWindowMaximized, value)) return;
+            OnPropertyChanged(nameof(IsWcieciePrzestrzenneResizeGripVisible));
+        }
+    }
+    public bool IsWcieciePrzestrzenneResizeGripVisible => !IsWcieciePrzestrzenneWindowMaximized;
+    public string WcieciePrzestrzenneWindowTitle => LocalizationService.Translate("Wcięcie przestrzenne");
+
+    public void OpenWcieciePrzestrzenneWindow()
+    {
+        IsWcieciePrzestrzenneWindowMinimized = false;
+        IsWcieciePrzestrzenneWindowMaximized = false;
+        IsWcieciePrzestrzenneWindowOpen = true;
+        OnWcieciePrzestrzenneOpened();
+    }
+    public void CloseWcieciePrzestrzenneWindow()
+    {
+        IsWcieciePrzestrzenneWindowOpen = false;
+        IsWcieciePrzestrzenneWindowMinimized = false;
+        IsWcieciePrzestrzenneWindowMaximized = false;
+    }
+    public void MinimizeWcieciePrzestrzenneWindow()
+    {
+        if (!IsWcieciePrzestrzenneWindowOpen) return;
+        IsWcieciePrzestrzenneWindowMinimized = true;
+        IsWcieciePrzestrzenneWindowMaximized = false;
+    }
+    public void RestoreWcieciePrzestrzenneWindow()
+    {
+        if (!IsWcieciePrzestrzenneWindowOpen) return;
+        IsWcieciePrzestrzenneWindowMinimized = false;
+    }
+
+    // ========== Fotogrametryczne wcięcie przestrzenne ==========
+    private bool _isFotoWcieciePrzestrzenneWindowOpen;
+    public bool IsFotoWcieciePrzestrzenneWindowOpen
+    {
+        get => _isFotoWcieciePrzestrzenneWindowOpen;
+        private set
+        {
+            if (!SetProperty(ref _isFotoWcieciePrzestrzenneWindowOpen, value)) return;
+            OnPropertyChanged(nameof(IsFotoWcieciePrzestrzenneWindowVisible));
+            OnPropertyChanged(nameof(IsFotoWcieciePrzestrzenneTaskbarVisible));
+        }
+    }
+    public bool IsFotoWcieciePrzestrzenneWindowVisible => IsFotoWcieciePrzestrzenneWindowOpen && !IsFotoWcieciePrzestrzenneWindowMinimized;
+    public bool IsFotoWcieciePrzestrzenneTaskbarVisible => IsFotoWcieciePrzestrzenneWindowOpen && IsFotoWcieciePrzestrzenneWindowMinimized;
+    private bool _isFotoWcieciePrzestrzenneWindowMinimized;
+    public bool IsFotoWcieciePrzestrzenneWindowMinimized
+    {
+        get => _isFotoWcieciePrzestrzenneWindowMinimized;
+        set
+        {
+            if (!SetProperty(ref _isFotoWcieciePrzestrzenneWindowMinimized, value)) return;
+            OnPropertyChanged(nameof(IsFotoWcieciePrzestrzenneWindowVisible));
+            OnPropertyChanged(nameof(IsFotoWcieciePrzestrzenneTaskbarVisible));
+        }
+    }
+    private bool _isFotoWcieciePrzestrzenneWindowMaximized;
+    public bool IsFotoWcieciePrzestrzenneWindowMaximized
+    {
+        get => _isFotoWcieciePrzestrzenneWindowMaximized;
+        set
+        {
+            if (!SetProperty(ref _isFotoWcieciePrzestrzenneWindowMaximized, value)) return;
+            OnPropertyChanged(nameof(IsFotoWcieciePrzestrzenneResizeGripVisible));
+        }
+    }
+    public bool IsFotoWcieciePrzestrzenneResizeGripVisible => !IsFotoWcieciePrzestrzenneWindowMaximized;
+    public string FotoWcieciePrzestrzenneWindowTitle => LocalizationService.Translate("Fotogrametryczne wcięcie przestrzenne");
+
+    public void OpenFotoWcieciePrzestrzenneWindow()
+    {
+        IsFotoWcieciePrzestrzenneWindowMinimized = false;
+        IsFotoWcieciePrzestrzenneWindowMaximized = false;
+        IsFotoWcieciePrzestrzenneWindowOpen = true;
+        OnFotoWcieciePrzestrzenneOpened();
+    }
+    public void CloseFotoWcieciePrzestrzenneWindow()
+    {
+        IsFotoWcieciePrzestrzenneWindowOpen = false;
+        IsFotoWcieciePrzestrzenneWindowMinimized = false;
+        IsFotoWcieciePrzestrzenneWindowMaximized = false;
+    }
+    public void MinimizeFotoWcieciePrzestrzenneWindow()
+    {
+        if (!IsFotoWcieciePrzestrzenneWindowOpen) return;
+        IsFotoWcieciePrzestrzenneWindowMinimized = true;
+        IsFotoWcieciePrzestrzenneWindowMaximized = false;
+    }
+    public void RestoreFotoWcieciePrzestrzenneWindow()
+    {
+        if (!IsFotoWcieciePrzestrzenneWindowOpen) return;
+        IsFotoWcieciePrzestrzenneWindowMinimized = false;
+    }
+
     // ========== Redukcje odległości ==========
     private bool _isRedukcjeWindowOpen;
     public bool IsRedukcjeWindowOpen
@@ -844,6 +970,8 @@ public partial class ObliczeniaViewModel
         OnPropertyChanged(nameof(RaportyWindowTitle));
         OnPropertyChanged(nameof(KontrolaKatowWindowTitle));
         OnPropertyChanged(nameof(WolneStanowiskoWindowTitle));
+        OnPropertyChanged(nameof(WcieciePrzestrzenneWindowTitle));
+        OnPropertyChanged(nameof(FotoWcieciePrzestrzenneWindowTitle));
         OnPropertyChanged(nameof(RedukcjeWindowTitle));
         OnPropertyChanged(nameof(DomiarModeOptions));
         OnPropertyChanged(nameof(SelectedDomiarMode));
@@ -862,6 +990,8 @@ public partial class ObliczeniaViewModel
         OnPropertyChanged(nameof(WolneStanowiskoModeOptions));
         OnPropertyChanged(nameof(SelectedWolneStanowiskoMode));
         OnPropertyChanged(nameof(FreeStationObsKindOptions));
+        OnPropertyChanged(nameof(WcieciePrzestrzenneModeOptions));
+        OnPropertyChanged(nameof(SelectedWcieciePrzestrzenneMode));
         OnPropertyChanged(nameof(RedukcjeInclineModeOptions));
         OnPropertyChanged(nameof(SelectedRedukcjeInclineMode));
         OnPropertyChanged(nameof(CalcAngleUnitOptions));

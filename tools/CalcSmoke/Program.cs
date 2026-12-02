@@ -115,4 +115,110 @@ Log($"GeoAPP CalcSmoke (faza 3) — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
     Log("OK działka: " + parcel.Summary);
 }
 
+// 8) Wcięcie przestrzenne (kierunek+zenit+skośna, 3 stanowiska, nadliczbowe)
+{
+    double px = 40, py = 30, ph = 12;
+    var controls = new[]
+    {
+        new SpatialIntersectionCalculator.ControlPoint3D("A", 0, 0, 10),
+        new SpatialIntersectionCalculator.ControlPoint3D("B", 100, 0, 10),
+        new SpatialIntersectionCalculator.ControlPoint3D("C", 0, 100, 11)
+    };
+    SpatialIntersectionCalculator.SpatialObservation Obs(string name, double sx, double sy, double sh, double i, double t)
+    {
+        double dx = px - sx, dy = py - sy;
+        double dh = (ph + t) - (sh + i);
+        double dxy = Math.Sqrt(dx * dx + dy * dy);
+        double s = Math.Sqrt(dxy * dxy + dh * dh);
+        double az = IntersectionCalculator.AzimuthRadians(dx, dy);
+        double z = Math.Atan2(dxy, dh);
+        return new SpatialIntersectionCalculator.SpatialObservation(
+            name, az, z, s, i, t, 1e-6, 1e-6, 1e-4);
+    }
+    var obsExact = new[]
+    {
+        Obs("A", 0, 0, 10, 1.5, 0),
+        Obs("B", 100, 0, 10, 1.5, 0),
+        Obs("C", 0, 100, 11, 1.5, 0)
+    };
+    var sp = SpatialIntersectionCalculator.Adjust(
+        SpatialIntersectionCalculator.Mode.Intersection, controls, obsExact);
+    if (Math.Abs(sp.X - px) > 1e-3 || Math.Abs(sp.Y - py) > 1e-3 || Math.Abs(sp.H - ph) > 1e-3)
+        Fail($"wcięcie przestrzenne XYH={sp.X:F4},{sp.Y:F4},{sp.H:F4}");
+    Log("OK wcięcie przestrzenne (exact): " + sp.Summary);
+
+    // Nadliczbowe z szumem — nadal blisko prawdy
+    var obsNoise = new[]
+    {
+        Obs("A", 0, 0, 10, 1.5, 0) with { SlopeDistance = Obs("A", 0, 0, 10, 1.5, 0).SlopeDistance! + 0.01 },
+        Obs("B", 100, 0, 10, 1.5, 0),
+        Obs("C", 0, 100, 11, 1.5, 0)
+    };
+    var spN = SpatialIntersectionCalculator.Adjust(
+        SpatialIntersectionCalculator.Mode.Intersection, controls, obsNoise);
+    if (Math.Abs(spN.X - px) > 0.05 || Math.Abs(spN.Y - py) > 0.05 || Math.Abs(spN.H - ph) > 0.05)
+        Fail($"wcięcie przestrzenne noise XYH={spN.X:F3},{spN.Y:F3},{spN.H:F3}");
+    if (spN.Redundancy < 1) Fail("wcięcie przestrzenne: oczekiwane nadliczbowe");
+    Log($"OK wcięcie przestrzenne (noise) m₀={spN.Sigma0:F4} r={spN.Redundancy}");
+
+    // Stanowisko 3D (odległości skośne + zenity, bez kierunków → u=3)
+    double sx = 40, sy = 30, sh = 12;
+    SpatialIntersectionCalculator.SpatialObservation FsObs(string name, double tx, double ty, double th)
+    {
+        double dx = tx - sx, dy = ty - sy;
+        double dh = (th + 0) - (sh + 1.5);
+        double dxy = Math.Sqrt(dx * dx + dy * dy);
+        double s = Math.Sqrt(dxy * dxy + dh * dh);
+        double z = Math.Atan2(dxy, dh);
+        return new SpatialIntersectionCalculator.SpatialObservation(
+            name, null, z, s, 1.5, 0, 1e-6, 1e-6, 1e-4);
+    }
+    var fsObs = new[]
+    {
+        FsObs("A", 0, 0, 10),
+        FsObs("B", 100, 0, 10),
+        FsObs("C", 0, 100, 11)
+    };
+    var fs3 = SpatialIntersectionCalculator.Adjust(
+        SpatialIntersectionCalculator.Mode.FreeStation3D, controls, fsObs);
+    if (Math.Abs(fs3.X - sx) > 1e-2 || Math.Abs(fs3.Y - sy) > 1e-2 || Math.Abs(fs3.H - sh) > 1e-2)
+        Fail($"stanowisko 3D XYH={fs3.X:F4},{fs3.Y:F4},{fs3.H:F4}");
+    Log("OK stanowisko 3D: " + fs3.Summary);
+}
+
+// 9) Fotogrametryczne wcięcie przestrzenne (2 wiązki exact + 3. z szumem)
+{
+    double ox = 10, oy = 20, oz = 5;
+    double focal = 100;
+    double omega = Math.PI;
+    PhotogrammetricSpaceIntersectionCalculator.ImageRay MakeRay(string name, double cx, double cy, double cz)
+    {
+        double dx = ox - cx, dy = oy - cy, dz = oz - cz;
+        double scale = focal / (-dz);
+        double ix = dx * scale;
+        double iy = -dy * scale;
+        return new PhotogrammetricSpaceIntersectionCalculator.ImageRay(
+            name, cx, cy, cz, omega, 0, 0, focal, 0, 0, ix, iy);
+    }
+
+    var raysExact = new List<PhotogrammetricSpaceIntersectionCalculator.ImageRay>
+    {
+        MakeRay("L", 0, 20, 50),
+        MakeRay("R", 20, 20, 50)
+    };
+    var fotoExact = PhotogrammetricSpaceIntersectionCalculator.Intersect(raysExact);
+    if (Math.Abs(fotoExact.X - ox) > 1e-3 || Math.Abs(fotoExact.Y - oy) > 1e-3 || Math.Abs(fotoExact.Z - oz) > 1e-3)
+        Fail($"foto wcięcie XYZ={fotoExact.X:F4},{fotoExact.Y:F4},{fotoExact.Z:F4}");
+    Log("OK foto wcięcie (2 wiązki): " + fotoExact.Summary);
+
+    raysExact.Add(MakeRay("M", 10, 0, 55));
+    var last = raysExact[^1];
+    raysExact[^1] = last with { ImageX = last.ImageX + 0.05 };
+    var fotoNoise = PhotogrammetricSpaceIntersectionCalculator.Intersect(raysExact);
+    if (Math.Abs(fotoNoise.X - ox) > 0.1 || Math.Abs(fotoNoise.Y - oy) > 0.1 || Math.Abs(fotoNoise.Z - oz) > 0.1)
+        Fail($"foto wcięcie noise XYZ={fotoNoise.X:F3},{fotoNoise.Y:F3},{fotoNoise.Z:F3}");
+    if (fotoNoise.RayCount != 3) Fail("foto: oczekiwane 3 wiązki");
+    Log($"OK foto wcięcie (3 wiązki+noise) RMS={fotoNoise.RmsPerpendicularMeters:F5} m₀={fotoNoise.Sigma0:F4}");
+}
+
 Log("CalcSmoke: ALL OK");
