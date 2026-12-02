@@ -147,7 +147,12 @@ public enum CadMsToolId
     ZebraCrossingLite = 113,
     ManholeLite = 114,
     SolidZeroBase = 115,
-    SolidsNamesCsvNote = 116
+    SolidsNamesCsvNote = 116,
+    // Fala AA
+    AccessRampLite = 117,
+    GuardBoothLite = 118,
+    SolidNudgeXY = 119,
+    SolidsVolumeHistogramNote = 120
 }
 
 public static class CadMsToolCatalog
@@ -271,7 +276,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.ZebraCrossingLite, "Zebra crossing", "Civil/MS", "przejście dla pieszych lite"),
         new(CadMsToolId.ManholeLite, "Manhole", "Civil/MS", "właz / studzienka lite"),
         new(CadMsToolId.SolidZeroBase, "Zero base Z", "AutoCAD", "BottomZ→0, zachowaj H"),
-        new(CadMsToolId.SolidsNamesCsvNote, "Names CSV note", "ACAD/Revit", "lista nazw brył do Notes")
+        new(CadMsToolId.SolidsNamesCsvNote, "Names CSV note", "ACAD/Revit", "lista nazw brył do Notes"),
+        new(CadMsToolId.AccessRampLite, "Access ramp", "Revit/Civil", "rampa dostępowa lite"),
+        new(CadMsToolId.GuardBoothLite, "Guard booth", "Revit/Civil", "budka ochroniarza lite"),
+        new(CadMsToolId.SolidNudgeXY, "Nudge XY solid", "AutoCAD", "lekki przesuw XY bryły"),
+        new(CadMsToolId.SolidsVolumeHistogramNote, "Volume hist note", "ACAD/Revit", "histogram V do Notes")
     ];
 
     public static int Count => All.Count;

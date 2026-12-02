@@ -307,6 +307,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void OnNonZero_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterNonZeroLength();
     private void OnUnitBox_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightNormalizeUnitBox();
     private void OnPeriL_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightPerimeterLabels();
+    private void OnArrow_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightArrowHeads();
+    private void OnObjC_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterObjectCode();
+    private void OnFlipY_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFlipY();
+    private void OnBCirc_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightBoundingCircles();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

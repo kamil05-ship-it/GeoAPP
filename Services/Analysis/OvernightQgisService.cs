@@ -5541,6 +5541,175 @@ public static class OvernightQgisService
                 : $"Perimeter labels: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala AA: 110–113 ───────────────────────────────────────────────────
+
+    public static ToolboxResult ArrowHeads(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double headLenM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double hl = Math.Max(0.01, headLenM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 2))
+        {
+            MapVertex a = src.Vertices[^2], b = src.Vertices[^1];
+            double dx = b.X - a.X, dy = b.Y - a.Y;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-12) continue;
+            dx /= len; dy /= len;
+            double px = -dy, py = dx;
+            double wing = hl * 0.45;
+            var tip = b.Clone();
+            var left = new MapVertex(b.X - dx * hl + px * wing, b.Y - dy * hl + py * wing);
+            var right = new MapVertex(b.X - dx * hl - px * wing, b.Y - dy * hl - py * wing);
+            foreach (var (p, q, arm) in new[] { (tip, left, "L"), (tip, right, "R") })
+            {
+                var line = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Line,
+                    Vertices = [p.Clone(), q.Clone()],
+                    Text = src.Text ?? src.Kind.ToString(),
+                    ObjectCode = "ARROW",
+                    Attributes = { ["analysis"] = "ArrowHeads", ["arm"] = arm }
+                };
+                entities.Add(line);
+            }
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "ArrowHeads",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = hl.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = entities[^1].Id,
+                NumericValue = hl
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Arrow heads: brak obiektów na „{sourceName}”."
+                : $"Arrow heads: {entities.Count / 2} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByObjectCode(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, string codeNeedle)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        string n = codeNeedle ?? "";
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            string code = src.ObjectCode ?? "";
+            if (n.Length > 0 && code.IndexOf(n, StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                dropped++;
+                continue;
+            }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByObjectCode";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByObjectCode",
+                Name = src.Text ?? code,
+                Value = code,
+                Unit = "",
+                EntityId = clone.Id,
+                NumericValue = 1
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter ObjectCode „{n}”: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult FlipYAboutZero(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v => new MapVertex(v.X, -v.Y)).ToList();
+            clone.Attributes["analysis"] = "FlipYAboutZero";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FlipYAboutZero",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = clone.Vertices.Count.ToString(Inv),
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = clone.Vertices.Count
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Flip Y: brak obiektów na „{sourceName}”."
+                : $"Flip Y about 0: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult BoundingCircles(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, int segments = 32)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        int segs = Math.Clamp(segments, 12, 128);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            var c = new MapVertex(cx, cy);
+            double r = src.Vertices.Max(v => Dist(c, v));
+            if (r < 1e-12) r = 0.01;
+            var ring = new List<MapVertex>(segs);
+            for (int i = 0; i < segs; i++)
+            {
+                double a = 2 * Math.PI * i / segs;
+                ring.Add(new MapVertex(cx + r * Math.Cos(a), cy + r * Math.Sin(a)));
+            }
+            var circ = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Polygon,
+                Vertices = ring,
+                Text = src.Text ?? src.Kind.ToString(),
+                ObjectCode = "BND_CIRC",
+                Attributes =
+                {
+                    ["analysis"] = "BoundingCircles",
+                    ["r_m"] = r.ToString("F3", Inv)
+                }
+            };
+            entities.Add(circ);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "BoundingCircles",
+                Name = circ.Text,
+                Value = r.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = circ.Id,
+                NumericValue = r
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Bounding circles: brak obiektów na „{sourceName}”."
+                : $"Bounding circles: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

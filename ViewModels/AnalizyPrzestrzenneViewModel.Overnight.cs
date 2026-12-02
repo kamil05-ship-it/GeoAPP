@@ -415,6 +415,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _nonZeroMinLengthM, Math.Max(0, value));
     }
 
+    private double _arrowHeadLenM = 1;
+    public double ArrowHeadLenM
+    {
+        get => _arrowHeadLenM;
+        set => SetProperty(ref _arrowHeadLenM, Math.Max(0.01, value));
+    }
+
+    private string _overnightObjectCodeFilter = "";
+    public string OvernightObjectCodeFilter
+    {
+        get => _overnightObjectCodeFilter;
+        set => SetProperty(ref _overnightObjectCodeFilter, value ?? "");
+    }
+
     public void RunHexGrid()
     {
         try
@@ -1956,6 +1970,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Perimeter labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightArrowHeads()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (arrow heads)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Arrows", GeoprocessingOp.Buffer);
+            result.Name = "Arrow heads";
+            var r = OvernightQgisService.ArrowHeads(
+                Document, InputLayer.Id, result.Id, ArrowHeadLenM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Arrow heads: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterObjectCode()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (ObjectCode)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ByCode", GeoprocessingOp.Buffer);
+            result.Name = $"ObjectCode „{OvernightObjectCodeFilter}”";
+            var r = OvernightQgisService.FilterByObjectCode(
+                Document, InputLayer.Id, result.Id, OvernightObjectCodeFilter);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter ObjectCode: {ex.Message}"; }
+    }
+
+    public void RunOvernightFlipY()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (flip Y)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "FlipY", GeoprocessingOp.Union);
+            result.Name = "Flip Y about 0";
+            var r = OvernightQgisService.FlipYAboutZero(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Flip Y: {ex.Message}"; }
+    }
+
+    public void RunOvernightBoundingCircles()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (bounding circles)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "BndCirc", GeoprocessingOp.Buffer);
+            result.Name = "Bounding circles";
+            var r = OvernightQgisService.BoundingCircles(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Bounding circles: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

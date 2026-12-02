@@ -151,6 +151,10 @@ public static class CadMsToolkit
             CadMsToolId.ManholeLite => ManholeLite(cad),
             CadMsToolId.SolidZeroBase => SolidZeroBase(cad),
             CadMsToolId.SolidsNamesCsvNote => SolidsNamesCsvNote(cad),
+            CadMsToolId.AccessRampLite => AccessRampLite(cad),
+            CadMsToolId.GuardBoothLite => GuardBoothLite(cad),
+            CadMsToolId.SolidNudgeXY => SolidNudgeXY(cad),
+            CadMsToolId.SolidsVolumeHistogramNote => SolidsVolumeHistogramNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -2841,6 +2845,79 @@ public static class CadMsToolkit
         return Ok(CadMsToolId.SolidsNamesCsvNote,
             $"Names CSV note: {cad.Solids.Count} nazw → Notes.",
             new { Count = cad.Solids.Count, Csv = csv });
+    }
+
+    private static ToolResult AccessRampLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(6, 0), new(6, 1.5), new(0, 1.5) };
+        const double h = 0.9;
+        var ramp = new ExtraCadSolid
+        {
+            Name = "AccessRamp",
+            Kind = "access_ramp",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "AccessRampLite" }
+        };
+        cad.Solids.Add(ramp);
+        return Ok(CadMsToolId.AccessRampLite, $"Access ramp: V≈{ramp.VolumeM3:F3} m³.", ramp);
+    }
+
+    private static ToolResult GuardBoothLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(2.0, 0), new(2.0, 2.0), new(0, 2.0) };
+        const double h = 2.5;
+        var booth = new ExtraCadSolid
+        {
+            Name = "GuardBooth",
+            Kind = "guard_booth",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "GuardBoothLite" }
+        };
+        cad.Solids.Add(booth);
+        return Ok(CadMsToolId.GuardBoothLite, $"Guard booth: V≈{booth.VolumeM3:F3} m³.", booth);
+    }
+
+    private static ToolResult SolidNudgeXY(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double dx = 0.25, dy = -0.15;
+        src.Footprint = src.Footprint.Select(v => new MapVertex(v.X + dx, v.Y + dy)).ToList();
+        src.Attributes["cadms"] = "SolidNudgeXY";
+        src.Attributes["dx"] = dx.ToString("F3", Inv);
+        src.Attributes["dy"] = dy.ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidNudgeXY, $"Nudge XY Δ=({dx:F2},{dy:F2}): „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsVolumeHistogramNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var buckets = new[] { 0.0, 1.0, 10.0, 100.0, 1000.0, double.PositiveInfinity };
+        var counts = new int[buckets.Length - 1];
+        foreach (ExtraCadSolid s in cad.Solids)
+        {
+            for (int i = 0; i < counts.Length; i++)
+            {
+                if (s.VolumeM3 >= buckets[i] && s.VolumeM3 < buckets[i + 1])
+                {
+                    counts[i]++;
+                    break;
+                }
+            }
+        }
+        string hist = string.Join("; ", Enumerable.Range(0, counts.Length).Select(i =>
+            $"[{buckets[i]:G}-{buckets[i + 1]:G})={counts[i]}"));
+        cad.Notes = (cad.Notes ?? "") + "\n[VolHist] " + hist;
+        return Ok(CadMsToolId.SolidsVolumeHistogramNote,
+            $"Volume hist: {cad.Solids.Count} brył — {hist}.");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

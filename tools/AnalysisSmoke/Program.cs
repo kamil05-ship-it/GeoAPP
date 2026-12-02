@@ -1506,4 +1506,24 @@ DrawingLayer onPeriLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnPeriL"
 var onPeriL = OvernightQgisService.PerimeterLabels(onDoc, onSketch.Id, onPeriLOut.Id);
 Assert(onPeriL.Entities.Count >= 1, "perimeter labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z)");
+// Fala AA
+DrawingLayer onArrOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnArr", GeoprocessingOp.Buffer);
+var onArr = OvernightQgisService.ArrowHeads(onDoc, onSketch.Id, onArrOut.Id, 1);
+Assert(onArr.Entities.Count >= 2, "arrow heads");
+
+DrawingLayer onCodeSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCodeSrc", GeoprocessingOp.Buffer);
+onDoc.Entities.Add(new DrawingEntity { LayerId = onCodeSrc.Id, Kind = DrawingEntityKind.Point, ObjectCode = "AAA", Text = "a", Vertices = [new MapVertex(0, 0)] });
+onDoc.Entities.Add(new DrawingEntity { LayerId = onCodeSrc.Id, Kind = DrawingEntityKind.Point, ObjectCode = "BBB", Text = "b", Vertices = [new MapVertex(1, 1)] });
+DrawingLayer onCodeOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCode", GeoprocessingOp.Buffer);
+var onCode = OvernightQgisService.FilterByObjectCode(onDoc, onCodeSrc.Id, onCodeOut.Id, "AA");
+Assert(onCode.Entities.Count == 1, "filter object code");
+
+DrawingLayer onFlipYOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnFlipY", GeoprocessingOp.Union);
+var onFlipY = OvernightQgisService.FlipYAboutZero(onDoc, onSketch.Id, onFlipYOut.Id);
+Assert(onFlipY.Entities.Count >= 1, "flip Y");
+
+DrawingLayer onBCircOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBCirc", GeoprocessingOp.Buffer);
+var onBCirc = OvernightQgisService.BoundingCircles(onDoc, onSketch.Id, onBCircOut.Id);
+Assert(onBCirc.Entities.Count >= 1, "bounding circles");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z+AA)");
