@@ -283,6 +283,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void OnPeri_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterMinPerimeter();
     private void OnNth_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightKeepEveryNth();
     private void OnVtxIdx_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightVertexIndexLabels();
+    private void OnAabb_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightAxisAlignedBboxes();
+    private void OnMaxP_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterMaxPerimeter();
+    private void OnNoDeg_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightDropDegenerate();
+    private void OnCentP_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightCentroidPath();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

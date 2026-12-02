@@ -1404,4 +1404,21 @@ DrawingLayer onVIdxOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnVIdx", 
 var onVIdx = OvernightQgisService.VertexIndexLabels(onDoc, onSketch.Id, onVIdxOut.Id);
 Assert(onVIdx.Entities.Count >= 2, "vertex index labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–T)");
+// Fala U
+DrawingLayer onAabbOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAabb", GeoprocessingOp.Buffer);
+var onAabb = OvernightQgisService.AxisAlignedBboxes(onDoc, onSketch.Id, onAabbOut.Id);
+Assert(onAabb.Entities.Count >= 1, "AABB");
+
+DrawingLayer onMaxPOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMaxP", GeoprocessingOp.Buffer);
+var onMaxP = OvernightQgisService.FilterByMaxPerimeter(onDoc, onSketch.Id, onMaxPOut.Id, 1e9);
+Assert(onMaxP.Entities.Count >= 1, "filter max perimeter");
+
+DrawingLayer onNoDegOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnNoDeg", GeoprocessingOp.Union);
+var onNoDeg = OvernightQgisService.DropDegenerateVertices(onDoc, onSketch.Id, onNoDegOut.Id, 0.01);
+Assert(onNoDeg.Entities.Count >= 1, "drop degenerate");
+
+DrawingLayer onCPathOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCPath", GeoprocessingOp.Buffer);
+var onCPath = OvernightQgisService.CentroidPath(onDoc, onNnSrc.Id, onCPathOut.Id);
+Assert(onCPath.Entities.Count == 1, "centroid path");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–U)");

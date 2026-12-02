@@ -4565,6 +4565,173 @@ public static class OvernightQgisService
                 : $"Vertex index labels: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala U: 86–89 ──────────────────────────────────────────────────────
+
+    public static ToolboxResult AxisAlignedBboxes(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double minX = src.Vertices.Min(v => v.X), maxX = src.Vertices.Max(v => v.X);
+            double minY = src.Vertices.Min(v => v.Y), maxY = src.Vertices.Max(v => v.Y);
+            double area = Math.Max(0, maxX - minX) * Math.Max(0, maxY - minY);
+            var box = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Rectangle,
+                Vertices =
+                [
+                    new MapVertex(minX, minY), new MapVertex(maxX, minY),
+                    new MapVertex(maxX, maxY), new MapVertex(minX, maxY)
+                ],
+                Text = src.Text ?? src.Kind.ToString(),
+                ObjectCode = "AABB",
+                Attributes =
+                {
+                    ["analysis"] = "AxisAlignedBboxes",
+                    ["area_m2"] = area.ToString("F3", Inv)
+                }
+            };
+            entities.Add(box);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "AxisAlignedBboxes",
+                Name = box.Text,
+                Value = area.ToString("F3", Inv),
+                Unit = "m²",
+                EntityId = box.Id,
+                NumericValue = area
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"AABB: brak obiektów na „{sourceName}”."
+                : $"AABB: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByMaxPerimeter(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double maxPerimeterM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double maxP = Math.Max(0, maxPerimeterM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 2))
+        {
+            double peri = 0;
+            foreach (var (a, b) in DrawingGeometry.EnumerateSegments(src))
+                peri += Dist(a, b);
+            if (peri > maxP) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByMaxPerimeter";
+            clone.Attributes["peri_m"] = peri.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByMaxPerimeter",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = peri.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = peri
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter peri≤{maxP:F2} m: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult DropDegenerateVertices(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double tolMeters)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double tol = Math.Max(1e-9, tolMeters);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 1))
+        {
+            var cleaned = new List<MapVertex>();
+            foreach (MapVertex v in src.Vertices)
+            {
+                if (cleaned.Count == 0 || Dist(cleaned[^1], v) > tol)
+                    cleaned.Add(v.Clone());
+            }
+            if (cleaned.Count == 0) continue;
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = cleaned;
+            clone.Attributes["analysis"] = "DropDegenerateVertices";
+            clone.Attributes["dropped"] = (src.Vertices.Count - cleaned.Count).ToString(Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "DropDegenerateVertices",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = $"{src.Vertices.Count}→{cleaned.Count}",
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = cleaned.Count
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Drop degenerate: brak obiektów na „{sourceName}”."
+                : $"Drop degenerate (tol={tol:F3} m): {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult CentroidPath(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var cents = document.Entities
+            .Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0)
+            .Select(e => new MapVertex(e.Vertices.Average(v => v.X), e.Vertices.Average(v => v.Y)))
+            .ToList();
+        if (cents.Count < 2)
+            return new ToolboxResult([], [], $"Centroid path: za mało obiektów na „{sourceName}”.");
+
+        double len = 0;
+        for (int i = 0; i + 1 < cents.Count; i++)
+            len += Dist(cents[i], cents[i + 1]);
+        var path = new DrawingEntity
+        {
+            LayerId = resultLayerId,
+            Kind = DrawingEntityKind.Polyline,
+            Vertices = cents.Select(c => c.Clone()).ToList(),
+            Text = "CentroidPath",
+            ObjectCode = "CENT_PATH",
+            Attributes =
+            {
+                ["analysis"] = "CentroidPath",
+                ["len_m"] = len.ToString("F3", Inv),
+                ["n"] = cents.Count.ToString(Inv)
+            }
+        };
+        var rows = new List<AnalysisResultRow>
+        {
+            new()
+            {
+                Category = "CentroidPath",
+                Name = path.Text,
+                Value = len.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = path.Id,
+                NumericValue = len
+            }
+        };
+        return new ToolboxResult([path], rows,
+            $"Centroid path: {cents.Count} punktów, L={len:F2} m z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

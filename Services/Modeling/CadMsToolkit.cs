@@ -127,6 +127,10 @@ public static class CadMsToolkit
             CadMsToolId.FireHydrantLite => FireHydrantLite(cad),
             CadMsToolId.SolidCenterOrigin => SolidCenterOrigin(cad),
             CadMsToolId.SolidsMaxExtent => SolidsMaxExtent(cad),
+            CadMsToolId.InfoKioskLite => InfoKioskLite(cad),
+            CadMsToolId.TreePitLite => TreePitLite(cad),
+            CadMsToolId.SolidSetHeight => SolidSetHeight(cad),
+            CadMsToolId.SolidsSortByVolume => SolidsSortByVolume(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -2391,6 +2395,67 @@ public static class CadMsToolkit
         return Ok(CadMsToolId.SolidsMaxExtent,
             $"Max extent XY: W={w:F2} m, H={h:F2} m, diag={diag:F2} m.",
             new { WidthM = w, HeightM = h, DiagonalM = diag });
+    }
+
+    private static ToolResult InfoKioskLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(0.8, 0), new(0.8, 0.4), new(0, 0.4) };
+        const double h = 2.1;
+        var kiosk = new ExtraCadSolid
+        {
+            Name = "InfoKiosk",
+            Kind = "info_kiosk",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "InfoKioskLite" }
+        };
+        cad.Solids.Add(kiosk);
+        return Ok(CadMsToolId.InfoKioskLite, $"Info kiosk: V≈{kiosk.VolumeM3:F3} m³.", kiosk);
+    }
+
+    private static ToolResult TreePitLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = CircleRing(new MapVertex(0, 0), 0.75, 16);
+        const double h = 0.15;
+        var pit = new ExtraCadSolid
+        {
+            Name = "TreePit",
+            Kind = "tree_pit",
+            Footprint = fp,
+            BottomZ = 99.85,
+            TopZ = 100,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "TreePitLite" }
+        };
+        cad.Solids.Add(pit);
+        return Ok(CadMsToolId.TreePitLite, $"Tree pit: V≈{pit.VolumeM3:F3} m³.", pit);
+    }
+
+    private static ToolResult SolidSetHeight(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double h = 3.0;
+        src.TopZ = src.BottomZ + h;
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidSetHeight";
+        src.Attributes["h_m"] = h.ToString("F2", Inv);
+        return Ok(CadMsToolId.SolidSetHeight, $"SET height H={h:F1} m: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsSortByVolume(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        cad.Solids = cad.Solids.OrderByDescending(s => s.VolumeM3).ToList();
+        for (int i = 0; i < cad.Solids.Count; i++)
+            cad.Solids[i].Attributes["vol_rank"] = (i + 1).ToString(Inv);
+        double top = cad.Solids[0].VolumeM3;
+        return Ok(CadMsToolId.SolidsSortByVolume,
+            $"Sort by volume: {cad.Solids.Count} brył, max V={top:F2} m³.");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

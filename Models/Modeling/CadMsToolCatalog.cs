@@ -117,7 +117,12 @@ public enum CadMsToolId
     BusShelterLite = 89,
     FireHydrantLite = 90,
     SolidCenterOrigin = 91,
-    SolidsMaxExtent = 92
+    SolidsMaxExtent = 92,
+    // Fala U
+    InfoKioskLite = 93,
+    TreePitLite = 94,
+    SolidSetHeight = 95,
+    SolidsSortByVolume = 96
 }
 
 public static class CadMsToolCatalog
@@ -217,7 +222,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.BusShelterLite, "Bus shelter", "Civil/Revit", "wiatrownica / bus shelter"),
         new(CadMsToolId.FireHydrantLite, "Fire hydrant", "Civil/MS", "hydrant lite"),
         new(CadMsToolId.SolidCenterOrigin, "Center @ origin", "AutoCAD", "przenieś centroid footprintu do 0,0"),
-        new(CadMsToolId.SolidsMaxExtent, "Max extent XY", "ACAD/Revit", "max zakres XY brył")
+        new(CadMsToolId.SolidsMaxExtent, "Max extent XY", "ACAD/Revit", "max zakres XY brył"),
+        new(CadMsToolId.InfoKioskLite, "Info kiosk", "Civil/Revit", "kiosk informacyjny lite"),
+        new(CadMsToolId.TreePitLite, "Tree pit", "Civil/Landscape", "misą / tree pit"),
+        new(CadMsToolId.SolidSetHeight, "SET height solid", "AutoCAD", "ustaw wysokość bryły"),
+        new(CadMsToolId.SolidsSortByVolume, "Sort by volume", "ACAD/Revit", "sortuj bryły po V")
     ];
 
     public static int Count => All.Count;

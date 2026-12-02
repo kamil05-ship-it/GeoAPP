@@ -1328,6 +1328,34 @@
                                         <TextBlock Text="VIdx" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnAabb_Click" ToolTip.Tip="Osiowo-wyrównane BBOX">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="▭" FontSize="16" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="AABB" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMaxP_Click" ToolTip.Tip="Filtr po max. obwodzie">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="P≤" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="MaxP" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnNoDeg_Click" ToolTip.Tip="Usuń zdegenerowane wierzchołki">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⌀·" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="NoDeg" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnCentP_Click" ToolTip.Tip="Ścieżka przez centroidy">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="μ∿" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="CPath" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -1496,9 +1524,17 @@
                                         <NumericUpDown Width="48" Minimum="2" Maximum="1000" Increment="1"
                                                        FormatString="0" Value="{Binding KeepEveryNth}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="MaxP" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="64" Minimum="0" Maximum="1e9" Increment="10"
+                                                       FormatString="0.##" Value="{Binding FilterMaxPerimeterM}"/>
+                                        <TextBlock Text="DegTol" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="1e-9" Maximum="100" Increment="0.01"
+                                                       FormatString="0.###" Value="{Binding DegenerateTolM}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–T" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–U" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

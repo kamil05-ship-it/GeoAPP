@@ -310,6 +310,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _keepEveryNth, Math.Max(2, value));
     }
 
+    private double _filterMaxPerimeterM = 1e6;
+    public double FilterMaxPerimeterM
+    {
+        get => _filterMaxPerimeterM;
+        set => SetProperty(ref _filterMaxPerimeterM, Math.Max(0, value));
+    }
+
+    private double _degenerateTolM = 0.01;
+    public double DegenerateTolM
+    {
+        get => _degenerateTolM;
+        set => SetProperty(ref _degenerateTolM, Math.Max(1e-9, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -1526,6 +1540,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Vertex index labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightAxisAlignedBboxes()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (AABB)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "AABB", GeoprocessingOp.Buffer);
+            result.Name = "Axis-aligned BBOX";
+            var r = OvernightQgisService.AxisAlignedBboxes(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"AABB: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterMaxPerimeter()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (max perimeter)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MaxPeri", GeoprocessingOp.Buffer);
+            result.Name = $"Peri≤{FilterMaxPerimeterM:F1} m";
+            var r = OvernightQgisService.FilterByMaxPerimeter(
+                Document, InputLayer.Id, result.Id, FilterMaxPerimeterM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter max perimeter: {ex.Message}"; }
+    }
+
+    public void RunOvernightDropDegenerate()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (drop degenerate)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "NoDeg", GeoprocessingOp.Union);
+            result.Name = "Drop degenerate";
+            var r = OvernightQgisService.DropDegenerateVertices(
+                Document, InputLayer.Id, result.Id, DegenerateTolM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Drop degenerate: {ex.Message}"; }
+    }
+
+    public void RunOvernightCentroidPath()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (centroid path)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "CentPath", GeoprocessingOp.Buffer);
+            result.Name = "Centroid path";
+            var r = OvernightQgisService.CentroidPath(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Centroid path: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

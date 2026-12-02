@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.44:
+• Analizy overnight Fala U: AABB, Filter max perimeter, Drop degenerate, Centroid path
+• Modelowanie CAD/MS Fala U (+4 → 96): Info kiosk, Tree pit, SET height, Sort by volume
+• UI Analizy: AABB · MaxP · NoDeg · CPath + MaxP/DegTol; Smoke MS 96
+• Smoke: AnalysisSmoke OVERNIGHT A–U; ModelingSmoke CAD/MS 96/96
+
 Nowości w wersji 0.7.43:
 • Analizy overnight Fala T: Chord lines, Filter min perimeter, Keep every Nth vertex, Vertex index labels
 • Modelowanie CAD/MS Fala T (+4 → 92): Bus shelter, Fire hydrant, Center @ origin, Max extent XY
