@@ -17,6 +17,95 @@ static string Arg(string[] args, string name, string fallback)
 static bool Has(string[] args, string name) =>
     args.Any(a => a.Equals(name, StringComparison.OrdinalIgnoreCase));
 
+if (Has(args, "--lio-slam-catalog"))
+{
+    Console.WriteLine($"LIO/SLAM catalog smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    int lioN = PipelineMethodCatalog.LioMethods.Count;
+    int slamN = PipelineMethodCatalog.SlamMethods.Count;
+    Console.WriteLine($"catalog lio={lioN} slam={slamN}");
+    if (lioN < 14 || slamN < 9)
+    {
+        Console.WriteLine("FAIL: expected ≥14 LIO and ≥9 SLAM options");
+        return 2;
+    }
+    if (!PipelineMethodCatalog.DefaultLio.IsRecommended ||
+        PipelineMethodCatalog.DefaultLio.LioId != LioMethodId.GeoAppHybrid ||
+        PipelineMethodCatalog.DefaultSlam.SlamId != SlamMethodId.PoseGraphBatch)
+    {
+        Console.WriteLine("FAIL: default ★ must stay Hybrid + PoseGraphBatch");
+        return 3;
+    }
+    if (PipelineMethodCatalog.LeicaLio.LioId != LioMethodId.LeicaLikeMls ||
+        PipelineMethodCatalog.LeicaSlam.SlamId != SlamMethodId.LeicaRegisterStyle)
+    {
+        Console.WriteLine("FAIL: Leica preset wiring");
+        return 4;
+    }
+
+    // synthetic corridor cloud with mild arc — no F: required
+    var cloud = new PointCloudBuffer { Name = "synth_mls", ScannerKind = ScannerKind.Mls };
+    cloud.EnableTimeChannel();
+    var rng = new Random(42);
+    for (int i = 0; i < 12_000; i++)
+    {
+        double t = i / 12_000.0;
+        double yaw = t * 0.35;
+        double cx = t * 40 + Math.Cos(yaw) * 0.2;
+        double cy = Math.Sin(yaw) * 8;
+        double cz = 1.2 + 0.05 * Math.Sin(t * 6);
+        double ang = rng.NextDouble() * Math.PI * 2;
+        double r = 0.4 + rng.NextDouble() * 6;
+        cloud.AddLocalPoint(
+            (float)(cx + Math.Cos(ang) * r),
+            (float)(cy + Math.Sin(ang) * r),
+            (float)(cz + (rng.NextDouble() - 0.5) * 1.5),
+            (float)rng.NextDouble(), 180, 180, 180, t * 60);
+    }
+    cloud.Trim();
+    cloud.RecalculateBounds();
+
+    var pairs = new (LioMethodId lio, SlamMethodId slam, string tag)[]
+    {
+        (LioMethodId.GeoAppHybrid, SlamMethodId.PoseGraphBatch, "default"),
+        (LioMethodId.LeicaLikeMls, SlamMethodId.LeicaRegisterStyle, "leica"),
+        (LioMethodId.HdMappingLi0Style, SlamMethodId.MultiSessionHdmStyle, "hdm"),
+        (LioMethodId.PointLioStyle, SlamMethodId.PoseGraphGnssAware, "point+gnss"),
+        (LioMethodId.DlioStyle, SlamMethodId.None, "dlio-odo"),
+        (LioMethodId.FasterLioVoxelMapStyle, SlamMethodId.SoftProximityLoops, "faster"),
+        (LioMethodId.GenZIcpStyle, SlamMethodId.GlobalIcpRefine, "genz")
+    };
+
+    foreach (var (lio, slam, tag) in pairs)
+    {
+        var lioSw = Stopwatch.StartNew();
+        var res = LioSlamPipeline.RunMls(cloud, lio, slam, null, default);
+        lioSw.Stop();
+        Console.WriteLine($"{tag}\tlio={lio}\tslam={slam}\tposes={res.StationCount}\trmse={res.Rmse:F4}\tpts={res.AlignedCloud.Count}\twall_s={lioSw.Elapsed.TotalSeconds:F2}");
+        Console.WriteLine("  " + res.Summary);
+        if (res.StationCount < 2 || res.AlignedCloud.Count < 100)
+        {
+            Console.WriteLine("FAIL: degenerate result for " + tag);
+            return 5;
+        }
+    }
+
+    var leicaProf = LioOdometryProfile.For(LioMethodId.LeicaLikeMls);
+    var hybridProf = LioOdometryProfile.For(LioMethodId.GeoAppHybrid);
+    if (leicaProf.ImuBlend <= hybridProf.ImuBlend && leicaProf.MotionDamping <= hybridProf.MotionDamping)
+    {
+        Console.WriteLine("FAIL: Leica-like profile must differ (higher IMU blend / damping) from Hybrid");
+        return 6;
+    }
+    if (leicaProf.TargetChunkPoints >= hybridProf.TargetChunkPoints)
+    {
+        Console.WriteLine("FAIL: Leica-like should use shorter keyframes than Hybrid");
+        return 7;
+    }
+
+    Console.WriteLine("LIO_SLAM_CATALOG_OK");
+    return 0;
+}
+
 if (Has(args, "--resource-ab"))
 {
     Console.WriteLine($"Phase1 resource scenarios — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");

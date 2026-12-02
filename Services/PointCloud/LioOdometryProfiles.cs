@@ -16,6 +16,10 @@ public readonly struct LioOdometryProfile
     public bool AdaptiveVoxel { get; init; }
     public bool ContinuousTimeSplit { get; init; }
     public int TargetChunkPoints { get; init; }
+    /// <summary>0..1 — jak mocno trzymać prior IMU przy składaniu z continuousScanning (1 = pełny seed).</summary>
+    public double ImuBlend { get; init; }
+    /// <summary>0..1 — po ICP miesza wynik z seedem IMU (większe = bardziej „survey” / mniej skoków).</summary>
+    public double MotionDamping { get; init; }
 
     public static LioOdometryProfile For(LioMethodId id) => id switch
     {
@@ -29,7 +33,9 @@ public readonly struct LioOdometryProfile
             MaxSamples = 3000,
             LocalMapMaxPoints = 40_000,
             LocalMapVoxel = 0.35,
-            TargetChunkPoints = 25_000
+            TargetChunkPoints = 25_000,
+            ImuBlend = 0.7,
+            MotionDamping = 0
         },
         LioMethodId.KissIcpStyle => new LioOdometryProfile
         {
@@ -42,7 +48,9 @@ public readonly struct LioOdometryProfile
             LocalMapMaxPoints = 60_000,
             LocalMapVoxel = 0.4,
             AdaptiveVoxel = true,
-            TargetChunkPoints = 30_000
+            TargetChunkPoints = 30_000,
+            ImuBlend = 0.75,
+            MotionDamping = 0.05
         },
         LioMethodId.FastLioStyle => new LioOdometryProfile
         {
@@ -54,7 +62,9 @@ public readonly struct LioOdometryProfile
             MaxSamples = 5500,
             LocalMapMaxPoints = 120_000,
             LocalMapVoxel = 0.18,
-            TargetChunkPoints = 20_000
+            TargetChunkPoints = 20_000,
+            ImuBlend = 0.9,
+            MotionDamping = 0.08
         },
         LioMethodId.CtIcpStyle => new LioOdometryProfile
         {
@@ -67,7 +77,9 @@ public readonly struct LioOdometryProfile
             LocalMapMaxPoints = 90_000,
             LocalMapVoxel = 0.25,
             ContinuousTimeSplit = true,
-            TargetChunkPoints = 22_000
+            TargetChunkPoints = 22_000,
+            ImuBlend = 0.85,
+            MotionDamping = 0.1
         },
         LioMethodId.NdtLite => new LioOdometryProfile
         {
@@ -79,7 +91,9 @@ public readonly struct LioOdometryProfile
             MaxSamples = 2500,
             LocalMapMaxPoints = 50_000,
             LocalMapVoxel = 0.6,
-            TargetChunkPoints = 35_000
+            TargetChunkPoints = 35_000,
+            ImuBlend = 0.7,
+            MotionDamping = 0
         },
         LioMethodId.GicpPointToPlane => new LioOdometryProfile
         {
@@ -91,7 +105,9 @@ public readonly struct LioOdometryProfile
             MaxSamples = 7000,
             LocalMapMaxPoints = 100_000,
             LocalMapVoxel = 0.22,
-            TargetChunkPoints = 18_000
+            TargetChunkPoints = 18_000,
+            ImuBlend = 0.8,
+            MotionDamping = 0.05
         },
         LioMethodId.ScanToMapIcp => new LioOdometryProfile
         {
@@ -103,7 +119,100 @@ public readonly struct LioOdometryProfile
             MaxSamples = 4000,
             LocalMapMaxPoints = 80_000,
             LocalMapVoxel = 0.3,
-            TargetChunkPoints = 25_000
+            TargetChunkPoints = 25_000,
+            ImuBlend = 0.8,
+            MotionDamping = 0
+        },
+        LioMethodId.PointLioStyle => new LioOdometryProfile
+        {
+            Id = id,
+            ScanToMap = true,
+            PointToPlane = true,
+            MaxIterations = 24,
+            VoxelSize = 0.2,
+            MaxSamples = 6000,
+            LocalMapMaxPoints = 140_000,
+            LocalMapVoxel = 0.16,
+            AdaptiveVoxel = true,
+            TargetChunkPoints = 18_000,
+            ImuBlend = 0.92,
+            MotionDamping = 0.12
+        },
+        LioMethodId.DlioStyle => new LioOdometryProfile
+        {
+            Id = id,
+            ScanToMap = true,
+            PointToPlane = true,
+            MaxIterations = 12,
+            VoxelSize = 0.35,
+            MaxSamples = 3200,
+            LocalMapMaxPoints = 70_000,
+            LocalMapVoxel = 0.3,
+            AdaptiveVoxel = true,
+            TargetChunkPoints = 28_000,
+            ImuBlend = 0.88,
+            MotionDamping = 0.06
+        },
+        LioMethodId.FasterLioVoxelMapStyle => new LioOdometryProfile
+        {
+            Id = id,
+            ScanToMap = true,
+            PointToPlane = true,
+            MaxIterations = 10,
+            VoxelSize = 0.55,
+            MaxSamples = 2200,
+            LocalMapMaxPoints = 45_000,
+            LocalMapVoxel = 0.5,
+            TargetChunkPoints = 32_000,
+            ImuBlend = 0.85,
+            MotionDamping = 0.04
+        },
+        LioMethodId.GenZIcpStyle => new LioOdometryProfile
+        {
+            Id = id,
+            ScanToMap = true,
+            PointToPlane = false,
+            MaxIterations = 14,
+            VoxelSize = 0.4,
+            MaxSamples = 4500,
+            LocalMapMaxPoints = 80_000,
+            LocalMapVoxel = 0.32,
+            AdaptiveVoxel = true,
+            TargetChunkPoints = 24_000,
+            ImuBlend = 0.75,
+            MotionDamping = 0.05
+        },
+        LioMethodId.HdMappingLi0Style => new LioOdometryProfile
+        {
+            Id = id,
+            ScanToMap = true,
+            PointToPlane = true,
+            MaxIterations = 18,
+            VoxelSize = 0.25,
+            MaxSamples = 5000,
+            LocalMapMaxPoints = 130_000,
+            LocalMapVoxel = 0.2,
+            AdaptiveVoxel = true,
+            ContinuousTimeSplit = true,
+            TargetChunkPoints = 20_000,
+            ImuBlend = 0.95,
+            MotionDamping = 0.15
+        },
+        LioMethodId.LeicaLikeMls => new LioOdometryProfile
+        {
+            Id = id,
+            ScanToMap = true,
+            PointToPlane = true,
+            MaxIterations = 26,
+            VoxelSize = 0.22,
+            MaxSamples = 7500,
+            LocalMapMaxPoints = 150_000,
+            LocalMapVoxel = 0.18,
+            AdaptiveVoxel = true,
+            // krótkie keyframe’y = wysoki overlap jak w survey MLS / REGISTER
+            TargetChunkPoints = 14_000,
+            ImuBlend = 0.97,
+            MotionDamping = 0.28
         },
         _ => new LioOdometryProfile // GeoAppHybrid ★
         {
@@ -116,7 +225,9 @@ public readonly struct LioOdometryProfile
             LocalMapMaxPoints = 110_000,
             LocalMapVoxel = 0.22,
             AdaptiveVoxel = true,
-            TargetChunkPoints = 22_000
+            TargetChunkPoints = 22_000,
+            ImuBlend = 0.9,
+            MotionDamping = 0.1
         }
     };
 }

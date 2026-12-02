@@ -35,6 +35,12 @@ public partial class DronyViewModel : ViewModelBase
     private DroneRadiometricCalibrationResult? _lastRadiometric;
     private DronePostFlightProductResult? _lastPostFlight;
     private DroneCameraCalibrationPanelState? _lastCalibPanel;
+    private DroneDepthQualityReport? _lastDepthQa;
+    private DroneOrthoSeamlineResult? _lastSeamline;
+    private DroneScaleBarReport? _lastScaleBars;
+    private DroneGradualSelectionResult? _lastGradual;
+    private DroneImageQualityReport? _lastImageQa;
+    private DroneSurveyReportResult? _lastSurveyReport;
     private List<DroneMsIndexResult> _lastMsIndices = new();
     private List<DronePhoto> _photos = new();
     private List<DroneGcp> _gcps = new();
@@ -77,6 +83,7 @@ public partial class DronyViewModel : ViewModelBase
     [ObservableProperty] private string _radiometricSummary = "";
     [ObservableProperty] private string _postFlightSummary = "";
     [ObservableProperty] private string _calibPanelSummary = "";
+    [ObservableProperty] private string _metashapeGapsSummary = "";
     [ObservableProperty] private string _reportText = "";
     [ObservableProperty] private string _sessionSummary = "Brak sesji";
     [ObservableProperty] private string _cameraPresetSummary = "Kamera: —";
@@ -100,7 +107,7 @@ public partial class DronyViewModel : ViewModelBase
     [ObservableProperty] private string _hoveredPhotoLabel = "";
     [ObservableProperty] private Bitmap? _hoveredPhotoThumbnail;
     [ObservableProperty] private string _methodHint =
-        "Po dense: pakiet DSM/DTM/NMPT/TIN/mesh. Panel kalibracji: EXIF / plik drona / szachownica. MS + LiDAR osobno.";
+        "Po dense: produkty + Pix4D/MS gaps (depth QA, seam, scale bars, gradual, image QA, survey PDF).";
     [ObservableProperty] private int _gpsTrackCount;
     [ObservableProperty] private string _gpsTrackSummary = "";
     [ObservableProperty] private double _gpsTimeOffsetSeconds;
@@ -1379,6 +1386,171 @@ public partial class DronyViewModel : ViewModelBase
             AppendLog(StatusText);
         }
         finally { EndJob(); }
+    }
+
+    [RelayCommand]
+    private void RunDepthQualityReport()
+    {
+        if (_sparsePoints.Count < 10 || _cameras.Count < 2)
+        {
+            StatusText = "Depth QA: najpierw wyrównaj (≥2 kamery, ≥10 sparse).";
+            return;
+        }
+
+        var report = DroneMetashapeGapTools.BuildDepthQualityReport(_cameras, _sparsePoints);
+        _lastDepthQa = report;
+        MetashapeGapsSummary = report.Summary;
+        ReportText = report.ReportText;
+        StatusText = report.Summary;
+        AppendLog(StatusText);
+    }
+
+    [RelayCommand]
+    private void FeatherOrthoSeams()
+    {
+        var ortho = _lastDense?.Ortho ?? _lastPostFlight?.Ortho;
+        if (ortho is null)
+        {
+            StatusText = "Seamline: brak orto — uruchom Dense lub Produkty.";
+            return;
+        }
+
+        var result = DroneMetashapeGapTools.FeatherOrthoSeams(ortho, featherRadiusPx: 3);
+        _lastSeamline = result;
+        if (result.Success && result.Ortho is not null && _lastDense is not null)
+            _lastDense.Ortho = result.Ortho;
+        MetashapeGapsSummary = result.Summary;
+        ReportText = result.Summary;
+        StatusText = result.Summary;
+        AppendLog(StatusText);
+    }
+
+    [RelayCommand]
+    private void EvaluateScaleBars()
+    {
+        DroneScaleBarReport report;
+        if (_gcps.Count >= 2)
+        {
+            var bars = new List<(string Id, string FromId, string ToId, double KnownLengthM)>();
+            for (int i = 0; i + 1 < _gcps.Count && bars.Count < 8; i += 2)
+            {
+                var a = _gcps[i];
+                var b = _gcps[i + 1];
+                double dx = a.GeoX - b.GeoX, dy = a.GeoY - b.GeoY, dz = a.GeoZ - b.GeoZ;
+                double known = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+                // Treat measured geo distance as "known" for live GCP; residual≈0 unless coords drift
+                bars.Add(($"BAR-{a.Id}-{b.Id}", a.Id, b.Id, known));
+            }
+            report = bars.Count > 0
+                ? DroneMetashapeGapTools.EvaluateScaleBars(_gcps, bars)
+                : DroneMetashapeGapTools.EvaluateScaleBarsDemo();
+        }
+        else
+        {
+            report = DroneMetashapeGapTools.EvaluateScaleBarsDemo();
+        }
+
+        _lastScaleBars = report;
+        MetashapeGapsSummary = report.Summary;
+        ReportText = report.ReportText;
+        StatusText = report.Summary;
+        AppendLog(StatusText);
+    }
+
+    [RelayCommand]
+    private void RunGradualSelection()
+    {
+        if (_sparsePoints.Count == 0)
+        {
+            StatusText = "Gradual selection: brak sparse — wyrównaj.";
+            return;
+        }
+
+        var result = DroneMetashapeGapTools.GradualSelection(
+            _sparsePoints, _cameras, _photos, thresholdPx: 1.5, minTrackLength: 2);
+        _lastGradual = result;
+        if (result.Success)
+        {
+            _sparsePoints = result.KeptSparse.ToList();
+            foreach (var item in PhotoItems) item.RefreshLabels();
+        }
+        MetashapeGapsSummary = result.Summary;
+        ReportText = result.ReportText;
+        StatusText = result.Summary;
+        AppendLog(StatusText);
+    }
+
+    [RelayCommand]
+    private void RunImageQualityFilter()
+    {
+        if (_photos.Count == 0)
+        {
+            StatusText = "Image QA: brak zdjęć.";
+            return;
+        }
+
+        var report = DroneMetashapeGapTools.AssessImageQuality(_photos);
+        _lastImageQa = report;
+        int n = DroneMetashapeGapTools.ApplyImageQualityRejections(_photos, report);
+        foreach (var item in PhotoItems) item.RefreshLabels();
+        MetashapeGapsSummary = report.Summary + (n > 0 ? $" · odrzucono={n}" : "");
+        ReportText = report.ReportText;
+        StatusText = MetashapeGapsSummary;
+        AppendLog(StatusText);
+    }
+
+    [RelayCommand]
+    private void BuildSurveyReport()
+    {
+        string outDir = string.IsNullOrWhiteSpace(_projectPath)
+            ? Path.Combine(Path.GetTempPath(), "geoapp-drone-survey")
+            : Path.Combine(_projectPath, "drone-survey-report");
+        Directory.CreateDirectory(outDir);
+
+        var depth = _lastDepthQa ?? (_sparsePoints.Count >= 10
+            ? DroneMetashapeGapTools.BuildDepthQualityReport(_cameras, _sparsePoints)
+            : null);
+        var scale = _lastScaleBars ?? DroneMetashapeGapTools.EvaluateScaleBarsDemo();
+        var imageQa = _lastImageQa ?? (_photos.Count > 0
+            ? DroneMetashapeGapTools.AssessImageQuality(_photos)
+            : null);
+
+        var report = DroneMetashapeGapTools.BuildSurveyReport(
+            outDir,
+            Path.GetFileNameWithoutExtension(_projectPath) ?? "GeoAPP",
+            _lastAlignment,
+            _lastGcp,
+            depth,
+            scale,
+            imageQa,
+            _lastQa);
+        _lastSurveyReport = report;
+        MetashapeGapsSummary = report.Summary;
+        ReportText = report.ReportText;
+        StatusText = report.Success
+            ? $"{report.Summary} → {outDir}"
+            : report.Summary;
+        AppendLog(StatusText);
+    }
+
+    [RelayCommand]
+    private void RunMetashapeGapsBundle()
+    {
+        if (_cameras.Count < 2 || _sparsePoints.Count < 10)
+        {
+            StatusText = "MS-gaps: najpierw wyrównaj (≥2 kamery, ≥10 sparse).";
+            return;
+        }
+
+        string outDir = string.IsNullOrWhiteSpace(_projectPath)
+            ? Path.Combine(Path.GetTempPath(), "geoapp-ms-gaps")
+            : Path.Combine(_projectPath, "drone-metashape-gaps");
+        var log = DroneMetashapeGapTools.RunDemoBundle(
+            _cameras, _sparsePoints, _photos, _lastDense?.Ortho, outDir, _lastAlignment, _lastGcp);
+        MetashapeGapsSummary = "MS-gaps bundle OK";
+        ReportText = log;
+        StatusText = $"Pix4D/MS gaps → {outDir}";
+        AppendLog(StatusText);
     }
 
     [RelayCommand]

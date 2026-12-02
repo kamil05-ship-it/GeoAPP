@@ -1,3 +1,350 @@
+Nowości w wersji 0.7.76:
+• Analizy overnight Fala BA: BBox inset ring, Filter text equals, Contract to max corner, Last-char labels
+• Modelowanie CAD/MS Fala BA (+4 → 224): Clinic room, Therapy room, Scale height ×, Median FP aspect note
+• UI Analizy: BbIns · EqT · CtrMax · LChar + BbIns/EqT/CtrMax; Smoke MS 224
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…BA; ModelingSmoke CAD/MS 224/224
+
+Nowości w wersji 0.7.75:
+• Analizy overnight Fala AZ: BBox diagonal mids, Filter text ends with, Expand from min corner, First-char labels
+• Modelowanie CAD/MS Fala AZ (+4 → 220): Broadcast suite, Pharmacy, Shear FP XY, Mean FP aspect note
+• UI Analizy: BbDM · EndsT · ExpMin · FChar + EndsT/ExpMin; Smoke MS 220
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AZ; ModelingSmoke CAD/MS 220/220
+
+Nowości w wersji 0.7.74:
+• Analizy overnight Fala AY: BBox max corner, Filter text starts with, Scale XY @centroid, Attribute key count labels
+• Modelowanie CAD/MS Fala AY (+4 → 216): Meeting room, Nurse station, Rotate FP −15°, Min FP peri note
+• UI Analizy: BbMax · StartsT · ScXY · AttrN + StartsT/ScXY; Smoke MS 216
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AY; ModelingSmoke CAD/MS 216/216
+
+Nowości w wersji 0.7.73:
+• Analizy overnight Fala AX: BBox min corner, Filter even text length, Translate ×extent, Code/kind labels
+• Modelowanie CAD/MS Fala AX (+4 → 212): Laundry room, Control booth, Rotate FP 15°, Max FP peri note
+• UI Analizy: BbMin · EvenT · TrExt · CodeK + TrExt; Smoke MS 212
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AX; ModelingSmoke CAD/MS 212/212
+
+Nowości w wersji 0.7.72:
+• Analizy overnight Fala AW: BBox W×H cross, Filter odd text length, Shear Y @centroid, Kind+text labels
+• Modelowanie CAD/MS Fala AW (+4 → 208): Training room, VIP lounge, Scale FP uniform, Σ FP area note
+• UI Analizy: BbWH · OddT · ShY · KindT + ShY; Smoke MS 208
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AW; ModelingSmoke CAD/MS 208/208
+
+Nowości w wersji 0.7.71:
+• Analizy overnight Fala AV: BBox mid-edges, Filter exact text length, Rotate 90° CCW @centroid, Entity id labels
+• Modelowanie CAD/MS Fala AV (+4 → 204): Weight room, Camera tower, Offset FP XY, Median FP peri note
+• UI Analizy: BbMid · ExactT · R90↺ · IdL + ExactT; Smoke MS 204
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AV; ModelingSmoke CAD/MS 204/204
+
+Nowości w wersji 0.7.70:
+• Analizy overnight Fala AU: BBox center, Filter min text length, Rotate 90° CW @centroid, BBox diagonal labels
+• Modelowanie CAD/MS Fala AU (+4 → 200): First-aid station, Fan shop, Center FP @0, Median FP area note
+• UI Analizy: BbCtr · MinT · R90 · BbDiag + MinT; Smoke MS 200
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AU; ModelingSmoke CAD/MS 200/200
+
+Nowości w wersji 0.7.69:
+• Analizy overnight Fala AT: BBox edges, Filter max text length, Scale X @centroid, Entity kind labels
+• Modelowanie CAD/MS Fala AT (+4 → 196): Media booth, Storage cage, Flip FP Y, Mean FP peri note
+• UI Analizy: BbEdg · MaxT · ScX · KindL + MaxT/ScX; Smoke MS 196
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AT; ModelingSmoke CAD/MS 196/196
+
+Nowości w wersji 0.7.68:
+• Analizy overnight Fala AS: Last vertex markers, Filter non-empty text, Scale Y @centroid, Text length labels
+• Modelowanie CAD/MS Fala AS (+4 → 192): Bullpen, Warmup track, Flip FP X, Min FP area note
+• UI Analizy: VtxN · HasT · ScY · TxtL + ScY; Smoke MS 192
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AS; ModelingSmoke CAD/MS 192/192
+
+Nowości w wersji 0.7.67:
+• Analizy overnight Fala AR: First vertex markers, Filter min seg length, Rotate 180° @centroid, Object code labels
+• Modelowanie CAD/MS Fala AR (+4 → 188): Scoreboard, Dugout, Rotate FP 180°, Max FP area note
+• UI Analizy: Vtx0 · MinSL · R180 · CodeL + MinSL; Smoke MS 188
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AR; ModelingSmoke CAD/MS 188/188
+
+Nowości w wersji 0.7.66:
+• Analizy overnight Fala AQ: Vertex index markers, Filter max seg length, Deflate @centroid, Centroid XY labels
+• Modelowanie CAD/MS Fala AQ (+4 → 184): Press box, Equipment shed, Deflate FP, Σ FP perimeter note
+• UI Analizy: VtxI · MaxSL · Defl · Cxy + MaxSL/Defl; Smoke MS 184
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AQ; ModelingSmoke CAD/MS 184/184
+
+Nowości w wersji 0.7.65:
+• Analizy overnight Fala AP: BBox diagonal ×, Filter min height, Inflate @centroid, Extent perimeter labels
+• Modelowanie CAD/MS Fala AP (+4 → 180): Grandstand, Locker room, Inflate FP, FP vertex count note
+• UI Analizy: BbX · MinH · Infl · ExtP + MinH/Infl; Smoke MS 180
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AP; ModelingSmoke CAD/MS 180/180
+
+Nowości w wersji 0.7.64:
+• Analizy overnight Fala AO: Centroid crosshair, Filter min width, Mirror —centroid, Extent area labels
+• Modelowanie CAD/MS Fala AO (+4 → 176): Amphitheater, Restroom block, Scale FP Y, Median height note
+• UI Analizy: Cross · MinW · MirH · ExtA + +½/MinW; Smoke MS 176
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AO; ModelingSmoke CAD/MS 176/176
+
+Nowości w wersji 0.7.63:
+• Analizy overnight Fala AN: BBox corners, Filter max height, Mirror |centroid, Mean segment labels
+• Modelowanie CAD/MS Fala AN (+4 → 172): Outdoor stage, Concession stand, Scale FP X, Height range note
+• UI Analizy: BbCrn · MaxH · MirV · MeanS + MaxH; Smoke MS 172
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AN; ModelingSmoke CAD/MS 172/172
+
+Nowości w wersji 0.7.62:
+• Analizy overnight Fala AM: First–last chord, Filter max width, Rotate @centroid, Vertex count labels
+• Modelowanie CAD/MS Fala AM (+4 → 168): Ticket booth, Playground pad, Shear FP Y, Min height note
+• UI Analizy: FLC · MaxW · RotOwn · VtxN + MaxW/Rot°; Smoke MS 168
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AM; ModelingSmoke CAD/MS 168/168
+
+Nowości w wersji 0.7.61:
+• Analizy overnight Fala AL: Spokes to last, Filter exact segments, Shear X @centroid, Distance from origin
+• Modelowanie CAD/MS Fala AL (+4 → 164): Bandstand, Skate ramp, Rotate FP 90° CCW, Max height note
+• UI Analizy: SpkN · ExS · ShOwn · D0 + S=/ShOwn; Smoke MS 164
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AL; ModelingSmoke CAD/MS 164/164
+
+Nowości w wersji 0.7.60:
+• Analizy overnight Fala AK: Spokes from first, Filter max segments, Scale @centroid, Bearing from origin
+• Modelowanie CAD/MS Fala AK (+4 → 160): Bleacher, Hot tub pad, Rotate FP 90° CW, Unique kinds note
+• UI Analizy: Spk0 · MaxS · ScOwn · Brg0 + MaxS/ScOwn; Smoke MS 160
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AK; ModelingSmoke CAD/MS 160/160
+
+Nowości w wersji 0.7.59:
+• Analizy overnight Fala AJ: Start/end squares, Filter exact verts, Translate Δ, BBox perimeter labels
+• Modelowanie CAD/MS Fala AJ (+4 → 156): Fountain basin, Trellis, Clamp max H, Footprint CSV note
+• UI Analizy: SESq · ExactV · TrΔ · BbP + SE½/V=; Smoke MS 156
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AJ; ModelingSmoke CAD/MS 156/156
+
+Nowości w wersji 0.7.58:
+• Analizy overnight Fala AI: Hash marks, Filter min segments, Invert @0, Feature index labels
+• Modelowanie CAD/MS Fala AI (+4 → 152): Food truck pad, Shade sail, Scale height, Mean volume note
+• UI Analizy: Hash · MinS · Inv0 · IdxL + Hash/H½/MinS; Smoke MS 152
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AI; ModelingSmoke CAD/MS 152/152
+
+Nowości w wersji 0.7.57:
+• Analizy overnight Fala AH: Dual offsets, Filter open rings, Normalize by diagonal, Layer mean centroid
+• Modelowanie CAD/MS Fala AH (+4 → 148): Gazebo, Pergola, Mirror about X, Sum height note
+• UI Analizy: Dual · Open · NDiag · MeanC + Dual/OpTol; Smoke MS 148
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AH; ModelingSmoke CAD/MS 148/148
+
+Nowości w wersji 0.7.56:
+• Analizy overnight Fala AG: Fillet chords, Filter even vertices, Reflect y=x, BBox area labels
+• Modelowanie CAD/MS Fala AG (+4 → 144): Bike shelter, Smoking shelter, Shear FP X, Solids count note
+• UI Analizy: FilC · EvenV · Y=X · BbA + FilC; Smoke MS 144
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AG; ModelingSmoke CAD/MS 144/144
+
+Nowości w wersji 0.7.55:
+• Analizy overnight Fala AF: Mid-segment arrows, Filter odd vertices, Scale @0, Centroid distance labels
+• Modelowanie CAD/MS Fala AF (+4 → 140): Solar canopy, Bus stop pad, Rotate FP 45°, Min volume note
+• UI Analizy: MidA · OddV · Sc0u · CDist + MidA/Sc0u; Smoke MS 140
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AF; ModelingSmoke CAD/MS 140/140
+
+Nowości w wersji 0.7.54:
+• Analizy overnight Fala AE: Vertex dots, Filter closed rings, Centroid→origin, Extent height labels
+• Modelowanie CAD/MS Fala AE (+4 → 136): EV charging pad, Parcel locker, Swap FP XY, Max volume note
+• UI Analizy: VDot · Closed · To0 · HeiL + VDot/ClTol; Smoke MS 136
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AE; ModelingSmoke CAD/MS 136/136
+
+Nowości w wersji 0.7.53:
+• Analizy overnight Fala AD: Segment ticks, Filter max bbox, Rotate 90° CCW, Extent width labels
+• Modelowanie CAD/MS Fala AD (+4 → 132): Dock platform, Dumpster enclosure, Nudge Z, Mean footprint note
+• UI Analizy: Tick · MaxBb · R90← · WidL + Tick/MaxBb; Smoke MS 132
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AD; ModelingSmoke CAD/MS 132/132
+
+Nowości w wersji 0.7.52:
+• Analizy overnight Fala AC: Interior angle labels, Filter min bbox, Rotate 90° CW, Diagonal labels
+• Modelowanie CAD/MS Fala AC (+4 → 128): Carport, Bike locker, Scale XY, Total volume note
+• UI Analizy: Ang · MinBb · R90 · DiagL + MinBb; Smoke MS 128
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AC; ModelingSmoke CAD/MS 128/128
+
+Nowości w wersji 0.7.51:
+• Analizy overnight Fala AB: Bisector rays, Filter max area, Flip X, Aspect ratio labels
+• Modelowanie CAD/MS Fala AB (+4 → 124): Awning, Barrier gate, Mirror about Y, Kind count note
+• UI Analizy: Bis · MaxA · FlipX · Asp + Bis/MaxA; Smoke MS 124
+• Smoke: AnalysisSmoke OVERNIGHT A–Z+AA+AB; ModelingSmoke CAD/MS 124/124
+
+Nowości w wersji 0.7.50:
+• Analizy overnight Fala AA: Arrow heads, Filter ObjectCode, Flip Y, Bounding circles
+• Modelowanie CAD/MS Fala AA (+4 → 120): Access ramp, Guard booth, Nudge XY, Volume hist note
+• UI Analizy: Arr · Code · FlipY · BCirc + Arr/Code; Smoke MS 120
+• Smoke: AnalysisSmoke OVERNIGHT A–Z+AA; ModelingSmoke CAD/MS 120/120
+
+Nowości w wersji 0.7.49:
+• Analizy overnight Fala Z (A–Z): Zig-zag offset, Filter non-zero length, Normalize unit box, Perimeter labels
+• Modelowanie CAD/MS Fala Z (+4 → 116): Zebra crossing, Manhole, Zero base Z, Names CSV note
+• UI Analizy: Zig · Non0 · Unit · PeriL + Zig/L≥; Smoke MS 116
+• Smoke: AnalysisSmoke OVERNIGHT A–Z; ModelingSmoke CAD/MS 116/116
+
+Nowości w wersji 0.7.48:
+• Analizy overnight Fala Y: Cross markers, Filter max vertices, Shear XY, Area labels
+• Modelowanie CAD/MS Fala Y (+4 → 112): Waste container, Speed bump, Lower top, Clone offset grid
+• UI Analizy: XMark · MaxV · Shear · Area + X½/MaxV/Shear; Smoke MS 112
+• Smoke: AnalysisSmoke OVERNIGHT A–Y; ModelingSmoke CAD/MS 112/112
+
+Nowości w wersji 0.7.47:
+• Analizy overnight Fala X: Triangle markers, Filter text contains, Scale from origin, Segment count labels
+• Modelowanie CAD/MS Fala X (+4 → 108): Mailbox, Fence panel, Raise bottom, Purge by kind
+• UI Analizy: Tri · Txt · Sc0 · SegN + Tri½/×0/Txt; Smoke MS 108
+• Smoke: AnalysisSmoke OVERNIGHT A–X; ModelingSmoke CAD/MS 108/108
+
+Nowości w wersji 0.7.46:
+• Analizy overnight Fala W: Circle buffers, Clamp coords, BBox diagonals, Exclude by kind
+• Modelowanie CAD/MS Fala W (+4 → 104): Planter ring, Flag pole, Inset footprint, Rename prefix
+• UI Analizy: Circ · Clamp · Diag · ExK + Circ r; Smoke MS 104
+• Smoke: AnalysisSmoke OVERNIGHT A–W; ModelingSmoke CAD/MS 104/104
+
+Nowości w wersji 0.7.45:
+• Analizy overnight Fala V: Square buffers, Swap XY, Layer extent, Feature count label
+• Modelowanie CAD/MS Fala V (+4 → 100): Drinking fountain, Sign post, ARRAY 2×2, Min/Max Z
+• UI Analizy: SqBuf · Swap · LExt · FeatN + Sq½; Smoke MS 100
+• Smoke: AnalysisSmoke OVERNIGHT A–V; ModelingSmoke CAD/MS 100/100
+
+Nowości w wersji 0.7.44:
+• Analizy overnight Fala U: AABB, Filter max perimeter, Drop degenerate, Centroid path
+• Modelowanie CAD/MS Fala U (+4 → 96): Info kiosk, Tree pit, SET height, Sort by volume
+• UI Analizy: AABB · MaxP · NoDeg · CPath + MaxP/DegTol; Smoke MS 96
+• Smoke: AnalysisSmoke OVERNIGHT A–U; ModelingSmoke CAD/MS 96/96
+
+Nowości w wersji 0.7.43:
+• Analizy overnight Fala T: Chord lines, Filter min perimeter, Keep every Nth vertex, Vertex index labels
+• Modelowanie CAD/MS Fala T (+4 → 92): Bus shelter, Fire hydrant, Center @ origin, Max extent XY
+• UI Analizy: Chord · Peri · Nth · VIdx + Peri/Nth; Smoke MS 92
+• Smoke: AnalysisSmoke OVERNIGHT A–T; ModelingSmoke CAD/MS 92/92
+
+Nowości w wersji 0.7.42:
+• Analizy overnight Fala S: Segment midpoints, Filter bbox diagonal, Close rings, Bearing labels
+• Modelowanie CAD/MS Fala S (+4 → 88): Picnic table, Lamp post, FLIP Z solid, Mean height
+• UI Analizy: SMid · BDiag · Close · Az + BDiag m; Smoke MS 88
+• Smoke: AnalysisSmoke OVERNIGHT A–S; ModelingSmoke CAD/MS 88/88
+
+Nowości w wersji 0.7.41:
+• Analizy overnight Fala R: Star spokes, Filter by kind, Unique vertices, Reverse vertices
+• Modelowanie CAD/MS Fala R (+4 → 84): Bench, Trash bin, SHEAR XY solid, Footprint ΣA
+• UI Analizy: Star · Kind · UVtx · RevV + Kind filter; Smoke MS 84
+• Smoke: AnalysisSmoke OVERNIGHT A–R; ModelingSmoke CAD/MS 84/84
+
+Nowości w wersji 0.7.40:
+• Analizy overnight Fala Q: Filter empty, Edge length labels, Translate vertices along, Pairwise distances
+• Modelowanie CAD/MS Fala Q (+4 → 80): Bollard row, Planter box, ROTATE Z solid, Solids AABB
+• UI Analizy: Empty · ELen · Along · PairD + Along m; Smoke MS 80
+• Smoke: AnalysisSmoke OVERNIGHT A–Q; ModelingSmoke CAD/MS 80/80
+
+Nowości w wersji 0.7.39:
+• Analizy overnight Fala P: Filter by vertex count, Segment length stats, Concentric buffers, Extract by centroid extent
+• Modelowanie CAD/MS Fala P (+4 → 76): Handrail, Bike rack, Clone solid offset, Purge zero-V solids
+• UI Analizy: VtxF · SegL · CBuf · CExt + Vt/CBuf params; Smoke MS 76
+• Smoke: AnalysisSmoke OVERNIGHT A–P; ModelingSmoke CAD/MS 76/76
+
+Nowości w wersji 0.7.38:
+• Analizy overnight Fala O: Sort by length, Nearest neighbor, Random points in polygons, Centroids convex hull
+• Modelowanie CAD/MS Fala O (+4 → 72): Guard rail, Loading dock, MOVE solid Δ, Count by kind
+• UI Analizy: SortL · NN · RndP · CHull + RndN; Smoke MS 72
+• Smoke: AnalysisSmoke OVERNIGHT A–O; ModelingSmoke CAD/MS 72/72
+
+Nowości w wersji 0.7.37:
+• Analizy overnight Fala N: Split by max length, Mean coordinates, Rect grid, Filter by aspect ratio
+• Modelowanie CAD/MS Fala N (+4 → 68): Elevator shaft, Parking stall grid, SCALE solid, Recall named fence
+• UI Analizy: SplL · Mean · RGrid · Asp + SplL/GW/GH/Asp; Smoke MS 68
+• Smoke: AnalysisSmoke OVERNIGHT A–N; ModelingSmoke CAD/MS 68/68
+
+Nowości w wersji 0.7.36:
+• Analizy overnight Fala M: Offset lines, Delete duplicates, Sequential IDs, Simplify by vertex budget
+• Modelowanie CAD/MS Fala M (+4 → 64): CHIMNEY, CANOPY, ARRAY polar brył, Levels from solids
+• UI Analizy: OffL · NoDup · Seq · Simpl + OffL/DupT/SimN; Smoke MS 64
+• Smoke: AnalysisSmoke OVERNIGHT A–M; ModelingSmoke CAD/MS 64/64
+
+Nowości w wersji 0.7.35:
+• Analizy overnight Fala L: Explode→segments, Snap vertices, Filter by min length, Points along lines
+• Modelowanie CAD/MS Fala L (+4 → 60): ROOF gable, Retaining wall, Boolean UNION solids, Solids CSV report
+• UI Analizy: Expl · Snap · MinL · Pts+ + Snap/MinL/Pts+; Smoke MS 60
+• Smoke: AnalysisSmoke OVERNIGHT A–L; ModelingSmoke CAD/MS 60/60
+
+Nowości w wersji 0.7.34:
+• Analizy overnight Fala K: Polygons→centroids, Angle between lines, Oriented BBOX, Polyline→BBOX
+• Modelowanie CAD/MS Fala K (+4 → 56): ROOF hip, Curtain wall grid, Section cut solid, Align solids→surf
+• UI Analizy: Cent · AngL · OBB · LBbx + Ang°/OBB+; Smoke MS 56
+• Smoke: AnalysisSmoke OVERNIGHT A–K; ModelingSmoke CAD/MS 56/56
+
+Nowości w wersji 0.7.33:
+• Analizy overnight Fala J: Random subset, Spatial join count, Line bearing stats, Close rings
+• Modelowanie CAD/MS Fala J (+4 → 52): PARAPET, FOUNDATION pad, Rename solids, Clear empty levels
+• UI Analizy: Rand · JCnt · Bear · Close + RandN/JCnt m; Smoke MS 52
+• Smoke: AnalysisSmoke OVERNIGHT A–J; ModelingSmoke CAD/MS 52/52
+
+Nowości w wersji 0.7.32:
+• Analizy overnight Fala I: Extract midpoints/endpoints, Duplicate with offset, Count vertices
+• Modelowanie CAD/MS Fala I (+4 → 48): BALCONY, SLAB opening, Solid faces, Level elevations
+• UI Analizy: Mid · Ends · Dup+ · VtxN + DupΔX/ΔY; Smoke MS 48
+• Smoke: AnalysisSmoke OVERNIGHT A–I; ModelingSmoke CAD/MS 48/48
+
+Nowości w wersji 0.7.31:
+• Analizy overnight Fala H: Clip to extent, Add geometry attributes, Sort by area, Fixed width buffer
+• Modelowanie CAD/MS Fala H (+4 → 44): RAMP, COLUMN grid, Solid color tag, Fence from solids
+• UI Analizy: ClipE · GAttr · SortA · FBuf + FBuf m; Smoke MS 44
+• Smoke: AnalysisSmoke OVERNIGHT A–H; ModelingSmoke CAD/MS 44/44
+
+Nowości w wersji 0.7.30:
+• Analizy overnight Fala G: Mirror H/V, Remove collinear vertices, Overlap centroids
+• Modelowanie CAD/MS Fala G (+4 → 40): DOME, STAIR lite, Volume report, Named fence
+• UI Analizy: MirH · MirV · Col− · Ovl + Col°; Smoke MS 40
+• Smoke: AnalysisSmoke OVERNIGHT A–G; ModelingSmoke CAD/MS 40/40
+
+Nowości w wersji 0.7.29:
+• Analizy overnight Fala F: Scale around centroid, Translate by bearing, Filter by min area, Segment angles
+• Modelowanie CAD/MS Fala F (+4 → 36): ELLIPSOID, FRUSTUM, ARRAY prost. brył, Align footprint do osi
+• UI Analizy: SclC · TrAz · MinA · Ang + parametry SclC/Az/D/MinA; Smoke MS 36
+• Smoke: AnalysisSmoke OVERNIGHT A–F; ModelingSmoke CAD/MS 36/36
+
+Nowości w wersji 0.7.28:
+• Analizy overnight Fala E: Drape on DEM, Shorten lines, Rotate around centroid, Merge adjacent lines
+• Modelowanie CAD/MS Fala E (+4 → 32): TORUS, PYRAMID, ARRAY 3D path, MIRROR solid
+• UI Analizy: Drape · Short · RotC · MrgL + RotC°; Smoke MS 32
+• Smoke: AnalysisSmoke OVERNIGHT A–E; ModelingSmoke CAD/MS 32/32
+
+Nowości w wersji 0.7.27:
+• Analizy overnight Fala D: Orthogonalize, Smooth Chaikin, Extend lines, Points to path
+• Modelowanie CAD/MS Fala D (+4 → 28): TAPER extrude, WEDGE, Level filter set, SPHERE
+• UI Analizy: Ortho · Smth · Ext · P→Path + parametry Smth/Ext; etykiety PL (Densyf./Pole/Wyraż./Połącz/Scal/Napraw)
+• Smoke: AnalysisSmoke OVERNIGHT A+C+D; ModelingSmoke CAD/MS 28/28
+
+Nowości w wersji 0.7.26:
+• Analizy overnight Fala C (QGIS-parity): Densify by count, Rectangularize (AABB), Delete holes, Keep N largest, Sample raster batch
+• Modelowanie CAD/MS Fala C (+4 → 24): LOFT lite, HELIX, UCS save/restore, Reference attach (xref lite)
+• UI Analizy: DenN · Rect · Holes · KeepN · SmplH + parametry DenN/KeepN; Smoke MS 24
+• Smoke: AnalysisSmoke OVERNIGHT Fala A+C; ModelingSmoke CAD/MS 24/24
+
+Nowości w wersji 0.7.25:
+• Modelowanie CAD/MS/Revit overnight (20 narzędzi ≠ AsBuilt/ExtraCad): Fence CLIP/COPY, Fillet/Chamfer, BREAK, ARRAY polar/path
+• Konstrukcja ⊥/∥, BOX/CYLINDER/CONE, rura z osi, stacje alignment, przekrój z osi, Spot N/E/H, ACS, DROP, symbologia level, STRETCH
+• UI Modelowanie 3D (PL): CAD/MS · Smoke MS + combo katalogu; archiwum modeling/cad-ms.json
+• Smoke: ModelingSmoke CAD/MS 20/20
+
+Nowości w wersji 0.7.23:
+• Operaty: wybór ośrodka PODGiK (powiat/miejski) + listy dokumentów do pobrania/zamówienia
+• Helpery ewidencji PL: obręby, numery działek, powiat/gmina/jednostka, placeholdery KW/miejscowości
+• Sprawozdanie: strona tytułowa + spis treści + miejsca pieczątek (SVG)
+• Szkic tyczenia; mapa powykonawcza z szafurami (ewMAPA-like lite w Rysowaniu)
+• UI Operaty: Ośrodek · Ewidencja · Tytuł/TOC · Tyczenie · Powykon.+sz.; smoke rozszerzony
+
+Nowości w wersji 0.7.22:
+• Analizy overnight QGIS-parity: siatka heksagonalna, TRI (ruggedness), linie hub, podział liniami
+• Affine (przesuń/obróć/skala), otoczka wypukła, min. okrąg opisany, poligon↔linie, skrzyżowania, granica, odwróć linie
+• UI Analizy (PL): sekcja Overnight — Hex · TRI · Hub · SplitL · Aff · Conv · MCirc · P→L · L→P · L∩ · Bnd · Rev
+• Smoke: AnalysisSmoke OVERNIGHT QGIS
+
+Nowości w wersji 0.7.20:
+• Drony — luki Pix4D / Agisoft Metashape (poza post-flight): depth maps quality report
+• Ortho seamline / feather polish; scale bars + marker accuracy (RMSE)
+• Gradual selection (reproj/track); filtr tie-pointów po track length
+• Image quality filter (blur Laplacian + ekspozycja) z sugestią odrzuceń
+• Survey report Metashape-like: TXT + PDF wielostronicowy
+• UI Drony: Depth QA · Seam · Scale · Gradual · Img QA · Survey · Gaps; smoke PIX4D/METASHAPE GAPS
+
+Nowości w wersji 0.7.19:
+• UI Skanery LIO/SLAM: szersze combo z ShortLabel, tooltip opisu, pasek z aktywnym zestawem + licznik katalogu
+• Preset HDM LI0* (+ Multi-session) obok ★ Zalecane i ◎ Leica; panel hint z IMU blend/damping/voxel + cytowanie MapsHD
+• Smoke: Phase1Cycles --lio-slam-catalog (bez zmian zachowania)
+
+Nowości w wersji 0.7.18:
+• MLS LIO/SLAM: dodatkowe algorytmy (katalog + continuousScanning) wg MapsHD/HDMapping
+• LIO: Point-LIO*, DLIO*, Faster-LIO/VoxelMap*, GenZ-ICP*, HDMapping LI0*, Leica-like MLS (survey ≠ ★ Hybrid)
+• SLAM: Multi-session HDM*, Leica REGISTER-like, Pose-graph + GNSS-aware
+• Profile: ImuBlend + MotionDamping; continuous assemble respektuje wybrany LIO/SLAM
+• UI Skanery: preset ◎ Leica (obok ★ Zalecane); default nadal ★ Hybrid + Pose-graph+
+• Źródła: github.com/MapsHD/HDMapping (LI0, pose-graph, multi_session, hd_mapper); MapsHD LO/LIO benchmark / SoftwareX 35 (2026) 102822
+• Smoke: Phase1Cycles --lio-slam-catalog (syntetyczny corridor, bez F:)
+
 Nowości w wersji 0.7.17:
 • Trajektoria ↔ GPS: import NMEA (RMC/GGA), GPX, CSV time+lat+lon+alt
 • Wyrównanie MLS/skanera/drona do śladu GPS — auto/ręczny Δt, skala t, pary czasowe lub po łuku

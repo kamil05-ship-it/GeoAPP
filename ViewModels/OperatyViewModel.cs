@@ -29,8 +29,18 @@ public partial class OperatyViewModel : ViewModelBase
         ["Szkic", "Do podpisu", "Archiwum"]);
     public ObservableCollection<string> ZakresOptions { get; } = new(
         ["Bez profilu PODGiK", "Zakres 1 — osnowa", "Zakres 2 — mapa sytuacyjno-wysokościowa", "Zakres 4 — inwentaryzacja powykonawcza"]);
+    public ObservableCollection<string> PodgikOfficeOptions { get; } = new(
+        PodgikOfficeCatalog.All.Select(o => o.Name));
 
-    [ObservableProperty] private string _statusText = "Operaty — PODGiK zakresy 1/2/4, auto-szkic, mapa wywiadu + podgląd PDF eksportu.";
+    [ObservableProperty] private string _statusText = "Operaty — ośrodki PODGiK, ewidencja PL, tytuł/TOC/pieczątki, tyczenie, powykonawcza+szafury.";
+    [ObservableProperty] private string _selectedPodgikOffice = PodgikOfficeCatalog.All.FirstOrDefault()?.Name ?? "";
+    [ObservableProperty] private string _podgikDocumentsText = "";
+    [ObservableProperty] private string _ewidencjaObreb = "";
+    [ObservableProperty] private string _ewidencjaDzialka = "";
+    [ObservableProperty] private string _ewidencjaKw = "";
+    [ObservableProperty] private string _ewidencjaMiejscowosc = "";
+    [ObservableProperty] private string _ewidencjaGmina = "";
+    [ObservableProperty] private string _ewidencjaPowiat = "";
     [ObservableProperty] private string _previewText = "";
     [ObservableProperty] private string _pdfPreviewSummary = "Brak podglądu PDF eksportu";
     [ObservableProperty] private bool _showPdfExportPreview = true;
@@ -61,11 +71,14 @@ public partial class OperatyViewModel : ViewModelBase
     {
         _projectPath = projectPath ?? "";
         HasProject = !string.IsNullOrWhiteSpace(_projectPath) && File.Exists(_projectPath);
+        RefreshOfficeDocuments();
         if (HasProject)
             ReloadList();
         else
             StatusText = "Otwórz projekt (.prj), aby tworzyć i zapisywać operaty.";
     }
+
+    partial void OnSelectedPodgikOfficeChanged(string value) => RefreshOfficeDocuments();
 
     partial void OnSelectedOperatChanged(OperatListItem? value)
     {
@@ -231,6 +244,144 @@ public partial class OperatyViewModel : ViewModelBase
         {
             StatusText = "Eksport paczki: " + ex.Message;
         }
+    }
+
+    [RelayCommand]
+    private void ApplySelectedPodgikOffice()
+    {
+        if (_current is null) { StatusText = "Najpierw utwórz/wybierz operat."; return; }
+        var office = PodgikOfficeCatalog.All.FirstOrDefault(o =>
+            string.Equals(o.Name, SelectedPodgikOffice, StringComparison.OrdinalIgnoreCase));
+        if (office is null)
+        {
+            StatusText = "Wybierz ośrodek PODGiK z listy.";
+            return;
+        }
+
+        _current.PodgikOfficeId = office.Id;
+        _current.PodgikOfficeName = office.Name;
+        string list = PodgikOfficeCatalog.FormatDocumentList(office);
+        PodgikDocumentsText = list;
+        var section = _current.Sections.FirstOrDefault(s =>
+            s.Title.Contains("ośrodek", StringComparison.OrdinalIgnoreCase) ||
+            s.Title.Contains("PODGiK — dokumenty", StringComparison.OrdinalIgnoreCase));
+        if (section is null)
+        {
+            _current.Sections.Insert(0, new OperatSection
+            {
+                Title = "PODGiK — dokumenty ośrodka",
+                Body = list,
+                Order = 0
+            });
+            OperatEwidencjaHelpers.Renumber(_current);
+        }
+        else section.Body = list;
+
+        RefreshSections();
+        RefreshPreview();
+        StatusText = $"Ośrodek: {office.Name} · {office.Documents.Count} dokumentów";
+    }
+
+    [RelayCommand]
+    private void InsertEwidencjaFillIn()
+    {
+        if (_current is null) { StatusText = "Najpierw utwórz/wybierz operat."; return; }
+        var ids = OperatEwidencjaHelpers.Normalize(new OperatEwidencjaIds
+        {
+            Powiat = EwidencjaPowiat,
+            Gmina = EwidencjaGmina,
+            ObrebName = EwidencjaObreb,
+            NumerDzialki = EwidencjaDzialka,
+            KwNumber = EwidencjaKw,
+            Miejscowosc = EwidencjaMiejscowosc,
+            Wojewodztwo = _current.Ewidencja.Wojewodztwo,
+            JednostkaEwidencyjna = _current.Ewidencja.JednostkaEwidencyjna
+        });
+        if (string.IsNullOrWhiteSpace(ids.ObrebName) && string.IsNullOrWhiteSpace(ids.NumerDzialki))
+            ids = OperatEwidencjaHelpers.CreateDemoIds();
+        _current.Ewidencja = ids;
+        OperatEwidencjaHelpers.InsertIntoOperat(_current, ids);
+        EwidencjaObreb = ids.ObrebName;
+        EwidencjaDzialka = ids.NumerDzialki;
+        EwidencjaKw = ids.KwNumber;
+        EwidencjaMiejscowosc = ids.Miejscowosc;
+        EwidencjaGmina = ids.Gmina;
+        EwidencjaPowiat = ids.Powiat;
+        RefreshSections();
+        RefreshPreview();
+        StatusText = $"Ewidencja: {ids.IdentyfikatorDzialki} · KW {ids.KwNumber}";
+    }
+
+    [RelayCommand]
+    private void ComposeTitlePageTocStamps()
+    {
+        if (_current is null || !EnsureProject()) return;
+        try
+        {
+            string outDir = Path.Combine(Path.GetDirectoryName(_projectPath) ?? Path.GetTempPath(), "operaty_export");
+            var result = OperatTitlePageComposer.ComposeAndInsert(_current, outDir);
+            RefreshSections();
+            BindAttachments();
+            RefreshPreview();
+            StatusText = result.Summary;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Strona tytułowa: " + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void GenerateStakingSketch()
+    {
+        if (_current is null || !EnsureProject()) return;
+        try
+        {
+            ProjectData data = ProjectArchiveStore.ReadArchive(_projectPath);
+            DrawingDocument drawing = ProjectArchiveStore.ReadDrawing(_projectPath);
+            string outDir = Path.Combine(Path.GetDirectoryName(_projectPath) ?? Path.GetTempPath(), "operaty_export");
+            var result = OperatStakingSketchGenerator.GenerateAndAttach(_current, data.Points, drawing, outDir);
+            RefreshSections();
+            BindAttachments();
+            RefreshPreview();
+            StatusText = result.Summary;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Szkic tyczenia: " + ex.Message;
+        }
+    }
+
+    [RelayCommand]
+    private void ComposeAsBuiltMap()
+    {
+        if (_current is null || !EnsureProject()) return;
+        try
+        {
+            ProjectData data = ProjectArchiveStore.ReadArchive(_projectPath);
+            DrawingDocument drawing = ProjectArchiveStore.ReadDrawing(_projectPath);
+            string outDir = Path.Combine(Path.GetDirectoryName(_projectPath) ?? Path.GetTempPath(), "operaty_export");
+            var result = OperatAsBuiltMapComposer.ComposeAndAttach(
+                _current, drawing, data.Points, outDir, SzafurPattern.Building);
+            ProjectArchiveStore.SaveDrawing(_projectPath, drawing);
+            RefreshSections();
+            BindAttachments();
+            RefreshPreview();
+            StatusText = result.Summary;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Mapa powykonawcza: " + ex.Message;
+        }
+    }
+
+    private void RefreshOfficeDocuments()
+    {
+        var office = PodgikOfficeCatalog.All.FirstOrDefault(o =>
+            string.Equals(o.Name, SelectedPodgikOffice, StringComparison.OrdinalIgnoreCase));
+        PodgikDocumentsText = office is null
+            ? "Wybierz ośrodek PODGiK, aby zobaczyć listę dokumentów."
+            : PodgikOfficeCatalog.FormatDocumentList(office);
     }
 
     [RelayCommand]
@@ -442,6 +593,16 @@ public partial class OperatyViewModel : ViewModelBase
         MetaSurveyDate = _current.SurveyDate;
         WorkNoticeNumber = _current.WorkNoticeNumber;
         SelectedZakres = ZakresLabel(_current.Zakres);
+        if (!string.IsNullOrWhiteSpace(_current.PodgikOfficeName))
+            SelectedPodgikOffice = _current.PodgikOfficeName;
+        RefreshOfficeDocuments();
+        var ew = _current.Ewidencja ?? new OperatEwidencjaIds();
+        EwidencjaPowiat = ew.Powiat;
+        EwidencjaGmina = ew.Gmina;
+        EwidencjaObreb = ew.ObrebName;
+        EwidencjaDzialka = ew.NumerDzialki;
+        EwidencjaKw = ew.KwNumber;
+        EwidencjaMiejscowosc = ew.Miejscowosc;
         RefreshSections();
         BindAttachments();
         BindVersionHistory();

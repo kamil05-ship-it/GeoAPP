@@ -116,11 +116,13 @@ public static class ContinuousScanAssembler
         foreach (var line in loadLog.OrderBy(s => s, StringComparer.Ordinal))
             Msg(line);
 
-        Msg("LIO GeoAPP (IMU prior + podział okien + scan-to-map)…");
+        Msg($"LIO GeoAPP ({PipelineMethodCatalog.FindLio(options.Lio).ShortLabel} + IMU prior + okna)…");
         var profile = LioOdometryProfile.For(options.Lio);
+        double imuBlend = options.UseImuPrior ? Math.Clamp(profile.ImuBlend, 0, 1) : 0;
 
         // Udoskonalenie vs 1:1 HDMapping: każde lidar*.laz dzielimy na okna (~TargetChunkPoints),
         // a prior IMU rozkładamy proporcjonalnie na podokna — gęstsza odometria jak scan_lio_*.
+        // ImuBlend z profilu (Leica-like / LI0 ≈ 0.95–0.97) skaluje seed przed ICP.
         var windows = new List<PointCloudBuffer>();
         var windowSeeds = new List<PointCloudIcp.RigidTransform>();
         for (int i = 0; i < frames.Length; i++)
@@ -131,13 +133,13 @@ public static class ContinuousScanAssembler
             for (int p = 0; p < parts.Count; p++)
             {
                 windows.Add(parts[p]);
-                double f = parts.Count <= 1 ? 1.0 : 1.0 / parts.Count;
+                double f = (parts.Count <= 1 ? 1.0 : 1.0 / parts.Count) * imuBlend;
                 windowSeeds.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(
                     seed.Yaw * f, seed.Pitch * f, seed.Roll * f,
                     seed.Tx * f, seed.Ty * f, seed.Tz * f));
             }
         }
-        Msg($"Okna odometrii: {windows.Count} (z {frames.Length} plików lidar).");
+        Msg($"Okna odometrii: {windows.Count} (z {frames.Length} plików lidar); IMU blend={imuBlend:F2}, damping={profile.MotionDamping:F2}.");
 
         var trajectory = new List<TrajectoryPose>(windows.Count);
         var poseList = new List<PointCloudIcp.RigidTransform>(windows.Count);
@@ -169,6 +171,7 @@ public static class ContinuousScanAssembler
                 var refine = PointCloudIcp.Align(
                     seeded, refCloud,
                     profile.MaxIterations, profile.VoxelSize, profile.PointToPlane, profile.MaxSamples);
+                refine = LioSlamPipeline.DampMotion(refine, profile.MotionDamping);
                 delta = PointCloudProcessingPipeline.ComposePublic(seed, refine);
                 rmseSum += refine.Rmse;
                 rmseN++;
@@ -176,13 +179,13 @@ public static class ContinuousScanAssembler
 
             abs = PointCloudProcessingPipeline.ComposePublic(abs, delta);
             poseList.Add(abs);
-            trajectory.Add(abs.ToPose(i, $"cs_{i}"));
+            trajectory.Add(abs.ToPose(i, $"cs_{i}_{PipelineMethodCatalog.FindLio(options.Lio).ShortLabel}"));
 
             if (profile.ScanToMap || localMap is null)
                 localMap = PointCloudProcessingPipeline.MergeLocalMapPublic(localMap, chunk, abs, profile.LocalMapMaxPoints, profile.LocalMapVoxel);
             prev = chunk;
 
-            if (i > 8 && options.Slam is SlamMethodId.SoftProximityLoops or SlamMethodId.PoseGraphBatch or SlamMethodId.SessionHdMappingStyle)
+            if (i > 8 && LioSlamPipeline.UsesOnlineLoops(options.Slam))
             {
                 PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, windows, ref abs, log, radiusMeters: 8);
                 poseList[^1] = abs;
@@ -208,8 +211,10 @@ public static class ContinuousScanAssembler
         TryCompareToHdMapping(folder, trajectory, out double? refLen, out double? poseRmse, log);
 
         double avgRmse = rmseN > 0 ? rmseSum / rmseN : 0;
+        var lioOpt = PipelineMethodCatalog.FindLio(options.Lio);
+        var slamOpt = PipelineMethodCatalog.FindSlam(options.Slam);
         string summary =
-            $"GeoAPP assemble: pliki={frames.Length}, okna={windows.Count}, pkt={world.Count:N0}, L≈{length:F1} m, ICP RMSE≈{avgRmse:F3} m" +
+            $"GeoAPP assemble ({lioOpt.ShortLabel}+{slamOpt.ShortLabel}): pliki={frames.Length}, okna={windows.Count}, pkt={world.Count:N0}, L≈{length:F1} m, ICP RMSE≈{avgRmse:F3} m" +
             (refLen is double rl ? $", HDMapping L≈{rl:F1} m" : "") +
             (poseRmse is double pr ? $", ΔL-step RMSE≈{pr:F3} m" : "");
         Msg(summary);

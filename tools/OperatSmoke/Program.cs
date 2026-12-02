@@ -4,6 +4,7 @@ using GeoAPP.Models;
 using GeoAPP.Models.Drawing;
 using GeoAPP.Models.Operaty;
 using GeoAPP.Services;
+using GeoAPP.Services.Drawing;
 using GeoAPP.Services.Operaty;
 
 static void Log(string m) => Console.WriteLine(m);
@@ -287,4 +288,58 @@ if (!z4Report.IsComplete)
 var pkg4 = OperatPackageExporter.Export(z4, dir, createZip: true);
 Log($"Z4 package OK: {pkg4.FileCount} files, complete={z4Report.IsComplete}");
 
-Log("Operaty smoke PASSED (incl. PODGiK 1/2/4, szkic, wywiad)");
+// 13) Ośrodki PODGiK + ewidencja + tytuł/TOC + tyczenie + powykonawcza/szafury
+Log("--- PODGiK offices / ewidencja / title / tyczenie / powykonawcza ---");
+if (PodgikOfficeCatalog.All.Count < 8)
+    throw new Exception("PODGiK office catalog too small.");
+var office = PodgikOfficeCatalog.Find("podgik-demo")
+             ?? PodgikOfficeCatalog.All.First();
+string officeList = PodgikOfficeCatalog.FormatDocumentList(office);
+Log($"Office: {office.Name} · docs={office.Documents.Count}");
+if (office.Documents.Count < 5 || !officeList.Contains("EGIB-DZ", StringComparison.Ordinal))
+    throw new Exception("Office document list incomplete.");
+
+var ew = OperatEwidencjaHelpers.CreateDemoIds();
+Log($"Ewidencja: {ew.IdentyfikatorDzialki} · KW={ew.KwNumber}");
+if (string.IsNullOrWhiteSpace(ew.ObrebId) || ew.NumerDzialki != "123/4")
+    throw new Exception("Ewidencja demo failed.");
+OperatEwidencjaHelpers.InsertIntoOperat(doc, ew);
+
+var title = OperatTitlePageComposer.ComposeAndInsert(doc, dir);
+Log($"Title/TOC: {title.Summary}");
+if (!title.Success || !title.CombinedBody.Contains("SPIS TREŚCI", StringComparison.Ordinal) ||
+    !title.CombinedBody.Contains("PIECZĄTKA", StringComparison.OrdinalIgnoreCase))
+    throw new Exception("Title page / TOC / stamps failed.");
+if (title.SvgPath is null || !File.Exists(title.SvgPath))
+    throw new Exception("Title SVG missing.");
+
+drawing.Entities.Add(new DrawingEntity
+{
+    LayerId = sketchLayer?.Id ?? drawing.ActiveLayerId,
+    Kind = DrawingEntityKind.Polyline,
+    Text = "oś tyczenia",
+    Vertices =
+    [
+        new MapVertex { X = 100, Y = 200 },
+        new MapVertex { X = 130, Y = 220 }
+    ],
+    Attributes = new Dictionary<string, string> { ["tyczenie"] = "1" }
+});
+var stake = OperatStakingSketchGenerator.GenerateAndAttach(doc, points, drawing, dir);
+Log($"Tyczenie: {stake.Summary}");
+if (!stake.Success || !File.Exists(stake.SvgPath) || stake.DesignPointCount < 1)
+    throw new Exception("Staking sketch failed.");
+
+var asbuilt = OperatAsBuiltMapComposer.ComposeAndAttach(doc, drawing, points, dir, SzafurPattern.Building);
+Log($"Powykonawcza: {asbuilt.Summary}");
+if (!asbuilt.Success || !File.Exists(asbuilt.SvgPath) || asbuilt.HatchCount < 1)
+    throw new Exception("As-built map / szafury failed.");
+
+var szafur = DrawingSzafurService.ApplyToPolygons(drawing, SzafurPattern.Pavement);
+Log($"Szafury: {szafur.Summary}");
+if (!szafur.Success)
+    throw new Exception("DrawingSzafurService failed.");
+
+OperatDocumentStore.SaveDocument(prj, doc);
+Log("OPERATY EXTENDED (ośrodki/ewidencja/tytuł/tyczenie/powykonawcza) SMOKE PASSED");
+Log("Operaty smoke PASSED (incl. PODGiK 1/2/4, szkic, wywiad, ośrodki, ewidencja, mapy)");

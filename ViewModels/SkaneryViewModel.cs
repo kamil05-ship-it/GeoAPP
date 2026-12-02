@@ -89,7 +89,9 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private string _fineTuneSummary = "";
     [ObservableProperty] private string _projectScanSummary = "";
     [ObservableProperty] private string _methodHint =
-        "★ Hybrid LIO + Pose-graph. 0.3.9: zapis chmury do .prj + podgląd trajektorii 3D.";
+        "★ Hybrid LIO + Pose-graph. Nowe: Point-LIO*/DLIO*/Faster-LIO*/GenZ*/HDM LI0*/Leica-like · Multi-session/REGISTER/PG+GNSS. Źródła: MapsHD/HDMapping.";
+    [ObservableProperty] private string _lioSlamToolbarCaption =
+        $"Pipeline LIO / SLAM ({PipelineMethodCatalog.LioMethods.Count} LIO · {PipelineMethodCatalog.SlamMethods.Count} SLAM · ★ zalecane · ◎ Leica · HDM LI0*)";
     [ObservableProperty] private string _computeBackendLabel =
         PointCloudCompute.BackendName + " · " + PointCloudCompute.HipInstallHintShort;
     [ObservableProperty] private ClassificationMethodOption _selectedClassificationMethod = ClassificationMethodCatalog.Default;
@@ -166,14 +168,35 @@ public partial class SkaneryViewModel : ViewModelBase
 
     private void RefreshMethodHint()
     {
-        string lio = SelectedLioMethod?.Description ?? "";
-        string slam = SelectedSlamMethod?.Description ?? "";
+        var lioOpt = SelectedLioMethod ?? PipelineMethodCatalog.DefaultLio;
+        var slamOpt = SelectedSlamMethod ?? PipelineMethodCatalog.DefaultSlam;
+        string lio = lioOpt.Description ?? "";
+        string slam = slamOpt.Description ?? "";
         string cls = SelectedClassificationMethod?.Description ?? "";
-        bool best = (SelectedLioMethod?.IsRecommended ?? false) && (SelectedSlamMethod?.IsRecommended ?? false);
-        string head = best
-            ? "★ Zestaw zalecany (najlepsza jakość domyślna).\n" + lio + "\n" + slam
-            : lio + "\n" + slam;
+        bool best = lioOpt.IsRecommended && slamOpt.IsRecommended;
+        bool leica = lioOpt.LioId == LioMethodId.LeicaLikeMls || slamOpt.SlamId == SlamMethodId.LeicaRegisterStyle;
+        string badge = best ? "★ Zestaw zalecany (najlepsza jakość domyślna)."
+            : leica ? "◎ Ścieżka Leica-like (survey) — inna niż ★ Hybrid."
+            : $"Aktywne: {lioOpt.ShortLabel} + {slamOpt.ShortLabel}";
+
+        string profileLine = "";
+        if (lioOpt.LioId is LioMethodId lioId)
+        {
+            var p = LioOdometryProfile.For(lioId);
+            profileLine =
+                $"\nProfil: IMU blend={p.ImuBlend:F2}, damping={p.MotionDamping:F2}, voxel={p.VoxelSize:F2} m, keyframe≈{p.TargetChunkPoints:N0} pkt" +
+                (p.ContinuousTimeSplit ? ", CT-split" : "") +
+                (p.AdaptiveVoxel ? ", adaptive voxel" : "") +
+                (p.PointToPlane ? ", p2plane" : ", p2point");
+        }
+
+        string sources =
+            "\nŹródła: MapsHD/HDMapping (LI0, pose-graph, multi_session, hd_mapper) · LO/LIO benchmark SoftwareX 35 (2026) 102822 — własne profile C#, nie port 1:1.";
+        string head = badge + "\n" + lio + "\n" + slam + profileLine + sources;
         MethodHint = string.IsNullOrWhiteSpace(cls) ? head : head + "\n\nKlasyfikacja: " + cls;
+        LioSlamToolbarCaption =
+            $"{lioOpt.ShortLabel} + {slamOpt.ShortLabel} · katalog {PipelineMethodCatalog.LioMethods.Count}/{PipelineMethodCatalog.SlamMethods.Count}" +
+            (best ? " · ★" : leica ? " · ◎" : "");
     }
 
     private void ApplyRenderSettings()
@@ -430,6 +453,22 @@ public partial class SkaneryViewModel : ViewModelBase
         SelectedLioMethod = PipelineMethodCatalog.DefaultLio;
         SelectedSlamMethod = PipelineMethodCatalog.DefaultSlam;
         AppendLog("Przywrócono ★ zalecany zestaw: Hybrid LIO + Pose-graph batch.");
+    }
+
+    [RelayCommand]
+    private void ApplyLeicaLikePreset()
+    {
+        SelectedLioMethod = PipelineMethodCatalog.LeicaLio;
+        SelectedSlamMethod = PipelineMethodCatalog.LeicaSlam;
+        AppendLog("Preset Leica-like: Leica-like MLS + Leica REGISTER-like (≠ ★ Hybrid).");
+    }
+
+    [RelayCommand]
+    private void ApplyHdMappingLi0Preset()
+    {
+        SelectedLioMethod = PipelineMethodCatalog.FindLio(LioMethodId.HdMappingLi0Style);
+        SelectedSlamMethod = PipelineMethodCatalog.FindSlam(SlamMethodId.MultiSessionHdmStyle);
+        AppendLog("Preset HDMapping: LI0* + Multi-session (MapsHD/HDMapping).");
     }
 
     public async Task ImportGcpFileAsync(string path)

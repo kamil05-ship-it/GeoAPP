@@ -203,7 +203,7 @@
                                         Click="Densify_Click" ToolTip.Tip="Densify geometrii">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="⋯" FontSize="18" HorizontalAlignment="Center" Foreground="#90A4AE"/>
-                                        <TextBlock Text="Densify" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Densyf." FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
@@ -711,23 +711,1946 @@
                             <TextBlock Text="Faza 9 / wrap-up P1" FontSize="10" Foreground="#90A4AE"/>
                             <StackPanel Orientation="Horizontal" Spacing="4">
                                 <Button Width="56" Height="48" Background="Transparent" BorderThickness="0"
-                                        Click="Stockpile_Click" ToolTip.Tip="Stockpile volume wizard (min base)">
-                                    <TextBlock Text="Stock" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        Click="Stockpile_Click" ToolTip.Tip="Kreator objętości hałdy (baza min)">
+                                    <TextBlock Text="Hałda" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                 </Button>
                                 <Button Width="56" Height="48" Background="Transparent" BorderThickness="0"
-                                        Click="Pad_Click" ToolTip.Tip="Building pad cut/fill">
+                                        Click="Pad_Click" ToolTip.Tip="Pad budowlany — nasyp/wykop">
                                     <TextBlock Text="Pad" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                 </Button>
                                 <Button Width="56" Height="48" Background="Transparent" BorderThickness="0"
-                                        Click="DsmCtr_Click" ToolTip.Tip="Contours from DSM + labels">
-                                    <TextBlock Text="DSM↦C" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        Click="DsmCtr_Click" ToolTip.Tip="Warstwice z DSM + etykiety">
+                                    <TextBlock Text="DSM↦W" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                 </Button>
                                 <Button Width="56" Height="48" Background="Transparent" BorderThickness="0"
-                                        Click="Atlas_Click" ToolTip.Tip="Map atlas / series from polygons">
+                                        Click="Atlas_Click" ToolTip.Tip="Atlas map z poligonów">
                                     <TextBlock Text="Atlas" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                 </Button>
                             </StackPanel>
                         </StackPanel>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="HexGrid_Click" ToolTip.Tip="Siatka heksagonalna (jak QGIS Create grid hex)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⬡" FontSize="16" HorizontalAlignment="Center" Foreground="#7E57C2"/>
+                                        <TextBlock Text="Hex" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Tri_Click" ToolTip.Tip="TRI — Terrain Ruggedness Index z DEM">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="TRI" FontSize="12" HorizontalAlignment="Center" Foreground="#8D6E63"/>
+                                        <TextBlock Text="TRI" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="HubLines_Click" ToolTip.Tip="Linie hub: środek → obiekty">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="✱" FontSize="16" HorizontalAlignment="Center" Foreground="#42A5F5"/>
+                                        <TextBlock Text="Hub" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SplitLines_Click" ToolTip.Tip="Podziel obiektami linii (wejście × overlay-ostrza)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="✂" FontSize="14" HorizontalAlignment="Center" Foreground="#EF5350"/>
+                                        <TextBlock Text="SplitL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Affine_Click" ToolTip.Tip="Affine: przesuń / obróć / skala">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⇄θ" FontSize="12" HorizontalAlignment="Center" Foreground="#26C6DA"/>
+                                        <TextBlock Text="Aff" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Convex_Click" ToolTip.Tip="Otoczka wypukła">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="◈" FontSize="16" HorizontalAlignment="Center" Foreground="#66BB6A"/>
+                                        <TextBlock Text="Conv" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="MinCircle_Click" ToolTip.Tip="Minimalny okrąg opisany">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="◯" FontSize="16" HorizontalAlignment="Center" Foreground="#FFA726"/>
+                                        <TextBlock Text="MCirc" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Poly2Lines_Click" ToolTip.Tip="Poligon → linie (granica)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="▣→" FontSize="12" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="P→L" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Lines2Poly_Click" ToolTip.Tip="Linie zamknięte → poligony">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="→▣" FontSize="12" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="L→P" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="LineX_Click" ToolTip.Tip="Skrzyżowania linii (wejście × overlay)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="✕" FontSize="16" HorizontalAlignment="Center" Foreground="#F48FB1"/>
+                                        <TextBlock Text="L∩" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Boundary_Click" ToolTip.Tip="Granica geometrii (Boundary)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="▭" FontSize="16" HorizontalAlignment="Center" Foreground="#B0BEC5"/>
+                                        <TextBlock Text="Bnd" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ReverseL_Click" ToolTip.Tip="Odwróć kierunek linii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↺" FontSize="16" HorizontalAlignment="Center" Foreground="#A1887F"/>
+                                        <TextBlock Text="Rev" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="DensifyN_Click" ToolTip.Tip="Densify by count — dodaj N wierzchołków na odcinek">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⋯+" FontSize="14" HorizontalAlignment="Center" Foreground="#4DB6AC"/>
+                                        <TextBlock Text="DenN" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Rectangularize_Click" ToolTip.Tip="Rectangularize — AABB / prostokąt opisany">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="▭□" FontSize="12" HorizontalAlignment="Center" Foreground="#FF8A65"/>
+                                        <TextBlock Text="Rect" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="DeleteHoles_Click" ToolTip.Tip="Delete holes — usuń dziury poligonów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="◎" FontSize="16" HorizontalAlignment="Center" Foreground="#AED581"/>
+                                        <TextBlock Text="Holes" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="KeepN_Click" ToolTip.Tip="Keep N largest — zachowaj N największych poligonów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="N↑" FontSize="14" HorizontalAlignment="Center" Foreground="#FFD54F"/>
+                                        <TextBlock Text="KeepN" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SampleRaster_Click" ToolTip.Tip="Sample raster values (batch) — H z DEM na wierzchołkach">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="▮H" FontSize="12" HorizontalAlignment="Center" Foreground="#81D4FA"/>
+                                        <TextBlock Text="SmplH" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Orthogonalize_Click" ToolTip.Tip="Orthogonalize — kąty proste (H/V)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⊥□" FontSize="12" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Ortho" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Smooth_Click" ToolTip.Tip="Wygładź Chaikin">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="∿" FontSize="16" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="Smth" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ExtendL_Click" ToolTip.Tip="Wydłuż linie (oba końce)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⟷" FontSize="16" HorizontalAlignment="Center" Foreground="#FFAB91"/>
+                                        <TextBlock Text="Ext" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="PointsPath_Click" ToolTip.Tip="Punkty → ścieżka (polyline)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="•→" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="P→Path" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Drape_Click" ToolTip.Tip="Drape on DEM — H z rastra na obiektach">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⤵H" FontSize="12" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Drape" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ShortenL_Click" ToolTip.Tip="Skróć linie (oba końce)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⊣⊢" FontSize="12" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="Short" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="RotateC_Click" ToolTip.Tip="Obróć wokół centroidu obiektu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↻c" FontSize="14" HorizontalAlignment="Center" Foreground="#B39DDB"/>
+                                        <TextBlock Text="RotC" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="MergeAdj_Click" ToolTip.Tip="Scal sąsiednie linie (wspólne końce)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="━+" FontSize="14" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="MrgL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ScaleC_Click" ToolTip.Tip="Skaluj wokół centroidu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⤢c" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="SclC" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="TranslBear_Click" ToolTip.Tip="Przesuń o dystans @ azymut">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↗az" FontSize="12" HorizontalAlignment="Center" Foreground="#81D4FA"/>
+                                        <TextBlock Text="TrAz" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="FilterArea_Click" ToolTip.Tip="Filtr poligonów po min. powierzchni">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="≥A" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="MinA" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SegAngles_Click" ToolTip.Tip="Kąty / azymuty odcinków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="∠" FontSize="16" HorizontalAlignment="Center" Foreground="#F48FB1"/>
+                                        <TextBlock Text="Ang" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="MirrorH_Click" ToolTip.Tip="Odbicie poziome (oś X przez centroid)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↕" FontSize="16" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="MirH" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="MirrorV_Click" ToolTip.Tip="Odbicie pionowe (oś Y przez centroid)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↔" FontSize="16" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="MirV" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="NoCollinear_Click" ToolTip.Tip="Usuń współliniowe wierzchołki">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⋯−" FontSize="14" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Col−" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Overlaps_Click" ToolTip.Tip="Centroidy nakładań poligonów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="∩•" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="Ovl" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ClipExtOn_Click" ToolTip.Tip="Clip do zasięgu (80% extent)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="✂□" FontSize="12" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="ClipE" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="GeomAttr_Click" ToolTip.Tip="Dodaj atrybuty geometrii (P/L/centroid)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="ƒG" FontSize="14" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="GAttr" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SortArea_Click" ToolTip.Tip="Sortuj poligony po powierzchni">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="A↓" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="SortA" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="FixBuf_Click" ToolTip.Tip="Bufor stałej szerokości wokół linii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="═±" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="FBuf" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Midpoints_Click" ToolTip.Tip="Środki odcinków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="•│•" FontSize="12" HorizontalAlignment="Center" Foreground="#B39DDB"/>
+                                        <TextBlock Text="Mid" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Endpoints_Click" ToolTip.Tip="Punkty końcowe linii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="●─●" FontSize="12" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="Ends" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="DupOff_Click" ToolTip.Tip="Duplikuj z offsetem">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⧉" FontSize="16" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Dup+" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="VtxCount_Click" ToolTip.Tip="Policz wierzchołki">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="#vt" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="VtxN" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="RandSub_Click" ToolTip.Tip="Losowy podzbiór obiektów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="🎲" FontSize="14" HorizontalAlignment="Center" Foreground="#F48FB1"/>
+                                        <TextBlock Text="Rand" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="JoinCnt_Click" ToolTip.Tip="Spatial join count (poligony × punkty)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⋈#" FontSize="14" HorizontalAlignment="Center" Foreground="#81D4FA"/>
+                                        <TextBlock Text="JCnt" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="BearStat_Click" ToolTip.Tip="Statystyki azymutów odcinków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="θ̄" FontSize="16" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="Bear" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="CloseRing_Click" ToolTip.Tip="Zamknij pierścienie poligonów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="◯+" FontSize="14" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Close" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="PolyCent_Click" ToolTip.Tip="Centroidy poligonów z atrybutami">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⊕" FontSize="16" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Cent" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="LineAng_Click" ToolTip.Tip="Kąty między odcinkami polilinii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="∠" FontSize="16" HorizontalAlignment="Center" Foreground="#FFAB91"/>
+                                        <TextBlock Text="AngL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Obb_Click" ToolTip.Tip="Oriented bounding box (PCA)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="▭/" FontSize="14" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="OBB" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="PolyBbox_Click" ToolTip.Tip="AABB polilinii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="▭" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="LBbx" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ExplodeSeg_Click" ToolTip.Tip="Rozbij na odcinki">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="┄" FontSize="16" HorizontalAlignment="Center" Foreground="#B39DDB"/>
+                                        <TextBlock Text="Expl" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SnapVtx_Click" ToolTip.Tip="Przyciągnij wierzchołki">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⊙" FontSize="16" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="Snap" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="MinLen_Click" ToolTip.Tip="Filtruj linie po min. długości">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="L≥" FontSize="14" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="MinL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="PtsAlong_Click" ToolTip.Tip="Punkty wzdłuż linii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="···" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Pts+" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OffsetL_Click" ToolTip.Tip="Offset równoległy linii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="∥" FontSize="16" HorizontalAlignment="Center" Foreground="#81D4FA"/>
+                                        <TextBlock Text="OffL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="NoDup_Click" ToolTip.Tip="Usuń geometrie duplikaty">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="≠" FontSize="16" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="NoDup" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SeqId_Click" ToolTip.Tip="Dodaj kolejne ID">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="#+" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="Seq" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="Simpl_Click" ToolTip.Tip="Uprość (limit wierzchołków)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⤵" FontSize="16" HorizontalAlignment="Center" Foreground="#B0BEC5"/>
+                                        <TextBlock Text="Simpl" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SplitMax_Click" ToolTip.Tip="Podziel linie na odcinki max L">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="✂L" FontSize="14" HorizontalAlignment="Center" Foreground="#F48FB1"/>
+                                        <TextBlock Text="SplL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="MeanXY_Click" ToolTip.Tip="Środek ciężkości warstwy">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="μ" FontSize="16" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Mean" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="RectGridOn_Click" ToolTip.Tip="Siatka prostokątna z zasięgu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="▦" FontSize="16" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="RGrid" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="AspRatio_Click" ToolTip.Tip="Filtr aspect ratio poligonów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="w/h" FontSize="12" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Asp" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SortLen_Click" ToolTip.Tip="Sortuj linie po długości">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↕L" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="SortL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="NnConn_Click" ToolTip.Tip="Połączenia nearest neighbor">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⟷" FontSize="16" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="NN" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="RndPoly_Click" ToolTip.Tip="Losowe punkty w poligonach">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="·□" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="RndP" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="CentHull_Click" ToolTip.Tip="Otoczka wypukła centroidów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⬡μ" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="CHull" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="VtxFilt_Click" ToolTip.Tip="Filtr po liczbie wierzchołków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="#vt" FontSize="12" HorizontalAlignment="Center" Foreground="#B39DDB"/>
+                                        <TextBlock Text="VtxF" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SegLen_Click" ToolTip.Tip="Statystyki długości odcinków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="ΣL" FontSize="14" HorizontalAlignment="Center" Foreground="#81D4FA"/>
+                                        <TextBlock Text="SegL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ConcBuf_Click" ToolTip.Tip="Bufory koncentryczne">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="◎" FontSize="16" HorizontalAlignment="Center" Foreground="#FFAB91"/>
+                                        <TextBlock Text="CBuf" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="CentExt_Click" ToolTip.Tip="Extract po extent centroidu (±50 m)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⊞μ" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="CExt" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="NoEmpty_Click" ToolTip.Tip="Usuń puste geometrie">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="∅−" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="Empty" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="EdgeLen_Click" ToolTip.Tip="Etykiety długości krawędzi">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="L·" FontSize="14" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="ELen" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ShiftAlong_Click" ToolTip.Tip="Przesuń wierzchołki wzdłuż stycznej">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⇢" FontSize="16" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="Along" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="PairDist_Click" ToolTip.Tip="Macierz odległości centroidów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⟷*" FontSize="14" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="PairD" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="StarSp_Click" ToolTip.Tip="Promienie centroid→wierzchołki">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="✱" FontSize="16" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Star" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="ByKind_Click" ToolTip.Tip="Filtr według rodzaju geometrii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="K?" FontSize="14" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Kind" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="UniqVtx_Click" ToolTip.Tip="Unikalne wierzchołki jako punkty">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⊙υ" FontSize="14" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="UVtx" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="RevVtx_Click" ToolTip.Tip="Odwróć kolejność wierzchołków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↺" FontSize="16" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="RevV" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="SegMid_Click" ToolTip.Tip="Środki segmentów jako punkty">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="·|·" FontSize="14" HorizontalAlignment="Center" Foreground="#B39DDB"/>
+                                        <TextBlock Text="SMid" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="BboxDiag_Click" ToolTip.Tip="Filtr po przekątnej bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⬚↗" FontSize="14" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="BDiag" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnClose_Click" ToolTip.Tip="Domknij otwarte pierścienie (overnight)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="◯+" FontSize="14" HorizontalAlignment="Center" Foreground="#4DD0E1"/>
+                                        <TextBlock Text="Close" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBearing_Click" ToolTip.Tip="Etykiety azymutu segmentów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="θ°" FontSize="14" HorizontalAlignment="Center" Foreground="#FFAB91"/>
+                                        <TextBlock Text="Az" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnChord_Click" ToolTip.Tip="Cięciwy first→last">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⟷" FontSize="16" HorizontalAlignment="Center" Foreground="#9FA8DA"/>
+                                        <TextBlock Text="Chord" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnPeri_Click" ToolTip.Tip="Filtr po min. obwodzie">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="P≥" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Peri" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnNth_Click" ToolTip.Tip="Zachowaj co N-ty wierzchołek">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⋮N" FontSize="14" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Nth" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnVtxIdx_Click" ToolTip.Tip="Etykiety indeksów wierzchołków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="#i" FontSize="14" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="VIdx" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnAabb_Click" ToolTip.Tip="Osiowo-wyrównane BBOX">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="▭" FontSize="16" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="AABB" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMaxP_Click" ToolTip.Tip="Filtr po max. obwodzie">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="P≤" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="MaxP" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnNoDeg_Click" ToolTip.Tip="Usuń zdegenerowane wierzchołki">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⌀·" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="NoDeg" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnCentP_Click" ToolTip.Tip="Ścieżka przez centroidy">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="μ∿" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="CPath" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnSqBuf_Click" ToolTip.Tip="Kwadratowe bufory wokół centroidów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="▣" FontSize="16" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="SqBuf" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnSwapXY_Click" ToolTip.Tip="Zamień X↔Y">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="X↔Y" FontSize="12" HorizontalAlignment="Center" Foreground="#4DD0E1"/>
+                                        <TextBlock Text="Swap" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnLyrExt_Click" ToolTip.Tip="Extent całej warstwy">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⌂▭" FontSize="14" HorizontalAlignment="Center" Foreground="#FFAB91"/>
+                                        <TextBlock Text="LExt" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnFeatN_Click" ToolTip.Tip="Etykieta liczby obiektów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="n=" FontSize="14" HorizontalAlignment="Center" Foreground="#B39DDB"/>
+                                        <TextBlock Text="FeatN" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnCircBuf_Click" ToolTip.Tip="Okrągłe bufory wokół centroidów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="◎" FontSize="16" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="Circ" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnClamp_Click" ToolTip.Tip="Przytnij współrzędne do bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⌞⌝" FontSize="14" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Clamp" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBDiagL_Click" ToolTip.Tip="Przekątne bbox obiektów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="╱" FontSize="16" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Diag" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnExKind_Click" ToolTip.Tip="Wyklucz rodzaj geometrii (Kind)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="K−" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="ExK" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnTri_Click" ToolTip.Tip="Trójkąty przy centroidach">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="△" FontSize="16" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Tri" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnTxtHas_Click" ToolTip.Tip="Filtr Text zawiera…">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="Aa…" FontSize="12" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="Txt" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnSc0_Click" ToolTip.Tip="Skaluj względem (0,0)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="×0" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Sc0" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnSegN_Click" ToolTip.Tip="Etykiety liczby segmentów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="#s" FontSize="14" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="SegN" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnXMark_Click" ToolTip.Tip="Krzyżyki na centroidach">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="＋" FontSize="16" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="XMark" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMaxVt_Click" ToolTip.Tip="Filtr max. liczby wierzchołków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="V≤" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="MaxV" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnShear_Click" ToolTip.Tip="Ścinanie XY geometrii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⧸" FontSize="16" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Shear" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnAreaL_Click" ToolTip.Tip="Etykiety powierzchni poligonów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="A·" FontSize="14" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="Area" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnZigZag_Click" ToolTip.Tip="Zig-zag offset wierzchołków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="〰" FontSize="16" HorizontalAlignment="Center" Foreground="#4DD0E1"/>
+                                        <TextBlock Text="Zig" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnNonZero_Click" ToolTip.Tip="Filtr L≥ min (usuń zerowe)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="L≠0" FontSize="12" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="Non0" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnUnitBox_Click" ToolTip.Tip="Normalizuj do [0,1]²">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="□1" FontSize="14" HorizontalAlignment="Center" Foreground="#B39DDB"/>
+                                        <TextBlock Text="Unit" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnPeriL_Click" ToolTip.Tip="Etykiety obwodu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="P·" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="PeriL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnArrow_Click" ToolTip.Tip="Grot strzałki na końcu linii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="➤" FontSize="14" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Arr" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnObjC_Click" ToolTip.Tip="Filtr ObjectCode zawiera…">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="OC" FontSize="14" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Code" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnFlipY_Click" ToolTip.Tip="Odbij Y względem 0">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="Y↕" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="FlipY" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBCirc_Click" ToolTip.Tip="Okręgi otaczające (centroid+R)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="◯R" FontSize="14" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="BCirc" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBisect_Click" ToolTip.Tip="Promienie dwusiecznych kątów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="∠→" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Bis" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMaxA_Click" ToolTip.Tip="Filtr max area (m²)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="A≤" FontSize="14" HorizontalAlignment="Center" Foreground="#FFAB91"/>
+                                        <TextBlock Text="MaxA" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnFlipX_Click" ToolTip.Tip="Odbij X względem 0">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="X↔" FontSize="14" HorizontalAlignment="Center" Foreground="#81D4FA"/>
+                                        <TextBlock Text="FlipX" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnAspect_Click" ToolTip.Tip="Etykiety W/H (aspect)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="W/H" FontSize="12" HorizontalAlignment="Center" Foreground="#FFF59D"/>
+                                        <TextBlock Text="Asp" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnAngL_Click" ToolTip.Tip="Etykiety kątów wewnętrznych">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="∠°" FontSize="14" HorizontalAlignment="Center" Foreground="#F48FB1"/>
+                                        <TextBlock Text="Ang" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMinBb_Click" ToolTip.Tip="Filtr min powierzchni bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="□≥" FontSize="14" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="MinBb" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnRot90_Click" ToolTip.Tip="Obrót 90° CW wokół 0">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↻90" FontSize="12" HorizontalAlignment="Center" Foreground="#C5E1A5"/>
+                                        <TextBlock Text="R90" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnDiagL_Click" ToolTip.Tip="Etykiety przekątnej bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="╱D" FontSize="14" HorizontalAlignment="Center" Foreground="#B0BEC5"/>
+                                        <TextBlock Text="DiagL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnTick_Click" ToolTip.Tip="Ticki ⊥ w środkach segmentów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="┼" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="Tick" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMaxBb_Click" ToolTip.Tip="Filtr max powierzchni bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="□≤" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="MaxBb" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnR90Ccw_Click" ToolTip.Tip="Obrót 90° CCW wokół 0">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↺90" FontSize="12" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="R90←" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnWidL_Click" ToolTip.Tip="Etykiety szerokości extent">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="W·" FontSize="14" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="WidL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnVDot_Click" ToolTip.Tip="Markery rombów na wierzchołkach">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="◆" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="VDot" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnClosed_Click" ToolTip.Tip="Tylko zamknięte pierścienie">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="◎" FontSize="14" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Closed" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnTo0_Click" ToolTip.Tip="Centroid → (0,0)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="→0" FontSize="14" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="To0" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnHeiL_Click" ToolTip.Tip="Etykiety wysokości extent">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="H·" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="HeiL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMidArr_Click" ToolTip.Tip="Strzałki kierunku w środkach segmentów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="→·" FontSize="14" HorizontalAlignment="Center" Foreground="#81D4FA"/>
+                                        <TextBlock Text="MidA" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnOddVt_Click" ToolTip.Tip="Filtr nieparzystej liczby wierzchołków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="V≠2" FontSize="12" HorizontalAlignment="Center" Foreground="#FFAB91"/>
+                                        <TextBlock Text="OddV" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnSc0u_Click" ToolTip.Tip="Jednolita skala względem (0,0)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="×0" FontSize="14" HorizontalAlignment="Center" Foreground="#B39DDB"/>
+                                        <TextBlock Text="Sc0u" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnCDist_Click" ToolTip.Tip="Odległość centroidu od (0,0)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="r·" FontSize="14" HorizontalAlignment="Center" Foreground="#FFF59D"/>
+                                        <TextBlock Text="CDist" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnFilC_Click" ToolTip.Tip="Cięciwy fillet przy narożnikach">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⌐" FontSize="14" HorizontalAlignment="Center" Foreground="#F48FB1"/>
+                                        <TextBlock Text="FilC" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnEvenV_Click" ToolTip.Tip="Filtr parzystej liczby wierzchołków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="V=2k" FontSize="11" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="EvenV" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnYeqX_Click" ToolTip.Tip="Odbicie względem y=x (X↔Y)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="X↔Y" FontSize="12" HorizontalAlignment="Center" Foreground="#C5E1A5"/>
+                                        <TextBlock Text="Y=X" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBbA_Click" ToolTip.Tip="Etykiety powierzchni bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="□A" FontSize="14" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="BbA" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnDual_Click" ToolTip.Tip="Offset ± obu stron linii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="∥±" FontSize="14" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Dual" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnOpen_Click" ToolTip.Tip="Tylko otwarte pierścienie">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="∪" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="Open" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnNDiag_Click" ToolTip.Tip="Normalizuj po przekątnej bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="/1" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="NDiag" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMeanC_Click" ToolTip.Tip="Średni centroid warstwy">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="μ" FontSize="14" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="MeanC" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnHash_Click" ToolTip.Tip="Hash marks wzdłuż linii">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="###" FontSize="12" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="Hash" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMinSeg_Click" ToolTip.Tip="Filtr min. liczby segmentów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="S≥" FontSize="14" HorizontalAlignment="Center" Foreground="#FFAB91"/>
+                                        <TextBlock Text="MinS" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnInv0_Click" ToolTip.Tip="Inwersja przez (0,0) = obrót 180°">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="180°" FontSize="12" HorizontalAlignment="Center" Foreground="#B39DDB"/>
+                                        <TextBlock Text="Inv0" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnIdxL_Click" ToolTip.Tip="Etykiety indeksu obiektów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="#·" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="IdxL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnSESq_Click" ToolTip.Tip="Kwadraty na początku/końcu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="□S/E" FontSize="11" HorizontalAlignment="Center" Foreground="#81D4FA"/>
+                                        <TextBlock Text="SESq" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnExactV_Click" ToolTip.Tip="Filtr dokładnej liczby wierzchołków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="V=" FontSize="14" HorizontalAlignment="Center" Foreground="#F48FB1"/>
+                                        <TextBlock Text="ExactV" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnTrD_Click" ToolTip.Tip="Przesuń o ΔX/ΔY (Affine Δ)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="Δ→" FontSize="14" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="TrΔ" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBbP_Click" ToolTip.Tip="Etykiety obwodu bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="□P" FontSize="14" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="BbP" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnSpoke0_Click" ToolTip.Tip="Promienie z pierwszego wierzchołka">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="*0" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Spk0" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMaxSeg_Click" ToolTip.Tip="Filtr max. liczby segmentów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="S≤" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="MaxS" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnScOwn_Click" ToolTip.Tip="Skala względem własnego centroidu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="×μ" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="ScOwn" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBrg0_Click" ToolTip.Tip="Azymut centroidu od (0,0)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="θ0" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="Brg0" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnSpokeN_Click" ToolTip.Tip="Promienie do ostatniego wierzchołka">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="*N" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="SpkN" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnExactS_Click" ToolTip.Tip="Filtr dokładnej liczby segmentów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="S=" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="ExS" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnShOwn_Click" ToolTip.Tip="Ścinanie X względem własnego centroidu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="//μ" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="ShOwn" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnD0_Click" ToolTip.Tip="Odległość centroidu od (0,0)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="d0" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="D0" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnFLC_Click" ToolTip.Tip="Cięciwa pierwszy–ostatni wierzchołek">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⟂" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="FLC" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMaxW_Click" ToolTip.Tip="Filtr max. szerokości extent">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="W≤" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="MaxW" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnRotOwn_Click" ToolTip.Tip="Obrót względem własnego centroidu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↻μ" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="RotOwn" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnVtxN_Click" ToolTip.Tip="Etykiety liczby wierzchołków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="Vn" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="VtxN" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBbCrn_Click" ToolTip.Tip="Narożniki bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="□·" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="BbCrn" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMaxH_Click" ToolTip.Tip="Filtr max. wysokości extent">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="H≤" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="MaxH" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMirV_Click" ToolTip.Tip="Odbicie względem pionu przez centroid">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="|μ" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="MirV" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMeanS_Click" ToolTip.Tip="Etykiety średniej długości segmentu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="L̄" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="MeanS" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnCross_Click" ToolTip.Tip="Krzyżyk w centroidzie">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="+" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Cross" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMinW_Click" ToolTip.Tip="Filtr min. szerokości extent">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="W≥" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="MinW" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMirH_Click" ToolTip.Tip="Odbicie względem poziomu przez centroid">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="—μ" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="MirH" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnExtA_Click" ToolTip.Tip="Etykiety pola extent (W×H)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="A□" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="ExtA" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBbX_Click" ToolTip.Tip="Przekątne bbox (krzyż)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="×□" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="BbX" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMinH_Click" ToolTip.Tip="Filtr min. wysokości extent">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="H≥" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="MinH" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnInfl_Click" ToolTip.Tip="Nadmuch od własnego centroidu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⊕μ" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Infl" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnExtP_Click" ToolTip.Tip="Etykiety obwodu extent">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="P□" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="ExtP" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnVtxI_Click" ToolTip.Tip="Markery indeksów wierzchołków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="i·" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="VtxI" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMaxSL_Click" ToolTip.Tip="Filtr max. długości segmentu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="L≤" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="MaxSL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnDefl_Click" ToolTip.Tip="Ściśnięcie do własnego centroidu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⊖μ" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Defl" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnCxy_Click" ToolTip.Tip="Etykiety współrzędnych centroidu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="xy" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="Cxy" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnVtx0_Click" ToolTip.Tip="Marker pierwszego wierzchołka">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="·0" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Vtx0" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMinSL_Click" ToolTip.Tip="Filtr min. długości segmentu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="L≥" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="MinSL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnR180_Click" ToolTip.Tip="Obrót 180° względem centroidu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↻½" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="R180" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnCodeL_Click" ToolTip.Tip="Etykiety ObjectCode">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="Cd" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="CodeL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnVtxN2_Click" ToolTip.Tip="Marker ostatniego wierzchołka">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="·N" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="VtxN" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnHasTxt_Click" ToolTip.Tip="Filtr niepustego tekstu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="T≠∅" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="HasT" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnScY_Click" ToolTip.Tip="Skala Y względem własnego centroidu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="×Yμ" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="ScY" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnTxtLen_Click" ToolTip.Tip="Etykiety długości tekstu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="|T|" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="TxtL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBbEdg_Click" ToolTip.Tip="Krawędzie bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="□|" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="BbEdg" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMaxT_Click" ToolTip.Tip="Filtr max. długości tekstu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="T≤" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="MaxT" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnScX_Click" ToolTip.Tip="Skala X względem własnego centroidu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="×Xμ" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="ScX" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnKindL_Click" ToolTip.Tip="Etykiety rodzaju obiektu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="K" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="KindL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBbCtr_Click" ToolTip.Tip="Środek bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="□+" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="BbCtr" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnMinT_Click" ToolTip.Tip="Filtr min. długości tekstu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="T≥" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="MinT" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnR90_Click" ToolTip.Tip="Obrót 90° CW względem własnego centroidu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↻90" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="R90" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBbDiag_Click" ToolTip.Tip="Etykiety przekątnej bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↘" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="BbDiag" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBbMid_Click" ToolTip.Tip="Środki krawędzi bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="□·" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="BbMid" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnExactT_Click" ToolTip.Tip="Filtr dokładnej długości tekstu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="T=" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="ExactT" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnR90CcwOwn_Click" ToolTip.Tip="Obrót 90° CCW względem własnego centroidu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↺90" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="R90μ" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnIdShort_Click" ToolTip.Tip="Etykiety krótkiego Id">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="Id" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="IdL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBbWH_Click" ToolTip.Tip="Krzyż W×H bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="┼" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="BbWH" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnOddT_Click" ToolTip.Tip="Filtr nieparzystej długości tekstu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="T₁" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="OddT" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnShY_Click" ToolTip.Tip="Ścinanie Y względem własnego centroidu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="⟂Y" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="ShY" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnKindT_Click" ToolTip.Tip="Etykiety kind:text">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="K:T" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="KindT" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBbMin_Click" ToolTip.Tip="Narożnik min bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="□⌞" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="BbMin" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnEvenT_Click" ToolTip.Tip="Filtr parzystej długości tekstu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="T₂" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="EvenT" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnTrExt_Click" ToolTip.Tip="Przesunięcie o ułamek extent">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="Δf" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="TrExt" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnCodeK_Click" ToolTip.Tip="Etykiety ObjectCode lub Kind">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="C|K" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="CodeK" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBbMax_Click" ToolTip.Tip="Narożnik max bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="□⌝" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="BbMax" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnStartsT_Click" ToolTip.Tip="Filtr tekstu zaczynającego się od…">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="T^" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="StartsT" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnScXY_Click" ToolTip.Tip="Skala XY względem własnego centroidu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="×XY" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="ScXY" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnAttrN_Click" ToolTip.Tip="Etykiety liczby atrybutów">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="#A" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="AttrN" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBbDiagM_Click" ToolTip.Tip="Punkty na przekątnych bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="↘·" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="BbDM" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnEndsT_Click" ToolTip.Tip="Filtr tekstu kończącego się na…">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="T$" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="EndsT" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnExpMin_Click" ToolTip.Tip="Rozszerzenie od narożnika min">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="×⌞" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="ExpMin" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnFChar_Click" ToolTip.Tip="Etykiety pierwszej litery tekstu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="T₀" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="FChar" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBbIns_Click" ToolTip.Tip="Pierścień inset bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="□▾" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="BbIns" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnEqT_Click" ToolTip.Tip="Filtr tekstu równego…">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="T≡" FontSize="14" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="EqT" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnCtrMax_Click" ToolTip.Tip="Skurcz do narożnika max">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="×⌝" FontSize="14" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="CtrMax" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnLChar_Click" ToolTip.Tip="Etykiety ostatniej litery tekstu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="Tₙ" FontSize="14" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="LChar" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
+                                    <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Hex r" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.1" Maximum="1e6" Increment="1"
+                                                       FormatString="0.#" Value="{Binding OvernightHexSizeMeters}"/>
+                                        <TextBlock Text="ΔX" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-1e7" Maximum="1e7" Increment="1"
+                                                       FormatString="0.##" Value="{Binding AffineDx}"/>
+                                        <TextBlock Text="ΔY" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-1e7" Maximum="1e7" Increment="1"
+                                                       FormatString="0.##" Value="{Binding AffineDy}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="θ°" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-360" Maximum="360" Increment="1"
+                                                       FormatString="0.#" Value="{Binding AffineAngleDeg}"/>
+                                        <TextBlock Text="Skala" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.000001" Maximum="1000" Increment="0.1"
+                                                       FormatString="0.###" Value="{Binding AffineScale}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="DenN" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="1" Maximum="100" Increment="1"
+                                                       FormatString="0" Value="{Binding DensifyByCountN}"/>
+                                        <TextBlock Text="KeepN" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="1" Maximum="1000" Increment="1"
+                                                       FormatString="0" Value="{Binding KeepNLargest}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Smth" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="1" Maximum="8" Increment="1"
+                                                       FormatString="0" Value="{Binding SmoothIterations}"/>
+                                        <TextBlock Text="Ext m" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e5" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding ExtendMeters}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="RotC°" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-360" Maximum="360" Increment="5"
+                                                       FormatString="0.#" Value="{Binding RotateCentroidDeg}"/>
+                                        <TextBlock Text="SclC" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.000001" Maximum="1000" Increment="0.1"
+                                                       FormatString="0.###" Value="{Binding ScaleCentroid}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Az°" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-360" Maximum="360" Increment="5"
+                                                       FormatString="0.#" Value="{Binding TranslateBearingDeg}"/>
+                                        <TextBlock Text="D m" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e6" Increment="1"
+                                                       FormatString="0.##" Value="{Binding TranslateDistanceMeters}"/>
+                                        <TextBlock Text="MinA" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e12" Increment="1"
+                                                       FormatString="0.#" Value="{Binding FilterMinAreaM2}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Col°" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="45" Increment="0.5"
+                                                       FormatString="0.#" Value="{Binding CollinearTolDeg}"/>
+                                        <TextBlock Text="FBuf" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e5" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding FixedBufferWidth}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="DupΔX" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-1e7" Maximum="1e7" Increment="1"
+                                                       FormatString="0.##" Value="{Binding DuplicateDx}"/>
+                                        <TextBlock Text="ΔY" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-1e7" Maximum="1e7" Increment="1"
+                                                       FormatString="0.##" Value="{Binding DuplicateDy}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="RandN" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="1" Maximum="10000" Increment="1"
+                                                       FormatString="0" Value="{Binding RandomSubsetN}"/>
+                                        <TextBlock Text="JCnt m" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e5" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding SpatialJoinDistance}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Ang°" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="180" Increment="1"
+                                                       FormatString="0.#" Value="{Binding AngleMinDeg}"/>
+                                        <TextBlock Text="OBB+" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e4" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding OrientedBboxPad}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Snap" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="100" Increment="0.01"
+                                                       FormatString="0.###" Value="{Binding SnapTolMeters}"/>
+                                        <TextBlock Text="MinL" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e6" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding FilterMinLengthM}"/>
+                                        <TextBlock Text="Pts+" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e5" Increment="1"
+                                                       FormatString="0.##" Value="{Binding PointsAlongStepM}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="OffL" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-1e4" Maximum="1e4" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding OffsetLineMeters}"/>
+                                        <TextBlock Text="DupT" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="100" Increment="0.01"
+                                                       FormatString="0.###" Value="{Binding DeleteDupTolMeters}"/>
+                                        <TextBlock Text="SimN" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="2" Maximum="1000" Increment="1"
+                                                       FormatString="0" Value="{Binding SimplifyMaxVertices}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="SplL" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e6" Increment="1"
+                                                       FormatString="0.##" Value="{Binding SplitMaxLengthM}"/>
+                                        <TextBlock Text="GW" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="0.01" Maximum="1e5" Increment="1"
+                                                       FormatString="0.##" Value="{Binding RectGridCellW}"/>
+                                        <TextBlock Text="GH" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="0.01" Maximum="1e5" Increment="1"
+                                                       FormatString="0.##" Value="{Binding RectGridCellH}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Asp↓" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="100" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding AspectMin}"/>
+                                        <TextBlock Text="Asp↑" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="100" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding AspectMax}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="RndN" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="1" Maximum="1000" Increment="1"
+                                                       FormatString="0" Value="{Binding RandomPointsPerPoly}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Vt↓" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="0" Maximum="10000" Increment="1"
+                                                       FormatString="0" Value="{Binding FilterMinVertices}"/>
+                                        <TextBlock Text="Vt↑" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="100000" Increment="1"
+                                                       FormatString="0" Value="{Binding FilterMaxVertices}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="CBufN" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="1" Maximum="50" Increment="1"
+                                                       FormatString="0" Value="{Binding ConcentricRings}"/>
+                                        <TextBlock Text="CBufΔ" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e5" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding ConcentricStepM}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Along" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-1e4" Maximum="1e4" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding VertexAlongShiftM}"/>
+                                        <TextBlock Text="Kind" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <TextBox Width="72" Text="{Binding OvernightKindFilter}" FontSize="10"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="BDiag" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                                       FormatString="0.##" Value="{Binding BboxDiagMinM}"/>
+                                        <TextBlock Text="Peri" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                                       FormatString="0.##" Value="{Binding FilterMinPerimeterM}"/>
+                                        <TextBlock Text="Nth" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="2" Maximum="1000" Increment="1"
+                                                       FormatString="0" Value="{Binding KeepEveryNth}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="MaxP" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="64" Minimum="0" Maximum="1e9" Increment="10"
+                                                       FormatString="0.##" Value="{Binding FilterMaxPerimeterM}"/>
+                                        <TextBlock Text="DegTol" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="1e-9" Maximum="100" Increment="0.01"
+                                                       FormatString="0.###" Value="{Binding DegenerateTolM}"/>
+                                        <TextBlock Text="Sq½" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e6" Increment="1"
+                                                       FormatString="0.##" Value="{Binding SquareBufferHalfM}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Circ r" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e6" Increment="1"
+                                                       FormatString="0.##" Value="{Binding CircleBufferRadiusM}"/>
+                                        <TextBlock Text="Tri½" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e5" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding TriangleMarkerHalfM}"/>
+                                        <TextBlock Text="×0" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-1e3" Maximum="1e3" Increment="0.1"
+                                                       FormatString="0.###" Value="{Binding ScaleFromOriginFactor}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Txt" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <TextBox Width="96" Text="{Binding OvernightTextFilter}" FontSize="10"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="X½" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e5" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding CrossMarkerHalfM}"/>
+                                        <TextBlock Text="MaxV" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e6" Increment="1"
+                                                       FormatString="0" Value="{Binding FilterMaxVertices}"/>
+                                        <TextBlock Text="Shear" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-10" Maximum="10" Increment="0.05"
+                                                       FormatString="0.##" Value="{Binding ShearK}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Zig" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-1e4" Maximum="1e4" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding ZigZagOffsetM}"/>
+                                        <TextBlock Text="L≥" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e6" Increment="0.01"
+                                                       FormatString="0.###" Value="{Binding NonZeroMinLengthM}"/>
+                                        <TextBlock Text="Arr" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e4" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding ArrowHeadLenM}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Code" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <TextBox Width="96" Text="{Binding OvernightObjectCodeFilter}" FontSize="10"/>
+                                        <TextBlock Text="Bis" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e4" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding BisectorRayLenM}"/>
+                                        <TextBlock Text="MaxA" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="64" Minimum="0" Maximum="1e9" Increment="10"
+                                                       FormatString="0.#" Value="{Binding FilterMaxAreaM2}"/>
+                                        <TextBlock Text="MinBb" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="64" Minimum="0" Maximum="1e9" Increment="1"
+                                                       FormatString="0.#" Value="{Binding FilterMinBboxAreaM2}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Tick" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e4" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding TickHalfLenM}"/>
+                                        <TextBlock Text="MaxBb" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="64" Minimum="0" Maximum="1e9" Increment="10"
+                                                       FormatString="0.#" Value="{Binding FilterMaxBboxAreaM2}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="VDot" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e3" Increment="0.05"
+                                                       FormatString="0.##" Value="{Binding VertexDotHalfM}"/>
+                                        <TextBlock Text="ClTol" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="1e-9" Maximum="100" Increment="0.01"
+                                                       FormatString="0.###" Value="{Binding ClosedRingTolM}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="MidA" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e4" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding MidArrowLenM}"/>
+                                        <TextBlock Text="Sc0u" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-100" Maximum="100" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding ScaleAboutOriginK}"/>
+                                        <TextBlock Text="FilC" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e4" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding FilletChordCutM}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Dual" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e4" Increment="0.5"
+                                                       FormatString="0.##" Value="{Binding DualOffsetM}"/>
+                                        <TextBlock Text="OpTol" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="1e-9" Maximum="100" Increment="0.01"
+                                                       FormatString="0.###" Value="{Binding OpenRingTolM}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Hash" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.05" Maximum="1e5" Increment="1"
+                                                       FormatString="0.##" Value="{Binding HashSpacingM}"/>
+                                        <TextBlock Text="H½" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e3" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding HashHalfLenM}"/>
+                                        <TextBlock Text="MinS" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="1" Maximum="1000" Increment="1"
+                                                       FormatString="0" Value="{Binding FilterMinSegments}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="SE½" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e3" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding StartEndHalfM}"/>
+                                        <TextBlock Text="V=" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="0" Maximum="10000" Increment="1"
+                                                       FormatString="0" Value="{Binding ExactVertexCount}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="MaxS" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="0" Maximum="10000" Increment="1"
+                                                       FormatString="0" Value="{Binding FilterMaxSegments}"/>
+                                        <TextBlock Text="ScOwn" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-100" Maximum="100" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding ScaleOwnCentroidK}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="S=" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="0" Maximum="10000" Increment="1"
+                                                       FormatString="0" Value="{Binding ExactSegmentCount}"/>
+                                        <TextBlock Text="ShOwn" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-10" Maximum="10" Increment="0.05"
+                                                       FormatString="0.##" Value="{Binding ShearOwnCentroidK}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="MaxW" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                                       FormatString="0.#" Value="{Binding FilterMaxExtentWidth}"/>
+                                        <TextBlock Text="Rot°" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-360" Maximum="360" Increment="1"
+                                                       FormatString="0.#" Value="{Binding RotateOwnCentroidDeg}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="MaxH" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                                       FormatString="0.#" Value="{Binding FilterMaxExtentHeight}"/>
+                                        <TextBlock Text="+½" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e3" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding CrosshairHalfM}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="MinW" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                                       FormatString="0.#" Value="{Binding FilterMinExtentWidth}"/>
+                                        <TextBlock Text="MinH" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                                       FormatString="0.#" Value="{Binding FilterMinExtentHeight}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Infl" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-100" Maximum="100" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding InflateOwnCentroidM}"/>
+                                        <TextBlock Text="MaxSL" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                                       FormatString="0.#" Value="{Binding FilterMaxSegmentLength}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="Defl" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="100" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding DeflateOwnCentroidM}"/>
+                                        <TextBlock Text="MinSL" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                                       FormatString="0.#" Value="{Binding FilterMinSegmentLength}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="ScY" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-100" Maximum="100" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding ScaleYOwnCentroidK}"/>
+                                        <TextBlock Text="MaxT" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="0" Maximum="10000" Increment="1"
+                                                       FormatString="0" Value="{Binding FilterMaxTextLength}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="ScX" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-100" Maximum="100" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding ScaleXOwnCentroidK}"/>
+                                        <TextBlock Text="MinT" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="0" Maximum="10000" Increment="1"
+                                                       FormatString="0" Value="{Binding FilterMinTextLength}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="ExactT" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="0" Maximum="10000" Increment="1"
+                                                       FormatString="0" Value="{Binding FilterExactTextLength}"/>
+                                        <TextBlock Text="ShY" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-100" Maximum="100" Increment="0.05"
+                                                       FormatString="0.##" Value="{Binding ShearYOwnCentroidK}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="TrExt" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-10" Maximum="10" Increment="0.05"
+                                                       FormatString="0.##" Value="{Binding TranslateExtentFraction}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="StartsT" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <TextBox Width="48" Text="{Binding FilterTextStartsWith}"/>
+                                        <TextBlock Text="ScXYx" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="-100" Maximum="100" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding ScaleXyOwnCentroidKx}"/>
+                                        <TextBlock Text="y" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="-100" Maximum="100" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding ScaleXyOwnCentroidKy}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="EndsT" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <TextBox Width="48" Text="{Binding FilterTextEndsWith}"/>
+                                        <TextBlock Text="ExpMin" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-100" Maximum="100" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding ExpandFromMinCornerK}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="BbIns" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e6" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding BboxInsetMeters}"/>
+                                        <TextBlock Text="EqT" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <TextBox Width="48" Text="{Binding FilterTextEquals}"/>
+                                        <TextBlock Text="CtrMax" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="-100" Maximum="100" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding ContractToMaxCornerK}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…BA" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
                     </Border>
 
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
@@ -737,35 +2660,35 @@
                                         Click="FieldCalc_Click" ToolTip.Tip="Field calculator — P, L, $x, $y">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="ƒ" FontSize="20" HorizontalAlignment="Center" Foreground="#CE93D8"/>
-                                        <TextBlock Text="Field" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Pole" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="Expression_Click" ToolTip.Tip="Select by expression (area_m2 > 100)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="ε" FontSize="20" HorizontalAlignment="Center" Foreground="#BA68C8"/>
-                                        <TextBlock Text="Expr" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Wyraż." FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="JoinLoc_Click" ToolTip.Tip="Join attributes by location">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="⋈" FontSize="18" HorizontalAlignment="Center" Foreground="#AB47BC"/>
-                                        <TextBlock Text="Join" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Połącz" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="Merge_Click" ToolTip.Tip="Merge vector layers (wejście + overlay)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="⋃+" FontSize="14" HorizontalAlignment="Center" Foreground="#9575CD"/>
-                                        <TextBlock Text="Merge" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Scal" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="FixGeom_Click" ToolTip.Tip="Fix geometries / validity (OGR MakeValid)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="✓" FontSize="18" HorizontalAlignment="Center" Foreground="#81C784"/>
-                                        <TextBlock Text="Fix" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Napraw" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"

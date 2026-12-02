@@ -229,8 +229,24 @@
                                         <TextBlock Text="Smoke+" FontSize="10" Foreground="#FFCC80" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunSelectedCadMsToolCommand}"
+                                        ToolTip.Tip="Uruchom wybrane narzędzie CAD/MS/Revit (overnight)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="MS" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Narzędzie" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunAllCadMsToolsSmokeCommand}"
+                                        ToolTip.Tip="Smoke wszystkich 80 narzędzi CAD/MS">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="80" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Smoke MS" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Extra CAD" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Extra CAD · CAD/MS" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -377,6 +393,12 @@
                                       MinWidth="240" Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                             <TextBlock Text="{Binding ExtraCadSummary}" Foreground="#FFE0B2" TextWrapping="Wrap" FontSize="11"/>
                             <TextBlock Text="{Binding ExtraCadResult}" Foreground="#FFCC80" TextWrapping="Wrap" FontSize="11"/>
+                            <TextBlock Text="CAD / MicroStation / Revit (overnight)" Foreground="#80CBC4" FontWeight="Bold"/>
+                            <ComboBox ItemsSource="{Binding CadMsToolNames}"
+                                      SelectedIndex="{Binding SelectedCadMsToolIndex}"
+                                      MinWidth="240" Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                            <TextBlock Text="{Binding CadMsSummary}" Foreground="#B2DFDB" TextWrapping="Wrap" FontSize="11"/>
+                            <TextBlock Text="{Binding CadMsResult}" Foreground="#80CBC4" TextWrapping="Wrap" FontSize="11"/>
                             <TextBlock Text="Przekrój" Foreground="White" FontWeight="Bold"/>
                             <TextBox Text="{Binding SectionText}" IsReadOnly="True" AcceptsReturn="True"
                                      TextWrapping="Wrap" FontFamily="Consolas,Courier New,monospace" FontSize="10"

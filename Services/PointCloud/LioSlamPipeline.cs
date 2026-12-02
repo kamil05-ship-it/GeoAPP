@@ -68,8 +68,7 @@ public static class LioSlamPipeline
             prevChunk = chunk;
 
             // online soft loops podczas odometrii (tylko wybrane SLAM-y)
-            if (slamId is SlamMethodId.SoftProximityLoops or SlamMethodId.PoseGraphBatch or SlamMethodId.SessionHdMappingStyle
-                && i > 8)
+            if (i > 8 && UsesOnlineLoops(slamId))
             {
                 PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, chunks, ref abs, log, radiusMeters: 5);
                 poseList[^1] = abs;
@@ -135,6 +134,7 @@ public static class LioSlamPipeline
             voxel = Math.Clamp(profile.VoxelSize * (0.85 + Math.Min(0.5, motion * 0.002)), 0.15, 1.2);
         }
 
+        PointCloudIcp.RigidTransform raw;
         if (profile.ContinuousTimeSplit && chunk.Count > 400)
         {
             var (a, b) = SplitChunkInHalf(chunk);
@@ -143,19 +143,50 @@ public static class LioSlamPipeline
             var mid = PointCloudProcessingPipeline.ComposePublic(PointCloudIcp.RigidTransform.Identity, d1);
             var bMoved = PointCloudProcessingPipeline.TransformCopyPublic(b, mid);
             var d2 = PointCloudIcp.Align(bMoved, target, profile.MaxIterations / 2 + 1, voxel, profile.PointToPlane, profile.MaxSamples / 2);
-            return PointCloudProcessingPipeline.ComposePublic(d1, d2);
+            raw = PointCloudProcessingPipeline.ComposePublic(d1, d2);
+        }
+        else
+        {
+            PointCloudBuffer refCloud;
+            if (profile.ScanToMap && localMap is not null)
+                refCloud = localMap;
+            else if (prevChunk is not null)
+                refCloud = prevChunk;
+            else
+                return PointCloudIcp.RigidTransform.Identity;
+
+            raw = PointCloudIcp.Align(chunk, refCloud, profile.MaxIterations, voxel, profile.PointToPlane, profile.MaxSamples);
         }
 
-        PointCloudBuffer refCloud;
-        if (profile.ScanToMap && localMap is not null)
-            refCloud = localMap;
-        else if (prevChunk is not null)
-            refCloud = prevChunk;
-        else
-            return PointCloudIcp.RigidTransform.Identity;
-
-        return PointCloudIcp.Align(chunk, refCloud, profile.MaxIterations, voxel, profile.PointToPlane, profile.MaxSamples);
+        return DampMotion(raw, profile.MotionDamping);
     }
+
+    /// <summary>Miesza delta ICP z Identity — większe damping = mniej skoków (ścieżka survey / Leica-like).</summary>
+    internal static PointCloudIcp.RigidTransform DampMotion(PointCloudIcp.RigidTransform delta, double damping)
+    {
+        double d = Math.Clamp(damping, 0, 0.95);
+        if (d <= 1e-9) return delta;
+        double keep = 1.0 - d;
+        return new PointCloudIcp.RigidTransform
+        {
+            Tx = delta.Tx * keep,
+            Ty = delta.Ty * keep,
+            Tz = delta.Tz * keep,
+            Yaw = delta.Yaw * keep,
+            Pitch = delta.Pitch * keep,
+            Roll = delta.Roll * keep,
+            Rmse = delta.Rmse,
+            Iterations = delta.Iterations
+        };
+    }
+
+    internal static bool UsesOnlineLoops(SlamMethodId slamId) => slamId is
+        SlamMethodId.SoftProximityLoops or
+        SlamMethodId.PoseGraphBatch or
+        SlamMethodId.SessionHdMappingStyle or
+        SlamMethodId.MultiSessionHdmStyle or
+        SlamMethodId.LeicaRegisterStyle or
+        SlamMethodId.PoseGraphGnssAware;
 
     private static (PointCloudBuffer A, PointCloudBuffer B) SplitChunkInHalf(PointCloudBuffer chunk)
     {
@@ -232,6 +263,41 @@ public static class LioSlamPipeline
                 GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false);
                 break;
 
+            case SlamMethodId.MultiSessionHdmStyle:
+                PointCloudProgress.Report(progress, "SLAM: multi-session HDMapping-style…", 0.78, "slam");
+                HierarchicalRefine(chunks, poses, trajectory, log, ct);
+                for (int i = 0; i < poses.Count; i++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var abs = poses[i];
+                    PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, chunks, ref abs, log, radiusMeters: 10);
+                    poses[i] = abs;
+                }
+                GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false);
+                log.Add("Multi-session: hierarchia + soft loops + global (bez Laplace).");
+                break;
+
+            case SlamMethodId.LeicaRegisterStyle:
+                PointCloudProgress.Report(progress, "SLAM: Leica REGISTER-like…", 0.78, "slam");
+                HighOverlapPairwise(chunks, poses, trajectory, log, ct);
+                GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false, maxRmseAccept: 0.35);
+                log.Add("Leica REGISTER-like: pairwise overlap + strict global (bez Laplace).");
+                break;
+
+            case SlamMethodId.PoseGraphGnssAware:
+                PointCloudProgress.Report(progress, "SLAM: pose-graph + GNSS-aware…", 0.78, "slam");
+                for (int i = 0; i < poses.Count; i++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var abs = poses[i];
+                    PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, chunks, ref abs, log, radiusMeters: 6);
+                    poses[i] = abs;
+                }
+                GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false);
+                ApplyGnssAnchors(poses, trajectory, log);
+                BatchSmooth(poses, log);
+                break;
+
             default: // PoseGraphBatch ★
                 PointCloudProgress.Report(progress, "SLAM: pose-graph + batch…", 0.78, "slam");
                 for (int i = 0; i < poses.Count; i++)
@@ -253,7 +319,8 @@ public static class LioSlamPipeline
         List<TrajectoryPose> trajectory,
         List<string> log,
         CancellationToken ct,
-        bool toAnchorOnly)
+        bool toAnchorOnly,
+        double maxRmseAccept = 0.6)
     {
         if (chunks.Count < 2) return;
         var anchorCloud = PointCloudProcessingPipeline.TransformCopyPublic(chunks[0], poses[0]);
@@ -265,13 +332,83 @@ public static class LioSlamPipeline
             var current = PointCloudProcessingPipeline.TransformCopyPublic(chunks[i], poses[i]);
             var target = toAnchorOnly || globalMap is null ? anchorCloud : globalMap;
             var corr = PointCloudIcp.Align(current, target, maxIterations: 10, voxelSize: 0.35, pointToPlane: true, maxSamples: 3000);
-            if (corr.Rmse > 0.6) continue;
+            if (corr.Rmse > maxRmseAccept) continue;
             poses[i] = PointCloudProcessingPipeline.ComposePublic(poses[i], corr);
             trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_gr");
             log.Add($"Global refine {i}: RMSE={corr.Rmse:F3}");
             if (!toAnchorOnly)
                 globalMap = PointCloudProcessingPipeline.MergeLocalMapPublic(globalMap, chunks[i], poses[i], 90_000, 0.35);
         }
+    }
+
+    private static void HighOverlapPairwise(
+        List<PointCloudBuffer> chunks,
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        List<string> log,
+        CancellationToken ct)
+    {
+        for (int i = 1; i < chunks.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var moved = PointCloudProcessingPipeline.TransformCopyPublic(chunks[i], poses[i]);
+            var prev = PointCloudProcessingPipeline.TransformCopyPublic(chunks[i - 1], poses[i - 1]);
+            var corr = PointCloudIcp.Align(moved, prev, maxIterations: 16, voxelSize: 0.22, pointToPlane: true, maxSamples: 5000);
+            if (corr.Rmse > 0.45) continue;
+            poses[i] = PointCloudProcessingPipeline.ComposePublic(poses[i], corr);
+            trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_reg");
+            log.Add($"REGISTER pairwise {i - 1}→{i}: RMSE={corr.Rmse:F3}");
+        }
+    }
+
+    /// <summary>
+    /// Kotwice GNSS-lite: jeśli etykieta pozy zawiera „gps”/„gnss”/„rtk”, lekko przyciąga translację
+    /// do średniej sąsiadów oznaczonych (zachowuje względny LIO, redukuje dryf absolutny).
+    /// </summary>
+    private static void ApplyGnssAnchors(
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        List<string> log)
+    {
+        var anchors = new List<int>();
+        for (int i = 0; i < trajectory.Count; i++)
+        {
+            string lab = trajectory[i].Label ?? "";
+            if (lab.Contains("gps", StringComparison.OrdinalIgnoreCase) ||
+                lab.Contains("gnss", StringComparison.OrdinalIgnoreCase) ||
+                lab.Contains("rtk", StringComparison.OrdinalIgnoreCase))
+                anchors.Add(i);
+        }
+        if (anchors.Count == 0)
+        {
+            log.Add("GNSS-aware: brak kotwic w etykietach trajektorii — sam pose-graph.");
+            return;
+        }
+
+        // lekki pull sąsiadów (±2) ku pozycji kotwicy (tylko XY)
+        foreach (int a in anchors)
+        {
+            var pa = poses[a];
+            for (int j = Math.Max(0, a - 2); j <= Math.Min(poses.Count - 1, a + 2); j++)
+            {
+                if (j == a) continue;
+                var p = poses[j];
+                double w = 0.15 / (1 + Math.Abs(j - a));
+                poses[j] = new PointCloudIcp.RigidTransform
+                {
+                    Tx = p.Tx * (1 - w) + pa.Tx * w,
+                    Ty = p.Ty * (1 - w) + pa.Ty * w,
+                    Tz = p.Tz,
+                    Yaw = p.Yaw,
+                    Pitch = p.Pitch,
+                    Roll = p.Roll,
+                    Rmse = p.Rmse,
+                    Iterations = p.Iterations
+                };
+                trajectory[j] = poses[j].ToPose(trajectory[j].Time, trajectory[j].Label + "_gnss");
+            }
+        }
+        log.Add($"GNSS-aware: {anchors.Count} kotwic, pull sąsiadów XY.");
     }
 
     private static void HierarchicalRefine(
