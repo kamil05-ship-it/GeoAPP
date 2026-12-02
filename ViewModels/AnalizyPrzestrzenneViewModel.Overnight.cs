@@ -548,6 +548,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _exactVertexCount, Math.Max(0, value));
     }
 
+    private int _filterMaxSegments = 100;
+    public int FilterMaxSegments
+    {
+        get => _filterMaxSegments;
+        set => SetProperty(ref _filterMaxSegments, Math.Max(0, value));
+    }
+
+    private double _scaleOwnCentroidK = 1.1;
+    public double ScaleOwnCentroidK
+    {
+        get => _scaleOwnCentroidK;
+        set => SetProperty(ref _scaleOwnCentroidK, value);
+    }
+
     public void RunHexGrid()
     {
         try
@@ -2628,6 +2642,60 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"BBox perimeter labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightSpokesFromFirst()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (spokes)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Spokes0", GeoprocessingOp.Buffer);
+            result.Name = "Spokes from first";
+            var r = OvernightQgisService.SpokesFromFirstVertex(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Spokes from first: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterMaxSegments()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (max segments)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MaxSeg", GeoprocessingOp.Buffer);
+            result.Name = $"Segs ≤ {FilterMaxSegments}";
+            var r = OvernightQgisService.FilterByMaxSegmentCount(
+                Document, InputLayer.Id, result.Id, FilterMaxSegments);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter max segments: {ex.Message}"; }
+    }
+
+    public void RunOvernightScaleOwnCentroid()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (scale @centroid)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ScOwn", GeoprocessingOp.Union);
+            result.Name = $"Scale @centroid ×{ScaleOwnCentroidK:F2}";
+            var r = OvernightQgisService.ScaleAboutOwnCentroid(
+                Document, InputLayer.Id, result.Id, ScaleOwnCentroidK);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Scale @centroid: {ex.Message}"; }
+    }
+
+    public void RunOvernightBearingFromOrigin()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (bearing @0)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "Brg0", GeoprocessingOp.Buffer);
+            result.Name = "Bearing from origin";
+            var r = OvernightQgisService.BearingFromOriginLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Bearing from origin: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

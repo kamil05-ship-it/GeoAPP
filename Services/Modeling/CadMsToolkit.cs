@@ -191,6 +191,10 @@ public static class CadMsToolkit
             CadMsToolId.TrellisLite => TrellisLite(cad),
             CadMsToolId.SolidClampMaxHeight => SolidClampMaxHeight(cad),
             CadMsToolId.SolidsFootprintCsvNote => SolidsFootprintCsvNote(cad),
+            CadMsToolId.BleacherLite => BleacherLite(cad),
+            CadMsToolId.HotTubPadLite => HotTubPadLite(cad),
+            CadMsToolId.SolidRotateFootprintCw90 => SolidRotateFootprintCw90(cad),
+            CadMsToolId.SolidsUniqueKindsNote => SolidsUniqueKindsNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -3507,6 +3511,76 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + "\n[FpCSV] " + csv;
         return Ok(CadMsToolId.SolidsFootprintCsvNote,
             $"Footprint CSV: {cad.Solids.Count} pozycji → Notes.");
+    }
+
+    private static ToolResult BleacherLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(12.0, 0), new(12.0, 4.0), new(0, 4.0) };
+        const double h = 1.8;
+        var bleacher = new ExtraCadSolid
+        {
+            Name = "Bleacher",
+            Kind = "bleacher",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "BleacherLite" }
+        };
+        cad.Solids.Add(bleacher);
+        return Ok(CadMsToolId.BleacherLite, $"Bleacher: V≈{bleacher.VolumeM3:F3} m³.", bleacher);
+    }
+
+    private static ToolResult HotTubPadLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(3.0, 0), new(3.0, 3.0), new(0, 3.0) };
+        const double h = 0.25;
+        var pad = new ExtraCadSolid
+        {
+            Name = "HotTubPad",
+            Kind = "hot_tub_pad",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "HotTubPadLite" }
+        };
+        cad.Solids.Add(pad);
+        return Ok(CadMsToolId.HotTubPadLite, $"Hot tub pad: V≈{pad.VolumeM3:F3} m³.", pad);
+    }
+
+    private static ToolResult SolidRotateFootprintCw90(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        double cx = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.X);
+        double cy = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.Y);
+        // (x,y) relative → (y, -x) = 90° CW
+        src.Footprint = src.Footprint.Select(v =>
+        {
+            double x = v.X - cx, y = v.Y - cy;
+            return new MapVertex(cx + y, cy - x);
+        }).ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidRotateFootprintCw90";
+        return Ok(CadMsToolId.SolidRotateFootprintCw90, $"Rotate FP 90° CW: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsUniqueKindsNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var kinds = cad.Solids
+            .Select(s => string.IsNullOrWhiteSpace(s.Kind) ? "?" : s.Kind)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(k => k)
+            .ToList();
+        string note = string.Join(",", kinds);
+        cad.Notes = (cad.Notes ?? "") + "\n[Kinds] " + note;
+        return Ok(CadMsToolId.SolidsUniqueKindsNote,
+            $"Unique kinds: {kinds.Count} — {note}.");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

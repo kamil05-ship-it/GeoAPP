@@ -347,6 +347,10 @@ public partial class AnalizyPrzestrzenneView : UserControl
     private void OnExactV_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterExactVertices();
     private void OnTrD_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightTranslateDelta();
     private void OnBbP_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightBboxPerimeterLabels();
+    private void OnSpoke0_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightSpokesFromFirst();
+    private void OnMaxSeg_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightFilterMaxSegments();
+    private void OnScOwn_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightScaleOwnCentroid();
+    private void OnBrg0_Click(object? sender, RoutedEventArgs e) => Vm?.RunOvernightBearingFromOrigin();
 
     private async void QaPack_Click(object? sender, RoutedEventArgs e)
     {

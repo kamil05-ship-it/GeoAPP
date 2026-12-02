@@ -197,7 +197,12 @@ public enum CadMsToolId
     FountainBasinLite = 153,
     TrellisLite = 154,
     SolidClampMaxHeight = 155,
-    SolidsFootprintCsvNote = 156
+    SolidsFootprintCsvNote = 156,
+    // Fala AK
+    BleacherLite = 157,
+    HotTubPadLite = 158,
+    SolidRotateFootprintCw90 = 159,
+    SolidsUniqueKindsNote = 160
 }
 
 public static class CadMsToolCatalog
@@ -361,7 +366,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.FountainBasinLite, "Fountain basin", "Civil/Revit", "basen fontanny lite"),
         new(CadMsToolId.TrellisLite, "Trellis", "Revit/Civil", "trejaż / trellis lite"),
         new(CadMsToolId.SolidClampMaxHeight, "Clamp max H", "AutoCAD", "ogranicz wysokość bryły"),
-        new(CadMsToolId.SolidsFootprintCsvNote, "Footprint CSV note", "ACAD/Revit", "A footprint → Notes CSV")
+        new(CadMsToolId.SolidsFootprintCsvNote, "Footprint CSV note", "ACAD/Revit", "A footprint → Notes CSV"),
+        new(CadMsToolId.BleacherLite, "Bleacher", "Revit/Civil", "trybuna / bleacher lite"),
+        new(CadMsToolId.HotTubPadLite, "Hot tub pad", "Revit/Civil", "podest jacuzzi lite"),
+        new(CadMsToolId.SolidRotateFootprintCw90, "Rotate FP 90° CW", "AutoCAD", "obrót footprintu 90° CW"),
+        new(CadMsToolId.SolidsUniqueKindsNote, "Unique kinds note", "ACAD/Revit", "unikalne kind → Notes")
     ];
 
     public static int Count => All.Count;

@@ -1679,4 +1679,21 @@ DrawingLayer onBbPOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbP", Ge
 var onBbP = OvernightQgisService.BoundingBoxPerimeterLabels(onDoc, onSketch.Id, onBbPOut.Id);
 Assert(onBbP.Entities.Count >= 1, "bbox perimeter labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AJ)");
+// Fala AK
+DrawingLayer onSpk0Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSpk0", GeoprocessingOp.Buffer);
+var onSpk0 = OvernightQgisService.SpokesFromFirstVertex(onDoc, onSketch.Id, onSpk0Out.Id);
+Assert(onSpk0.Entities.Count >= 1, "spokes from first");
+
+DrawingLayer onMaxSOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMaxS", GeoprocessingOp.Buffer);
+var onMaxS = OvernightQgisService.FilterByMaxSegmentCount(onDoc, onSketch.Id, onMaxSOut.Id, 100);
+Assert(onMaxS.Entities.Count >= 1, "filter max segments");
+
+DrawingLayer onScOwnOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnScOwn", GeoprocessingOp.Union);
+var onScOwn = OvernightQgisService.ScaleAboutOwnCentroid(onDoc, onSketch.Id, onScOwnOut.Id, 1.1);
+Assert(onScOwn.Entities.Count >= 1, "scale about own centroid");
+
+DrawingLayer onBrg0Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBrg0", GeoprocessingOp.Buffer);
+var onBrg0 = OvernightQgisService.BearingFromOriginLabels(onDoc, onSketch.Id, onBrg0Out.Id);
+Assert(onBrg0.Entities.Count >= 1, "bearing from origin");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AK)");

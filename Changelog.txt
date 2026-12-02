@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.60:
+• Analizy overnight Fala AK: Spokes from first, Filter max segments, Scale @centroid, Bearing from origin
+• Modelowanie CAD/MS Fala AK (+4 → 160): Bleacher, Hot tub pad, Rotate FP 90° CW, Unique kinds note
+• UI Analizy: Spk0 · MaxS · ScOwn · Brg0 + MaxS/ScOwn; Smoke MS 160
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AK; ModelingSmoke CAD/MS 160/160
+
 Nowości w wersji 0.7.59:
 • Analizy overnight Fala AJ: Start/end squares, Filter exact verts, Translate Δ, BBox perimeter labels
 • Modelowanie CAD/MS Fala AJ (+4 → 156): Fountain basin, Trellis, Clamp max H, Footprint CSV note
