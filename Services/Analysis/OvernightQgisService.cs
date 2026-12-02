@@ -7614,6 +7614,170 @@ public static class OvernightQgisService
                 : $"Vertex count labels: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala AN: 162–165 ───────────────────────────────────────────────────
+
+    public static ToolboxResult BoundingBoxCornerMarkers(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double minX = src.Vertices.Min(v => v.X), maxX = src.Vertices.Max(v => v.X);
+            double minY = src.Vertices.Min(v => v.Y), maxY = src.Vertices.Max(v => v.Y);
+            var corners = new (string Tag, MapVertex P)[]
+            {
+                ("SW", new MapVertex(minX, minY)),
+                ("SE", new MapVertex(maxX, minY)),
+                ("NE", new MapVertex(maxX, maxY)),
+                ("NW", new MapVertex(minX, maxY))
+            };
+            foreach (var (tag, p) in corners)
+            {
+                var pt = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Point,
+                    Vertices = [p],
+                    Text = $"{src.Text ?? src.Kind.ToString()}:{tag}",
+                    ObjectCode = "BBCRN",
+                    Attributes = { ["analysis"] = "BoundingBoxCornerMarkers", ["corner"] = tag }
+                };
+                entities.Add(pt);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "BoundingBoxCornerMarkers",
+                    Name = pt.Text,
+                    Value = tag,
+                    Unit = "",
+                    EntityId = pt.Id,
+                    NumericValue = 0
+                });
+            }
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"BBox corners: brak obiektów na „{sourceName}”."
+                : $"BBox corners: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByMaxExtentHeight(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double maxHeightM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double maxH = Math.Max(0, maxHeightM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double h = src.Vertices.Max(v => v.Y) - src.Vertices.Min(v => v.Y);
+            if (h > maxH) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByMaxExtentHeight";
+            clone.Attributes["h"] = h.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByMaxExtentHeight",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = h.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = h
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter height≤{maxH:F1}: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult MirrorAboutOwnCentroidVertical(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double cx = src.Vertices.Average(v => v.X);
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v => new MapVertex(2 * cx - v.X, v.Y)).ToList();
+            clone.Attributes["analysis"] = "MirrorAboutOwnCentroidVertical";
+            clone.Attributes["cx"] = cx.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "MirrorAboutOwnCentroidVertical",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = cx.ToString("F3", Inv),
+                Unit = "cx",
+                EntityId = clone.Id,
+                NumericValue = cx
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Mirror |centroid: brak obiektów na „{sourceName}”."
+                : $"Mirror |centroid: {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult MeanSegmentLengthLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 2))
+        {
+            double sum = 0;
+            int n = 0;
+            for (int i = 0; i + 1 < src.Vertices.Count; i++)
+            {
+                sum += Dist(src.Vertices[i], src.Vertices[i + 1]);
+                n++;
+            }
+            double mean = n == 0 ? 0 : sum / n;
+            double cx = src.Vertices.Average(v => v.X);
+            double cy = src.Vertices.Average(v => v.Y);
+            var label = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex(cx, cy)],
+                Text = $"L̄={mean:F2}",
+                ObjectCode = "MEANSEG",
+                Attributes =
+                {
+                    ["analysis"] = "MeanSegmentLengthLabels",
+                    ["mean"] = mean.ToString("F3", Inv)
+                }
+            };
+            entities.Add(label);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "MeanSegmentLengthLabels",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = mean.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = label.Id,
+                NumericValue = mean
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Mean segment labels: brak obiektów na „{sourceName}”."
+                : $"Mean segment labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 

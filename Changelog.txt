@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.63:
+• Analizy overnight Fala AN: BBox corners, Filter max height, Mirror |centroid, Mean segment labels
+• Modelowanie CAD/MS Fala AN (+4 → 172): Outdoor stage, Concession stand, Scale FP X, Height range note
+• UI Analizy: BbCrn · MaxH · MirV · MeanS + MaxH; Smoke MS 172
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AN; ModelingSmoke CAD/MS 172/172
+
 Nowości w wersji 0.7.62:
 • Analizy overnight Fala AM: First–last chord, Filter max width, Rotate @centroid, Vertex count labels
 • Modelowanie CAD/MS Fala AM (+4 → 168): Ticket booth, Playground pad, Shear FP Y, Min height note

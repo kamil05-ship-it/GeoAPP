@@ -212,7 +212,12 @@ public enum CadMsToolId
     TicketBoothLite = 165,
     PlaygroundPadLite = 166,
     SolidShearFootprintY = 167,
-    SolidsMinHeightNote = 168
+    SolidsMinHeightNote = 168,
+    // Fala AN
+    OutdoorStageLite = 169,
+    ConcessionStandLite = 170,
+    SolidScaleFootprintX = 171,
+    SolidsHeightRangeNote = 172
 }
 
 public static class CadMsToolCatalog
@@ -388,7 +393,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.TicketBoothLite, "Ticket booth", "Revit/Civil", "budka biletowa lite"),
         new(CadMsToolId.PlaygroundPadLite, "Playground pad", "Civil/Revit", "plac zabaw / pad lite"),
         new(CadMsToolId.SolidShearFootprintY, "Shear FP Y", "AutoCAD", "ścinanie footprintu w Y"),
-        new(CadMsToolId.SolidsMinHeightNote, "Min height note", "ACAD/Revit", "min H → Notes")
+        new(CadMsToolId.SolidsMinHeightNote, "Min height note", "ACAD/Revit", "min H → Notes"),
+        new(CadMsToolId.OutdoorStageLite, "Outdoor stage", "Revit/Civil", "scena plenerowa lite"),
+        new(CadMsToolId.ConcessionStandLite, "Concession stand", "Civil/Revit", "stoisko gastronomiczne lite"),
+        new(CadMsToolId.SolidScaleFootprintX, "Scale FP X", "AutoCAD", "skala footprintu w X"),
+        new(CadMsToolId.SolidsHeightRangeNote, "Height range note", "ACAD/Revit", "zakres H → Notes")
     ];
 
     public static int Count => All.Count;

@@ -590,6 +590,13 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _rotateOwnCentroidDeg, value);
     }
 
+    private double _filterMaxExtentHeight = 100;
+    public double FilterMaxExtentHeight
+    {
+        get => _filterMaxExtentHeight;
+        set => SetProperty(ref _filterMaxExtentHeight, Math.Max(0, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -2832,6 +2839,59 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Vertex count labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightBboxCorners()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (bbox corners)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "BbCrn", GeoprocessingOp.Buffer);
+            result.Name = "BBox corners";
+            var r = OvernightQgisService.BoundingBoxCornerMarkers(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"BBox corners: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterMaxExtentHeight()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (max height)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MaxH", GeoprocessingOp.Buffer);
+            result.Name = $"Height ≤ {FilterMaxExtentHeight:F1}";
+            var r = OvernightQgisService.FilterByMaxExtentHeight(
+                Document, InputLayer.Id, result.Id, FilterMaxExtentHeight);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter max height: {ex.Message}"; }
+    }
+
+    public void RunOvernightMirrorOwnCentroidV()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (mirror |μ)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MirV", GeoprocessingOp.Union);
+            result.Name = "Mirror |centroid";
+            var r = OvernightQgisService.MirrorAboutOwnCentroidVertical(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Mirror |centroid: {ex.Message}"; }
+    }
+
+    public void RunOvernightMeanSegmentLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (mean seg)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "MeanSeg", GeoprocessingOp.Buffer);
+            result.Name = "Mean segment labels";
+            var r = OvernightQgisService.MeanSegmentLengthLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Mean segment labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

@@ -203,6 +203,10 @@ public static class CadMsToolkit
             CadMsToolId.PlaygroundPadLite => PlaygroundPadLite(cad),
             CadMsToolId.SolidShearFootprintY => SolidShearFootprintY(cad),
             CadMsToolId.SolidsMinHeightNote => SolidsMinHeightNote(cad),
+            CadMsToolId.OutdoorStageLite => OutdoorStageLite(cad),
+            CadMsToolId.ConcessionStandLite => ConcessionStandLite(cad),
+            CadMsToolId.SolidScaleFootprintX => SolidScaleFootprintX(cad),
+            CadMsToolId.SolidsHeightRangeNote => SolidsHeightRangeNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -3723,6 +3727,72 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[MinH] {name}={h:F3} m (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsMinHeightNote,
             $"Min height: „{name}” H={h:F3} m ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult OutdoorStageLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(14.0, 0), new(14.0, 8.0), new(0, 8.0) };
+        const double h = 1.0;
+        var stage = new ExtraCadSolid
+        {
+            Name = "OutdoorStage",
+            Kind = "outdoor_stage",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "OutdoorStageLite" }
+        };
+        cad.Solids.Add(stage);
+        return Ok(CadMsToolId.OutdoorStageLite, $"Outdoor stage: V≈{stage.VolumeM3:F3} m³.", stage);
+    }
+
+    private static ToolResult ConcessionStandLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(4.0, 0), new(4.0, 3.0), new(0, 3.0) };
+        const double h = 2.8;
+        var stand = new ExtraCadSolid
+        {
+            Name = "ConcessionStand",
+            Kind = "concession_stand",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "ConcessionStandLite" }
+        };
+        cad.Solids.Add(stand);
+        return Ok(CadMsToolId.ConcessionStandLite, $"Concession stand: V≈{stand.VolumeM3:F3} m³.", stand);
+    }
+
+    private static ToolResult SolidScaleFootprintX(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double kx = 1.15;
+        double cx = src.Footprint.Count == 0 ? 0 : src.Footprint.Average(v => v.X);
+        src.Footprint = src.Footprint.Select(v => new MapVertex(cx + (v.X - cx) * kx, v.Y)).ToList();
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * h;
+        src.Attributes["cadms"] = "SolidScaleFootprintX";
+        src.Attributes["kx"] = kx.ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidScaleFootprintX, $"Scale FP X ×{kx:F2}: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsHeightRangeNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        double minH = cad.Solids.Count == 0
+            ? 0
+            : cad.Solids.Min(s => Math.Max(0, s.TopZ - s.BottomZ));
+        double maxH = cad.Solids.Count == 0
+            ? 0
+            : cad.Solids.Max(s => Math.Max(0, s.TopZ - s.BottomZ));
+        cad.Notes = (cad.Notes ?? "") + $"\n[HRange] {minH:F3}…{maxH:F3} m (n={cad.Solids.Count})";
+        return Ok(CadMsToolId.SolidsHeightRangeNote,
+            $"Height range: {minH:F3}…{maxH:F3} m ({cad.Solids.Count} brył).");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

@@ -1730,4 +1730,21 @@ DrawingLayer onVtxNOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnVtxN", 
 var onVtxN = OvernightQgisService.VertexCountLabels(onDoc, onSketch.Id, onVtxNOut.Id);
 Assert(onVtxN.Entities.Count >= 1, "vertex count labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AM)");
+// Fala AN
+DrawingLayer onBbCrnOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbCrn", GeoprocessingOp.Buffer);
+var onBbCrn = OvernightQgisService.BoundingBoxCornerMarkers(onDoc, onSketch.Id, onBbCrnOut.Id);
+Assert(onBbCrn.Entities.Count >= 4, "bbox corner markers");
+
+DrawingLayer onMaxHOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMaxH", GeoprocessingOp.Buffer);
+var onMaxH = OvernightQgisService.FilterByMaxExtentHeight(onDoc, onSketch.Id, onMaxHOut.Id, 100);
+Assert(onMaxH.Entities.Count >= 1, "filter max extent height");
+
+DrawingLayer onMirVOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMirV", GeoprocessingOp.Union);
+var onMirV = OvernightQgisService.MirrorAboutOwnCentroidVertical(onDoc, onSketch.Id, onMirVOut.Id);
+Assert(onMirV.Entities.Count >= 1, "mirror about own centroid vertical");
+
+DrawingLayer onMeanSOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMeanS", GeoprocessingOp.Buffer);
+var onMeanS = OvernightQgisService.MeanSegmentLengthLabels(onDoc, onSketch.Id, onMeanSOut.Id);
+Assert(onMeanS.Entities.Count >= 1, "mean segment length labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AN)");
