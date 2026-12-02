@@ -1201,6 +1201,199 @@ public partial class ObliczeniaViewModel
         }
     }
 
+    // ── Analiza dokładnościowa ───────────────────────────────────────────────
+    private static readonly string[] AccConfidenceKeys = ["68% (1σ)", "95%", "99%"];
+    public IReadOnlyList<string> AccConfidenceOptions =>
+        AccConfidenceKeys.Select(LocalizationService.Translate).ToArray();
+    private string _selectedAccConfidence = AccConfidenceKeys[1];
+    public string SelectedAccConfidence
+    {
+        get => LocalizationService.Translate(_selectedAccConfidence);
+        set
+        {
+            string key = AccConfidenceKeys.FirstOrDefault(m =>
+                m == value || LocalizationService.Translate(m) == value) ?? AccConfidenceKeys[1];
+            SetProperty(ref _selectedAccConfidence, key);
+        }
+    }
+
+    public ObservableCollection<string> AccPointLines { get; } = [];
+    public ObservableCollection<string> AccRelativeLines { get; } = [];
+    private string _accProtocol = ""; public string AccProtocol { get => _accProtocol; private set => SetProperty(ref _accProtocol, value); }
+    private string _accStatus = ""; public string AccStatus { get => _accStatus; private set => SetProperty(ref _accStatus, value); }
+    private string _accSigma0 = ""; public string AccSigma0 { get => _accSigma0; private set => SetProperty(ref _accSigma0, value); }
+    private string _accPairA = ""; public string AccPairA { get => _accPairA; set => SetProperty(ref _accPairA, value); }
+    private string _accPairB = ""; public string AccPairB { get => _accPairB; set => SetProperty(ref _accPairB, value); }
+
+    private void OnAnalizaDokladnosciowaOpened()
+    {
+        AccStatus = LocalizationService.Translate(
+            "Oblicza elipsy / mP / dokładność względną z Qxx po wyrównaniu MNW (jak Raporty klasyczne).");
+    }
+
+    private static double AccConfidenceLevelFromKey(string key) => key switch
+    {
+        "68% (1σ)" => 1.0 - Math.Exp(-0.5), // ≈ 0.393 — actually 1σ circular; use scale=1 via special
+        "99%" => 0.99,
+        _ => 0.95
+    };
+
+    public void RunAnalizaDokladnosciowa()
+    {
+        try
+        {
+            if (!TryBuildAdjustmentInput(out var points, out var observations, out string? error))
+            {
+                AccProtocol = "";
+                AccPointLines.Clear();
+                AccRelativeLines.Clear();
+                AccStatus = error ?? LocalizationService.Translate("Nie można zbudować układu obserwacji.");
+                return;
+            }
+
+            var adjustment = NetworkLeastSquaresAdjuster.Adjust(points, observations);
+            var adjustedPoints = points.Select(p =>
+            {
+                var a = adjustment.Points.First(x => x.Number == p.Number);
+                return new NetworkLeastSquaresAdjuster.Point(p.Number, a.X, a.Y, p.IsFixed);
+            }).ToList();
+
+            double level = AccConfidenceLevelFromKey(_selectedAccConfidence);
+            // Dla „68% (1σ)” wymuszamy skalę 1.0 przez poziom odpowiadający χ²=1 → p=1−e^{−0.5}
+            if (_selectedAccConfidence == AccConfidenceKeys[0])
+                level = 1.0 - Math.Exp(-0.5);
+
+            List<(string A, string B)>? pairs = null;
+            if (!string.IsNullOrWhiteSpace(AccPairA) && !string.IsNullOrWhiteSpace(AccPairB))
+                pairs = [(AccPairA.Trim(), AccPairB.Trim())];
+
+            var result = AccuracyAnalysisService.AnalyzeFromMnw(
+                adjustment, adjustedPoints, observations, level, pairs);
+
+            AccSigma0 = Fmt(result.Sigma0);
+            AccProtocol = result.Protocol;
+            AccPointLines.Clear();
+            foreach (var p in result.Points)
+            {
+                double phiGon = p.OrientationRadians * 200.0 / Math.PI;
+                AccPointLines.Add(
+                    $"{p.PointNumber}: a={p.SemiMajor:F4} b={p.SemiMinor:F4} φ={phiGon:F2}ᵍ mP={p.Mp:F4}");
+            }
+            AccRelativeLines.Clear();
+            foreach (var r in result.Relatives)
+            {
+                AccRelativeLines.Add(
+                    $"{r.PointA}→{r.PointB}: d={r.DistanceMeters:F3} md={r.Md:F4} ({r.RelativePpm:F1} ppm) mPΔ={r.MpRel:F4}");
+            }
+            AccStatus = result.Summary;
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            AccProtocol = "";
+            AccPointLines.Clear();
+            AccRelativeLines.Clear();
+            AccStatus = ex.Message;
+        }
+    }
+
+    // ── Analiza statystyczna ─────────────────────────────────────────────────
+    private string _statAprioriSigma = "1"; public string StatAprioriSigma { get => _statAprioriSigma; set => SetProperty(ref _statAprioriSigma, value); }
+    private string _statManualResiduals = ""; public string StatManualResiduals { get => _statManualResiduals; set => SetProperty(ref _statManualResiduals, value); }
+    private string _statProtocol = ""; public string StatProtocol { get => _statProtocol; private set => SetProperty(ref _statProtocol, value); }
+    private string _statStatus = ""; public string StatStatus { get => _statStatus; private set => SetProperty(ref _statStatus, value); }
+    public ObservableCollection<string> StatOutlierLines { get; } = [];
+
+    private void OnAnalizaStatystycznaOpened()
+    {
+        StatStatus = LocalizationService.Translate(
+            "Analiza residuów MNW (3σ / τ / Baarda, χ² m₀, normalność) albo wklejonych wartości v/σ.");
+    }
+
+    public void RunAnalizaStatystycznaMnw()
+    {
+        try
+        {
+            if (!TryBuildAdjustmentInput(out var points, out var observations, out string? error))
+            {
+                StatProtocol = "";
+                StatOutlierLines.Clear();
+                StatStatus = error ?? LocalizationService.Translate("Nie można zbudować układu obserwacji.");
+                return;
+            }
+
+            var adjustment = NetworkLeastSquaresAdjuster.Adjust(points, observations);
+            var adjustedPoints = points.Select(p =>
+            {
+                var a = adjustment.Points.First(x => x.Number == p.Number);
+                return new NetworkLeastSquaresAdjuster.Point(p.Number, a.X, a.Y, p.IsFixed);
+            }).ToList();
+            double[] qvv = NetworkLeastSquaresAdjuster.ComputeObservationQvv(adjustedPoints, observations);
+            TryReadCoordinate(StatAprioriSigma, out double apriori);
+            if (!(apriori > 0)) apriori = 1;
+
+            var result = StatisticalGeodesyToolkit.AnalyzeFromMnw(
+                adjustment, qvv, aprioriSigma0: apriori);
+            ApplyStatResult(result);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            StatProtocol = "";
+            StatOutlierLines.Clear();
+            StatStatus = ex.Message;
+        }
+    }
+
+    public void RunAnalizaStatystycznaManual()
+    {
+        try
+        {
+            var values = ParseManualResiduals(StatManualResiduals);
+            if (values.Count < 3)
+                throw new ArgumentException("Podaj co najmniej 3 liczby (v/σ), rozdzielone spacją / przecinkiem / średnikiem.");
+
+            TryReadCoordinate(StatAprioriSigma, out double apriori);
+            if (!(apriori > 0)) apriori = 1;
+            var result = StatisticalGeodesyToolkit.AnalyzeResiduals(values, aprioriSigma0: apriori);
+            ApplyStatResult(result);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
+        {
+            StatProtocol = "";
+            StatOutlierLines.Clear();
+            StatStatus = ex.Message;
+        }
+    }
+
+    private void ApplyStatResult(StatisticalGeodesyToolkit.AnalysisResult result)
+    {
+        StatProtocol = result.Protocol;
+        StatStatus = result.Summary;
+        StatOutlierLines.Clear();
+        foreach (var h in result.ThreeSigma.Where(x => x.IsOutlier)
+                     .Concat(result.TauTest.Where(x => x.IsOutlier))
+                     .Concat(result.Baarda.Where(x => x.IsOutlier))
+                     .GroupBy(x => x.Label)
+                     .Select(g => g.First()))
+        {
+            StatOutlierLines.Add(
+                $"{h.TestName}: {h.Label}  stat={h.Statistic:F3} > {h.Critical:F3}");
+        }
+    }
+
+    private static List<double> ParseManualResiduals(string text)
+    {
+        var list = new List<double>();
+        if (string.IsNullOrWhiteSpace(text)) return list;
+        foreach (string part in text.Split([' ', '\t', '\r', '\n', ',', ';'],
+                     StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string s = part.Replace(',', '.');
+            if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double v))
+                list.Add(v);
+        }
+        return list;
+    }
+
     // ── Wolne stanowisko ─────────────────────────────────────────────────────
     private static readonly string[] WolneStanowiskoModeKeys = ["Kątowa", "Liniowa", "Mieszana"];
     public IReadOnlyList<string> WolneStanowiskoModeOptions =>

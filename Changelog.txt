@@ -1,3 +1,8 @@
+Nowości w wersji 0.7.80:
+• Obliczenia → Osnowa: **Analiza dokładnościowa** — elipsy/mP z Qxx (MNW), poziom ufności 68%/95%/99%, dokładność względna par punktów, wzory klasyczne + protokół
+• Obliczenia → Osnowa: **Analiza statystyczna** — residua (RMS/σ/skośność/kurtoza), outliery 3σ / τ Pope / Baarda, χ² jednostki wagowej, test F modeli, Jarque–Bera
+• MNW: diagnostyka Qvv (data snooping) bez zmiany rdzenia Adjust; CalcSmoke: syntetyczne znane odpowiedzi
+
 Nowości w wersji 0.7.79:
 • Obliczenia → Wcięcia: **Wcięcie przestrzenne** (3D) — punkt X/Y/H z kierunków + zenitów ± skośnych; MNW m₀/residua; tryb stanowisko 3D
 • Obliczenia → Wcięcia: **Fotogrametryczne wcięcie przestrzenne** — przecięcie ≥2 wiązek EO/IO (ωφκ, f, PP; opc. Brown–Conrady); RMS⊥ / m₀

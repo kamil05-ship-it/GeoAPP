@@ -174,6 +174,102 @@ public static class NetworkLeastSquaresAdjuster
             IReadOnlyList<Observation> observations,
             double sigma0)
     {
+        var (ellipses, qxx, _) = ComputeErrorEllipsesWithIndex(points, observations, sigma0);
+        return (ellipses, qxx);
+    }
+
+    /// <summary>
+    /// Jak <see cref="ComputeErrorEllipses"/>, plus indeks wolnych punktów (kolejność bloków Qxx).
+    /// </summary>
+    public static (
+        IReadOnlyList<ClassicalReportBuilder.ErrorEllipse> Ellipses,
+        double[,] Qxx,
+        IReadOnlyList<string> FreePointNumbers)
+        ComputeErrorEllipsesWithIndex(
+            IReadOnlyList<Point> points,
+            IReadOnlyList<Observation> observations,
+            double sigma0)
+    {
+        var (a, pWeights, freePointNumbers, unknownCount) =
+            BuildDesignAtCurrent(points, observations);
+        if (unknownCount == 0)
+            return ([], new double[0, 0], freePointNumbers);
+
+        double[,] qxx = InvertNormals(a, pWeights, observations.Count, unknownCount);
+        double s0 = Math.Max(sigma0, 0);
+        var ellipses = new List<ClassicalReportBuilder.ErrorEllipse>(freePointNumbers.Count);
+
+        for (int i = 0; i < freePointNumbers.Count; i++)
+        {
+            int ix = i * 2;
+            int iy = i * 2 + 1;
+            double qxxVal = qxx[ix, ix];
+            double qyyVal = qxx[iy, iy];
+            double qxyVal = qxx[ix, iy];
+
+            double mx = s0 * Math.Sqrt(Math.Max(0, qxxVal));
+            double my = s0 * Math.Sqrt(Math.Max(0, qyyVal));
+            double mp = Math.Sqrt(mx * mx + my * my);
+
+            double trace = qxxVal + qyyVal;
+            double disc = Math.Sqrt(Math.Max(0, (qxxVal - qyyVal) * (qxxVal - qyyVal) + 4.0 * qxyVal * qxyVal));
+            double l1 = 0.5 * (trace + disc);
+            double l2 = 0.5 * (trace - disc);
+            double aAxis = s0 * Math.Sqrt(Math.Max(0, l1));
+            double bAxis = s0 * Math.Sqrt(Math.Max(0, l2));
+            double orientation = 0.5 * Math.Atan2(2.0 * qxyVal, qxxVal - qyyVal);
+
+            ellipses.Add(new ClassicalReportBuilder.ErrorEllipse(
+                freePointNumbers[i], aAxis, bAxis, orientation, mx, my, mp));
+        }
+
+        return (ellipses, qxx, freePointNumbers);
+    }
+
+    /// <summary>
+    /// Diagonalne elementy Qvv = P⁻¹ − A N⁻¹ Aᵀ (w jednostkach obserwacji²) do Baardy / data snooping.
+    /// </summary>
+    public static double[] ComputeObservationQvv(
+        IReadOnlyList<Point> points,
+        IReadOnlyList<Observation> observations)
+    {
+        var (a, pWeights, _, unknownCount) = BuildDesignAtCurrent(points, observations);
+        int nObs = observations.Count;
+        if (unknownCount == 0)
+        {
+            var q = new double[nObs];
+            for (int i = 0; i < nObs; i++)
+                q[i] = 1.0 / pWeights[i];
+            return q;
+        }
+
+        double[,] qxx = InvertNormals(a, pWeights, nObs, unknownCount);
+        var qvv = new double[nObs];
+        for (int i = 0; i < nObs; i++)
+        {
+            // (A Q Aᵀ)_ii
+            double aqa = 0;
+            for (int c = 0; c < unknownCount; c++)
+            {
+                double sum = 0;
+                for (int r = 0; r < unknownCount; r++)
+                    sum += a[i, r] * qxx[r, c];
+                aqa += sum * a[i, c];
+            }
+            qvv[i] = Math.Max(0, 1.0 / pWeights[i] - aqa);
+        }
+        return qvv;
+    }
+
+    private static (
+        double[,] A,
+        double[] Weights,
+        List<string> FreePointNumbers,
+        int UnknownCount)
+        BuildDesignAtCurrent(
+            IReadOnlyList<Point> points,
+            IReadOnlyList<Observation> observations)
+    {
         ValidateObservationPoints(points, observations);
 
         var coords = points.ToDictionary(
@@ -195,14 +291,20 @@ public static class NetworkLeastSquaresAdjuster
         var freePointNumbers = points.Where(p => !p.IsFixed).Select(p => p.Number).ToList();
         int unknownCount = freePointNumbers.Count * 2 + directionStations.Count;
         if (unknownCount == 0)
-            return ([], new double[0, 0]);
+            return (new double[observations.Count, 0],
+                observations.Select(o => 1.0 / (o.Sigma * o.Sigma)).ToArray(),
+                freePointNumbers, 0);
 
-        // Jedna iteracja jakobianu w bieżących współrzędnych (po Adjust).
         var (a, pWeights, _, _) = BuildDesign(
             freePointNumbers, directionStations, coords, orientations, observations);
+        return (a, pWeights, freePointNumbers, unknownCount);
+    }
 
+    private static double[,] InvertNormals(
+        double[,] a, double[] pWeights, int nObs, int unknownCount)
+    {
         var nMatrix = new double[unknownCount, unknownCount];
-        for (int i = 0; i < observations.Count; i++)
+        for (int i = 0; i < nObs; i++)
         {
             double w = pWeights[i];
             for (int c = 0; c < unknownCount; c++)
@@ -211,37 +313,7 @@ public static class NetworkLeastSquaresAdjuster
                     nMatrix[r, c] += a[i, r] * w * a[i, c];
             }
         }
-
-        double[,] qxx = DenseLinearAlgebra.InvertSymmetricPositiveDefinite(nMatrix);
-        double s0 = Math.Max(sigma0, 0);
-        var ellipses = new List<ClassicalReportBuilder.ErrorEllipse>(freePointNumbers.Count);
-
-        for (int i = 0; i < freePointNumbers.Count; i++)
-        {
-            int ix = i * 2;
-            int iy = i * 2 + 1;
-            double qxxVal = qxx[ix, ix];
-            double qyyVal = qxx[iy, iy];
-            double qxyVal = qxx[ix, iy];
-
-            double mx = s0 * Math.Sqrt(Math.Max(0, qxxVal));
-            double my = s0 * Math.Sqrt(Math.Max(0, qyyVal));
-            double mp = Math.Sqrt(mx * mx + my * my);
-
-            // Elipsa: λ = ½(Qxx+Qyy) ± ½√((Qxx−Qyy)²+4Qxy²)
-            double trace = qxxVal + qyyVal;
-            double disc = Math.Sqrt(Math.Max(0, (qxxVal - qyyVal) * (qxxVal - qyyVal) + 4.0 * qxyVal * qxyVal));
-            double l1 = 0.5 * (trace + disc);
-            double l2 = 0.5 * (trace - disc);
-            double aAxis = s0 * Math.Sqrt(Math.Max(0, l1));
-            double bAxis = s0 * Math.Sqrt(Math.Max(0, l2));
-            double orientation = 0.5 * Math.Atan2(2.0 * qxyVal, qxxVal - qyyVal);
-
-            ellipses.Add(new ClassicalReportBuilder.ErrorEllipse(
-                freePointNumbers[i], aAxis, bAxis, orientation, mx, my, mp));
-        }
-
-        return (ellipses, qxx);
+        return DenseLinearAlgebra.InvertSymmetricPositiveDefinite(nMatrix);
     }
 
     private static void ValidateObservationPoints(

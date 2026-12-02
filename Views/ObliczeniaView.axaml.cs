@@ -62,6 +62,8 @@ public partial class ObliczeniaView : UserControl
     private Rect _domiarHRestoreBounds;
     private Rect _kalibracjaGnssRestoreBounds;
     private Rect _raportyRestoreBounds;
+    private Rect _analizaDokladnosciowaRestoreBounds;
+    private Rect _analizaStatystycznaRestoreBounds;
     private Rect _kontrolaKatowRestoreBounds;
     private Rect _wolneStanowiskoRestoreBounds;
     private Rect _wcieciePrzestrzenneRestoreBounds;
@@ -1437,6 +1439,49 @@ public partial class ObliczeniaView : UserControl
     private void RaportyResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
         BeginIntersectionResize(RaportyWindow, sender, e, ViewModel?.IsRaportyWindowMaximized == true);
 
+    private void OpenAnalizaDokladnosciowa_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenAnalizaDokladnosciowaWindow();
+    private void CloseAnalizaDokladnosciowa_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseAnalizaDokladnosciowaWindow();
+    private void MinimizeAnalizaDokladnosciowa_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeAnalizaDokladnosciowaWindow();
+    private void RestoreAnalizaDokladnosciowa_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreAnalizaDokladnosciowaWindow();
+    private void MaximizeAnalizaDokladnosciowa_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(AnalizaDokladnosciowaWindow, ref _analizaDokladnosciowaRestoreBounds,
+            ViewModel?.IsAnalizaDokladnosciowaWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsAnalizaDokladnosciowaWindowMaximized = value; });
+    }
+    private void AnalizaDokladnosciowaWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(AnalizaDokladnosciowaWindow, e);
+    private void AnalizaDokladnosciowaResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(AnalizaDokladnosciowaWindow, sender, e, ViewModel?.IsAnalizaDokladnosciowaWindowMaximized == true);
+    private void RunAnalizaDokladnosciowa_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RunAnalizaDokladnosciowa();
+
+    private void OpenAnalizaStatystyczna_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenAnalizaStatystycznaWindow();
+    private void CloseAnalizaStatystyczna_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseAnalizaStatystycznaWindow();
+    private void MinimizeAnalizaStatystyczna_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeAnalizaStatystycznaWindow();
+    private void RestoreAnalizaStatystyczna_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreAnalizaStatystycznaWindow();
+    private void MaximizeAnalizaStatystyczna_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(AnalizaStatystycznaWindow, ref _analizaStatystycznaRestoreBounds,
+            ViewModel?.IsAnalizaStatystycznaWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsAnalizaStatystycznaWindowMaximized = value; });
+    }
+    private void AnalizaStatystycznaWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(AnalizaStatystycznaWindow, e);
+    private void AnalizaStatystycznaResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(AnalizaStatystycznaWindow, sender, e, ViewModel?.IsAnalizaStatystycznaWindowMaximized == true);
+    private void RunAnalizaStatystycznaMnw_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RunAnalizaStatystycznaMnw();
+    private void RunAnalizaStatystycznaManual_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RunAnalizaStatystycznaManual();
 
     private void SaveDomiar_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.SaveDomiarResult();
     private void SaveWciecieWstecz_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.SaveWciecieWsteczResult();
