@@ -534,6 +534,20 @@ public partial class AnalizyPrzestrzenneViewModel
         set => SetProperty(ref _filterMinSegments, Math.Max(1, value));
     }
 
+    private double _startEndHalfM = 0.3;
+    public double StartEndHalfM
+    {
+        get => _startEndHalfM;
+        set => SetProperty(ref _startEndHalfM, Math.Max(0.01, value));
+    }
+
+    private int _exactVertexCount = 4;
+    public int ExactVertexCount
+    {
+        get => _exactVertexCount;
+        set => SetProperty(ref _exactVertexCount, Math.Max(0, value));
+    }
+
     public void RunHexGrid()
     {
         try
@@ -2559,6 +2573,61 @@ public partial class AnalizyPrzestrzenneViewModel
             ApplyToolbox(result, ToOvernight(r));
         }
         catch (Exception ex) { StatusMessage = $"Feature index labels: {ex.Message}"; }
+    }
+
+    public void RunOvernightStartEndSquares()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (S/E squares)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "SESq", GeoprocessingOp.Buffer);
+            result.Name = "Start/end squares";
+            var r = OvernightQgisService.StartEndSquareMarkers(
+                Document, InputLayer.Id, result.Id, StartEndHalfM);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Start/end squares: {ex.Message}"; }
+    }
+
+    public void RunOvernightFilterExactVertices()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (exact verts)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "ExactVt", GeoprocessingOp.Buffer);
+            result.Name = $"Verts = {ExactVertexCount}";
+            var r = OvernightQgisService.FilterByExactVertexCount(
+                Document, InputLayer.Id, result.Id, ExactVertexCount);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Filter exact verts: {ex.Message}"; }
+    }
+
+    public void RunOvernightTranslateDelta()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (translate Δ)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "TrDelta", GeoprocessingOp.Union);
+            result.Name = $"Translate Δ=({AffineDx:F1},{AffineDy:F1})";
+            var r = OvernightQgisService.TranslateByFixedDelta(
+                Document, InputLayer.Id, result.Id, AffineDx, AffineDy);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"Translate Δ: {ex.Message}"; }
+    }
+
+    public void RunOvernightBboxPerimeterLabels()
+    {
+        try
+        {
+            if (InputLayer is null) { StatusMessage = "Wybierz warstwę (bbox peri)."; return; }
+            DrawingLayer result = AnalysisResultStore.EnsureResultLayer(Document, "BbPeri", GeoprocessingOp.Buffer);
+            result.Name = "BBox perimeter labels";
+            var r = OvernightQgisService.BoundingBoxPerimeterLabels(Document, InputLayer.Id, result.Id);
+            ApplyToolbox(result, ToOvernight(r));
+        }
+        catch (Exception ex) { StatusMessage = $"BBox perimeter labels: {ex.Message}"; }
     }
 
     private static VectorToolboxService.ToolboxResult ToOvernight(OvernightQgisService.ToolboxResult r) =>

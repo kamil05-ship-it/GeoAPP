@@ -1662,4 +1662,21 @@ DrawingLayer onIdxLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnIdxL", 
 var onIdxL = OvernightQgisService.FeatureIndexLabels(onDoc, onSketch.Id, onIdxLOut.Id);
 Assert(onIdxL.Entities.Count >= 1, "feature index labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AI)");
+// Fala AJ
+DrawingLayer onSESqOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSESq", GeoprocessingOp.Buffer);
+var onSESq = OvernightQgisService.StartEndSquareMarkers(onDoc, onSketch.Id, onSESqOut.Id, 0.3);
+Assert(onSESq.Entities.Count >= 2, "start/end squares");
+
+DrawingLayer onExactOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExact", GeoprocessingOp.Buffer);
+var onExact = OvernightQgisService.FilterByExactVertexCount(onDoc, onSketch.Id, onExactOut.Id, 4);
+Assert(onExact.Entities.Count >= 1, "filter exact vertices");
+
+DrawingLayer onTrDOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnTrD", GeoprocessingOp.Union);
+var onTrD = OvernightQgisService.TranslateByFixedDelta(onDoc, onSketch.Id, onTrDOut.Id, 1, 2);
+Assert(onTrD.Entities.Count >= 1, "translate delta");
+
+DrawingLayer onBbPOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbP", GeoprocessingOp.Buffer);
+var onBbP = OvernightQgisService.BoundingBoxPerimeterLabels(onDoc, onSketch.Id, onBbPOut.Id);
+Assert(onBbP.Entities.Count >= 1, "bbox perimeter labels");
+
+Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…AJ)");

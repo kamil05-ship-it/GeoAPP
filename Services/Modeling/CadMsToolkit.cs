@@ -187,6 +187,10 @@ public static class CadMsToolkit
             CadMsToolId.ShadeSailLite => ShadeSailLite(cad),
             CadMsToolId.SolidScaleHeight => SolidScaleHeight(cad),
             CadMsToolId.SolidsMeanVolumeNote => SolidsMeanVolumeNote(cad),
+            CadMsToolId.FountainBasinLite => FountainBasinLite(cad),
+            CadMsToolId.TrellisLite => TrellisLite(cad),
+            CadMsToolId.SolidClampMaxHeight => SolidClampMaxHeight(cad),
+            CadMsToolId.SolidsFootprintCsvNote => SolidsFootprintCsvNote(cad),
             _ => Fail(id, "Nieznane narzędzie CAD/MS.")
         };
     }
@@ -3441,6 +3445,68 @@ public static class CadMsToolkit
         cad.Notes = (cad.Notes ?? "") + $"\n[MeanV] V̄={mean:F3} m³ (n={cad.Solids.Count})";
         return Ok(CadMsToolId.SolidsMeanVolumeNote,
             $"Mean volume: V̄={mean:F3} m³ ({cad.Solids.Count} brył).");
+    }
+
+    private static ToolResult FountainBasinLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(4.0, 0), new(4.0, 4.0), new(0, 4.0) };
+        const double h = 0.6;
+        var basin = new ExtraCadSolid
+        {
+            Name = "FountainBasin",
+            Kind = "fountain_basin",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "FountainBasinLite" }
+        };
+        cad.Solids.Add(basin);
+        return Ok(CadMsToolId.FountainBasinLite, $"Fountain basin: V≈{basin.VolumeM3:F3} m³.", basin);
+    }
+
+    private static ToolResult TrellisLite(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        var fp = new List<MapVertex> { new(0, 0), new(0.15, 0), new(0.15, 3.0), new(0, 3.0) };
+        const double h = 2.4;
+        var trellis = new ExtraCadSolid
+        {
+            Name = "Trellis",
+            Kind = "trellis",
+            Footprint = fp,
+            BottomZ = 100,
+            TopZ = 100 + h,
+            VolumeM3 = DrawingGeometry.PolygonArea(fp) * h,
+            Attributes = { ["cadms"] = "TrellisLite" }
+        };
+        cad.Solids.Add(trellis);
+        return Ok(CadMsToolId.TrellisLite, $"Trellis: V≈{trellis.VolumeM3:F3} m³.", trellis);
+    }
+
+    private static ToolResult SolidClampMaxHeight(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        ExtraCadSolid src = cad.Solids[0];
+        const double maxH = 3.0;
+        double h = Math.Max(0, src.TopZ - src.BottomZ);
+        if (h > maxH)
+            src.TopZ = src.BottomZ + maxH;
+        src.VolumeM3 = DrawingGeometry.PolygonArea(src.Footprint) * Math.Max(0, src.TopZ - src.BottomZ);
+        src.Attributes["cadms"] = "SolidClampMaxHeight";
+        src.Attributes["max_h"] = maxH.ToString("F3", Inv);
+        return Ok(CadMsToolId.SolidClampMaxHeight, $"Clamp max H={maxH:F1}: „{src.Name}”.", src);
+    }
+
+    private static ToolResult SolidsFootprintCsvNote(CadMsModel cad)
+    {
+        EnsureSeedSolids(cad);
+        string csv = string.Join(";", cad.Solids.Select(s =>
+            $"{s.Name}:{Math.Abs(DrawingGeometry.PolygonArea(s.Footprint)):F2}"));
+        cad.Notes = (cad.Notes ?? "") + "\n[FpCSV] " + csv;
+        return Ok(CadMsToolId.SolidsFootprintCsvNote,
+            $"Footprint CSV: {cad.Solids.Count} pozycji → Notes.");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

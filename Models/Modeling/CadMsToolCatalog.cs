@@ -192,7 +192,12 @@ public enum CadMsToolId
     FoodTruckPadLite = 149,
     ShadeSailLite = 150,
     SolidScaleHeight = 151,
-    SolidsMeanVolumeNote = 152
+    SolidsMeanVolumeNote = 152,
+    // Fala AJ
+    FountainBasinLite = 153,
+    TrellisLite = 154,
+    SolidClampMaxHeight = 155,
+    SolidsFootprintCsvNote = 156
 }
 
 public static class CadMsToolCatalog
@@ -352,7 +357,11 @@ public static class CadMsToolCatalog
         new(CadMsToolId.FoodTruckPadLite, "Food truck pad", "Civil/Revit", "stanowisko food truck lite"),
         new(CadMsToolId.ShadeSailLite, "Shade sail", "Revit/Civil", "żagiel przeciwsłoneczny lite"),
         new(CadMsToolId.SolidScaleHeight, "Scale height", "AutoCAD", "skala wysokości bryły od BottomZ"),
-        new(CadMsToolId.SolidsMeanVolumeNote, "Mean volume note", "ACAD/Revit", "średnia V → Notes")
+        new(CadMsToolId.SolidsMeanVolumeNote, "Mean volume note", "ACAD/Revit", "średnia V → Notes"),
+        new(CadMsToolId.FountainBasinLite, "Fountain basin", "Civil/Revit", "basen fontanny lite"),
+        new(CadMsToolId.TrellisLite, "Trellis", "Revit/Civil", "trejaż / trellis lite"),
+        new(CadMsToolId.SolidClampMaxHeight, "Clamp max H", "AutoCAD", "ogranicz wysokość bryły"),
+        new(CadMsToolId.SolidsFootprintCsvNote, "Footprint CSV note", "ACAD/Revit", "A footprint → Notes CSV")
     ];
 
     public static int Count => All.Count;

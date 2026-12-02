@@ -1748,6 +1748,34 @@
                                         <TextBlock Text="IdxL" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnSESq_Click" ToolTip.Tip="Kwadraty na początku/końcu">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="□S/E" FontSize="11" HorizontalAlignment="Center" Foreground="#81D4FA"/>
+                                        <TextBlock Text="SESq" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnExactV_Click" ToolTip.Tip="Filtr dokładnej liczby wierzchołków">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="V=" FontSize="14" HorizontalAlignment="Center" Foreground="#F48FB1"/>
+                                        <TextBlock Text="ExactV" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnTrD_Click" ToolTip.Tip="Przesuń o ΔX/ΔY (Affine Δ)">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="Δ→" FontSize="14" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="TrΔ" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="OnBbP_Click" ToolTip.Tip="Etykiety obwodu bbox">
+                                    <StackPanel Spacing="1">
+                                        <TextBlock Text="□P" FontSize="14" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="BbP" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -2023,9 +2051,17 @@
                                         <NumericUpDown Width="48" Minimum="1" Maximum="1000" Increment="1"
                                                        FormatString="0" Value="{Binding FilterMinSegments}"/>
                                     </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <TextBlock Text="SE½" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e3" Increment="0.1"
+                                                       FormatString="0.##" Value="{Binding StartEndHalfM}"/>
+                                        <TextBlock Text="V=" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
+                                        <NumericUpDown Width="48" Minimum="0" Maximum="10000" Increment="1"
+                                                       FormatString="0" Value="{Binding ExactVertexCount}"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AI" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…AJ" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

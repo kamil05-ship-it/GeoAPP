@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.59:
+• Analizy overnight Fala AJ: Start/end squares, Filter exact verts, Translate Δ, BBox perimeter labels
+• Modelowanie CAD/MS Fala AJ (+4 → 156): Fountain basin, Trellis, Clamp max H, Footprint CSV note
+• UI Analizy: SESq · ExactV · TrΔ · BbP + SE½/V=; Smoke MS 156
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AJ; ModelingSmoke CAD/MS 156/156
+
 Nowości w wersji 0.7.58:
 • Analizy overnight Fala AI: Hash marks, Filter min segments, Invert @0, Feature index labels
 • Modelowanie CAD/MS Fala AI (+4 → 152): Food truck pad, Shade sail, Scale height, Mean volume note

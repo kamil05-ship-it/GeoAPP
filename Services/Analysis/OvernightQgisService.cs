@@ -7004,6 +7004,159 @@ public static class OvernightQgisService
                 : $"Feature index labels: {entities.Count} z „{sourceName}”.");
     }
 
+    // ── Fala AJ: 146–149 ───────────────────────────────────────────────────
+
+    public static ToolboxResult StartEndSquareMarkers(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double halfSizeM)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        double hs = Math.Max(0.01, halfSizeM);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count >= 1))
+        {
+            foreach (var (v, tag) in new[] { (src.Vertices[0], "S"), (src.Vertices[^1], "E") })
+            {
+                var sq = new DrawingEntity
+                {
+                    LayerId = resultLayerId,
+                    Kind = DrawingEntityKind.Polygon,
+                    Vertices =
+                    [
+                        new MapVertex(v.X - hs, v.Y - hs),
+                        new MapVertex(v.X + hs, v.Y - hs),
+                        new MapVertex(v.X + hs, v.Y + hs),
+                        new MapVertex(v.X - hs, v.Y + hs)
+                    ],
+                    Text = src.Text ?? src.Kind.ToString(),
+                    ObjectCode = "SE_SQ",
+                    Attributes = { ["analysis"] = "StartEndSquareMarkers", ["end"] = tag }
+                };
+                entities.Add(sq);
+                rows.Add(new AnalysisResultRow
+                {
+                    Category = "StartEndSquareMarkers",
+                    Name = $"{sq.Text}:{tag}",
+                    Value = hs.ToString("F3", Inv),
+                    Unit = "m",
+                    EntityId = sq.Id,
+                    NumericValue = hs
+                });
+            }
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Start/end squares: brak obiektów na „{sourceName}”."
+                : $"Start/end squares: {entities.Count / 2} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult FilterByExactVertexCount(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, int exactCount)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        int n = Math.Max(0, exactCount);
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        int dropped = 0;
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            if (src.Vertices.Count != n) { dropped++; continue; }
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Attributes["analysis"] = "FilterByExactVertexCount";
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "FilterByExactVertexCount",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = n.ToString(Inv),
+                Unit = "vt",
+                EntityId = clone.Id,
+                NumericValue = n
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            $"Filter verts={n}: keep={entities.Count}, drop={dropped} („{sourceName}”).");
+    }
+
+    public static ToolboxResult TranslateByFixedDelta(
+        DrawingDocument document, string sourceLayerId, string resultLayerId, double dx, double dy)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId))
+        {
+            var clone = src.Clone();
+            clone.Id = Guid.NewGuid().ToString("N");
+            clone.LayerId = resultLayerId;
+            clone.Vertices = src.Vertices.Select(v => new MapVertex(v.X + dx, v.Y + dy)).ToList();
+            clone.Attributes["analysis"] = "TranslateByFixedDelta";
+            clone.Attributes["dx"] = dx.ToString("F3", Inv);
+            clone.Attributes["dy"] = dy.ToString("F3", Inv);
+            entities.Add(clone);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "TranslateByFixedDelta",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = $"{dx:F2},{dy:F2}",
+                Unit = "m",
+                EntityId = clone.Id,
+                NumericValue = Math.Sqrt(dx * dx + dy * dy)
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"Translate Δ: brak obiektów na „{sourceName}”."
+                : $"Translate Δ=({dx:F2},{dy:F2}): {entities.Count} z „{sourceName}”.");
+    }
+
+    public static ToolboxResult BoundingBoxPerimeterLabels(
+        DrawingDocument document, string sourceLayerId, string resultLayerId)
+    {
+        string sourceName = document.FindLayer(sourceLayerId)?.Name ?? sourceLayerId;
+        var entities = new List<DrawingEntity>();
+        var rows = new List<AnalysisResultRow>();
+        foreach (DrawingEntity src in document.Entities.Where(e => e.LayerId == sourceLayerId && e.Vertices.Count > 0))
+        {
+            double minX = src.Vertices.Min(v => v.X), maxX = src.Vertices.Max(v => v.X);
+            double minY = src.Vertices.Min(v => v.Y), maxY = src.Vertices.Max(v => v.Y);
+            double peri = 2 * (Math.Abs(maxX - minX) + Math.Abs(maxY - minY));
+            var label = new DrawingEntity
+            {
+                LayerId = resultLayerId,
+                Kind = DrawingEntityKind.Point,
+                Vertices = [new MapVertex((minX + maxX) * 0.5, (minY + maxY) * 0.5)],
+                Text = $"P={peri:F1}",
+                ObjectCode = "BBPERI",
+                Attributes =
+                {
+                    ["analysis"] = "BoundingBoxPerimeterLabels",
+                    ["peri_m"] = peri.ToString("F3", Inv)
+                }
+            };
+            entities.Add(label);
+            rows.Add(new AnalysisResultRow
+            {
+                Category = "BoundingBoxPerimeterLabels",
+                Name = src.Text ?? src.Kind.ToString(),
+                Value = peri.ToString("F3", Inv),
+                Unit = "m",
+                EntityId = label.Id,
+                NumericValue = peri
+            });
+        }
+
+        return new ToolboxResult(entities, rows,
+            entities.Count == 0
+                ? $"BBox perimeter labels: brak obiektów na „{sourceName}”."
+                : $"BBox perimeter labels: {entities.Count} z „{sourceName}”.");
+    }
+
     private static double Cross(MapVertex o, MapVertex a, MapVertex b) =>
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 
