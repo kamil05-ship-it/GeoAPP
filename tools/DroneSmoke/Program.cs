@@ -1,7 +1,10 @@
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using GeoAPP.Models.Drone;
+using GeoAPP.Models.PointCloud;
 using GeoAPP.Services.Drone;
+using GeoAPP.Services.PointCloud;
 using SkiaSharp;
 
 static void Log(string m) => Console.WriteLine(m);
@@ -550,6 +553,30 @@ if (!bundleLog.Contains("Depth QA", StringComparison.Ordinal) ||
     throw new Exception("MS-gaps demo bundle incomplete.");
 
 Log("PIX4D/METASHAPE GAPS SMOKE PASSED");
+
+// ── Toolkit Drony (24) + ScanCloud (26) — fala 0.7.88 ──────────────────────
+Log("--- Toolkit Drony / Skanery 0.7.88 ---");
+if (DroneToolkitCatalog.Count != 24)
+    throw new Exception($"Expected 24 drone toolkit tools, got {DroneToolkitCatalog.Count}");
+var droneTk = DroneFlightToolkit.RunCatalogSmoke();
+int droneOk = droneTk.Count(r => r.Ok);
+Log($"Drone toolkit: {droneOk}/{droneTk.Count}");
+foreach (var fail in droneTk.Where(r => !r.Ok))
+    Log($"  FAIL {(int)fail.Id} {fail.Id}: {fail.Message}");
+if (droneOk < droneTk.Count)
+    throw new Exception($"Drone toolkit smoke failures: {droneOk}/{droneTk.Count}");
+
+if (ScanToolkitCatalog.Count != 26)
+    throw new Exception($"Expected 26 scan toolkit tools, got {ScanToolkitCatalog.Count}");
+var scanTk = ScanCloudToolkit.RunCatalogSmoke();
+int scanOk = scanTk.Count(r => r.Ok);
+Log($"Scan toolkit: {scanOk}/{scanTk.Count}");
+foreach (var fail in scanTk.Where(r => !r.Ok))
+    Log($"  FAIL {(int)fail.Id} {fail.Id}: {fail.Message}");
+if (scanOk < scanTk.Count)
+    throw new Exception($"Scan toolkit smoke failures: {scanOk}/{scanTk.Count}");
+Log($"SCAN+DRONE TOOLKIT SMOKE PASSED ({scanOk}+{droneOk}=50)");
+
 Log("SMOKE OK");
 return;
 

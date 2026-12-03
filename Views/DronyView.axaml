@@ -257,6 +257,29 @@
                                         <TextBlock Text="Gaps" FontSize="10" Foreground="#90CAF9" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <StackPanel Spacing="2" Width="200" VerticalAlignment="Center">
+                                    <TextBlock Text="Toolkit Drony (24)" Foreground="#80CBC4" FontSize="10"/>
+                                    <ComboBox ItemsSource="{Binding DroneToolkitNames}"
+                                              SelectedIndex="{Binding SelectedDroneToolkitIndex}"
+                                              MinWidth="190" Height="28"
+                                              Background="#1A1F24" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunSelectedDroneToolkitCommand}"
+                                        ToolTip.Tip="Uruchom wybrane narzędzie toolkit Drony">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▶" FontSize="16" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Toolkit" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunAllDroneToolkitSmokeCommand}"
+                                        ToolTip.Tip="Smoke: wszystkie 24 narzędzia Drony">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="✓" FontSize="14" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Smoke" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding PublishToProjectCommand}"
                                         ToolTip.Tip="Orto → raster Rysowania; footprinty + trajektoria na mapie 2D">
@@ -572,6 +595,7 @@
                         <TextBlock Text="{Binding RadiometricSummary}" Foreground="#F48FB1" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding PostFlightSummary}" Foreground="#CE93D8" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding CalibPanelSummary}" Foreground="#FFE082" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding DroneToolkitSummary}" Foreground="#80CBC4" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding MethodHint}" Foreground="#78909C" FontSize="10" TextWrapping="Wrap"/>
                         <TextBox Text="{Binding ReportText}" AcceptsReturn="True" IsReadOnly="True"
                                  Height="220" TextWrapping="Wrap"
@@ -589,7 +613,7 @@
 
         <Border Grid.Row="2" Background="#18181A" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="8,4">
             <TextBlock Foreground="#607D8B" FontSize="11"
-                       Text="Drony — dense→produkty (DSM/DTM/NMPT) · cam.calib/szachownica · MS/LiDAR · wyrównanie / GCP / QA"/>
+                       Text="0.7.88: Toolkit Drony (24) · GSD/hull/scale-bar/ODM/ΔDSM · dense→produkty · cam.calib · MS/LiDAR · GCP/QA"/>
         </Border>
     </Grid>
 </UserControl>

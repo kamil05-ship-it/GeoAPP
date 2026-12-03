@@ -1,7 +1,14 @@
+Nowości w wersji 0.7.88:
+• Skanery: toolkit chmury **26** narzędzi — SOR/radius/voxel/crop/RANSAC ground+fasada/normals→RGB/pose-graph lite/IMU LIO lite + raporty gęstości/PCA
+• Drony: toolkit fotogrametrii **24** narzędzi — GSD/photo, hull footprintów, scale-bar 2GCP, Bundler/ODM export, ΔDSM 2 naloty, cutlines, MS batch, calib charts
+• UI PL: Combo+▶ Toolkit / Smoke w Skanery i Drony; checklisty Etap L (scan) + Etap L (drony); DroneSmoke SCAN+DRONE TOOLKIT 50
+• Domknięcie kandydatów: Pose-graph globalny lite + IMU prior LIO lite (nie pełny g2o/HDMapping_LI0)
+
 Nowości w wersji 0.7.87:
 • Modelowanie 3D: **ObjectLib 70** — biblioteki obiektów (szablony ścian/dachów/rur/terenu/słupów…), BIM semantyczny + IFC-lite import/export, autowykrywanie z chmury/TIN, automatyczne modelowanie wg rodzaju obiektu
 • Archiwum `modeling/object-lib.json`; UI panel + smoke 70/70 w ModelingSmoke
 • ElementAutoDetector (płaszczyzny/cylindry/ASPRS/breaklines) + commit→BIM + raport provenance
+
 
 Nowości w wersji 0.7.85:
 • Geoportale: ścieżka główna **Panel obsługi wykonawcy robót** — lokalny rejestr robót (lista/filtr/statusy), Portal Geodety, paczka zgłoszenia zmiany obszaru, materiały, wskazówka ΔGML
