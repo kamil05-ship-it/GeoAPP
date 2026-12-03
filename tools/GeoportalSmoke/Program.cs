@@ -5,7 +5,7 @@ using GeoAPP.Services.Geoportale;
 
 static void Log(string m) => Console.WriteLine(m);
 
-Log($"GeoAPP Geoportale WMS/WMTS + Portal Geodety 0.7.84 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+Log($"GeoAPP Geoportale Panel wykonawcy robót 0.7.85 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
 // 1) Catalog
 var all = PowiatGeoportalCatalog.All();
@@ -181,6 +181,53 @@ Log("GUGiK WMS/WMTS + gate OK");
 if (!PortalGeodetyService.GapsDocument().Contains("WMS/WMTS", StringComparison.Ordinal))
     throw new Exception("Gaps doc incomplete");
 Log("Gaps document OK");
+
+// 13) Panel wykonawcy robót — lokalny rejestr (bez fake REST)
+string robotyPath = Path.Combine(dir, "wykonawca-roboty.json");
+// wymuś store w katalogu smoke: zapisz przez ResolvePath=null → LocalAppData; izolujemy ID unikalnym
+string robId = "smoke-rob-" + Guid.NewGuid().ToString("N")[..8];
+var robota = WykonawcaRobotyStore.Upsert(new WykonawcaRobota
+{
+    Id = robId,
+    Tytul = "Smoke robota",
+    NumerZgloszenia = "ZG/2026/SMOKE",
+    PortalId = demo.Id,
+    PortalName = demo.Name,
+    TerytPowiat = demo.TerytPowiat,
+    Status = RobotyStatus.Szkic,
+    Obiekt = "Działka smoke",
+    ZakresPrac = "Zmiana obszaru",
+    Wykonawca = "GeoAPP Smoke",
+    BboxOrPolygonWkt = "POLYGON((0 0,10 0,10 10,0 10,0 0))"
+});
+if (robota.Id != robId)
+    throw new Exception("Upsert id mismatch");
+if (WykonawcaRobotyStore.Find(robId) is null)
+    throw new Exception("Robota not found after upsert");
+var filtered = WykonawcaRobotyStore.Search("SMOKE", RobotyStatus.Szkic);
+if (filtered.All(r => r.Id != robId))
+    throw new Exception("Search/filter missed smoke robota");
+robota = WykonawcaRobotyStore.SetStatus(robId, RobotyStatus.PaczkaPrzygotowana);
+if (robota.Status != RobotyStatus.PaczkaPrzygotowana
+    || robota.StatusLabel != "Paczka przygotowana")
+    throw new Exception("SetStatus failed: " + robota.StatusLabel);
+robota.LastPackagePath = zgl.OutputPath;
+robota.LastGmlPath = gml.OutputPath;
+robota.DifferentialGmlHookHint = gml.DifferentialGmlHookHint;
+robota.Status = RobotyStatus.GmlWToku;
+WykonawcaRobotyStore.Upsert(robota);
+var again = WykonawcaRobotyStore.Find(robId)!;
+if (again.Status != RobotyStatus.GmlWToku
+    || string.IsNullOrWhiteSpace(again.DifferentialGmlHookHint)
+    || !again.DifferentialGmlHookHint.Contains("differential-gml:v1", StringComparison.Ordinal))
+    throw new Exception("Robota GML/ΔGML fields not persisted");
+if (WykonawcaRobota.StatusToPolish(RobotyStatus.OczekujacaWPortalu) != "Oczekująca w Portalu")
+    throw new Exception("Polish status label mismatch");
+if (!WykonawcaRobotyStore.Remove(robId))
+    throw new Exception("Remove robota failed");
+if (WykonawcaRobotyStore.Find(robId) is not null)
+    throw new Exception("Robota still present after remove");
+Log($"Wykonawca roboty store OK (path hint {robotyPath})");
 
 PowiatProtectedSessionService.End();
 Log("Geoportale smoke PASSED");

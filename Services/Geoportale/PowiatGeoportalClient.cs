@@ -14,11 +14,11 @@ using GeoAPP.Services.Drawing;
 namespace GeoAPP.Services.Geoportale;
 
 /// <summary>
-/// Klient geoportalu powiatowego:
-/// • Connect/Discover: <b>WMS/WMTS</b> (warstwy) + opcjonalnie WFS (GML) + probe Portalu Geodety;
+/// Klient geoportalu powiatowego (wsparcie panelu wykonawcy robót):
+/// • Connect/Discover: WMS/WMTS (podkład) + opcjonalnie WFS (GML) + probe Portalu Geodety;
 /// • Dodanie warstwy do Rysowania;
 /// • GML przez WFS + hook ΔGML;
-/// • Zgłoszenia / chronione akcje: <b>Portal Geodety</b> (przeglądarka + paczka pól) — nie fake REST, nie WMS.
+/// • Zgłoszenia / materiały: <b>Portal Geodety</b> (przeglądarka + paczka pól) — nie fake REST, nie WMS.
 /// </summary>
 public static class PowiatGeoportalClient
 {
@@ -27,7 +27,7 @@ public static class PowiatGeoportalClient
     private static HttpClient CreateClient()
     {
         var c = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
-        c.DefaultRequestHeaders.UserAgent.ParseAdd("GeoAPP/0.7.84 (PowiatGeoportal)");
+        c.DefaultRequestHeaders.UserAgent.ParseAdd("GeoAPP/0.7.85 (PowiatGeoportal)");
         return c;
     }
 
