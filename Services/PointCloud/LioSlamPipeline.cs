@@ -190,6 +190,9 @@ public static class LioSlamPipeline
         SlamMethodId.LeicaRegisterStyle or
         SlamMethodId.PoseGraphGnssAware;
 
+    public static (PointCloudBuffer A, PointCloudBuffer B) SplitChunkInHalfPublic(PointCloudBuffer chunk) =>
+        SplitChunkInHalf(chunk);
+
     private static (PointCloudBuffer A, PointCloudBuffer B) SplitChunkInHalf(PointCloudBuffer chunk)
     {
         var a = new PointCloudBuffer { Name = chunk.Name + "_a", ScannerKind = chunk.ScannerKind };

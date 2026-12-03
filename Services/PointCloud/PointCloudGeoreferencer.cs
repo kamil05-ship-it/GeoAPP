@@ -46,9 +46,11 @@ public static class PointCloudGeoreferencer
         IReadOnlyList<GroundControlPoint>? gnssAnchors = null,
         bool allowScale = true,
         IProgress<PointCloudJobProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool robust = true,
+        bool ransac = true)
     {
-        return await Task.Run(() => Apply(cloud, gcps, kind, gnssAnchors, allowScale, progress, ct), ct)
+        return await Task.Run(() => Apply(cloud, gcps, kind, gnssAnchors, allowScale, progress, ct, robust, ransac), ct)
             .ConfigureAwait(false);
     }
 
@@ -59,7 +61,9 @@ public static class PointCloudGeoreferencer
         IReadOnlyList<GroundControlPoint>? gnssAnchors = null,
         bool allowScale = true,
         IProgress<PointCloudJobProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool robust = true,
+        bool ransac = true)
     {
         if (cloud.Count == 0)
             throw new ArgumentException("Pusta chmura — brak georeferencji.");
@@ -114,7 +118,17 @@ public static class PointCloudGeoreferencer
         }
 
         ct.ThrowIfCancellationRequested();
-        var xf = UmeyamaSimilarity3D.Fit(pairs, allowScale: scale);
+        SimilarityTransform3D xf;
+        if (robust || ransac)
+        {
+            var fit = UmeyamaSimilarity3D.FitRobust(pairs, allowScale: scale, useRansac: ransac, useHuber: robust);
+            xf = fit.Transform;
+            log.Add($"Robust GCP: inliers={fit.InlierCount}/{pairs.Count}, ransacIters={fit.RansacIterations}, huber={(robust ? 1 : 0)}");
+        }
+        else
+        {
+            xf = UmeyamaSimilarity3D.Fit(pairs, allowScale: scale);
+        }
         log.Add(xf.Summary);
         PointCloudProgress.Report(progress, xf.Summary, 0.25, "georef");
 

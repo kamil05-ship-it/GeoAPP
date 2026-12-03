@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GeoAPP.Models.PointCloud;
 
 namespace GeoAPP.Services.PointCloud;
@@ -125,6 +126,100 @@ public static class UmeyamaSimilarity3D
         foreach (var g in gcps)
             pairs.Add(new Pair(g.LocalX, g.LocalY, g.LocalZ, g.GeoX, g.GeoY, g.GeoZ, g.Weight));
         return Fit(pairs, allowScale);
+    }
+
+    public readonly record struct RobustFitResult(SimilarityTransform3D Transform, int InlierCount, int RansacIterations);
+
+    /// <summary>
+    /// Hillclimb C1/C2: opcjonalny RANSAC (odrzut outlierów) + Huber IRLS na inlierach.
+    /// </summary>
+    public static RobustFitResult FitRobust(
+        IReadOnlyList<Pair> pairs,
+        bool allowScale = true,
+        bool useRansac = true,
+        bool useHuber = true,
+        double residualThresholdMeters = 0.75,
+        int ransacIterations = 48,
+        int? seed = 42)
+    {
+        if (pairs.Count < 3)
+            throw new ArgumentException("Helmert / Umeyama 3D wymaga co najmniej 3 par punktów.");
+
+        IReadOnlyList<Pair> working = pairs;
+        int inliers = pairs.Count;
+        int usedIters = 0;
+
+        if (useRansac && pairs.Count >= 4)
+        {
+            var rng = new Random(seed ?? 42);
+            double bestScore = double.NegativeInfinity;
+            List<Pair>? bestInliers = null;
+            int maxIters = Math.Clamp(ransacIterations, 8, 256);
+            for (int iter = 0; iter < maxIters; iter++)
+            {
+                usedIters = iter + 1;
+                var pick = new HashSet<int>();
+                while (pick.Count < 3) pick.Add(rng.Next(pairs.Count));
+                var sample = pick.Select(i => pairs[i]).ToList();
+                SimilarityTransform3D cand;
+                try { cand = Fit(sample, allowScale); }
+                catch { continue; }
+
+                var kept = new List<Pair>();
+                foreach (var p in pairs)
+                {
+                    cand.Apply(p.Sx, p.Sy, p.Sz, out double ox, out double oy, out double oz);
+                    double d = Math.Sqrt((ox - p.Tx) * (ox - p.Tx) + (oy - p.Ty) * (oy - p.Ty) + (oz - p.Tz) * (oz - p.Tz));
+                    if (d <= residualThresholdMeters)
+                        kept.Add(p);
+                }
+                if (kept.Count < 3) continue;
+                double score = kept.Count - 0.01 * cand.Rmse;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestInliers = kept;
+                }
+            }
+
+            if (bestInliers is { Count: >= 3 })
+            {
+                working = bestInliers;
+                inliers = bestInliers.Count;
+            }
+        }
+
+        SimilarityTransform3D xf = Fit(working, allowScale);
+        if (useHuber && working.Count >= 3)
+            xf = FitHuber(working, allowScale, iterations: 8, delta: residualThresholdMeters);
+
+        return new RobustFitResult(xf, inliers, usedIters);
+    }
+
+    /// <summary>Hillclimb C1: iteracyjne wagowanie Huber na residualach Umeyama.</summary>
+    public static SimilarityTransform3D FitHuber(
+        IReadOnlyList<Pair> pairs,
+        bool allowScale = true,
+        int iterations = 8,
+        double delta = 0.75)
+    {
+        var weighted = pairs.Select(p => p).ToList();
+        SimilarityTransform3D xf = Fit(weighted, allowScale);
+        delta = Math.Max(1e-3, delta);
+        for (int iter = 0; iter < iterations; iter++)
+        {
+            for (int i = 0; i < weighted.Count; i++)
+            {
+                var p = weighted[i];
+                xf.Apply(p.Sx, p.Sy, p.Sz, out double ox, out double oy, out double oz);
+                double r = Math.Sqrt((ox - p.Tx) * (ox - p.Tx) + (oy - p.Ty) * (oy - p.Ty) + (oz - p.Tz) * (oz - p.Tz));
+                double w0 = Math.Max(1e-12, pairs[i].Weight);
+                double w = r <= delta ? w0 : w0 * (delta / r);
+                weighted[i] = p with { Weight = w };
+            }
+            xf = Fit(weighted, allowScale);
+        }
+        return xf;
     }
 
     // --- 3×3 helpers ---
