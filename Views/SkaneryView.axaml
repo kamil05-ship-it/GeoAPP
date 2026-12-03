@@ -697,6 +697,38 @@
                         </Grid>
                     </Border>
 
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <StackPanel Spacing="2" Width="220">
+                                    <TextBlock Text="Toolkit chmury (26)" Foreground="#80CBC4" FontSize="10"/>
+                                    <ComboBox ItemsSource="{Binding ScanToolkitNames}"
+                                              SelectedIndex="{Binding SelectedScanToolkitIndex}"
+                                              MinWidth="210" Height="28"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunSelectedScanToolkitCommand}"
+                                        ToolTip.Tip="Uruchom wybrane narzędzie toolkit Skanery">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▶" FontSize="18" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Toolkit" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunAllScanToolkitSmokeCommand}"
+                                        ToolTip.Tip="Smoke: wszystkie 26 narzędzi na chmurze syntetycznej">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="✓" FontSize="16" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Smoke" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="{Binding ScanToolkitSummary}" Foreground="#4DB6AC" FontSize="11"
+                                       HorizontalAlignment="Center" Margin="0,4,0,2" TextTrimming="CharacterEllipsis" MaxWidth="360"/>
+                        </Grid>
+                    </Border>
+
                     <Border Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
@@ -755,6 +787,7 @@
                         <TextBlock Text="{Binding SelectedSceneAiModel.StatusText, StringFormat=Scene AI cache: {0}}"
                                    Foreground="#BCAAA4" FontSize="10"/>
                         <TextBlock Text="{Binding ProjectScanSummary}" Foreground="#A5D6A7" TextWrapping="Wrap" FontSize="11"/>
+                        <TextBlock Text="{Binding ScanToolkitSummary}" Foreground="#80CBC4" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding GcpCount, StringFormat=GCP: {0}}" Foreground="LightGray" FontSize="11"/>
                         <TextBlock Text="{Binding TlsTargetCount, StringFormat=Tarcze TLS: {0}}" Foreground="LightGray" FontSize="11"/>
                         <TextBlock Text="Fine-tune aktywny (cyjan=ref, pomarańcz=ruchoma)"
@@ -786,7 +819,7 @@
 
         <Border Grid.Row="2" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Foreground="DimGray" FontSize="11"
-                       Text="0.7.15: AI video→chmura (scene ONNX/classical + katalog presetów) · spektra koloru + RGB ALS/TLS/MLS · video→chmura (eksperymentalne)."/>
+                       Text="0.7.88: Toolkit chmury (26) · pose-graph/IMU lite · SOR/RANSAC/crop · AI video→chmura · spektra RGB."/>
         </Border>
     </Grid>
 </UserControl>
