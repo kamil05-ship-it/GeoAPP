@@ -155,7 +155,7 @@ public static class PowiatGeoportalCatalog
     {
         // Publiczny WFS GUGiK — działa live bez loginu (demo / krajowy).
         string osnowaWfs = NetworkServiceCatalog.Find("osnowa-poz-wfs")?.Endpoint
-                           ?? "https://mapy.geoportal.gov.pl/wss/service/PZGIK/Osnowa/WFS/Skorowidze";
+                           ?? GeoportalOsnowaService.PoziomaEndpoint;
         string ortoWms = NetworkServiceCatalog.Find("orto-wms")?.Endpoint
                          ?? "https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution";
 
