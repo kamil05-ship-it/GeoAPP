@@ -5,28 +5,29 @@ using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using GeoAPP.Models.Drawing;
 using GeoAPP.Models.Geoportale;
 using GeoAPP.Services.Drawing;
 
 namespace GeoAPP.Services.Geoportale;
 
 /// <summary>
-/// Klient geoportalu powiatowego: Connect/Discover (WFS/WMS), pobranie GML,
-/// paczki operatów i zgłoszenie zmiany obszaru — live gdy endpoint znany, inaczej jasny stub.
-/// Odseparowany od Differential GML / TurboMAP (hooki tylko).
+/// Klient geoportalu powiatowego:
+/// • Connect/Discover: <b>WMS/WMTS</b> (warstwy) + opcjonalnie WFS (GML) + probe Portalu Geodety;
+/// • Dodanie warstwy do Rysowania;
+/// • GML przez WFS + hook ΔGML;
+/// • Zgłoszenia / chronione akcje: <b>Portal Geodety</b> (przeglądarka + paczka pól) — nie fake REST, nie WMS.
 /// </summary>
 public static class PowiatGeoportalClient
 {
     private static readonly HttpClient Http = CreateClient();
-    private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
 
     private static HttpClient CreateClient()
     {
         var c = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
-        c.DefaultRequestHeaders.UserAgent.ParseAdd("GeoAPP/0.7.83 (PowiatGeoportal)");
+        c.DefaultRequestHeaders.UserAgent.ParseAdd("GeoAPP/0.7.84 (PowiatGeoportal)");
         return c;
     }
 
@@ -37,27 +38,147 @@ public static class PowiatGeoportalClient
         if (entry is null)
             return Fail("Brak wpisu geoportalu.", PowiatDiscoverStatus.Failed);
 
-        // Offline demo / smoke — nie wołaj sieci dla example.local
-        if (IsDemoHost(entry.WfsEndpoint) || IsDemoHost(entry.PortalUrl))
+        if (IsDemoHost(entry.WmsEndpoint) || IsDemoHost(entry.WmtsEndpoint)
+            || IsDemoHost(entry.WfsEndpoint) || IsDemoHost(entry.PortalUrl)
+            || IsDemoHost(entry.PortalGeodetyUrl))
         {
             return new PowiatConnectResult
             {
                 Success = true,
                 Status = PowiatDiscoverStatus.StubOnly,
-                Message = "DEMO: połączenie mock (example.local) — bez sieci. Uzupełnij prawdziwy WFS w katalogu.",
+                Message = "DEMO: mock (example.local) — WMS/WMTS warstwy + Portal Geodety bez sieci.",
+                WmsTitle = "Mock WMS DEMO",
+                WmsReachable = true,
+                WmtsReachable = false,
+                MapLayers =
+                [
+                    new PowiatMapLayerInfo
+                    {
+                        Name = "dzialki", Title = "Działki (mock)", Service = "WMS",
+                        Endpoint = entry.WmsEndpoint, CrsHint = entry.Crs
+                    },
+                    new PowiatMapLayerInfo
+                    {
+                        Name = "budynki", Title = "Budynki (mock)", Service = "WMS",
+                        Endpoint = entry.WmsEndpoint, CrsHint = entry.Crs
+                    },
+                    new PowiatMapLayerInfo
+                    {
+                        Name = "ORTOFOTOMAPA", Title = "Orto (mock WMTS)", Service = "WMTS",
+                        Endpoint = entry.WmtsEndpoint, CrsHint = entry.Crs
+                    }
+                ],
                 WfsTitle = "Mock WFS DEMO",
                 WfsTypeNames = new[] { "dzialki", "budynki", "gesut:przewod" },
-                WmsReachable = false,
+                PortalGeodetyReachable = !string.IsNullOrWhiteSpace(entry.PortalGeodetyUrl),
+                PortalGeodetyProbeMessage = "DEMO Portal Geodety",
                 RawFingerprint = "demo-mock"
             };
         }
 
-        var types = new List<string>();
-        string title = "";
+        var layers = new List<PowiatMapLayerInfo>();
+        string wmsTitle = "";
         string? fingerprint = null;
+        bool wmsOk = false;
+        string wmsMsg = "";
+
+        if (!string.IsNullOrWhiteSpace(entry.WmsEndpoint))
+        {
+            try
+            {
+                WmsCapabilitiesInfo caps = await DrawingWmsService
+                    .GetCapabilitiesAsync(entry.WmsEndpoint, ct).ConfigureAwait(false);
+                wmsTitle = caps.Title;
+                fingerprint = caps.RawFingerprint;
+                wmsOk = caps.Layers.Count > 0
+                        || !caps.Message.Contains("Błąd", StringComparison.OrdinalIgnoreCase)
+                           && !caps.Message.Contains("HTTP", StringComparison.OrdinalIgnoreCase);
+                // Soft OK: HTTP 200 with 0 layers still counts as reachable probe
+                if (caps.Layers.Count > 0) wmsOk = true;
+                else if (caps.Message.StartsWith("OK", StringComparison.OrdinalIgnoreCase)) wmsOk = true;
+                else if (!caps.Message.Contains("HTTP", StringComparison.OrdinalIgnoreCase)
+                         && !caps.Message.Contains("Błąd", StringComparison.OrdinalIgnoreCase)
+                         && !caps.Message.Contains("Pusta", StringComparison.OrdinalIgnoreCase))
+                    wmsOk = true;
+
+                // Re-probe: if we got layers OR successful parse with any content
+                if (caps.Layers.Count > 0)
+                {
+                    wmsOk = true;
+                    foreach (var l in caps.Layers)
+                    {
+                        layers.Add(new PowiatMapLayerInfo
+                        {
+                            Name = l.Name,
+                            Title = l.Title,
+                            Service = "WMS",
+                            Endpoint = entry.WmsEndpoint,
+                            CrsHint = entry.Crs
+                        });
+                    }
+                }
+                else
+                {
+                    // Still try raw GetCapabilities reachability
+                    string url = AppendQuery(entry.WmsEndpoint, "SERVICE=WMS&REQUEST=GetCapabilities");
+                    using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                    ApplyBasicAuth(req, entry);
+                    using var resp = await Http.SendAsync(req, ct).ConfigureAwait(false);
+                    wmsOk = resp.IsSuccessStatusCode;
+                }
+                wmsMsg = caps.Message;
+            }
+            catch (Exception ex)
+            {
+                wmsMsg = "WMS: " + ex.Message;
+            }
+        }
+        else
+        {
+            wmsMsg = "Brak URL WMS — podaj endpoint w katalogu.";
+        }
+
+        bool wmtsOk = false;
+        string wmtsMsg = "";
+        if (!string.IsNullOrWhiteSpace(entry.WmtsEndpoint))
+        {
+            try
+            {
+                WmtsCapabilitiesInfo caps = await DrawingWmtsService
+                    .GetCapabilitiesAsync(entry.WmtsEndpoint, ct).ConfigureAwait(false);
+                wmtsOk = caps.Layers.Count > 0;
+                if (string.IsNullOrEmpty(fingerprint))
+                    fingerprint = caps.RawFingerprint;
+                foreach (var l in caps.Layers)
+                {
+                    layers.Add(new PowiatMapLayerInfo
+                    {
+                        Name = l.Identifier,
+                        Title = l.Title,
+                        Service = "WMTS",
+                        Endpoint = entry.WmtsEndpoint,
+                        CrsHint = entry.Crs
+                    });
+                }
+                wmtsMsg = caps.Message;
+                if (!wmtsOk && !caps.Message.Contains("HTTP", StringComparison.OrdinalIgnoreCase)
+                    && !caps.Message.Contains("Błąd", StringComparison.OrdinalIgnoreCase))
+                {
+                    // reachable but empty layer list
+                    wmtsOk = caps.Message.StartsWith("OK", StringComparison.OrdinalIgnoreCase)
+                             || caps.RawFingerprint is not null;
+                }
+            }
+            catch (Exception ex)
+            {
+                wmtsMsg = "WMTS: " + ex.Message;
+            }
+        }
+
+        var types = new List<string>();
+        string wfsTitle = "";
         bool wfsOk = false;
         string wfsMsg = "";
-
         if (!string.IsNullOrWhiteSpace(entry.WfsEndpoint))
         {
             ApplyAuthToWfs(entry);
@@ -65,8 +186,9 @@ public static class PowiatGeoportalClient
             {
                 WfsCapabilitiesInfo caps = await DrawingWfsService
                     .GetCapabilitiesAsync(entry.WfsEndpoint, ct).ConfigureAwait(false);
-                title = caps.Title;
-                fingerprint = caps.RawFingerprint;
+                wfsTitle = caps.Title;
+                if (string.IsNullOrEmpty(fingerprint))
+                    fingerprint = caps.RawFingerprint;
                 types.AddRange(caps.TypeNames);
                 wfsOk = caps.TypeNames.Count > 0
                         || !caps.Message.Contains("Błąd", StringComparison.OrdinalIgnoreCase);
@@ -79,36 +201,55 @@ public static class PowiatGeoportalClient
         }
         else
         {
-            wfsMsg = "Brak URL WFS — podaj endpoint w katalogu (edycja użytkownika) lub Discover po WMS.";
+            wfsMsg = "Brak WFS (opcjonalnie — GML/wektor).";
         }
 
-        bool wmsOk = false;
-        if (!string.IsNullOrWhiteSpace(entry.WmsEndpoint) && !IsDemoHost(entry.WmsEndpoint))
+        bool portalOk = false;
+        string? portalMsg = null;
+        string portalUrl = PortalGeodetyService.ResolveUrl(entry);
+        if (!string.IsNullOrWhiteSpace(portalUrl))
         {
-            try
-            {
-                string url = AppendQuery(entry.WmsEndpoint, "SERVICE=WMS&REQUEST=GetCapabilities");
-                using var req = new HttpRequestMessage(HttpMethod.Get, url);
-                ApplyBasicAuth(req, entry);
-                using var resp = await Http.SendAsync(req, ct).ConfigureAwait(false);
-                wmsOk = resp.IsSuccessStatusCode;
-            }
-            catch
-            {
-                wmsOk = false;
-            }
+            var probe = await PortalGeodetyService.ProbeAsync(portalUrl, ct).ConfigureAwait(false);
+            portalOk = probe.Reachable;
+            portalMsg = probe.Message;
+        }
+        else
+        {
+            portalMsg = "Brak PortalGeodetyUrl — zgłoszenia: uzupełnij URL (WebEWID …/portal-geodety).";
         }
 
-        if (wfsOk)
+        bool mapOk = wmsOk || wmtsOk || layers.Count > 0;
+        if (mapOk || wfsOk)
         {
+            var parts = new List<string>();
+            if (wmsOk || layers.Any(l => l.Service == "WMS"))
+                parts.Add($"WMS {(wmsOk ? "OK" : "?")} ({layers.Count(l => l.Service == "WMS")} warstw)");
+            else
+                parts.Add("WMS —");
+            if (!string.IsNullOrWhiteSpace(entry.WmtsEndpoint))
+                parts.Add($"WMTS {(wmtsOk ? "OK" : "—")} ({layers.Count(l => l.Service == "WMTS")} warstw)");
+            parts.Add(wfsOk ? $"WFS OK · {wfsMsg}" : $"WFS — ({wfsMsg})");
+            parts.Add(portalOk ? "Portal Geodety OK" : "Portal Geodety —");
+
+            PowiatDiscoverStatus st =
+                mapOk && (wfsOk || string.IsNullOrWhiteSpace(entry.WfsEndpoint)) && (portalOk || string.IsNullOrWhiteSpace(portalUrl))
+                    ? PowiatDiscoverStatus.Ok
+                    : PowiatDiscoverStatus.Partial;
+
             return new PowiatConnectResult
             {
                 Success = true,
-                Status = wmsOk ? PowiatDiscoverStatus.Ok : PowiatDiscoverStatus.Partial,
-                Message = $"Połączono · WFS OK · {wfsMsg}" + (wmsOk ? " · WMS OK" : " · WMS niedostępny/pominięty"),
-                WfsTitle = title,
-                WfsTypeNames = types,
+                Status = st,
+                Message = "Połączono · " + string.Join(" · ", parts)
+                          + (string.IsNullOrEmpty(wmsMsg) ? "" : " · " + wmsMsg),
+                WmsTitle = wmsTitle,
                 WmsReachable = wmsOk,
+                WmtsReachable = wmtsOk,
+                MapLayers = layers,
+                WfsTitle = wfsTitle,
+                WfsTypeNames = types,
+                PortalGeodetyReachable = portalOk,
+                PortalGeodetyProbeMessage = portalMsg,
                 RawFingerprint = fingerprint
             };
         }
@@ -126,10 +267,13 @@ public static class PowiatGeoportalClient
                     {
                         Success = true,
                         Status = PowiatDiscoverStatus.Partial,
-                        Message = $"Portal WWW osiągalny, ale WFS nieodkryty ({wfsMsg}). Uzupełnij WFS ręcznie.",
-                        WfsTitle = title,
+                        Message = $"Portal WWW osiągalny, ale WMS/WMTS/WFS nieodkryte ({wmsMsg}). Uzupełnij endpointy mapowe. · {portalMsg}",
+                        MapLayers = layers,
                         WfsTypeNames = types,
                         WmsReachable = wmsOk,
+                        WmtsReachable = wmtsOk,
+                        PortalGeodetyReachable = portalOk,
+                        PortalGeodetyProbeMessage = portalMsg,
                         RawFingerprint = fingerprint
                     };
                 }
@@ -143,21 +287,77 @@ public static class PowiatGeoportalClient
         return new PowiatConnectResult
         {
             Success = false,
-            Status = string.IsNullOrWhiteSpace(entry.WfsEndpoint)
+            Status = string.IsNullOrWhiteSpace(entry.WmsEndpoint) && string.IsNullOrWhiteSpace(entry.WmtsEndpoint)
                 ? PowiatDiscoverStatus.StubOnly
                 : PowiatDiscoverStatus.Failed,
-            Message = string.IsNullOrWhiteSpace(entry.WfsEndpoint)
-                ? "Brak WFS — dodaj endpoint w katalogu użytkownika (Połącz = discover)."
-                : "Nie udało się połączyć: " + wfsMsg,
-            WfsTitle = title,
+            Message = string.IsNullOrWhiteSpace(entry.WmsEndpoint) && string.IsNullOrWhiteSpace(entry.WmtsEndpoint)
+                ? "Brak WMS/WMTS — dodaj endpoint mapowy w katalogu (główna ścieżka geoportalu)."
+                : $"Nie udało się połączyć z usługami mapowymi: {wmsMsg} {wmtsMsg}",
+            MapLayers = layers,
+            WfsTitle = wfsTitle,
             WfsTypeNames = types,
             WmsReachable = wmsOk,
+            WmtsReachable = wmtsOk,
+            PortalGeodetyReachable = portalOk,
+            PortalGeodetyProbeMessage = portalMsg,
             RawFingerprint = fingerprint
         };
     }
 
+    /// <summary>Ustawia warstwę WMS jako podkład w dokumencie Rysowania projektu.</summary>
+    public static PowiatActionResult ApplyMapLayerToDrawing(
+        string? projectPath,
+        PowiatGeoportalEntry entry,
+        PowiatMapLayerInfo layer)
+    {
+        if (string.IsNullOrWhiteSpace(projectPath) || !File.Exists(projectPath))
+        {
+            return new PowiatActionResult
+            {
+                Success = false,
+                Message = "Brak otwartego projektu — zapisz/otwórz projekt, aby dodać warstwę do Rysowania."
+            };
+        }
+
+        if (layer.Service.Equals("WMTS", StringComparison.OrdinalIgnoreCase))
+        {
+            // Rysowanie używa DrawingWmsSettings; WMTS endpoint działa gdy LooksLikeWmts + GetTile path w odświeżaniu.
+            // Zapisujemy URL WMTS + nazwę warstwy — ten sam panel WMS/WMTS w Usługach.
+        }
+
+        try
+        {
+            DrawingDocument doc = DrawingDocumentStore.LoadFromProject(projectPath);
+            DrawingDocumentStore.EnsureDefaults(doc);
+            doc.Wms ??= new DrawingWmsSettings();
+            doc.Wms.Enabled = true;
+            doc.Wms.Url = string.IsNullOrWhiteSpace(layer.Endpoint)
+                ? (layer.Service.Equals("WMTS", StringComparison.OrdinalIgnoreCase)
+                    ? entry.WmtsEndpoint
+                    : entry.WmsEndpoint)
+                : layer.Endpoint;
+            doc.Wms.Layers = layer.Name;
+            doc.Wms.Crs = string.IsNullOrWhiteSpace(layer.CrsHint) ? entry.Crs : layer.CrsHint;
+            DrawingDocumentStore.SaveToProject(projectPath, doc);
+            return new PowiatActionResult
+            {
+                Success = true,
+                IsStub = false,
+                Message = $"Dodano warstwę {layer.Service} „{layer.Name}” do Rysowania (WMS/podkład). Odśwież mapę w module Rysowanie."
+            };
+        }
+        catch (Exception ex)
+        {
+            return new PowiatActionResult
+            {
+                Success = false,
+                Message = "Nie udało się zapisać warstwy do projektu: " + ex.Message
+            };
+        }
+    }
+
     /// <summary>
-    /// Pobranie GML przez WFS GetFeature (live). Zostawia hint pod późniejszy GML różnicowy.
+    /// Pobranie GML przez WFS GetFeature (live). Zostawia hint pod GML różnicowy.
     /// </summary>
     public static async Task<PowiatActionResult> DownloadGmlAsync(
         PowiatGeoportalEntry entry,
@@ -181,7 +381,7 @@ public static class PowiatGeoportalClient
             const string stubGml = """
 <?xml version="1.0"?>
 <wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2">
-  <!-- STUB GeoAPP: brak live WFS — podmień endpoint w katalogu geoportali -->
+  <!-- STUB GeoAPP: brak live WFS — GML wektorowe wymaga WFS; mapy = WMS/WMTS; zgłoszenia = Portal Geodety -->
   <wfs:member>
     <dzialka gml:id="STUB1" xmlns:gml="http://www.opengis.net/gml/3.2">
       <idDzialki>0/0</idDzialki>
@@ -197,7 +397,7 @@ public static class PowiatGeoportalClient
             {
                 Success = true,
                 IsStub = true,
-                Message = "STUB: zapisano przykładowy GML (brak live WFS). Hook różnicowy gotowy na kolejny etap.",
+                Message = "Brak live WFS — zapisano przykładowy GML. Uzupełnij WFS albo pobierz GML z Portalu Geodety po zgłoszeniu.",
                 OutputPath = path,
                 FeatureCount = 1,
                 GmlPayload = stubGml,
@@ -238,7 +438,10 @@ public static class PowiatGeoportalClient
         };
     }
 
-    /// <summary>Paczka operatów — LIVE GET gdy OperatyApiUrl; inaczej jasny stub lokalny.</summary>
+    /// <summary>
+    /// Materiały/operaty: preferuj Portal Geodety (przeglądarka). Rzadkie własne API tylko gdy SupportsOperatyLive.
+    /// Nie udajemy REST powiatowego.
+    /// </summary>
     public static async Task<PowiatActionResult> DownloadOperatPackageAsync(
         PowiatGeoportalEntry entry,
         string? workNoticeNumber = null,
@@ -268,7 +471,7 @@ public static class PowiatGeoportalClient
                     return new PowiatActionResult
                     {
                         Success = false,
-                        Message = $"Operaty API HTTP {(int)resp.StatusCode}: {Truncate(Encoding.UTF8.GetString(bytes), 200)}"
+                        Message = $"Rzadkie API operatów HTTP {(int)resp.StatusCode}: {Truncate(Encoding.UTF8.GetString(bytes), 200)}"
                     };
                 }
                 string ext = GuessExt(resp.Content.Headers.ContentType?.MediaType) ?? ".bin";
@@ -278,7 +481,7 @@ public static class PowiatGeoportalClient
                 {
                     Success = true,
                     IsStub = false,
-                    Message = "LIVE: pobrano paczkę operatów z API ośrodka.",
+                    Message = "LIVE: pobrano paczkę z rzadkiego API ośrodka (nie Portal Geodety).",
                     OutputPath = path
                 };
             }
@@ -288,54 +491,72 @@ public static class PowiatGeoportalClient
             }
         }
 
-        string stubPath = Path.Combine(dir, $"operaty_STUB_{Sanitize(entry.Id)}_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
+        // Domyślna ścieżka: instrukcja + otwarcie Portalu Geodety
+        string guidePath = Path.Combine(dir, $"operaty_PORTAL_GEODETY_{Sanitize(entry.Id)}_{DateTime.Now:yyyyMMdd_HHmmss}.txt");
         var sb = new StringBuilder();
-        sb.AppendLine("STUB — paczka operatów z geoportalu powiatowego");
-        sb.AppendLine($"Portal: {entry.Name} ({entry.Id})");
+        sb.AppendLine("Materiały / operaty — Portal Geodety (nie REST, nie WMS)");
+        sb.AppendLine("=======================================================");
+        sb.AppendLine($"Portal mapowy: {entry.Name} ({entry.Id})");
         sb.AppendLine($"TERYT: {entry.TerytPowiat}");
         sb.AppendLine($"Zgłoszenie/praca: {workNoticeNumber ?? "(brak)"}");
         sb.AppendLine($"Czas: {DateTimeOffset.Now:O}");
         sb.AppendLine();
-        sb.AppendLine("Endpoint OperatyApiUrl nie jest znany dla tego ośrodka.");
-        sb.AppendLine("Ustaw SupportsOperatyLive + OperatyApiUrl w katalogu użytkownika,");
-        sb.AppendLine("albo pobierz paczkę z e-usług PODGiK i zaimportuj w module Operaty.");
-        sb.AppendLine($"Portal WWW: {entry.PortalUrl}");
-        await File.WriteAllTextAsync(stubPath, sb.ToString(), ct).ConfigureAwait(false);
+        string pg = PortalGeodetyService.ResolveUrl(entry);
+        sb.AppendLine($"Portal Geodety URL: {(string.IsNullOrWhiteSpace(pg) ? "(uzupełnij w katalogu)" : pg)}");
+        sb.AppendLine($"Vendor: {entry.PortalGeodetyVendor}");
+        sb.AppendLine();
+        sb.AppendLine("1. Otwórz Portal Geodety i zaloguj się (konto z PODGiK).");
+        sb.AppendLine("2. Wybierz pracę / zgłoszenie → materiały zasobu / dokumenty.");
+        sb.AppendLine("3. Pobierz ZIP/GML/PDF i zaimportuj w module Operaty lub GML w Rysowaniu.");
+        sb.AppendLine();
+        sb.AppendLine(PortalGeodetyService.GapsDocument());
+        await File.WriteAllTextAsync(guidePath, sb.ToString(), ct).ConfigureAwait(false);
+
+        string openExtra = "";
+        if (!string.IsNullOrWhiteSpace(pg))
+        {
+            var open = PortalGeodetyService.OpenInBrowser(entry);
+            openExtra = " · " + open.Message;
+        }
+
         return new PowiatActionResult
         {
             Success = true,
-            IsStub = true,
-            Message = "STUB: brak znanego API operatów — zapisano instrukcję lokalną. Ustaw OperatyApiUrl gdy znane.",
-            OutputPath = stubPath
+            IsStub = false,
+            Channel = string.IsNullOrWhiteSpace(pg)
+                ? ZgloszenieChannel.FormPackageOnly
+                : ZgloszenieChannel.PortalGeodetyBrowser,
+            Message = "Brak publicznego API operatów — zapisano instrukcję Portalu Geodety; pobierz materiały po zalogowaniu."
+                      + openExtra,
+            OutputPath = guidePath
         };
     }
 
-    /// <summary>Zgłoszenie zmiany obszaru — LIVE POST gdy API; inaczej draft JSON/TXT.</summary>
+    /// <summary>
+    /// Zgłoszenie / zmiana obszaru: paczka Portalu Geodety (+ opcjonalnie otwarcie przeglądarki).
+    /// WMS nie składa zgłoszeń. Rzadkie ZgloszenieApiUrl tylko gdy SupportsZgloszenieLive.
+    /// </summary>
     public static async Task<PowiatActionResult> SubmitZgloszenieZmianyObszaruAsync(
         PowiatGeoportalEntry entry,
         ZgloszenieZmianyObszaruDraft draft,
         string? outputDirectory = null,
+        bool openPortalGeodety = true,
         CancellationToken ct = default)
     {
-        string? gate = PowiatProtectedSessionService.GateMessage(entry);
-        if (!string.IsNullOrEmpty(gate))
-            return new PowiatActionResult { Success = false, Message = gate };
-
-        draft.PortalId = entry.Id;
-        draft.PortalName = entry.Name;
-        draft.TerytPowiat = entry.TerytPowiat;
-        if (string.IsNullOrWhiteSpace(draft.DataOd))
-            draft.DataOd = DateTime.Now.ToString("yyyy-MM-dd");
-        draft.CreatedAt = DateTimeOffset.Now;
-
-        string dir = outputDirectory ?? Path.Combine(Path.GetTempPath(), "geoapp_geoportale", "zgloszenia");
-        Directory.CreateDirectory(dir);
-
+        // Rzadkie własne API — tylko gdy jawnie włączone (nie typowe dla powiatów)
         if (entry.SupportsZgloszenieLive && !string.IsNullOrWhiteSpace(entry.ZgloszenieApiUrl))
         {
+            string? gate = PowiatProtectedSessionService.GateMessage(entry);
+            if (!string.IsNullOrEmpty(gate))
+                return new PowiatActionResult { Success = false, Message = gate };
+
+            draft.PortalId = entry.Id;
+            draft.PortalName = entry.Name;
+            draft.TerytPowiat = entry.TerytPowiat;
+            draft.CreatedAt = DateTimeOffset.Now;
             try
             {
-                string json = JsonSerializer.Serialize(draft, JsonOpts);
+                string json = System.Text.Json.JsonSerializer.Serialize(draft, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
                 using var req = new HttpRequestMessage(HttpMethod.Post, entry.ZgloszenieApiUrl)
                 {
                     Content = new StringContent(json, Encoding.UTF8, "application/json")
@@ -346,14 +567,17 @@ public static class PowiatGeoportalClient
                     req.Headers.TryAddWithoutValidation("X-Api-Key", apiKey);
                 using var resp = await Http.SendAsync(req, ct).ConfigureAwait(false);
                 string body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                string path = Path.Combine(dir, $"zgloszenie_LIVE_{Sanitize(entry.Id)}_{DateTime.Now:yyyyMMdd_HHmmss}.json");
+                string dir = outputDirectory ?? Path.Combine(Path.GetTempPath(), "geoapp_geoportale", "zgloszenia");
+                Directory.CreateDirectory(dir);
+                string path = Path.Combine(dir, $"zgloszenie_RARE_API_{Sanitize(entry.Id)}_{DateTime.Now:yyyyMMdd_HHmmss}.json");
                 await File.WriteAllTextAsync(path, body, ct).ConfigureAwait(false);
                 if (!resp.IsSuccessStatusCode)
                 {
                     return new PowiatActionResult
                     {
                         Success = false,
-                        Message = $"Zgłoszenie API HTTP {(int)resp.StatusCode}: {Truncate(body, 240)}",
+                        Channel = ZgloszenieChannel.RareCustomApi,
+                        Message = $"Rzadkie API zgłoszeń HTTP {(int)resp.StatusCode}: {Truncate(body, 240)}",
                         OutputPath = path
                     };
                 }
@@ -361,35 +585,24 @@ public static class PowiatGeoportalClient
                 {
                     Success = true,
                     IsStub = false,
-                    Message = "LIVE: wysłano zgłoszenie zmiany obszaru.",
+                    Channel = ZgloszenieChannel.RareCustomApi,
+                    Message = "LIVE: wysłano przez rzadkie własne API ośrodka (nie WMS, nie typowy Portal Geodety).",
                     OutputPath = path
                 };
             }
             catch (Exception ex)
             {
-                return new PowiatActionResult { Success = false, Message = "Zgłoszenie API: " + ex.Message };
+                return new PowiatActionResult
+                {
+                    Success = false,
+                    Channel = ZgloszenieChannel.RareCustomApi,
+                    Message = "Rzadkie API zgłoszeń: " + ex.Message
+                };
             }
         }
 
-        string draftPath = Path.Combine(dir, $"zgloszenie_STUB_{Sanitize(entry.Id)}_{DateTime.Now:yyyyMMdd_HHmmss}.json");
-        string draftJson = JsonSerializer.Serialize(draft, JsonOpts);
-        await File.WriteAllTextAsync(draftPath, draftJson, ct).ConfigureAwait(false);
-        string readme = Path.Combine(dir, Path.GetFileNameWithoutExtension(draftPath) + ".txt");
-        await File.WriteAllTextAsync(readme, """
-STUB — zgłoszenie zmiany obszaru / prac geodezyjnych
-====================================================
-Brak znanego publicznego API e-usług dla tego powiatu.
-Zapisano lokalny draft JSON do ręcznego złożenia w portalu PODGiK / e-usługach.
-Ustaw SupportsZgloszenieLive + ZgloszenieApiUrl w katalogu użytkownika, gdy ośrodek udostępni endpoint.
-""", ct).ConfigureAwait(false);
-
-        return new PowiatActionResult
-        {
-            Success = true,
-            IsStub = true,
-            Message = "STUB: zapisano draft zgłoszenia zmiany obszaru (JSON). Wyślij w e-usługach ośrodka lub podaj ZgloszenieApiUrl.",
-            OutputPath = draftPath
-        };
+        return await PortalGeodetyService.ExportFormPackageAsync(
+            entry, draft, outputDirectory, alsoOpenBrowser: openPortalGeodety, ct).ConfigureAwait(false);
     }
 
     public static string BuildDifferentialHookHint(string portalId, string gmlPath) =>
@@ -399,8 +612,6 @@ Ustaw SupportsZgloszenieLive + ZgloszenieApiUrl w katalogu użytkownika, gdy oś
     {
         string? key = PowiatGeoportalCredentialStore.ResolveApiKey(entry);
         DrawingWfsService.ApiKey = key;
-        // Basic auth dla HttpClient DrawingWfsService nie jest eksponowane — klucz API jest głównym wzorcem Usług.
-        // Login/hasło stosujemy przy bezpośrednich żądaniach (WMS HEAD, operaty, zgłoszenie).
     }
 
     private static void ApplyBasicAuth(HttpRequestMessage req, PowiatGeoportalEntry entry)

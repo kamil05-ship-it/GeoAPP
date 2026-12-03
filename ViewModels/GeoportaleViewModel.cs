@@ -16,39 +16,42 @@ public partial class GeoportaleViewModel : ViewModelBase
 
     public ObservableCollection<PowiatGeoportalEntry> PortalItems { get; } = new();
     public ObservableCollection<string> DiscoveredTypeNames { get; } = new();
+    public ObservableCollection<PowiatMapLayerInfo> DiscoveredMapLayers { get; } = new();
     public ObservableCollection<string> AuthModeOptions { get; } = new(
         ["Brak", "Klucz API", "Login / hasło"]);
 
     [ObservableProperty] private string _statusText =
-        "Geoportale powiatowe — katalog, połączenie, tryb chroniony, GML / operaty / zgłoszenie zmiany obszaru.";
+        "Geoportale: WMS/WMTS (warstwy) · WFS (GML) · Portal Geodety (zgłoszenia/materiały w przeglądarce).";
     [ObservableProperty] private string _filterText = "";
     [ObservableProperty] private PowiatGeoportalEntry? _selectedPortal;
+    [ObservableProperty] private PowiatMapLayerInfo? _selectedMapLayer;
     [ObservableProperty] private string _connectSummary = "Brak połączenia";
     [ObservableProperty] private string _sessionSummary = "Sesja trybu chronionego: nieaktywna";
+    [ObservableProperty] private string _portalGeodetySummary = "Portal Geodety: —";
     [ObservableProperty] private bool _isProtectedSessionActive;
     [ObservableProperty] private bool _isBusy;
 
-    // Credentials (bound → settings)
     [ObservableProperty] private string _credUsername = "";
     [ObservableProperty] private string _credPassword = "";
     [ObservableProperty] private string _credApiKey = "";
 
-    // Edit / add portal
     [ObservableProperty] private string _editId = "";
     [ObservableProperty] private string _editName = "";
     [ObservableProperty] private string _editTeryt = "";
     [ObservableProperty] private string _editWoj = "";
     [ObservableProperty] private string _editCity = "";
     [ObservableProperty] private string _editPortalUrl = "";
+    [ObservableProperty] private string _editPortalGeodetyUrl = "";
     [ObservableProperty] private string _editWfs = "";
     [ObservableProperty] private string _editWms = "";
+    [ObservableProperty] private string _editWmts = "";
     [ObservableProperty] private string _editTypeNames = "dzialki";
-    [ObservableProperty] private string _editOperatyApi = "";
-    [ObservableProperty] private string _editZgloszenieApi = "";
+    [ObservableProperty] private string _editDefaultWmsLayers = "";
+    [ObservableProperty] private string _editRareOperatyApi = "";
+    [ObservableProperty] private string _editRareZgloszenieApi = "";
     [ObservableProperty] private string _selectedAuthModeLabel = "Login / hasło";
     [ObservableProperty] private bool _editRequiresProtected = true;
 
-    // BBOX + zgłoszenie
     [ObservableProperty] private string _bboxMinX = "500000";
     [ObservableProperty] private string _bboxMinY = "200000";
     [ObservableProperty] private string _bboxMaxX = "501000";
@@ -56,13 +59,14 @@ public partial class GeoportaleViewModel : ViewModelBase
     [ObservableProperty] private string _gmlTypeNames = "";
     [ObservableProperty] private string _workNoticeNumber = "";
     [ObservableProperty] private string _zgloszenieObiekt = "";
-    [ObservableProperty] private string _zgloszenieZakres = "Zmiana obszaru prac geodezyjnych";
+    [ObservableProperty] private string _zgloszenieZakres = "Zgłoszenie / zmiana obszaru prac geodezyjnych";
     [ObservableProperty] private string _zgloszenieWykonawca = "";
     [ObservableProperty] private string _zgloszenieWkt = "";
     [ObservableProperty] private string _lastOutputPath = "";
     [ObservableProperty] private string _lastDifferentialHook = "";
     [ObservableProperty] private string _actionLog = "";
     [ObservableProperty] private bool _hasProject;
+    [ObservableProperty] private bool _openPortalGeodetyOnPackage = true;
 
     public GeoportaleViewModel(string? projectPath = null)
     {
@@ -81,7 +85,11 @@ public partial class GeoportaleViewModel : ViewModelBase
         GmlTypeNames = value.DefaultWfsTypeNames;
         IsProtectedSessionActive = PowiatProtectedSessionService.IsActiveFor(value.Id);
         RefreshSessionSummary();
+        RefreshPortalGeodetySummary(value);
         ConnectSummary = "Wybrano: " + value.Name + (string.IsNullOrWhiteSpace(value.Notes) ? "" : " — " + value.Notes);
+        DiscoveredMapLayers.Clear();
+        DiscoveredTypeNames.Clear();
+        SelectedMapLayer = null;
     }
 
     [RelayCommand]
@@ -109,7 +117,7 @@ public partial class GeoportaleViewModel : ViewModelBase
             PasswordOrToken = CredPassword ?? "",
             ApiKey = CredApiKey?.Trim() ?? ""
         });
-        StatusText = "Poświadczenia zapisane lokalnie (appsettings) — bez hardcode w kodzie.";
+        StatusText = "Poświadczenia lokalne zapisane (WMS chronione / wskazówka loginu Portalu Geodety). Bez hardcode.";
     }
 
     [RelayCommand]
@@ -128,17 +136,21 @@ public partial class GeoportaleViewModel : ViewModelBase
             Wojewodztwo = EditWoj?.Trim() ?? "",
             City = EditCity?.Trim() ?? "",
             PortalUrl = EditPortalUrl?.Trim() ?? "",
+            PortalGeodetyUrl = EditPortalGeodetyUrl?.Trim() ?? "",
+            PortalGeodetyVendor = PortalGeodetyService.DetectVendor(EditPortalGeodetyUrl),
             WfsEndpoint = EditWfs?.Trim() ?? "",
             WmsEndpoint = EditWms?.Trim() ?? "",
+            WmtsEndpoint = EditWmts?.Trim() ?? "",
             DefaultWfsTypeNames = string.IsNullOrWhiteSpace(EditTypeNames) ? "dzialki" : EditTypeNames.Trim(),
+            DefaultWmsLayers = EditDefaultWmsLayers?.Trim() ?? "",
             Crs = "EPSG:2180",
             AuthMode = ParseAuthMode(SelectedAuthModeLabel),
             RequiresProtectedMode = EditRequiresProtected,
             SupportsGmlDownload = true,
-            SupportsOperatyLive = !string.IsNullOrWhiteSpace(EditOperatyApi),
-            SupportsZgloszenieLive = !string.IsNullOrWhiteSpace(EditZgloszenieApi),
-            OperatyApiUrl = string.IsNullOrWhiteSpace(EditOperatyApi) ? null : EditOperatyApi.Trim(),
-            ZgloszenieApiUrl = string.IsNullOrWhiteSpace(EditZgloszenieApi) ? null : EditZgloszenieApi.Trim(),
+            SupportsOperatyLive = !string.IsNullOrWhiteSpace(EditRareOperatyApi),
+            SupportsZgloszenieLive = !string.IsNullOrWhiteSpace(EditRareZgloszenieApi),
+            OperatyApiUrl = string.IsNullOrWhiteSpace(EditRareOperatyApi) ? null : EditRareOperatyApi.Trim(),
+            ZgloszenieApiUrl = string.IsNullOrWhiteSpace(EditRareZgloszenieApi) ? null : EditRareZgloszenieApi.Trim(),
             Notes = "Wpis użytkownika",
             IsUserDefined = true
         };
@@ -174,7 +186,7 @@ public partial class GeoportaleViewModel : ViewModelBase
             return;
         }
         IsBusy = true;
-        StatusText = "Łączenie / discover…";
+        StatusText = "Łączenie / discover WMS·WMTS·WFS·Portal Geodety…";
         try
         {
             SaveCredentialsIfFilled();
@@ -184,8 +196,16 @@ public partial class GeoportaleViewModel : ViewModelBase
             DiscoveredTypeNames.Clear();
             foreach (string t in result.WfsTypeNames)
                 DiscoveredTypeNames.Add(t);
+            DiscoveredMapLayers.Clear();
+            foreach (var layer in result.MapLayers)
+                DiscoveredMapLayers.Add(layer);
+            SelectedMapLayer = DiscoveredMapLayers.FirstOrDefault();
             if (result.WfsTypeNames.Count > 0 && string.IsNullOrWhiteSpace(GmlTypeNames))
                 GmlTypeNames = string.Join(",", result.WfsTypeNames.Take(3));
+            PortalGeodetySummary = result.PortalGeodetyProbeMessage
+                                   ?? (string.IsNullOrWhiteSpace(SelectedPortal.PortalGeodetyUrl)
+                                       ? "Portal Geodety: brak URL"
+                                       : "Portal Geodety: " + SelectedPortal.PortalGeodetyUrl);
             StatusText = result.Success
                 ? $"OK · {result.Status}: {result.Message}"
                 : $"Błąd · {result.Status}: {result.Message}";
@@ -195,6 +215,19 @@ public partial class GeoportaleViewModel : ViewModelBase
         {
             IsBusy = false;
         }
+    }
+
+    [RelayCommand]
+    private void AddSelectedLayerToDrawing()
+    {
+        if (SelectedPortal is null || SelectedMapLayer is null)
+        {
+            StatusText = "Wybierz portal i warstwę WMS/WMTS po Połącz.";
+            return;
+        }
+        PowiatActionResult result = PowiatGeoportalClient.ApplyMapLayerToDrawing(
+            _projectPath, SelectedPortal, SelectedMapLayer);
+        ApplyActionResult(result);
     }
 
     [RelayCommand]
@@ -261,6 +294,14 @@ public partial class GeoportaleViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private void OpenPortalGeodety()
+    {
+        if (SelectedPortal is null) { StatusText = "Wybierz portal."; return; }
+        PowiatActionResult result = PortalGeodetyService.OpenInBrowser(SelectedPortal);
+        ApplyActionResult(result);
+    }
+
+    [RelayCommand]
     private async Task SubmitZgloszenieAsync()
     {
         if (SelectedPortal is null) { StatusText = "Wybierz portal."; return; }
@@ -279,7 +320,9 @@ public partial class GeoportaleViewModel : ViewModelBase
             };
             string? outDir = ResolveProjectOutDir("geoportale_zgloszenia");
             PowiatActionResult result = await PowiatGeoportalClient
-                .SubmitZgloszenieZmianyObszaruAsync(SelectedPortal, draft, outDir).ConfigureAwait(true);
+                .SubmitZgloszenieZmianyObszaruAsync(
+                    SelectedPortal, draft, outDir, openPortalGeodety: OpenPortalGeodetyOnPackage)
+                .ConfigureAwait(true);
             ApplyActionResult(result);
         }
         finally { IsBusy = false; }
@@ -289,7 +332,8 @@ public partial class GeoportaleViewModel : ViewModelBase
     {
         LastOutputPath = result.OutputPath ?? "";
         LastDifferentialHook = result.DifferentialGmlHookHint ?? "";
-        string tag = result.IsStub ? "STUB" : "LIVE";
+        string tag = result.Channel?.ToString()
+                     ?? (result.IsStub ? "STUB" : "OK");
         StatusText = $"[{tag}] {result.Message}"
                      + (string.IsNullOrEmpty(LastOutputPath) ? "" : $" → {LastOutputPath}");
         AppendLog(StatusText);
@@ -323,6 +367,19 @@ public partial class GeoportaleViewModel : ViewModelBase
         }
     }
 
+    private void RefreshPortalGeodetySummary(PowiatGeoportalEntry e)
+    {
+        if (string.IsNullOrWhiteSpace(e.PortalGeodetyUrl))
+        {
+            PortalGeodetySummary = "Portal Geodety: brak URL — uzupełnij (np. …/e-uslugi/portal-geodety). WMS nie składa zgłoszeń.";
+            return;
+        }
+        var vendor = e.PortalGeodetyVendor != PortalGeodetyVendor.Unknown
+            ? e.PortalGeodetyVendor
+            : PortalGeodetyService.DetectVendor(e.PortalGeodetyUrl);
+        PortalGeodetySummary = $"Portal Geodety ({vendor}): {e.PortalGeodetyUrl}";
+    }
+
     private void FillEditFrom(PowiatGeoportalEntry e)
     {
         EditId = e.Id;
@@ -331,11 +388,14 @@ public partial class GeoportaleViewModel : ViewModelBase
         EditWoj = e.Wojewodztwo;
         EditCity = e.City;
         EditPortalUrl = e.PortalUrl;
+        EditPortalGeodetyUrl = e.PortalGeodetyUrl;
         EditWfs = e.WfsEndpoint;
         EditWms = e.WmsEndpoint;
+        EditWmts = e.WmtsEndpoint;
         EditTypeNames = e.DefaultWfsTypeNames;
-        EditOperatyApi = e.OperatyApiUrl ?? "";
-        EditZgloszenieApi = e.ZgloszenieApiUrl ?? "";
+        EditDefaultWmsLayers = e.DefaultWmsLayers;
+        EditRareOperatyApi = e.OperatyApiUrl ?? "";
+        EditRareZgloszenieApi = e.ZgloszenieApiUrl ?? "";
         EditRequiresProtected = e.RequiresProtectedMode;
         SelectedAuthModeLabel = e.AuthMode switch
         {

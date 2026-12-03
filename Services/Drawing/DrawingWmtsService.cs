@@ -1,12 +1,30 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 
 namespace GeoAPP.Services.Drawing;
+
+public sealed class WmtsCapabilitiesInfo
+{
+    public string Title { get; set; } = "";
+    public string Message { get; set; } = "";
+    public string? RawFingerprint { get; set; }
+    public List<WmtsLayerCaps> Layers { get; } = new();
+}
+
+public sealed class WmtsLayerCaps
+{
+    public string Identifier { get; set; } = "";
+    public string Title { get; set; } = "";
+}
 
 /// <summary>
 /// Klient WMTS GetTile (wzór ewMAPA / Geoportal) — własne URL + cache, nie port QGIS.
@@ -21,6 +39,70 @@ public static class DrawingWmtsService
     public static bool LooksLikeWmts(string endpoint) =>
         !string.IsNullOrWhiteSpace(endpoint) &&
         endpoint.Contains("WMTS", StringComparison.OrdinalIgnoreCase);
+
+    public static async Task<WmtsCapabilitiesInfo> GetCapabilitiesAsync(
+        string endpoint,
+        CancellationToken cancellationToken = default)
+    {
+        string url = AppendQuery(endpoint, "SERVICE=WMTS&REQUEST=GetCapabilities");
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        using HttpResponseMessage response = await Http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            return new WmtsCapabilitiesInfo
+            {
+                Message = $"WMTS GetCapabilities HTTP {(int)response.StatusCode}"
+            };
+        }
+        return ParseCapabilities(body);
+    }
+
+    public static WmtsCapabilitiesInfo ParseCapabilities(string xml)
+    {
+        var info = new WmtsCapabilitiesInfo { RawFingerprint = ShortHash(xml) };
+        if (string.IsNullOrWhiteSpace(xml))
+        {
+            info.Message = "Pusta odpowiedź WMTS GetCapabilities.";
+            return info;
+        }
+
+        try
+        {
+            XDocument doc = XDocument.Parse(xml);
+            info.Title = doc.Descendants().FirstOrDefault(e => e.Name.LocalName is "Title" or "ServiceTitle")?.Value?.Trim() ?? "";
+            foreach (XElement layer in doc.Descendants().Where(e => e.Name.LocalName == "Layer"))
+            {
+                string? id = layer.Elements().FirstOrDefault(e => e.Name.LocalName is "Identifier" or "Name")?.Value?.Trim();
+                if (string.IsNullOrWhiteSpace(id)) continue;
+                if (info.Layers.Any(l => l.Identifier.Equals(id, StringComparison.OrdinalIgnoreCase))) continue;
+                string title = layer.Elements().FirstOrDefault(e => e.Name.LocalName == "Title")?.Value?.Trim() ?? id;
+                info.Layers.Add(new WmtsLayerCaps { Identifier = id, Title = title });
+            }
+            info.Message = info.Layers.Count == 0
+                ? "Brak warstw WMTS Layer w capabilities."
+                : $"OK · {info.Layers.Count} warstw(y) WMTS · {info.Title}";
+        }
+        catch (Exception ex)
+        {
+            info.Message = "Błąd parsowania WMTS capabilities: " + ex.Message;
+        }
+        return info;
+    }
+
+    private static string AppendQuery(string endpoint, string query)
+    {
+        string baseUrl = endpoint.Trim();
+        char join = baseUrl.Contains('?', StringComparison.Ordinal) ? '&' : '?';
+        return baseUrl + join + query;
+    }
+
+    private static string? ShortHash(string s)
+    {
+        if (string.IsNullOrEmpty(s)) return null;
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(s));
+        return Convert.ToHexString(hash.AsSpan(0, 8));
+    }
 
     public static string BuildGetTileUrl(
         string endpoint,

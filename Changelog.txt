@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.84:
+• Geoportale: ścieżka główna **WMS/WMTS** (GetCapabilities → lista warstw → dodaj do Rysowania); WFS tylko do GML + hook ΔGML
+• **Portal Geodety** (WebEWID/iKonto/GEOPOZ): katalog realnych URL, probe, otwarcie w przeglądarce, paczka pól+WKT+checklista pod zgłoszenia — **bez fikcyjnego REST** i bez udawania, że WMS składa zgłoszenia
+• Operaty/materiały: instrukcja + Portal Geodety (nie stub „API”); rzadkie własne API zostawione jako pole zaawansowane
+• DrawingWmsService / DrawingWmtsService: ParseCapabilities; GeoportalSmoke 0.7.84; dokumentacja luk auth/sesji
+
 Nowości w wersji 0.7.83:
 • Nowy moduł **Geoportale** — katalog geoportali powiatowych (wbudowany + użytkownika), Połącz/Discover (WFS/WMS)
 • **Tryb chroniony** per powiat: sesja + poświadczenia lokalne (login/API key w appsettings, bez hardcode)
