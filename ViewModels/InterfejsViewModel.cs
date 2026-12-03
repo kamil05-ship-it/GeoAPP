@@ -334,6 +334,7 @@ public partial class InterfejsViewModel : ViewModelBase
      else if (index == 4) CurrentView = new SkaneryViewModel(_aktualnaSciezkaPliku);
      else if (index == 5) CurrentView = new DronyViewModel(_aktualnaSciezkaPliku);
      else if (index == 6) CurrentView = new Modelowanie3DViewModel(_aktualnaSciezkaPliku);
+     else if (index == 7) CurrentView = new GeoportaleViewModel(_aktualnaSciezkaPliku);
  }
 
     /// <summary>Rysowanie → Analizy: ten sam raport działek co w module Analizy (bez duplikacji silnika).</summary>

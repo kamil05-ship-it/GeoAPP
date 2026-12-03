@@ -813,7 +813,7 @@ public static class ProjectArchiveStore
 
     private static void ValidateState(ProjectState state)
     {
-        if (state.CurrentModuleIndex is < 0 or > 6)
+        if (state.CurrentModuleIndex is < 0 or > 7)
         {
             throw new InvalidDataException("Indeks modułu w projekcie jest poza dozwolonym zakresem.");
         }

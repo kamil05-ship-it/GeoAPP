@@ -80,6 +80,7 @@
     <ComboBoxItem>Skanery</ComboBoxItem>
     <ComboBoxItem>Drony</ComboBoxItem>
     <ComboBoxItem>Modelowanie 3D</ComboBoxItem>
+    <ComboBoxItem>Geoportale</ComboBoxItem>
 </ComboBox>
                         <Button Click="OperationHistory_Click"
                                 IsVisible="{Binding IsModuleMenuVisible}"

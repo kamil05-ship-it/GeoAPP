@@ -1,0 +1,231 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:GeoAPP.ViewModels"
+             xmlns:geo="using:GeoAPP.Models.Geoportale"
+             x:Class="GeoAPP.Views.GeoportaleView"
+             x:DataType="vm:GeoportaleViewModel">
+
+    <Grid RowDefinitions="Auto,*,Auto">
+        <!-- WSTĄŻKA -->
+        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ReloadCatalogCommand}"
+                                        ToolTip.Tip="Odśwież katalog wbudowany + użytkownika">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🗂" FontSize="20" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Katalog" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ConnectCommand}"
+                                        ToolTip.Tip="Połącz / GetCapabilities (WFS) + sonda WMS">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🔗" FontSize="20" HorizontalAlignment="Center" Foreground="#64B5F6"/>
+                                        <TextBlock Text="Połącz" FontSize="10" Foreground="#64B5F6" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="96" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding SaveUserPortalCommand}"
+                                        ToolTip.Tip="Zapisz / nadpisz portal w katalogu użytkownika">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="💾" FontSize="18" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="Zapisz portal" FontSize="10" Foreground="#81C784" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Katalog" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="100" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding StartProtectedSessionCommand}"
+                                        ToolTip.Tip="Uruchom tryb chroniony dla wybranego powiatu">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🔒" FontSize="20" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Tryb chroniony" FontSize="10" Foreground="#FFCC80" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="80" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding EndProtectedSessionCommand}"
+                                        ToolTip.Tip="Zakończ sesję trybu chronionego">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🔓" FontSize="20" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="Koniec" FontSize="10" Foreground="#EF9A9A" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="96" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding SaveCredentialsCommand}"
+                                        ToolTip.Tip="Zapisz login / klucz API w ustawieniach lokalnych">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🔑" FontSize="18" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Poświadczenia" FontSize="10" Foreground="#CE93D8" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Sesja" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding DownloadGmlCommand}"
+                                        ToolTip.Tip="Pobierz GML (WFS GetFeature) — hook pod GML różnicowy">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="GML" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Pobierz" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding DownloadOperatyCommand}"
+                                        ToolTip.Tip="Paczka operatów z e-usług (LIVE lub STUB)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📦" FontSize="18" HorizontalAlignment="Center" Foreground="#B39DDB"/>
+                                        <TextBlock Text="Operaty" FontSize="10" Foreground="#B39DDB" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="110" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding SubmitZgloszenieCommand}"
+                                        ToolTip.Tip="Zgłoszenie zmiany obszaru prac (LIVE lub draft STUB)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📝" FontSize="18" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="Zmiana obszaru" FontSize="10" Foreground="#FFE082" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Akcje chronione" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- TREŚĆ -->
+        <Grid Grid.Row="1" ColumnDefinitions="280,*,320" Margin="8">
+            <!-- Lista portali -->
+            <Border Grid.Column="0" Background="#141416" BorderBrush="#333" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,6,0">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Spacing="6">
+                        <TextBlock Text="Geoportale powiatowe" FontWeight="Bold" Foreground="White"/>
+                        <TextBox PlaceholderText="Filtr: nazwa / TERYT / woj…" Text="{Binding FilterText}"/>
+                    </StackPanel>
+                    <ListBox ItemsSource="{Binding PortalItems}"
+                             SelectedItem="{Binding SelectedPortal}"
+                             Background="Transparent" Margin="0,8,0,0">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="geo:PowiatGeoportalEntry">
+                                <StackPanel Spacing="2" Margin="0,4">
+                                    <TextBlock Text="{Binding Name}" Foreground="White" FontSize="12" TextWrapping="Wrap"/>
+                                    <TextBlock Foreground="#90A4AE" FontSize="10"
+                                               Text="{Binding City}"/>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- Środek: sesja + bbox + zgłoszenie -->
+            <ScrollViewer Grid.Column="1" Margin="0,0,6,0">
+                <StackPanel Spacing="10">
+                    <Border Background="#1A1A1C" BorderBrush="#333" BorderThickness="1" CornerRadius="6" Padding="12">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Połączenie / discover" FontWeight="Bold" Foreground="White"/>
+                            <TextBlock Text="{Binding ConnectSummary}" Foreground="#90CAF9" FontSize="12" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding SessionSummary}" Foreground="#FFCC80" FontSize="12" TextWrapping="Wrap"/>
+                            <TextBlock Text="Odkryte typeNames WFS" Foreground="Gray" FontSize="11"/>
+                            <ItemsControl ItemsSource="{Binding DiscoveredTypeNames}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" Foreground="#B0BEC5" FontSize="11" Margin="0,1"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="#1A1A1C" BorderBrush="#333" BorderThickness="1" CornerRadius="6" Padding="12">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="BBOX (EPSG:2180) do GML" FontWeight="Bold" Foreground="White"/>
+                            <Grid ColumnDefinitions="*,*,*,*" RowDefinitions="Auto,Auto">
+                                <TextBox Grid.Column="0" PlaceholderText="minX" Text="{Binding BboxMinX}" Margin="0,0,4,0"/>
+                                <TextBox Grid.Column="1" PlaceholderText="minY" Text="{Binding BboxMinY}" Margin="0,0,4,0"/>
+                                <TextBox Grid.Column="2" PlaceholderText="maxX" Text="{Binding BboxMaxX}" Margin="0,0,4,0"/>
+                                <TextBox Grid.Column="3" PlaceholderText="maxY" Text="{Binding BboxMaxY}"/>
+                            </Grid>
+                            <TextBox PlaceholderText="TypeNames WFS (opcjonalnie)" Text="{Binding GmlTypeNames}"/>
+                            <TextBox PlaceholderText="Nr zgłoszenia / pracy" Text="{Binding WorkNoticeNumber}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="#1A1A1C" BorderBrush="#333" BorderThickness="1" CornerRadius="6" Padding="12">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="Zgłoszenie zmiany obszaru" FontWeight="Bold" Foreground="White"/>
+                            <TextBox PlaceholderText="Obiekt" Text="{Binding ZgloszenieObiekt}"/>
+                            <TextBox PlaceholderText="Zakres prac" Text="{Binding ZgloszenieZakres}"/>
+                            <TextBox PlaceholderText="Wykonawca" Text="{Binding ZgloszenieWykonawca}"/>
+                            <TextBox PlaceholderText="WKT / opis obszaru (opcjonalnie — domyślnie BBOX)" Text="{Binding ZgloszenieWkt}"
+                                    AcceptsReturn="True" Height="56" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="#1A1A1C" BorderBrush="#333" BorderThickness="1" CornerRadius="6" Padding="12">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="Ostatni wynik" FontWeight="Bold" Foreground="White"/>
+                            <TextBlock Text="{Binding LastOutputPath}" Foreground="#A5D6A7" FontSize="11" TextWrapping="Wrap"/>
+                            <TextBlock Text="{Binding LastDifferentialHook}" Foreground="#80CBC4" FontSize="10" TextWrapping="Wrap"/>
+                            <TextBlock Text="Dziennik" Foreground="Gray" FontSize="11" Margin="0,6,0,0"/>
+                            <TextBox Text="{Binding ActionLog}" IsReadOnly="True" AcceptsReturn="True"
+                                     Height="140" TextWrapping="Wrap" Background="#121212"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Prawa: edycja + auth -->
+            <Border Grid.Column="2" Background="#141416" BorderBrush="#333" BorderThickness="1" CornerRadius="6" Padding="10">
+                <ScrollViewer>
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="Portal / endpointy" FontWeight="Bold" Foreground="White"/>
+                        <TextBox PlaceholderText="Id" Text="{Binding EditId}"/>
+                        <TextBox PlaceholderText="Nazwa" Text="{Binding EditName}"/>
+                        <TextBox PlaceholderText="TERYT powiat" Text="{Binding EditTeryt}"/>
+                        <TextBox PlaceholderText="Województwo" Text="{Binding EditWoj}"/>
+                        <TextBox PlaceholderText="Miasto" Text="{Binding EditCity}"/>
+                        <TextBox PlaceholderText="URL portalu" Text="{Binding EditPortalUrl}"/>
+                        <TextBox PlaceholderText="WFS endpoint" Text="{Binding EditWfs}"/>
+                        <TextBox PlaceholderText="WMS endpoint" Text="{Binding EditWms}"/>
+                        <TextBox PlaceholderText="Domyślne typeNames" Text="{Binding EditTypeNames}"/>
+                        <TextBox PlaceholderText="Operaty API (opcjonalnie → LIVE)" Text="{Binding EditOperatyApi}"/>
+                        <TextBox PlaceholderText="Zgłoszenie API (opcjonalnie → LIVE)" Text="{Binding EditZgloszenieApi}"/>
+                        <ComboBox ItemsSource="{Binding AuthModeOptions}" SelectedItem="{Binding SelectedAuthModeLabel}"/>
+                        <CheckBox Content="Wymagaj trybu chronionego" IsChecked="{Binding EditRequiresProtected}" Foreground="LightGray"/>
+                        <Button Content="Usuń wpis użytkownika" Command="{Binding RemoveUserPortalCommand}" HorizontalAlignment="Stretch"/>
+
+                        <Separator Margin="0,8"/>
+                        <TextBlock Text="Poświadczenia (lokalne)" FontWeight="Bold" Foreground="White"/>
+                        <TextBox PlaceholderText="Login" Text="{Binding CredUsername}"/>
+                        <TextBox PlaceholderText="Hasło / token" Text="{Binding CredPassword}" PasswordChar="•"/>
+                        <TextBox PlaceholderText="Klucz API (lub globalny NetworkApiKey)" Text="{Binding CredApiKey}" PasswordChar="•"/>
+                        <TextBlock Foreground="#78909C" FontSize="10" TextWrapping="Wrap"
+                                   Text="Sekrety tylko w appsettings / ustawieniach — nigdy w kodzie ani w katalogu wbudowanym."/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="2" Background="#18181A" Padding="10,6" BorderBrush="#333" BorderThickness="0,1,0,0">
+            <TextBlock Text="{Binding StatusText}" Foreground="#B0BEC5" FontSize="12" TextWrapping="Wrap"/>
+        </Border>
+    </Grid>
+</UserControl>
