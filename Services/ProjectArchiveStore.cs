@@ -269,6 +269,27 @@ public static class ProjectArchiveStore
         WriteArchive(projectPath, entries);
     }
 
+    public static ObjectLibModel ReadObjectLibModel(string projectPath)
+    {
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        if (!entries.TryGetValue(ObjectLibStore.EntryName, out byte[]? content) || content.Length == 0)
+            return new ObjectLibModel();
+        return ObjectLibStore.Deserialize(content);
+    }
+
+    public static void SaveObjectLibModel(string projectPath, ObjectLibModel model)
+    {
+        if (string.IsNullOrWhiteSpace(projectPath) || !File.Exists(projectPath))
+            throw new FileNotFoundException("Brak otwartego pliku projektu (.prj).", projectPath);
+        if (string.IsNullOrWhiteSpace(model.Id))
+            model.Id = Guid.NewGuid().ToString("N");
+        Dictionary<string, byte[]> entries = ReadEntries(projectPath);
+        ReadState(entries);
+        entries[ObjectLibStore.EntryName] = ObjectLibStore.Serialize(model);
+        WriteArchive(projectPath, entries);
+    }
+
     public static AiProposalSet ReadAiProposalSet(string projectPath)
     {
         Dictionary<string, byte[]> entries = ReadEntries(projectPath);

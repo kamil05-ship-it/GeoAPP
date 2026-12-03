@@ -1,3 +1,8 @@
+Nowości w wersji 0.7.87:
+• Modelowanie 3D: **ObjectLib 70** — biblioteki obiektów (szablony ścian/dachów/rur/terenu/słupów…), BIM semantyczny + IFC-lite import/export, autowykrywanie z chmury/TIN, automatyczne modelowanie wg rodzaju obiektu
+• Archiwum `modeling/object-lib.json`; UI panel + smoke 70/70 w ModelingSmoke
+• ElementAutoDetector (płaszczyzny/cylindry/ASPRS/breaklines) + commit→BIM + raport provenance
+
 Nowości w wersji 0.7.85:
 • Geoportale: ścieżka główna **Panel obsługi wykonawcy robót** — lokalny rejestr robót (lista/filtr/statusy), Portal Geodety, paczka zgłoszenia zmiany obszaru, materiały, wskazówka ΔGML
 • WMS/WMTS zdegradowane do **podkładu mapowego** (sekcja drugorzędna); bez fake REST
