@@ -1,3 +1,8 @@
+Nowości w wersji 0.7.82:
+• Wymiana branżowa: Import / Eksport TurboMAP — paczka `.tmx` (punkty, warstwy, obiekty, działki) + pikiety TXT/CSV (Nr X Y H Kod; przecinek PL)
+• Detekcja natywnego `.kcd` (bez parsowania — format zamknięty) z komunikatem o eksporcie TXT/DXF/TMX z TurboMAP
+• UI: przyciski TurboMAP na wstążce Wymiana branżowa + panel boczny; smoke tools/ExchangeSmoke
+
 Nowości w wersji 0.7.81:
 • Rysowanie: **GML różnicowe** (BDOT/GESUT/EGiB) — import scalający (nowe/zmienione/usunięte/konflikty) i eksport I/U/D
 • Cykl życia GUGiK: startObiekt / startWersjaObiekt / koniecObiekt / koniecWersjaObiekt; śledzenie przy rysowaniu, przesuwaniu, usuwaniu

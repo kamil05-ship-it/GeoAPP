@@ -458,6 +458,24 @@ public partial class RysowanieView : UserControl
         catch (Exception ex) { ShowStatus(ex.Message); }
     }
 
+    private async void ImportTurboMap_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickOpenAsync(["tmx", "txt", "csv", "dat", "pkt", "kcd"], "TurboMAP");
+        if (path is null) return;
+        try { Vm.ImportTurboMap(path); ShowStatus(Vm.StatusMessage); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void ExportTurboMap_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickSaveAsync("wymiana_turbomap.tmx", ["tmx", "txt", "csv"]);
+        if (path is null) return;
+        try { Vm.ExportTurboMap(path); ShowStatus(Vm.StatusMessage); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
     private void AddLevel0_Click(object? sender, RoutedEventArgs e)
     {
         if (Vm is null) return;

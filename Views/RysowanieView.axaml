@@ -309,6 +309,20 @@
                                         <TextBlock Text="As-built" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ImportTurboMap_Click"
+                                        ToolTip.Tip="Import TurboMAP (.tmx / pikiety TXT; detekcja .kcd)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="TM↓" FontSize="13" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="TurboMAP" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ExportTurboMap_Click"
+                                        ToolTip.Tip="Eksport TurboMAP (.tmx + pikiety TXT)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="TM↑" FontSize="13" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="TurboMAP" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                             <TextBlock Grid.Row="1" Text="Wymiana branżowa" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
@@ -496,6 +510,12 @@
                         <StackPanel Orientation="Horizontal" Spacing="4">
                             <Button Content="Survey Pt" Click="SetSurveyFromFirstPoint_Click" ToolTip.Tip="Survey Point z pierwszego punktu projektu"/>
                             <Button Content="Project Base" Click="SetProjectBaseFromOrigin_Click" ToolTip.Tip="Project Base z centroidu działek/encji"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Button Content="Import TurboMAP" Click="ImportTurboMap_Click"
+                                    ToolTip.Tip="Import .tmx / pikiety TXT (TurboMAP)"/>
+                            <Button Content="Eksport TurboMAP" Click="ExportTurboMap_Click"
+                                    ToolTip.Tip="Eksport .tmx + pikiety TXT"/>
                         </StackPanel>
                         <Separator/>
                         <TextBlock Text="WMS / raster" FontWeight="Bold" Foreground="White"/>
