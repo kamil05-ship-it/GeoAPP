@@ -187,9 +187,27 @@ public partial class RysowanieViewModel
         }
 
         PushUndo();
+        var selected = Document.Entities.Where(e => e.IsSelected).ToList();
+        int gmlDeleted = 0;
+        foreach (DrawingEntity e in selected)
+        {
+            if (GmlChangeTracking.IsRegulatoryEntity(e, Document) &&
+                GmlChangeTracking.GetOperation(e) != GmlChangeOperation.Insert)
+            {
+                // Soft-delete dla eksportu różnicowego (operacja D); Insert usuwamy bez śladu.
+                DrawingEntity tomb = e.Clone();
+                tomb.IsSelected = false;
+                GmlChangeTracking.MarkDelete(tomb);
+                Document.DeletedGmlEntities.Add(tomb);
+                gmlDeleted++;
+            }
+        }
+
         Document.Entities.RemoveAll(e => e.IsSelected);
-        // parcels: delete if all vertices selected? skip — use explicit parcel selection via linked text later
-        StatusMessage = "Usunięto zaznaczone obiekty.";
+        RefreshGmlDiffStatus();
+        StatusMessage = gmlDeleted > 0
+            ? $"Usunięto zaznaczone obiekty (GML D: {gmlDeleted})."
+            : "Usunięto zaznaczone obiekty.";
         RequestMapInvalidate();
     }
 
@@ -221,10 +239,17 @@ public partial class RysowanieViewModel
             DrawingEntity copy = e.Clone();
             copy.Id = Guid.NewGuid().ToString("N");
             copy.IsSelected = true;
+            if (GmlChangeTracking.IsRegulatoryEntity(copy, Document))
+            {
+                copy.Attributes.Remove(GmlChangeTracking.AttrLokalnyId);
+                GmlChangeTracking.MarkInsert(copy);
+            }
+
             Document.Entities.Add(copy);
         }
 
         CopySelected(); // prepare next paste offset again from new selection
+        RefreshGmlDiffStatus();
         StatusMessage = "Wklejono obiekty.";
         RequestMapInvalidate();
     }
@@ -240,6 +265,8 @@ public partial class RysowanieViewModel
                 v.X += dx;
                 v.Y += dy;
             }
+
+            MarkGmlEntityEdited(e);
         }
 
         StatusMessage = $"Przesunięto o ΔX={dx:0.###}, ΔY={dy:0.###}.";

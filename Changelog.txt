@@ -1,3 +1,10 @@
+Nowości w wersji 0.7.81:
+• Rysowanie: **GML różnicowe** (BDOT/GESUT/EGiB) — import scalający (nowe/zmienione/usunięte/konflikty) i eksport I/U/D
+• Cykl życia GUGiK: startObiekt / startWersjaObiekt / koniecObiekt / koniecWersjaObiekt; śledzenie przy rysowaniu, przesuwaniu, usuwaniu
+• UI: ΔGML↓/ΔGML↑ obok zwykłego GML, panel „GML różnicowe” (status, konflikt lokalny, ustaw bazę)
+• DrawingSmoke: round-trip pełny + różnicowy (I/U/D) oraz import różnicowy z ODGiK-like XML
+• Zwykły import/eksport GML bez zmian zachowania (pełna baza)
+
 Nowości w wersji 0.7.80:
 • Obliczenia → Osnowa: **Analiza dokładnościowa** — elipsy/mP z Qxx (MNW), poziom ufności 68%/95%/99%, dokładność względna par punktów, wzory klasyczne + protokół
 • Obliczenia → Osnowa: **Analiza statystyczna** — residua (RMS/σ/skośność/kurtoza), outliery 3σ / τ Pope / Baarda, χ² jednostki wagowej, test F modeli, Jarque–Bera

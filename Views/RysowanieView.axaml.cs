@@ -236,6 +236,31 @@ public partial class RysowanieView : UserControl
         catch (Exception ex) { ShowStatus(ex.Message); }
     }
 
+    private async void ImportGmlDiff_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickOpenAsync(["gml", "xml"], "GML różnicowy");
+        if (path is null) return;
+        try { Vm.ImportGmlDifferential(path); ShowStatus(Vm.StatusMessage); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void ExportGmlDiff_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickSaveAsync("gml_roznicowy.gml", ["gml", "xml"]);
+        if (path is null) return;
+        try { Vm.ExportGmlDifferential(path); ShowStatus(Vm.StatusMessage); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private void ResetGmlDiffBaseline_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        try { Vm.ResetGmlDiffBaseline(); ShowStatus(Vm.StatusMessage); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
     private async void LoadRaster_Click(object? sender, RoutedEventArgs e)
     {
         if (Vm is null) return;
