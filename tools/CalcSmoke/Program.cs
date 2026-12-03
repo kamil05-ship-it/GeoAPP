@@ -101,6 +101,67 @@ Log($"GeoAPP CalcSmoke (faza 3) — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
     Log($"OK G-7 + CRS lat={x.ToString("F5", CultureInfo.InvariantCulture)} lon={y.ToString("F5", CultureInfo.InvariantCulture)}");
 }
 
+// 6b) Auto CRS / PL-2000 zone + height conversion
+{
+    // Zone 7 sample: X≈northing, Y≈7.5e6 + residual
+    var zone7 = new List<SurveyPoint>
+    {
+        new("Z1", "5660000.0", "7420000.0", "150.0", "P", "EPSG:2178", "PL-EVRF2007-NH"),
+        new("Z2", "5660100.0", "7420200.0", "151.0", "P", "EPSG:2178", "PL-EVRF2007-NH")
+    };
+    var detect = CrsAutoDetectService.DetectFromSurveyPoints(zone7);
+    if (detect.SuggestedCrs?.Epsg != 2178 || detect.SuggestedPuwg2000Zone != 7)
+        Fail($"auto CRS zone7 → {detect.SuggestedCrs?.Epsg}/{detect.SuggestedPuwg2000Zone}: {detect.Summary}");
+
+    var mismatch = CrsAutoDetectService.CheckPuwg2000Zone(2177, zone7); // claimed zone 6
+    if (!mismatch.IsMismatch || mismatch.DetectedZone != 7 || mismatch.SuggestedCrs?.Epsg != 2178)
+        Fail($"zone mismatch expected 7, got {mismatch.DetectedZone} mismatch={mismatch.IsMismatch}");
+
+    var pl1992 = CrsAutoDetectService.DetectFromCoordinates([(500000.0, 650000.0)]);
+    if (pl1992.SuggestedCrs?.Epsg != 2180)
+        Fail($"auto CRS PL-1992 → {pl1992.SuggestedCrs?.Epsg}");
+
+    // Zone change recompute 2178 → 2177
+    var (nx, ny, geoZone) = CoordinateTransformService.Transform(5660000, 7420000, 2178, 2177);
+    if (geoZone) Fail("2178→2177 nie powinno być geograficzne");
+    if (!(ny is > 6_000_000 and < 7_000_000))
+        Fail($"strefa 7→6 Y={ny} poza 6xxxxxx");
+
+    // Height KRON86 → EVRF2007 at known φ/λ via approx path
+    if (!HeightSystemConversionService.TryConvert(
+            100.0,
+            HeightSystemConversionService.PlKron86,
+            HeightSystemConversionService.PlEvrf2007,
+            5660000, 7420000, 2178,
+            out var hConv, out string hErr))
+        Fail("height convert KRON→EVRF: " + hErr);
+    if (!(hConv.Height is > 100.04 and < 100.20))
+        Fail($"ΔH KRON→EVRF poza zakresem: {hConv.Height} ({hConv.Method})");
+
+    // Round-trip EVRF → ellipsoidal → EVRF
+    if (!HeightSystemConversionService.TryConvert(
+            120.0,
+            HeightSystemConversionService.PlEvrf2007,
+            HeightSystemConversionService.Ellipsoidal,
+            5660000, 7420000, 2178,
+            out var toEll, out string e1))
+        Fail("EVRF→ellip: " + e1);
+    if (!HeightSystemConversionService.TryConvert(
+            toEll.Height,
+            HeightSystemConversionService.Ellipsoidal,
+            HeightSystemConversionService.PlEvrf2007,
+            5660000, 7420000, 2178,
+            out var back, out string e2))
+        Fail("ellip→EVRF: " + e2);
+    if (Math.Abs(back.Height - 120.0) > 0.05)
+        Fail($"round-trip H {back.Height} vs 120");
+
+    if (HeightSystemConversionService.CanConvert("unknown", HeightSystemConversionService.PlEvrf2007))
+        Fail("unknown nie powinien być konwertowalny");
+
+    Log($"OK auto CRS/strefa + H ({hConv.Method}, Δ≈{(hConv.Height - 100):F3} m; round-trip OK)");
+}
+
 // 7) Działka
 {
     var markers = new[]
