@@ -11,6 +11,7 @@ namespace GeoAPP.Services.Geoportale;
 /// <summary>
 /// Katalog geoportali powiatowych — wpisy wbudowane + nadpisania użytkownika
 /// (%LocalAppData%/GeoAPP/powiat-geoportals.json). Bez hardcode sekretów.
+/// Mapa = WMS/WMTS; zgłoszenia/materiały = Portal Geodety (URL), nie fikcyjne REST.
 /// </summary>
 public static class PowiatGeoportalCatalog
 {
@@ -31,7 +32,6 @@ public static class PowiatGeoportalCatalog
 
     public static IReadOnlyList<PowiatGeoportalEntry> BuiltIn => LazyBuiltIn.Value;
 
-    /// <summary>Wbudowane + użytkownika (user nadpisuje to samo Id).</summary>
     public static IReadOnlyList<PowiatGeoportalEntry> All()
     {
         var map = new Dictionary<string, PowiatGeoportalEntry>(StringComparer.OrdinalIgnoreCase);
@@ -58,7 +58,8 @@ public static class PowiatGeoportalCatalog
             e.City.Contains(q, StringComparison.OrdinalIgnoreCase) ||
             e.Wojewodztwo.Contains(q, StringComparison.OrdinalIgnoreCase) ||
             e.TerytPowiat.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-            e.Id.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+            e.Id.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            e.PortalGeodetyUrl.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
     public static void SaveUserEntry(PowiatGeoportalEntry entry)
@@ -136,9 +137,13 @@ public static class PowiatGeoportalCatalog
         Wojewodztwo = e.Wojewodztwo,
         City = e.City,
         PortalUrl = e.PortalUrl,
+        PortalGeodetyUrl = e.PortalGeodetyUrl,
+        PortalGeodetyVendor = e.PortalGeodetyVendor,
         WfsEndpoint = e.WfsEndpoint,
         WmsEndpoint = e.WmsEndpoint,
+        WmtsEndpoint = e.WmtsEndpoint,
         DefaultWfsTypeNames = e.DefaultWfsTypeNames,
+        DefaultWmsLayers = e.DefaultWmsLayers,
         Crs = e.Crs,
         AuthMode = e.AuthMode,
         RequiresProtectedMode = e.RequiresProtectedMode,
@@ -153,32 +158,37 @@ public static class PowiatGeoportalCatalog
 
     private static List<PowiatGeoportalEntry> BuildBuiltIn()
     {
-        // Publiczny WFS GUGiK — działa live bez loginu (demo / krajowy).
         string osnowaWfs = NetworkServiceCatalog.Find("osnowa-poz-wfs")?.Endpoint
                            ?? GeoportalOsnowaService.PoziomaEndpoint;
         string ortoWms = NetworkServiceCatalog.Find("orto-wms")?.Endpoint
                          ?? "https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution";
+        string ortoWmts = NetworkServiceCatalog.Find("orto-wmts")?.Endpoint
+                          ?? "https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMTS/StandardResolution";
 
         return
         [
             new PowiatGeoportalEntry
             {
                 Id = "gugik-krajowy",
-                Name = "GUGiK / Geoportal krajowy (publiczny WFS)",
+                Name = "GUGiK / Geoportal krajowy (publiczny)",
                 TerytPowiat = "0000",
                 Wojewodztwo = "kraj",
                 City = "Polska",
                 PortalUrl = "https://www.geoportal.gov.pl/",
+                PortalGeodetyUrl = "",
+                PortalGeodetyVendor = PortalGeodetyVendor.Unknown,
                 WfsEndpoint = osnowaWfs,
                 WmsEndpoint = ortoWms,
+                WmtsEndpoint = ortoWmts,
                 DefaultWfsTypeNames = "ms:Fundamentalna_pozioma,ms:Bazowa_pozioma",
+                DefaultWmsLayers = "Raster",
                 Crs = "EPSG:2180",
                 AuthMode = PowiatAuthMode.None,
                 RequiresProtectedMode = false,
                 SupportsGmlDownload = true,
                 SupportsOperatyLive = false,
                 SupportsZgloszenieLive = false,
-                Notes = "LIVE: GetCapabilities/GetFeature (osnowa). Operaty/zgłoszenia — tylko na portalach powiatowych."
+                Notes = "LIVE WMS/WMTS/WFS (osnowa/orto). Brak Portalu Geodety — to usługa krajowa, nie powiatowe zgłoszenia."
             },
             new PowiatGeoportalEntry
             {
@@ -191,48 +201,104 @@ public static class PowiatGeoportalCatalog
                 WfsEndpoint = NetworkServiceCatalog.Find("egib-dzialki-wfs")?.Endpoint
                               ?? "https://integracja.gugik.gov.pl/cgi-bin/KrajowaIntegracjaEGiB",
                 WmsEndpoint = ortoWms,
+                WmtsEndpoint = ortoWmts,
                 DefaultWfsTypeNames = "dzialki",
+                DefaultWmsLayers = "Raster",
                 AuthMode = PowiatAuthMode.ApiKey,
                 RequiresProtectedMode = true,
                 SupportsGmlDownload = true,
-                SupportsOperatyLive = false,
-                SupportsZgloszenieLive = false,
-                Notes = "LIVE WFS gdy endpoint/typeName lokalne OK; klucz API w ustawieniach. Często wymaga auth powiatowej."
+                Notes = "WFS gdy typeName OK; klucz API w ustawieniach. Zgłoszenia → lokalny Portal Geodety powiatu."
             },
+            // WebEWID Portal Geodety — znane publiczne URL (praktyka PL)
+            Entry("pow-koszalinski", "Geoportal / Portal Geodety Powiat Koszaliński", "3209", "zachodniopomorskie", "Koszalin",
+                "https://koszalinski.webewid.pl/",
+                "https://koszalinski.webewid.pl/e-uslugi/portal-geodety", PortalGeodetyVendor.WebEwid,
+                "", ortoWms, ortoWmts, PowiatAuthMode.BasicLogin, true,
+                "WebEWID Portal Geodety (zgłoszenia w przeglądarce). Mapa: uzupełnij lokalny WMS ośrodka."),
+            Entry("pow-gliwicki", "Geoportal / Portal Geodety Powiat Gliwicki", "2406", "śląskie", "Gliwice",
+                "https://gliwicki.e-mapa.net/",
+                "https://gliwicki.webewid.pl/e-uslugi/portal-geodety", PortalGeodetyVendor.WebEwid,
+                "", ortoWms, ortoWmts, PowiatAuthMode.BasicLogin, true,
+                "WebEWID Portal Geodety LIVE URL."),
+            Entry("pow-chrzanowski", "Portal Geodety Powiat Chrzanowski", "1203", "małopolskie", "Chrzanów",
+                "https://www.powiat-chrzanowski.pl/podgik/",
+                "https://chrzanowski.webewid.pl:20443/e-uslugi/portal-geodety", PortalGeodetyVendor.WebEwid,
+                "", ortoWms, ortoWmts, PowiatAuthMode.BasicLogin, true,
+                "WebEWID :20443 — login po wniosku do PODGiK."),
+            Entry("pow-bierunsko-ledzinski", "Portal Geodety Powiat Bieruńsko-Lędziński", "2414", "śląskie", "Bieruń",
+                "https://www.powiatbl.pl/",
+                "https://sbl.webewid.pl:9443/e-uslugi/portal-geodety", PortalGeodetyVendor.WebEwid,
+                "", ortoWms, ortoWmts, PowiatAuthMode.BasicLogin, true, "WebEWID :9443"),
+            Entry("pow-tarnogorski", "Portal Geodety Powiat Tarnogórski", "2417", "śląskie", "Tarnowskie Góry",
+                "https://gis.tarnogorski.pl/e-uslugi/portal-mapowy",
+                "https://gis.tarnogorski.pl/e-uslugi/portal-geodety", PortalGeodetyVendor.WebEwid,
+                "", ortoWms, ortoWmts, PowiatAuthMode.BasicLogin, true, ""),
+            Entry("miasto-zabrze", "Portal Geodety Zabrze", "2478", "śląskie", "Zabrze",
+                "https://webewid.miastozabrze.pl/e-uslugi/portal-mapowy",
+                "https://webewid.miastozabrze.pl/e-uslugi/portal-geodety", PortalGeodetyVendor.WebEwid,
+                "", ortoWms, ortoWmts, PowiatAuthMode.BasicLogin, true, ""),
+            Entry("miasto-tychy", "Portal Geodety Tychy", "2477", "śląskie", "Tychy",
+                "http://sit.umtychy.pl/gpt4/",
+                "https://geodezja.umtychy.pl/e-uslugi/portal-geodety", PortalGeodetyVendor.WebEwid,
+                "", ortoWms, ortoWmts, PowiatAuthMode.BasicLogin, true, ""),
+            Entry("miasto-sosnowiec", "Portal Geodety Sosnowiec", "2475", "śląskie", "Sosnowiec",
+                "http://www.zsip.sosnowiec.pl:18080/gpt4/",
+                "https://sosnowiec.webewid.pl:7443/e-uslugi/portal-geodety", PortalGeodetyVendor.WebEwid,
+                "", ortoWms, ortoWmts, PowiatAuthMode.BasicLogin, true, ""),
+            Entry("miasto-jaworzno", "Portal Geodety Jaworzno", "2467", "śląskie", "Jaworzno",
+                "http://msiot.um.jaworzno.pl/msiot/",
+                "https://webewid.um.jaworzno.pl/e-uslugi/portal-geodety", PortalGeodetyVendor.WebEwid,
+                "", ortoWms, ortoWmts, PowiatAuthMode.BasicLogin, true, ""),
+            Entry("miasto-dabrowa", "Portal Geodety Dąbrowa Górnicza", "2463", "śląskie", "Dąbrowa Górnicza",
+                "https://geoportal.dg.pl/",
+                "https://geoportal.dg.pl/e-uslugi/portal-geodety", PortalGeodetyVendor.WebEwid,
+                "", ortoWms, ortoWmts, PowiatAuthMode.BasicLogin, true, ""),
+            Entry("pow-rzeszowski", "Portal Geodety Powiat Rzeszowski", "1816", "podkarpackie", "Rzeszów",
+                "https://geodezja.powiat.rzeszowski.pl/",
+                "https://geodezja.powiat.rzeszowski.pl/e-uslugi/portal-geodety/", PortalGeodetyVendor.Other,
+                "", ortoWms, ortoWmts, PowiatAuthMode.BasicLogin, true, "Własny portal powiatowy (nie zawsze WebEWID)."),
+            Entry("pow-olesnicki", "Portal Geodety Powiat Oleśnicki", "0214", "dolnośląskie", "Oleśnica",
+                "https://olesnicki.webewid.pl/",
+                "https://olesnicki.webewid.pl/e-uslugi/portal-geodety", PortalGeodetyVendor.WebEwid,
+                "", ortoWms, ortoWmts, PowiatAuthMode.BasicLogin, true,
+                "WebEWID; publiczne WMS/WFS ośrodka osobno (np. iip/ows)."),
+            Entry("miasto-krosno", "Portal Geodety Krosno (WebEWID)", "1861", "podkarpackie", "Krosno",
+                "https://krosno.webewid.pl/",
+                "https://krosno.webewid.pl/e-uslugi/portal-geodety", PortalGeodetyVendor.WebEwid,
+                "", ortoWms, ortoWmts, PowiatAuthMode.BasicLogin, true, "Konto po wniosku — instrukcja na webewid."),
+            // Duże miasta — Portal Geodety często własny; URL do uzupełnienia
             Entry("pow-warszawa", "Geoportal m.st. Warszawy (MODGiK)", "1465", "mazowieckie", "Warszawa",
                 "https://mapa.um.warszawa.pl/",
-                "", ortoWms, PowiatAuthMode.BasicLogin, true,
-                "Portal miejski — WFS/e-usługi po discover; GML przez WFS gdy podasz endpoint; operaty/zgłoszenia stub gdy brak API."),
-            Entry("pow-krakow", "Geoportal Krakowa (MODGiK)", "1261", "małopolskie", "Kraków",
+                "", PortalGeodetyVendor.Unknown,
+                "", ortoWms, ortoWmts, PowiatAuthMode.BasicLogin, true,
+                "Mapa miejska. Portal Geodety — uzupełnij URL e-usług MODGiK w katalogu użytkownika."),
+            Entry("pow-krakow", "Geoportal Krakowa (MSIP)", "1261", "małopolskie", "Kraków",
                 "https://msip.krakow.pl/",
-                "", ortoWms, PowiatAuthMode.BasicLogin, true,
-                "MSIP Kraków — uzupełnij WFS w katalogu użytkownika po discover."),
+                "", PortalGeodetyVendor.Unknown,
+                "", ortoWms, ortoWmts, PowiatAuthMode.BasicLogin, true,
+                "Uzupełnij Portal Geodety / WMS lokalny w katalogu użytkownika."),
             Entry("pow-wroclaw", "Geoportal Wrocławia", "0264", "dolnośląskie", "Wrocław",
                 "https://geoportal.wroclaw.pl/",
-                "", ortoWms, PowiatAuthMode.ApiKey, true,
-                "Uzupełnij WFS/API w katalogu użytkownika."),
-            Entry("pow-poznan", "Geoportal Poznania", "3064", "wielkopolskie", "Poznań",
+                "", PortalGeodetyVendor.Unknown,
+                "", ortoWms, ortoWmts, PowiatAuthMode.ApiKey, true, ""),
+            Entry("pow-poznan", "Geoportal Poznania / GEOPOZ Portal Geodety", "3064", "wielkopolskie", "Poznań",
                 "https://www.geopoz.poznan.pl/",
-                "", ortoWms, PowiatAuthMode.BasicLogin, true, ""),
+                "https://www.geopoz.poznan.pl/geo/e-uslugi/dla-geodety/1502,Portal-Geodety.html",
+                PortalGeodetyVendor.Geopoz,
+                "", ortoWms, ortoWmts, PowiatAuthMode.BasicLogin, true,
+                "GEOPOZ: dostęp po wniosku (login/hasło). Właściwy URL aplikacji e-usług — po przyznaniu konta."),
             Entry("pow-gdansk", "Geoportal Gdańska", "2261", "pomorskie", "Gdańsk",
                 "https://geoportal.gdansk.pl/",
-                "", ortoWms, PowiatAuthMode.BasicLogin, true, ""),
+                "", PortalGeodetyVendor.Unknown,
+                "", ortoWms, ortoWmts, PowiatAuthMode.BasicLogin, true, ""),
             Entry("pow-warszawski-zach", "Geoportal Powiat Warszawski Zachodni", "1432", "mazowieckie", "Ożarów Mazowiecki",
-                "", "", ortoWms, PowiatAuthMode.BasicLogin, true,
-                "Dodaj URL WFS/e-usług PODGiK w katalogu użytkownika."),
-            Entry("pow-piaseczynski", "Geoportal Powiat Piaseczyński", "1418", "mazowieckie", "Piaseczno",
-                "", "", ortoWms, PowiatAuthMode.BasicLogin, true, ""),
-            Entry("pow-krakowski", "Geoportal Powiat Krakowski", "1206", "małopolskie", "Kraków (powiat)",
-                "", "", ortoWms, PowiatAuthMode.BasicLogin, true, ""),
-            Entry("pow-wroclawski", "Geoportal Powiat Wrocławski", "0223", "dolnośląskie", "Wrocław (powiat)",
-                "", "", ortoWms, PowiatAuthMode.BasicLogin, true, ""),
-            Entry("pow-poznanski", "Geoportal Powiat Poznański", "3021", "wielkopolskie", "Poznań (powiat)",
-                "", "", ortoWms, PowiatAuthMode.BasicLogin, true, ""),
-            Entry("pow-gdanski", "Geoportal Powiat Gdański", "2204", "pomorskie", "Pruszcz Gdański",
-                "", "", ortoWms, PowiatAuthMode.BasicLogin, true, ""),
+                "", "", PortalGeodetyVendor.Unknown,
+                "", ortoWms, ortoWmts, PowiatAuthMode.BasicLogin, true,
+                "Dodaj WMS + PortalGeodetyUrl (WebEWID/iKonto) w katalogu użytkownika."),
             Entry("pow-demo", "Geoportal DEMO (smoke / lokalny mock)", "0000", "demo", "Demo",
                 "https://example.local/geoportal",
-                "https://example.local/wfs", "https://example.local/wms",
+                "https://example.local/e-uslugi/portal-geodety", PortalGeodetyVendor.WebEwid,
+                "https://example.local/wfs", "https://example.local/wms", "https://example.local/wmts",
                 PowiatAuthMode.ApiKey, true,
                 "Tylko offline smoke — Connect używa mock gdy endpoint example.local.")
         ];
@@ -240,7 +306,9 @@ public static class PowiatGeoportalCatalog
 
     private static PowiatGeoportalEntry Entry(
         string id, string name, string teryt, string woj, string city,
-        string portal, string wfs, string wms, PowiatAuthMode auth, bool protectedMode, string notes) => new()
+        string portal, string portalGeodety, PortalGeodetyVendor vendor,
+        string wfs, string wms, string wmts,
+        PowiatAuthMode auth, bool protectedMode, string notes) => new()
     {
         Id = id,
         Name = name,
@@ -248,13 +316,19 @@ public static class PowiatGeoportalCatalog
         Wojewodztwo = woj,
         City = city,
         PortalUrl = portal,
+        PortalGeodetyUrl = portalGeodety,
+        PortalGeodetyVendor = vendor != PortalGeodetyVendor.Unknown
+            ? vendor
+            : PortalGeodetyService.DetectVendor(portalGeodety),
         WfsEndpoint = wfs,
         WmsEndpoint = wms,
+        WmtsEndpoint = wmts,
         DefaultWfsTypeNames = "dzialki",
+        DefaultWmsLayers = "",
         Crs = "EPSG:2180",
         AuthMode = auth,
         RequiresProtectedMode = protectedMode,
-        SupportsGmlDownload = !string.IsNullOrWhiteSpace(wfs) || true,
+        SupportsGmlDownload = true,
         SupportsOperatyLive = false,
         SupportsZgloszenieLive = false,
         Notes = notes
