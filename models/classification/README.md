@@ -8,6 +8,7 @@ Katalog publicznych modeli klasyfikacji chmur punktów dla GeoAPP.
 |----|--------|------|
 | `geoapp-als-hag-v1` | ALS | Warstwy HAG + intensywność |
 | `geoapp-mls-urban-v1` | MLS | Nawierzchnia / grunt / fasady / roślinność |
+| `geoapp-mls-urban-v2` | MLS urban F1 | Grunt, chodnik, pojazd, płot, roślinność, drzewa, budynek |
 | `geoapp-tls-scene-v1` | TLS | Scena teren + obiekty |
 
 Inference in-process (ensemble drzew).

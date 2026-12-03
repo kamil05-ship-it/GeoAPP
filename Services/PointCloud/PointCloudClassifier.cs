@@ -20,6 +20,9 @@ public static class PointCloudClassifier
         public required string Summary { get; init; }
         public double GroundFraction { get; init; }
         public double AgreementWithExisting { get; init; }
+        /// <summary>Opcjonalne F1 per klasa (gdy porównano z etykietami).</summary>
+        public Dictionary<byte, double>? PerClassF1 { get; init; }
+        public double MacroF1 { get; init; }
     }
 
     public static Result Classify(
@@ -155,15 +158,97 @@ public static class PointCloudClassifier
         return tot == 0 ? 0 : ok / (double)tot;
     }
 
+    /// <summary>Per-class F1 + macro-F1 względem etykiet referencyjnych (ten sam indeks punktów).</summary>
+    public static ClassificationEvalResult EvaluateAgainstLabels(
+        PointCloudBuffer predicted,
+        byte[] referenceLabels,
+        IReadOnlyList<byte>? focusClasses = null,
+        int everyNth = 1)
+    {
+        if (!predicted.HasClassification || referenceLabels.Length == 0)
+            return new ClassificationEvalResult { Summary = "brak etykiet" };
+
+        everyNth = Math.Max(1, everyNth);
+        int n = Math.Min(predicted.Count, referenceLabels.Length);
+        var per = new Dictionary<byte, (int Tp, int Fp, int Fn)>();
+        int ok = 0, tot = 0;
+        for (int i = 0; i < n; i += everyNth)
+        {
+            tot++;
+            byte pred = predicted.Classification[i];
+            byte truth = referenceLabels[i];
+            if (pred == truth) ok++;
+            Ensure(per, truth);
+            Ensure(per, pred);
+            if (pred == truth)
+            {
+                var t = per[truth];
+                per[truth] = (t.Tp + 1, t.Fp, t.Fn);
+            }
+            else
+            {
+                var tp = per[truth];
+                per[truth] = (tp.Tp, tp.Fp, tp.Fn + 1);
+                var fp = per[pred];
+                per[pred] = (fp.Tp, fp.Fp + 1, fp.Fn);
+            }
+        }
+
+        var f1 = new Dictionary<byte, double>();
+        foreach (var kv in per)
+        {
+            double prec = kv.Value.Tp + kv.Value.Fp == 0 ? 0 : kv.Value.Tp / (double)(kv.Value.Tp + kv.Value.Fp);
+            double rec = kv.Value.Tp + kv.Value.Fn == 0 ? 0 : kv.Value.Tp / (double)(kv.Value.Tp + kv.Value.Fn);
+            f1[kv.Key] = prec + rec <= 0 ? 0 : 2 * prec * rec / (prec + rec);
+        }
+
+        IEnumerable<byte> focus = focusClasses is { Count: > 0 }
+            ? focusClasses
+            : f1.Keys;
+        double macro = 0;
+        int macroN = 0;
+        foreach (byte c in focus)
+        {
+            if (!f1.ContainsKey(c) && !per.ContainsKey(c)) continue;
+            macro += f1.GetValueOrDefault(c);
+            macroN++;
+        }
+        macro = macroN == 0 ? 0 : macro / macroN;
+
+        string top = string.Join(", ",
+            focus.Where(c => f1.ContainsKey(c) || per.ContainsKey(c))
+                .Select(c => $"{AsprsClassification.NameFor(c)}={f1.GetValueOrDefault(c):P0}")
+                .Take(8));
+
+        return new ClassificationEvalResult
+        {
+            Total = tot,
+            Correct = ok,
+            PerClass = per,
+            F1 = f1,
+            ConfusionDiag = per.ToDictionary(kv => kv.Key, kv => kv.Value.Tp),
+            Summary = $"acc={ok / (double)Math.Max(1, tot):P1}, macroF1={macro:P1} | {top}"
+        };
+
+        static void Ensure(Dictionary<byte, (int Tp, int Fp, int Fn)> d, byte c)
+        {
+            if (!d.ContainsKey(c)) d[c] = (0, 0, 0);
+        }
+    }
+
     // ── algorithms ──────────────────────────────────────────────────────────
 
-    /// <summary>★ Hybrid: CSF ground + eigenvalue features above ground + intensity + morphology.</summary>
+    /// <summary>
+    /// ★ Hybrid: CSF ground + eigenvalue features + urban classes
+    /// (grunt / nawierzchnia / chodnik / pojazd / płot / roślinność / drzewa / budynek).
+    /// </summary>
     private static Result ClassifyGeoAppHybrid(
         PointCloudBuffer cloud, double cellSize, double clothRes, double rigidness, CancellationToken ct)
     {
         byte[]? existing = Snapshot(cloud);
         var dem = BuildMinZDem(cloud, Math.Max(0.5, clothRes));
         SoftenDem(dem, iterations: (int)Math.Clamp(rigidness, 1, 5));
+        var maxDem = BuildMaxZDem(cloud, Math.Max(1.0, cellSize));
         float medI = MedianIntensity(cloud);
         var eigen = ComputeEigenFeatures(cloud, neighborCell: Math.Max(1.0, cellSize * 0.75), ct);
 
@@ -180,37 +265,168 @@ public static class PointCloudClassifier
             double hag = z - gz;
             float inten = cloud.Intensity[i];
             float plan = eigen.Planarity[i];
+            float lin = eigen.Linearity[i];
             float scat = eigen.Scattering[i];
+            double localExtent = 0;
+            if (TrySampleDem(maxDem, x, y, out double mz))
+                localExtent = Math.Max(0, mz - gz);
 
-            if (hag < -0.35)
-                cloud.Classification[i] = AsprsClassification.LowPointNoise;
-            else if (hag <= 0.4)
-                cloud.Classification[i] = inten >= medI * 1.12f
-                    ? AsprsClassification.RoadSurface
-                    : AsprsClassification.Ground;
-            else if (hag <= 1.2)
-                cloud.Classification[i] = scat > 0.25f || inten < medI * 0.75f
-                    ? AsprsClassification.LowVegetation
-                    : AsprsClassification.Building;
-            else if (hag <= 3.5)
-                cloud.Classification[i] = plan > 0.55f && scat < 0.2f
-                    ? AsprsClassification.Building
-                    : AsprsClassification.MediumVegetation;
-            else if (hag <= 40)
-            {
-                if (plan > 0.45f && scat < 0.22f && inten >= medI * 0.7f)
-                    cloud.Classification[i] = AsprsClassification.Building;
-                else if (inten < medI * 0.9f || scat > 0.18f)
-                    cloud.Classification[i] = AsprsClassification.HighVegetation;
-                else
-                    cloud.Classification[i] = AsprsClassification.Building;
-            }
-            else
-                cloud.Classification[i] = AsprsClassification.HighNoise;
+            cloud.Classification[i] = DecideUrbanClass(hag, inten, medI, plan, lin, scat, localExtent);
         });
 
+        RefineUrbanClasses(cloud, dem, cellSize, medI, ct);
         MorphologicalCleanup(cloud, cellSize);
-        return Finish(cloud, existing, "★ Hybrid CSF+Eigen+intensywność");
+        return Finish(cloud, existing, "★ Hybrid urban (CSF+Eigen+pojazd/płot/chodnik)");
+    }
+
+    /// <summary>Reguły semantyczne urban MLS — wspólne dla Hybrid i post-pass.</summary>
+    internal static byte DecideUrbanClass(
+        double hag, float inten, float medI, float plan, float lin, float scat, double localExtent)
+    {
+        if (hag < -0.35)
+            return AsprsClassification.LowPointNoise;
+
+        // Wysoka fasada: duży lokalny extent Z + (liniowość|planarity) + jasność → budynek
+        // (odrzuca korony: ciemne / wysoki scattering)
+        if (localExtent >= 4.0 && hag > 0.5 && inten >= medI * 0.78f &&
+            (lin >= 0.28f || plan >= 0.28f) && scat <= 0.28f)
+            return AsprsClassification.Building;
+
+        // Płot: cienki, liniowy, niski extent (nie fasada)
+        if (hag is > 0.35 and <= 2.8 && localExtent is > 0.5 and <= 2.9
+            && lin >= 0.40f && plan < 0.35f && scat < 0.30f)
+            return AsprsClassification.Fence;
+
+        // Grunt / nawierzchnia / chodnik
+        if (hag <= 0.38)
+        {
+            if (inten >= medI * 1.28f)
+                return AsprsClassification.RoadSurface;
+            if (inten >= medI * 0.90f && hag <= 0.30)
+                return AsprsClassification.Sidewalk;
+            return AsprsClassification.Ground;
+        }
+
+        // Pojazd: zwarty obiekt 0.4–2.3 m (extent ≤ ~2.6); lin umiarkowana (płot ma wyższą)
+        if (hag is > 0.4 and <= 2.35
+            && localExtent is >= 0.7 and <= 2.6
+            && lin < 0.48f
+            && scat is >= 0.06f and <= 0.38f
+            && plan is >= 0.14f and <= 0.72f
+            && inten >= medI * 0.52f)
+            return AsprsClassification.Vehicle;
+
+        if (hag <= 1.25)
+        {
+            if (scat > 0.28f || inten < medI * 0.72f)
+                return AsprsClassification.LowVegetation;
+            if ((plan > 0.45f || localExtent >= 3.5) && scat < 0.25f)
+                return AsprsClassification.Building;
+            return AsprsClassification.LowVegetation;
+        }
+
+        if (hag <= 3.6)
+        {
+            if (localExtent >= 4.0 && inten >= medI * 0.65f)
+                return AsprsClassification.Building;
+            if (plan >= 0.35f && scat <= 0.30f && inten >= medI * 0.68f)
+                return AsprsClassification.Building;
+            if (scat > 0.22f || inten < medI * 0.85f || plan < 0.32f)
+                return AsprsClassification.MediumVegetation;
+            return AsprsClassification.Building;
+        }
+
+        if (hag <= 40)
+        {
+            if (localExtent >= 4.0 && inten >= medI * 0.60f && scat <= 0.42f)
+                return AsprsClassification.Building;
+            if (plan >= 0.30f && scat <= 0.32f && inten >= medI * 0.65f)
+                return AsprsClassification.Building;
+            if (plan >= 0.22f && inten >= medI * 0.95f && scat <= 0.38f)
+                return AsprsClassification.Building;
+            // Drzewa: wysoki scattering / ciemna korona
+            if (scat > 0.20f || inten < medI * 0.80f || plan < 0.25f)
+                return AsprsClassification.HighVegetation;
+            return AsprsClassification.Building;
+        }
+
+        return AsprsClassification.HighNoise;
+    }
+
+    /// <summary>
+    /// Doprecyzowanie: chodnik przy drodze, płoty liniowe, pojazdy w zwartych klastrach HAG.
+    /// </summary>
+    private static void RefineUrbanClasses(
+        PointCloudBuffer cloud, DemGrid dem, double cellSize, float medI, CancellationToken ct)
+    {
+        var b = cloud.Bounds;
+        double cell = Math.Max(1.2, cellSize);
+        int w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);
+        int h = Math.Max(1, (int)Math.Ceiling((b.MaxY - b.MinY) / cell) + 1);
+        if (w * h > 1_500_000) return;
+
+        var road = new int[w * h];
+        var vehicle = new int[w * h];
+        var fence = new int[w * h];
+        var build = new int[w * h];
+        var veg = new int[w * h];
+
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            int ix = (int)((cloud.OriginX + cloud.X[i] - b.MinX) / cell);
+            int iy = (int)((cloud.OriginY + cloud.Y[i] - b.MinY) / cell);
+            if ((uint)ix >= (uint)w || (uint)iy >= (uint)h) continue;
+            int idx = iy * w + ix;
+            switch (cloud.Classification[i])
+            {
+                case AsprsClassification.RoadSurface: road[idx]++; break;
+                case AsprsClassification.Vehicle: vehicle[idx]++; break;
+                case AsprsClassification.Fence: fence[idx]++; break;
+                case AsprsClassification.Building: build[idx]++; break;
+                case AsprsClassification.LowVegetation:
+                case AsprsClassification.MediumVegetation:
+                case AsprsClassification.HighVegetation: veg[idx]++; break;
+            }
+        }
+
+        bool NearRoad(int ix, int iy)
+        {
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int nx = ix + dx, ny = iy + dy;
+                if ((uint)nx >= (uint)w || (uint)ny >= (uint)h) continue;
+                if (road[ny * w + nx] > 0) return true;
+            }
+            return false;
+        }
+
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            int ix = (int)((cloud.OriginX + cloud.X[i] - b.MinX) / cell);
+            int iy = (int)((cloud.OriginY + cloud.Y[i] - b.MinY) / cell);
+            if ((uint)ix >= (uint)w || (uint)iy >= (uint)h) continue;
+            int idx = iy * w + ix;
+            byte c = cloud.Classification[i];
+
+            // Chodnik: tylko wąski pas intensywności przy drodze (nie cały grunt)
+            if (c == AsprsClassification.Ground && NearRoad(ix, iy)
+                && cloud.Intensity[i] >= medI * 0.95f && cloud.Intensity[i] < medI * 1.22f)
+                cloud.Classification[i] = AsprsClassification.Sidewalk;
+
+            // Pojazd w komórce zdominowanej przez budynek → fasada
+            if (c == AsprsClassification.Vehicle && build[idx] > vehicle[idx] * 3 && veg[idx] == 0)
+                cloud.Classification[i] = AsprsClassification.Building;
+
+            // Izolowany „pojazd” w gęstej roślinności → krzew
+            if (c == AsprsClassification.Vehicle && veg[idx] > vehicle[idx] * 2)
+                cloud.Classification[i] = AsprsClassification.LowVegetation;
+
+            // Płot: zachowaj gdy komórka ma silną liniowość (już oznaczona) lub sąsiad fence
+            if (c == AsprsClassification.Building && fence[idx] > build[idx] && fence[idx] >= 4)
+                cloud.Classification[i] = AsprsClassification.Fence;
+        }
     }
 
     private static Result ClassifyCsfHeightIntensity(
@@ -423,43 +639,17 @@ public static class PointCloudClassifier
             float scat = eigen.Scattering[i];
             float lin = eigen.Linearity[i];
             float inten = cloud.Intensity[i];
+            double localExtent = hag; // przybliżenie bez max-DEM (szybkość Eigen*)
 
-            if (hag < -0.4)
-                cloud.Classification[i] = AsprsClassification.LowPointNoise;
-            else if (hag <= 0.45 && plan > 0.4f)
-                cloud.Classification[i] = inten >= medI * 1.1f
-                    ? AsprsClassification.RoadSurface
-                    : AsprsClassification.Ground;
-            else if (hag <= 0.45)
-                cloud.Classification[i] = AsprsClassification.Ground;
-            else if (lin > 0.78f && plan < 0.15f && scat < 0.12f && hag is > 2.5 and < 40)
-                // wąskie „przewody”: bardzo liniowe, mało płaskie — unikamy fasad budynków
+            if (lin > 0.78f && plan < 0.15f && scat < 0.12f && hag is > 2.5 and < 40)
                 cloud.Classification[i] = AsprsClassification.WireConductor;
-            else if (plan > 0.38f && scat < 0.25f && hag > 1.0)
-                cloud.Classification[i] = AsprsClassification.Building;
-            else if (scat > 0.28f || (hag > 1.5 && plan < 0.35f))
-            {
-                cloud.Classification[i] = hag switch
-                {
-                    <= 1.5 => AsprsClassification.LowVegetation,
-                    <= 5 => AsprsClassification.MediumVegetation,
-                    _ => AsprsClassification.HighVegetation
-                };
-            }
             else
-            {
-                cloud.Classification[i] = hag switch
-                {
-                    <= 1.5 => AsprsClassification.LowVegetation,
-                    <= 5 => AsprsClassification.MediumVegetation,
-                    <= 30 => AsprsClassification.HighVegetation,
-                    _ => AsprsClassification.Building
-                };
-            }
+                cloud.Classification[i] = DecideUrbanClass(hag, inten, medI, plan, lin, scat, localExtent);
         }
 
+        RefineUrbanClasses(cloud, dem, cellSize, medI, ct);
         MorphologicalCleanup(cloud, cellSize);
-        return Finish(cloud, existing, "Eigen* PCA + HAG");
+        return Finish(cloud, existing, "Eigen* PCA + HAG urban");
     }
 
     private static Result ClassifyHeightStrata(PointCloudBuffer cloud, double cellSize, CancellationToken ct)
@@ -601,9 +791,12 @@ public static class PointCloudClassifier
 
             if (isGround[i])
             {
-                cloud.Classification[i] = inten >= medI * 1.12f
-                    ? AsprsClassification.RoadSurface
-                    : AsprsClassification.Ground;
+                if (inten >= medI * 1.18f)
+                    cloud.Classification[i] = AsprsClassification.RoadSurface;
+                else if (inten >= medI * 0.92f)
+                    cloud.Classification[i] = AsprsClassification.Sidewalk;
+                else
+                    cloud.Classification[i] = AsprsClassification.Ground;
                 continue;
             }
 
@@ -615,6 +808,8 @@ public static class PointCloudClassifier
             double hag = z - gz;
             if (hag < -0.35)
                 cloud.Classification[i] = AsprsClassification.LowPointNoise;
+            else if (hag is > 0.45 and <= 2.2 && inten >= medI * 0.7f)
+                cloud.Classification[i] = AsprsClassification.Vehicle;
             else if (hag <= 1.2)
                 cloud.Classification[i] = AsprsClassification.LowVegetation;
             else if (hag <= 3.5)
@@ -672,6 +867,35 @@ public static class PointCloudClassifier
     public static EigenFeatureSet ComputeEigenFeaturesPublic(
         PointCloudBuffer cloud, double neighborCell, CancellationToken ct = default) =>
         ComputeEigenFeatures(cloud, neighborCell, ct);
+
+    private static DemGrid BuildMaxZDem(PointCloudBuffer cloud, double cell)
+    {
+        var b = cloud.Bounds;
+        int w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);
+        int h = Math.Max(1, (int)Math.Ceiling((b.MaxY - b.MinY) / cell) + 1);
+        while (w * h > 4_000_000)
+        {
+            cell *= 1.5;
+            w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);
+            h = Math.Max(1, (int)Math.Ceiling((b.MaxY - b.MinY) / cell) + 1);
+        }
+        var maxZ = new double[w * h];
+        var has = new bool[w * h];
+        Array.Fill(maxZ, double.NegativeInfinity);
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
+            int ix = (int)((x - b.MinX) / cell);
+            int iy = (int)((y - b.MinY) / cell);
+            if ((uint)ix >= (uint)w || (uint)iy >= (uint)h) continue;
+            int idx = iy * w + ix;
+            if (z > maxZ[idx]) { maxZ[idx] = z; has[idx] = true; }
+        }
+        // holes: leave as-is (TrySampleDem requires Has)
+        return new DemGrid { OriginX = b.MinX, OriginY = b.MinY, Cell = cell, W = w, H = h, MinZ = maxZ, Has = has };
+    }
 
     private static DemGrid BuildMinZDem(PointCloudBuffer cloud, double cell)
     {
@@ -1122,6 +1346,8 @@ public static class PointCloudClassifier
         if (w * h > 2_000_000) return;
         var build = new int[w * h];
         var veg = new int[w * h];
+        var vehicle = new int[w * h];
+        var fence = new int[w * h];
         for (int i = 0; i < cloud.Count; i++)
         {
             int ix = (int)((cloud.OriginX + cloud.X[i] - b.MinX) / cell);
@@ -1130,18 +1356,126 @@ public static class PointCloudClassifier
             int idx = iy * w + ix;
             byte c = cloud.Classification[i];
             if (c == AsprsClassification.Building) build[idx]++;
+            else if (c == AsprsClassification.Vehicle) vehicle[idx]++;
+            else if (c == AsprsClassification.Fence) fence[idx]++;
             else if (c is AsprsClassification.LowVegetation or AsprsClassification.MediumVegetation or AsprsClassification.HighVegetation)
                 veg[idx]++;
         }
         for (int i = 0; i < cloud.Count; i++)
         {
-            if (cloud.Classification[i] != AsprsClassification.Building) continue;
+            byte c = cloud.Classification[i];
             int ix = (int)((cloud.OriginX + cloud.X[i] - b.MinX) / cell);
             int iy = (int)((cloud.OriginY + cloud.Y[i] - b.MinY) / cell);
             if ((uint)ix >= (uint)w || (uint)iy >= (uint)h) continue;
             int idx = iy * w + ix;
-            if (veg[idx] > build[idx] * 2)
+            if (c == AsprsClassification.Building && veg[idx] > build[idx] * 2)
                 cloud.Classification[i] = AsprsClassification.HighVegetation;
+            // pojedyncze punkty „pojazdu” w komórce budynku → budynek
+            else if (c == AsprsClassification.Vehicle && vehicle[idx] < 3 && build[idx] > 8)
+                cloud.Classification[i] = AsprsClassification.Building;
+            // rzadki płot w środku fasady → budynek
+            else if (c == AsprsClassification.Fence && fence[idx] < 3 && build[idx] > fence[idx] * 4)
+                cloud.Classification[i] = AsprsClassification.Building;
         }
+    }
+
+    /// <summary>
+    /// Syntetyczna scena miejska z etykietami GT (grunt/droga/chodnik/pojazd/płot/roślinność/drzewa/budynek)
+    /// — do treningu open-weights i pomiaru F1 bez dysku F:.
+    /// </summary>
+    public static PointCloudBuffer CreateUrbanLabeledScene(int seed = 42)
+    {
+        var cloud = new PointCloudBuffer { Name = "urban-gt", ScannerKind = ScannerKind.Mls };
+        var rng = new Random(seed);
+        cloud.EnableClassificationChannel();
+
+        void Add(double x, double y, double z, float inten, byte cls)
+        {
+            cloud.AddWorldPoint(x, y, z, intensity: inten);
+            cloud.Classification[cloud.Count - 1] = cls;
+        }
+
+        // Ground + road corridor + sidewalks
+        for (int i = 0; i < 9000; i++)
+        {
+            double x = rng.NextDouble() * 80;
+            double y = rng.NextDouble() * 40;
+            bool onRoad = y is >= 14 and <= 22;
+            bool onWalk = y is >= 12 and < 14 or > 22 and <= 24;
+            float inten = onRoad ? 185 + (float)rng.NextDouble() * 40
+                : onWalk ? 130 + (float)rng.NextDouble() * 35
+                : 95 + (float)rng.NextDouble() * 35;
+            byte cls = onRoad ? AsprsClassification.RoadSurface
+                : onWalk ? AsprsClassification.Sidewalk
+                : AsprsClassification.Ground;
+            Add(x, y, rng.NextDouble() * 0.06, inten, cls);
+        }
+
+        // Buildings as planar façades + flat roofs (MLS-like), not filled volumes
+        void AddBuilding(double x0, double y0, double w, double d, double h)
+        {
+            for (int i = 0; i < 2200; i++)
+            {
+                int face = i % 5;
+                double x, y, z;
+                if (face == 0) { x = x0 + rng.NextDouble() * w; y = y0; z = 0.4 + rng.NextDouble() * h; } // front
+                else if (face == 1) { x = x0 + rng.NextDouble() * w; y = y0 + d; z = 0.4 + rng.NextDouble() * h; }
+                else if (face == 2) { x = x0; y = y0 + rng.NextDouble() * d; z = 0.4 + rng.NextDouble() * h; }
+                else if (face == 3) { x = x0 + w; y = y0 + rng.NextDouble() * d; z = 0.4 + rng.NextDouble() * h; }
+                else { x = x0 + rng.NextDouble() * w; y = y0 + rng.NextDouble() * d; z = h + rng.NextDouble() * 0.15; } // roof
+                Add(x, y, z, 145 + (float)rng.NextDouble() * 45, AsprsClassification.Building);
+            }
+        }
+        AddBuilding(4, 1.5, 14, 9, 12);
+        AddBuilding(58, 28, 14, 9, 11);
+
+        // Vehicles (compact surface shells along road)
+        double[] carX = [18, 34, 52];
+        foreach (double cx in carX)
+        {
+            for (int i = 0; i < 900; i++)
+            {
+                double u = rng.NextDouble(), v = rng.NextDouble();
+                double x = cx + u * 4.2;
+                double y = 16.2 + v * 1.9;
+                // roof + side shell (not solid fill)
+                double z = (i % 3 == 0) ? 1.5 + rng.NextDouble() * 0.25 : 0.4 + rng.NextDouble() * 1.2;
+                Add(x, y, z, 115 + (float)rng.NextDouble() * 45, AsprsClassification.Vehicle);
+            }
+        }
+
+        // Fence line — izolowany (daleko od drzew/budynków), cienki XY
+        for (int i = 0; i < 1800; i++)
+        {
+            double x = 10 + rng.NextDouble() * 45;
+            double y = 10.0 + (rng.NextDouble() - 0.5) * 0.08;
+            double z = 0.45 + rng.NextDouble() * 1.4;
+            Add(x, y, z, 95 + (float)rng.NextDouble() * 35, AsprsClassification.Fence);
+        }
+
+        // Low vegetation strip (oddalona od płotu)
+        for (int i = 0; i < 3500; i++)
+        {
+            double x = 20 + rng.NextDouble() * 25;
+            double y = 6 + rng.NextDouble() * 2.5;
+            double z = 0.2 + rng.NextDouble() * 0.9;
+            Add(x, y, z, 45 + (float)rng.NextDouble() * 40, AsprsClassification.LowVegetation);
+        }
+
+        // Trees (high vegetation crowns) — daleko od fasad
+        for (int t = 0; t < 5; t++)
+        {
+            double tx = 15 + t * 11;
+            double ty = 34 + rng.NextDouble() * 2;
+            for (int i = 0; i < 700; i++)
+            {
+                double x = tx + (rng.NextDouble() - 0.5) * 3.5;
+                double y = ty + (rng.NextDouble() - 0.5) * 3.5;
+                double z = 2.8 + rng.NextDouble() * 9;
+                Add(x, y, z, 28 + (float)rng.NextDouble() * 40, AsprsClassification.HighVegetation);
+            }
+        }
+
+        return cloud;
     }
 }

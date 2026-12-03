@@ -25,8 +25,8 @@ public static class ClassificationMethodCatalog
             ShortLabel = "Hybrid★",
             DisplayName = "★ GeoAPP Hybrid (zalecane)",
             Description =
-                "Najlepszy domyślny: CSF-lite grunt + cechy własne (planarity/scattering) nad gruntem + intensywność + morfologia. " +
-                "Łączy filtr sukna z geometrią sąsiedztwa — lepsze rozróżnienie budynków i roślinności."
+                "Najlepszy domyślny: CSF-lite grunt + PCA (planarity/linearity/scattering) + intensywność + morfologia urban. " +
+                "Klasy: grunt, nawierzchnia, chodnik, pojazd, płot, roślinność, drzewa, budynek — metryki F1 w smoke."
         },
         new ClassificationMethodOption
         {
@@ -74,8 +74,8 @@ public static class ClassificationMethodCatalog
             ShortLabel = "Eigen*",
             DisplayName = "Eigen* (PCA geometry)",
             Description =
-                "Cechy geometryczne z wartości własnych kowariancji w sąsiedztwie (planarity / scattering). " +
-                "Inspiracja Weinmann/Hackel + HAG. *nie port 1:1."
+                "Cechy geometryczne z wartości własnych kowariancji w sąsiedztwie (planarity / linearity / scattering). " +
+                "Urban: pojazd / płot / chodnik / drzewa + HAG. Inspiracja Weinmann/Hackel. *nie port 1:1."
         },
         new ClassificationMethodOption
         {

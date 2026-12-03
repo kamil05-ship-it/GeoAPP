@@ -1,3 +1,10 @@
+Nowości w wersji 0.7.91:
+• Klasyfikacja urban F1: Hybrid★/Eigen* — grunt, chodnik, pojazd, płot, roślinność, drzewa, budynek (+ ASPRS Sidewalk/Fence w palecie)
+• EvaluateAgainstLabels + scena syntetyczna; open-weights `geoapp-mls-urban-v2`; FDriveSmoke `--urban-cls-f1`
+• Georef: mean/max residua + quality note + raport transform; udokumentowane luki CRS/EPSG i GPS→GCP
+• UI Skanery: podpisy urban F1 / Georef residua; izolacja od torów CRS / modelowanie / rejestracja
+• Wersja 0.7.91 (uniknięcie kolizji z #145=0.7.89 / #146=0.7.90)
+
 Nowości w wersji 0.7.90:
 • Obliczenia: autowykrycie CRS / strefy PL-2000 (PUWG) z X/Y; ostrzeżenie przy złej strefie + „Zastosuj sugerowaną strefę”
 • UI: zmiana strefy/układu z przeliczeniem X/Y (istniejący dialog CRS dopracowany) + przeliczanie wysokości H (EVRF2007 ↔ KRON86 ↔ elipsoidalna)

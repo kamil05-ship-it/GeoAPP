@@ -539,9 +539,9 @@ public static class RemoteClassificationModelService
 
     private static string EmbeddedCatalogJson() => """
     {
-      "catalogVersion": "2.0",
-      "updatedUtc": "2026-11-30T00:00:00Z",
-      "notes": "GeoAPP + publiczne huby OSS (Hugging Face). Native .geoapp-cls.json + ONNX/torch z bridge (nie port 1:1).",
+      "catalogVersion": "2.1",
+      "updatedUtc": "2026-12-03T21:45:00Z",
+      "notes": "GeoAPP + publiczne huby OSS (Hugging Face). Native .geoapp-cls.json + ONNX/torch z bridge (nie port 1:1). Urban v2: F1 semantic.",
       "models": [
         {
           "id": "geoapp-als-hag-v1",
@@ -552,8 +552,8 @@ public static class RemoteClassificationModelService
           "hub": "geoapp",
           "adapter": "native-geoapp-cls",
           "downloadUrl": "https://raw.githubusercontent.com/kamil05-ship-it/GeoAPP/main/models/classification/geoapp-als-hag-v1.geoapp-cls.json",
-          "sha256": "42697f35b694be5c18e802e43d0c34646b34022a4a3537d53d8cf1570fd800ca",
-          "sizeBytes": 6360,
+          "sha256": "566eafafa920ae8180f8121f6b794ac8a6ed0db85871e2883715ea9f79985999",
+          "sizeBytes": 371444,
           "format": "geoapp-cls-json",
           "fileName": "geoapp-als-hag-v1.geoapp-cls.json",
           "version": "1",
@@ -568,12 +568,28 @@ public static class RemoteClassificationModelService
           "hub": "geoapp",
           "adapter": "native-geoapp-cls",
           "downloadUrl": "https://raw.githubusercontent.com/kamil05-ship-it/GeoAPP/main/models/classification/geoapp-mls-urban-v1.geoapp-cls.json",
-          "sha256": "7e63a06d9e9557d05e57d5b2c68b4fc7334d7a93b557c8fcbedff9d13508def8",
-          "sizeBytes": 6432,
+          "sha256": "7d1ef40846790040c8939d72eb36ce4d849731865027f9fc04735b2bd7fa7018",
+          "sizeBytes": 594241,
           "format": "geoapp-cls-json",
           "fileName": "geoapp-mls-urban-v1.geoapp-cls.json",
           "version": "1",
           "tags": ["mls", "urban", "native"]
+        },
+        {
+          "id": "geoapp-mls-urban-v2",
+          "name": "GeoAPP MLS Urban v2 (semantic F1)",
+          "description": "Native GeoAPP: MLS urban F1 — grunt/chodnik/pojazd/płot/roślinność/drzewa/budynek.",
+          "license": "MIT",
+          "source": "GeoAPP synthetic MLS urban semantic open weights",
+          "hub": "geoapp",
+          "adapter": "native-geoapp-cls",
+          "downloadUrl": "https://raw.githubusercontent.com/kamil05-ship-it/GeoAPP/main/models/classification/geoapp-mls-urban-v2.geoapp-cls.json",
+          "sha256": "c00a04c4fae36c15f26a95d39a5a8b4f5df5549b00bc59be2db19bad392c6ea3",
+          "sizeBytes": 1232936,
+          "format": "geoapp-cls-json",
+          "fileName": "geoapp-mls-urban-v2.geoapp-cls.json",
+          "version": "2",
+          "tags": ["mls", "urban", "vehicle", "fence", "sidewalk", "tree", "f1", "native"]
         },
         {
           "id": "geoapp-tls-scene-v1",
@@ -584,8 +600,8 @@ public static class RemoteClassificationModelService
           "hub": "geoapp",
           "adapter": "native-geoapp-cls",
           "downloadUrl": "https://raw.githubusercontent.com/kamil05-ship-it/GeoAPP/main/models/classification/geoapp-tls-scene-v1.geoapp-cls.json",
-          "sha256": "0baf2761267c848018a86992330e5a2d2c74a8a6403e77db916f639eed1790f4",
-          "sizeBytes": 6372,
+          "sha256": "c8da9d1ed2547e8e0df2407263c7de092d7e8f9d2d96e5f9c60e9ffde26abb85",
+          "sizeBytes": 399358,
           "format": "geoapp-cls-json",
           "fileName": "geoapp-tls-scene-v1.geoapp-cls.json",
           "version": "1",

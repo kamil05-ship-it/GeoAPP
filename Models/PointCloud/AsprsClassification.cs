@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace GeoAPP.Models.PointCloud;
 
-/// <summary>ASPRS LAS classification codes (common subset) + TerraScan-friendly aliases.</summary>
+/// <summary>ASPRS LAS classification codes (common subset) + TerraScan / GeoAPP urban aliases.</summary>
 public static class AsprsClassification
 {
     public const byte Created = 0;
@@ -11,18 +11,24 @@ public static class AsprsClassification
     public const byte LowVegetation = 3;
     public const byte MediumVegetation = 4;
     public const byte HighVegetation = 5;
+    /// <summary>Alias semantyczny: drzewa ≈ wysoka roślinność (ASPRS 5).</summary>
+    public const byte Tree = HighVegetation;
     public const byte Building = 6;
     public const byte LowPointNoise = 7;
     public const byte Water = 9;
     public const byte Rail = 10;
     public const byte RoadSurface = 11;
-    public const byte WireGuard = 13;
+    /// <summary>ASPRS Wire-Guard; GeoAPP: płot / ogrodzenie (liniowe, pionowe).</summary>
+    public const byte Fence = 13;
+    public const byte WireGuard = Fence;
     public const byte WireConductor = 14;
     public const byte TransmissionTower = 15;
     public const byte Bridge = 17;
     public const byte HighNoise = 18;
     /// <summary>TerraScan / GeoAPP MLS: pojazdy (często klasa 19 w CAR_* LAZ).</summary>
     public const byte Vehicle = 19;
+    /// <summary>GeoAPP user (64+): chodnik — obok RoadSurface(11).</summary>
+    public const byte Sidewalk = 64;
 
     public static readonly IReadOnlyList<ClassificationPaletteItem> Palette =
     [
@@ -30,14 +36,22 @@ public static class AsprsClassification
         new(Ground, "Grunt", 160, 110, 60),
         new(LowVegetation, "Niska roślinność", 90, 180, 70),
         new(MediumVegetation, "Średnia roślinność", 40, 140, 40),
-        new(HighVegetation, "Wysoka roślinność", 20, 100, 20),
+        new(HighVegetation, "Drzewa / wysoka roślinność", 20, 100, 20),
         new(Building, "Budynek", 220, 60, 60),
         new(LowPointNoise, "Szum niski", 255, 0, 255),
         new(Water, "Woda", 40, 120, 220),
         new(RoadSurface, "Nawierzchnia", 80, 80, 80),
+        new(Sidewalk, "Chodnik", 140, 140, 150),
+        new(Fence, "Płot / ogrodzenie", 200, 200, 40),
         new(Bridge, "Most", 200, 160, 40),
         new(HighNoise, "Szum wysoki", 255, 120, 0),
         new(Vehicle, "Pojazd", 30, 200, 220),
+    ];
+
+    /// <summary>Klasy docelowe urban MLS (metryki F1).</summary>
+    public static readonly IReadOnlyList<byte> UrbanTargetClasses =
+    [
+        Ground, Vehicle, LowVegetation, HighVegetation, Building, Sidewalk, Fence
     ];
 
     public static (byte R, byte G, byte B) ColorFor(byte code)

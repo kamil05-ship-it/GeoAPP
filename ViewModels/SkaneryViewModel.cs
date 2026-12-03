@@ -668,12 +668,13 @@ public partial class SkaneryViewModel : ViewModelBase
                 .ConfigureAwait(true);
             _processedCloud = result.GeoreferencedCloud;
             ShowProcessed = true;
-            GeorefSummary = result.Summary;
+            GeorefSummary = result.Summary + " · " + result.QualityNote;
             PipelineSummary = result.Summary;
             SetTrajectory(result.Trajectory);
             await BuildOctreeAndShowAsync(result.GeoreferencedCloud, ct).ConfigureAwait(true);
             foreach (var line in result.LogLines)
                 AppendLog(line);
+            AppendLog(result.CrsGapNote);
             StatusText = result.Summary;
         }
         catch (OperationCanceledException)
@@ -715,9 +716,10 @@ public partial class SkaneryViewModel : ViewModelBase
                 .ConfigureAwait(true);
             _processedCloud = result.GeoreferencedCloud;
             ShowProcessed = true;
-            GeorefSummary = result.Summary;
+            GeorefSummary = result.Summary + " · " + result.QualityNote;
             PipelineSummary = result.Summary;
             await BuildOctreeAndShowAsync(result.GeoreferencedCloud, ct).ConfigureAwait(true);
+            AppendLog(result.CrsGapNote);
             StatusText = result.Summary;
         }
         catch (OperationCanceledException)
@@ -999,11 +1001,14 @@ public partial class SkaneryViewModel : ViewModelBase
             var result = await Task.Run(() =>
                 PointCloudClassifier.Classify(cloud, methodId, model, progress: progress), _processCts?.Token ?? default)
                 .ConfigureAwait(true);
-            ClassificationSummary = result.Summary;
+            string urbanHint = methodId is ClassificationMethodId.GeoAppHybrid or ClassificationMethodId.EigenGeometric
+                ? " · urban: grunt/chodnik/pojazd/płot/roślinność/drzewa/budynek"
+                : "";
+            ClassificationSummary = result.Summary + urbanHint;
             ColorMode = PointCloudColorMode.Classification;
             ApplyRenderSettings();
             RequestViewportRefresh?.Invoke();
-            StatusText = result.Summary;
+            StatusText = ClassificationSummary;
         }
         catch (Exception ex)
         {

@@ -801,6 +801,72 @@ if (args.Any(a => a.Equals("--project-scan", StringComparison.OrdinalIgnoreCase)
     return 0;
 }
 
+// Urban multi-class F1 (ground/cars/veg/trees/buildings/sidewalks/fences) + georef residual report
+if (args.Any(a => a.Equals("--urban-cls-f1", StringComparison.OrdinalIgnoreCase)))
+{
+    Log($"GeoAPP urban classification F1 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    var urbanGt = PointCloudClassifier.CreateUrbanLabeledScene(seed: 42);
+    var urbanHist = PointCloudClassifier.CountClasses(urbanGt);
+    Log($"GT pkt={urbanGt.Count:N0}");
+    foreach (var kv in urbanHist.OrderByDescending(k => k.Value))
+        Log($"  {kv.Key} {AsprsClassification.NameFor(kv.Key)}: {kv.Value:N0}");
+
+    byte[] gt = (byte[])urbanGt.Classification.Clone();
+    urbanGt.FillClassification(AsprsClassification.Unclassified);
+
+    var hybrid = PointCloudClassifier.Classify(urbanGt, ClassificationMethodId.GeoAppHybrid);
+    Log("Hybrid: " + hybrid.Summary);
+    var evalH = PointCloudClassifier.EvaluateAgainstLabels(urbanGt, gt, AsprsClassification.UrbanTargetClasses);
+    Log("Hybrid F1: " + evalH.Summary);
+    foreach (byte c in AsprsClassification.UrbanTargetClasses)
+        Log($"  F1 {AsprsClassification.NameFor(c)}={evalH.F1.GetValueOrDefault(c):P1}");
+
+    // RF model on a fresh labeled copy
+    var trainCloud = PointCloudClassifier.CreateUrbanLabeledScene(seed: 42);
+    var urbanTrain = ClassificationModelTrainer.TrainFromLabeledCloud(trainCloud, new ClassificationTrainOptions
+    {
+        ModelName = "urban-semantic-v1",
+        TreeCount = 48,
+        MaxSamples = 40_000,
+        MaxDepth = 8,
+        UseGeometricFeatures = true,
+        StratifyByClass = true,
+        SkipUnlabeled = true,
+        Seed = 7
+    });
+    Log("Train: " + urbanTrain.Summary);
+    var testCloud = PointCloudClassifier.CreateUrbanLabeledScene(seed: 99);
+    byte[] gt2 = (byte[])testCloud.Classification.Clone();
+    testCloud.FillClassification(AsprsClassification.Unclassified);
+    PointCloudClassifier.Classify(testCloud, ClassificationMethodId.TrainedModel, urbanTrain.Model);
+    var evalM = PointCloudClassifier.EvaluateAgainstLabels(testCloud, gt2, AsprsClassification.UrbanTargetClasses);
+    Log("Model F1: " + evalM.Summary);
+
+    double macroH = AsprsClassification.UrbanTargetClasses.Average(c => evalH.F1.GetValueOrDefault(c));
+    double macroM = AsprsClassification.UrbanTargetClasses.Average(c => evalM.F1.GetValueOrDefault(c));
+    Log($"macroF1 hybrid={macroH:P1} model={macroM:P1}");
+    if (macroH < 0.35 && macroM < 0.45)
+        throw new Exception($"Urban F1 too low: hybrid={macroH:F3} model={macroM:F3}");
+
+    // Georef exists + residual report (no CRS tag — documented gap)
+    var (local, gcps, _) = PointCloudGeoreferencer.CreateSyntheticGeorefDemo(ScannerKind.Mls, 12_000);
+    var geo = PointCloudGeoreferencer.Apply(local, gcps, ScannerKind.Mls);
+    Log(geo.Summary);
+    Log(geo.QualityNote);
+    Log(geo.CrsGapNote);
+    if (!geo.ResidualsOk && geo.Transform.Rmse > 0.5)
+        throw new Exception("Georef RMSE unexpectedly high: " + geo.Transform.Rmse);
+    string urbanGeorefReport = Path.Combine(Path.GetTempPath(), "geoapp_georef_urban_smoke.txt");
+    await PointCloudGeoreferencer.SaveTransformReportAsync(geo, urbanGeorefReport);
+    Log("georef_report=" + urbanGeorefReport);
+
+    string urbanModelPath = Path.Combine(Path.GetTempPath(), "urban-semantic-v1.geoapp-cls.json");
+    await urbanTrain.Model.SaveAsync(urbanModelPath);
+    Log("model=" + urbanModelPath);
+    Log("URBAN_CLS_F1_OK");
+    return 0;
+}
+
 // Synthetic multi-algorithm classification (no F: drive needed)
 if (args.Any(a => a.Equals("--synthetic-cls", StringComparison.OrdinalIgnoreCase)))
 {
