@@ -72,6 +72,36 @@ public partial class RysowanieViewModel
 
     public bool GmlSchemaUpdateAvailable { get; private set; }
 
+    private bool _gmlDiffKeepLocalOnConflict = true;
+    /// <summary>
+    /// Przy imporcie GML różnicowym: true = zachowaj lokalne edycje przy konflikcie; false = zastąp z pliku.
+    /// </summary>
+    public bool GmlDiffKeepLocalOnConflict
+    {
+        get => _gmlDiffKeepLocalOnConflict;
+        set
+        {
+            if (!SetProperty(ref _gmlDiffKeepLocalOnConflict, value)) return;
+            OnPropertyChanged(nameof(GmlDiffStatusSummary));
+        }
+    }
+
+    public string GmlDiffStatusSummary
+    {
+        get
+        {
+            int inserts = Document.Entities.Count(e =>
+                GmlChangeTracking.GetOperation(e) == GmlChangeOperation.Insert);
+            int updates = Document.Entities.Count(e =>
+                GmlChangeTracking.GetOperation(e) == GmlChangeOperation.Update);
+            int deletes = Document.DeletedGmlEntities.Count;
+            string baseline = string.IsNullOrWhiteSpace(Document.GmlDiffBaselineUtc)
+                ? "brak bazy"
+                : Document.GmlDiffBaselineUtc!;
+            return $"GML różnicowy: +{inserts} / ~{updates} / −{deletes} (baza: {baseline})";
+        }
+    }
+
     public IReadOnlyList<GmlDatabaseKind> DatabaseFilterOptions { get; } =
     [
         GmlDatabaseKind.Bdot,
@@ -144,8 +174,10 @@ public partial class RysowanieViewModel
         EnsureLayersForImport(layers, entities);
         RemapEntityLayers(entities);
         AssignGmlLayers(entities, parcels, detected);
+        DrawingGmlDifferentialExchange.MarkImportedAsBaseline(Document, entities);
         Document.Entities.AddRange(entities);
         Document.Parcels.AddRange(parcels);
+        RefreshGmlDiffStatus();
         StatusMessage =
             $"Import GML ({detected}): {entities.Count} obiektów, {parcels.Count} działek → warstwy {string.Join(", ", layers)}.";
         FitToContent();
@@ -156,6 +188,73 @@ public partial class RysowanieViewModel
         DrawingGmlExchange.Export(path, Document, onlyDatabase);
         string scope = onlyDatabase is null ? "wszystkie bazy" : onlyDatabase.Value.ToString();
         StatusMessage = $"Eksport GML ({scope}): {path}";
+    }
+
+    /// <summary>
+    /// Import GML różnicowy — scala nowy plik z ODGiK z mapą (nowe / zmienione / usunięte / konflikty).
+    /// </summary>
+    public void ImportGmlDifferential(string path)
+    {
+        List<DrawingLayerMapping>? mappings = ImportMappings.Count > 0 ? ImportMappings.ToList() : null;
+        var policy = GmlDiffKeepLocalOnConflict
+            ? DrawingGmlDifferentialExchange.ConflictPolicy.KeepLocal
+            : DrawingGmlDifferentialExchange.ConflictPolicy.ReplaceWithIncoming;
+
+        PushUndo();
+        EnsureGmlLayersPresent();
+
+        (List<DrawingEntity> incoming, List<DrawingParcel> parcels, List<string> layers, GmlDatabaseKind detected) =
+            DrawingGmlExchange.Import(path, mappings);
+        EnsureLayersForImport(layers, incoming);
+        RemapEntityLayers(incoming);
+        AssignGmlLayers(incoming, parcels, detected);
+
+        DrawingGmlDifferentialExchange.DiffImportResult result =
+            DrawingGmlDifferentialExchange.ImportParsedInto(
+                Document, incoming, parcels, layers, detected, policy);
+
+        RefreshGmlDiffStatus();
+        StatusMessage = result.Summary;
+        FitToContent();
+        RequestMapInvalidate();
+    }
+
+    /// <summary>Eksport GML różnicowy — tylko obiekty I/U/D od bazy / daty modyfikacji.</summary>
+    public void ExportGmlDifferential(string path, GmlDatabaseKind? onlyDatabase = null)
+    {
+        DrawingGmlDifferentialExchange.DiffExportResult result =
+            DrawingGmlDifferentialExchange.Export(path, Document, onlyDatabase);
+        string scope = onlyDatabase is null ? "wszystkie bazy" : onlyDatabase.Value.ToString();
+        StatusMessage =
+            $"Eksport GML różnicowy ({scope}): I={result.Inserted}, U={result.Updated}, D={result.Deleted} → {path}";
+        RefreshGmlDiffStatus();
+    }
+
+    /// <summary>Ustawia bieżący stan mapy jako bazę dla kolejnego eksportu różnicowego.</summary>
+    public void ResetGmlDiffBaseline()
+    {
+        PushUndo();
+        foreach (DrawingEntity e in Document.Entities)
+        {
+            if (GmlChangeTracking.IsRegulatoryEntity(e, Document))
+                GmlChangeTracking.MarkUnchanged(e);
+        }
+
+        Document.DeletedGmlEntities.Clear();
+        Document.GmlDiffBaselineUtc = GmlChangeTracking.FormatUtc(DateTime.UtcNow);
+        RefreshGmlDiffStatus();
+        StatusMessage = "Ustawiono bazę GML różnicowego (bez lokalnych I/U/D).";
+    }
+
+    internal void RefreshGmlDiffStatus() => OnPropertyChanged(nameof(GmlDiffStatusSummary));
+
+    /// <summary>Oznacza edycję geometrii/atrybutów obiektu bazy jako Update (lub zostawia Insert).</summary>
+    internal void MarkGmlEntityEdited(DrawingEntity entity)
+    {
+        if (!GmlChangeTracking.IsRegulatoryEntity(entity, Document))
+            return;
+        GmlChangeTracking.MarkUpdate(entity);
+        RefreshGmlDiffStatus();
     }
 
     public void AddCustomSketchLayer(string? name = null)
@@ -249,6 +348,8 @@ public partial class RysowanieViewModel
             entity.ObjectCode = PendingObjectCode.Trim();
             entity.Attributes["kodObiektu"] = entity.ObjectCode;
             entity.Attributes["baza"] = (layer?.GmlDatabase ?? ObjectDatabaseFilter).ToString();
+            GmlChangeTracking.MarkInsert(entity);
+            RefreshGmlDiffStatus();
             return;
         }
 
@@ -257,8 +358,11 @@ public partial class RysowanieViewModel
         entity.ObjectCode = def.Code;
         foreach ((string k, string v) in def.DefaultAttributes)
             entity.Attributes[k] = v;
-        entity.Attributes["lokalnyId"] = Guid.NewGuid().ToString();
-        entity.Attributes["poczatekWersjiObiektu"] = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss");
+        entity.Attributes["gmlElement"] = def.GmlElementName;
+        if (!string.IsNullOrWhiteSpace(def.NamespaceUri))
+            entity.Attributes["gmlNamespace"] = def.NamespaceUri;
+        entity.Attributes["baza"] = def.Database.ToString();
+        GmlChangeTracking.MarkInsert(entity);
 
         if (layer is null || layer.GmlDatabase != def.Database)
         {
@@ -266,5 +370,7 @@ public partial class RysowanieViewModel
             if (target is not null)
                 entity.LayerId = target.Id;
         }
+
+        RefreshGmlDiffStatus();
     }
 }

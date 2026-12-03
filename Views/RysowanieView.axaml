@@ -219,6 +219,20 @@
                                         <TextBlock Text="Eksport" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="ImportGmlDiff_Click"
+                                        ToolTip.Tip="Import GML różnicowy (scala nowe / zmienione / usunięte z ODGiK)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="ΔGML↓" FontSize="13" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="Różn.↓" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="ExportGmlDiff_Click"
+                                        ToolTip.Tip="Eksport GML różnicowy (tylko I/U/D od bazy)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="ΔGML↑" FontSize="13" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="Różn.↑" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                             <TextBlock Grid.Row="1" Text="Wymiana" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
@@ -411,6 +425,14 @@
                         <TextBlock Text="GML / baza obiektów" FontWeight="Bold" Foreground="White"/>
                         <TextBlock Text="{Binding GmlSchemaStatus}" TextWrapping="Wrap" FontSize="11" Foreground="#90A4AE"/>
                         <Button Content="Sprawdź schematy GUGiK" Click="CheckGmlSchema_Click"/>
+                        <TextBlock Text="GML różnicowe" FontWeight="SemiBold" Foreground="#A5D6A7" Margin="0,4,0,0"/>
+                        <TextBlock Text="{Binding GmlDiffStatusSummary}" TextWrapping="Wrap" FontSize="11" Foreground="#90A4AE"/>
+                        <CheckBox Content="Konflikt: zachowaj lokalne edycje"
+                                  IsChecked="{Binding GmlDiffKeepLocalOnConflict}"
+                                  ToolTip.Tip="Przy imporcie różnicowym: zaznaczone = nie nadpisuj obiektów zmienionych lokalnie"/>
+                        <Button Content="Ustaw bazę różnicową (teraz)"
+                                Click="ResetGmlDiffBaseline_Click"
+                                ToolTip.Tip="Oznacza bieżące obiekty jako bez zmian i czyści listę usunięć D"/>
                         <CheckBox Content="Rysuj jako obiekt bazy (kody rozporządzenia)"
                                   IsChecked="{Binding DrawAsGmlObject}"/>
                         <TextBlock Text="Baza" Foreground="Gray" FontSize="11"/>

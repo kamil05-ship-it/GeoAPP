@@ -212,7 +212,8 @@ public static class DrawingGmlExchange
         feature.Add(new XElement(ns + "lokalnyId", lokalny));
 
         foreach ((string key, string value) in entity.Attributes
-                     .Where(kv => kv.Key is not ("sourceLayer" or "gmlElement" or "gmlNamespace" or "lokalnyId")
+                     .Where(kv => kv.Key is not ("sourceLayer" or "gmlElement" or "gmlNamespace" or "lokalnyId"
+                                      or "gmlZmiana" or "gmlLocalDirty" or "freeGeometry" or "symbolCode" or "glyph")
                                   && !string.IsNullOrWhiteSpace(kv.Value)))
         {
             if (key.Equals("kodObiektu", StringComparison.OrdinalIgnoreCase) ||

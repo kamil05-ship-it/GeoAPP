@@ -94,6 +94,7 @@ public static class DrawingDocumentStore
         doc.Raster ??= new DrawingRasterUnderlay();
         doc.Entities ??= [];
         doc.Parcels ??= [];
+        doc.DeletedGmlEntities ??= [];
     }
 
     private static void EnsureGmlLayer(

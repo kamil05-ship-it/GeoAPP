@@ -54,6 +54,21 @@ public enum GmlDatabaseKind
     Dzialki = 5
 }
 
+/// <summary>
+/// Operacja w GML różnicowym (cykl życia GUGiK: I = nowy, U = zmiana wersji, D = archiwizacja).
+/// </summary>
+public enum GmlChangeOperation
+{
+    /// <summary>Obiekt bazowy bez lokalnej zmiany (nie trafia do eksportu różnicowego).</summary>
+    Unchanged = 0,
+    /// <summary>Insert — startObiekt / startWersjaObiekt.</summary>
+    Insert = 1,
+    /// <summary>Update — nowa wersja (startWersjaObiekt).</summary>
+    Update = 2,
+    /// <summary>Delete — koniecObiekt / koniecWersjaObiekt.</summary>
+    Delete = 3
+}
+
 [Flags]
 public enum SnapModeFlags
 {

@@ -19,6 +19,12 @@ public sealed class DrawingDocument
     public List<DrawingLayer> Layers { get; set; } = [];
     public List<DrawingEntity> Entities { get; set; } = [];
     public List<DrawingParcel> Parcels { get; set; } = [];
+    /// <summary>
+    /// Obiekty GML usunięte lokalnie (operacja D) — ukryte na mapie, eksportowane w GML różnicowym.
+    /// </summary>
+    public List<DrawingEntity> DeletedGmlEntities { get; set; } = [];
+    /// <summary>Znacznik czasu bazowego dla eksportu różnicowego („od daty modyfikacji”).</summary>
+    public string? GmlDiffBaselineUtc { get; set; }
     public double? SavedCenterX { get; set; }
     public double? SavedCenterY { get; set; }
     public double? SavedMetersPerPixel { get; set; }
@@ -153,6 +159,8 @@ public sealed class DrawingDocument
         Layers = Layers.Select(l => l.Clone()).ToList(),
         Entities = Entities.Select(e => e.Clone()).ToList(),
         Parcels = Parcels.Select(p => p.Clone()).ToList(),
+        DeletedGmlEntities = DeletedGmlEntities.Select(e => e.Clone()).ToList(),
+        GmlDiffBaselineUtc = GmlDiffBaselineUtc,
         SavedCenterX = SavedCenterX,
         SavedCenterY = SavedCenterY,
         SavedMetersPerPixel = SavedMetersPerPixel
