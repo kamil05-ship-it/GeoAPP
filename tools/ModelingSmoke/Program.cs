@@ -9,7 +9,7 @@ using GeoAPP.Services.PointCloud;
 
 static void Log(string m) => Console.WriteLine(m);
 
-Log($"GeoAPP Modelowanie 0.7.9 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+Log($"GeoAPP Modelowanie 0.7.87 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
 string dir = Path.Combine(Path.GetTempPath(), "geoapp_model_smoke_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
 Directory.CreateDirectory(dir);
@@ -182,4 +182,25 @@ if (solid.Model.Triangles.Count < 10 || solid.VolumeM3 < 200)
 SurfaceModelStore.Save(prj, solid.Model);
 Log("Extrude solid OK");
 
-Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30 + CAD/MS 224 + Extrude)");
+// 11) ObjectLib / BIM / auto-detect / auto-model (70)
+if (ObjectLibToolCatalog.Count != 70)
+    throw new Exception($"Expected 70 ObjectLib tools, got {ObjectLibToolCatalog.Count}");
+var objectLib = new ObjectLibModel { Name = "smoke-object-lib" };
+string objLibDir = Path.Combine(dir, "objectlib");
+Directory.CreateDirectory(objLibDir);
+var objLibResults = ObjectLibToolkit.RunCatalogSmoke(objectLib, drawingMs, loaded, cloud, points, objLibDir);
+int okObjLib = objLibResults.Count(r => r.Ok);
+Log($"ObjectLib tools: {okObjLib}/{objLibResults.Count}");
+foreach (var fail in objLibResults.Where(r => !r.Ok))
+    Log($"  FAIL {(int)fail.Id} {fail.Id}: {fail.Message}");
+if (okObjLib < 68)
+    throw new Exception($"Too many ObjectLib tool failures: {okObjLib}/70");
+ObjectLibStore.Save(prj, objectLib);
+var objLibReload = ObjectLibStore.Read(prj);
+if (objLibReload.Templates.Count == 0)
+    throw new Exception("ObjectLib archive empty (templates)");
+if (objLibReload.Solids.Count == 0 && objLibReload.Detections.Count == 0)
+    throw new Exception("ObjectLib archive empty (solids/detections)");
+Log($"ObjectLib archive: tpl={objLibReload.Templates.Count} det={objLibReload.Detections.Count} solids={objLibReload.Solids.Count} inst={objLibReload.Instances.Count}");
+
+Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30 + CAD/MS 224 + Extrude + ObjectLib 70)");

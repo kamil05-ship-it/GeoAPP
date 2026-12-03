@@ -239,14 +239,30 @@
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding RunAllCadMsToolsSmokeCommand}"
-                                        ToolTip.Tip="Smoke wszystkich 80 narzędzi CAD/MS">
+                                        ToolTip.Tip="Smoke wszystkich narzędzi CAD/MS">
                                     <StackPanel Spacing="2">
-                                        <TextBlock Text="80" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="MS" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#80CBC4"/>
                                         <TextBlock Text="Smoke MS" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunSelectedObjectLibToolCommand}"
+                                        ToolTip.Tip="ObjectLib / BIM / detekcja / automodel — wybrane narzędzie">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="LIB" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Narzędzie" FontSize="10" Foreground="#A5D6A7" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunAllObjectLibToolsSmokeCommand}"
+                                        ToolTip.Tip="Smoke 70 narzędzi ObjectLib/BIM/Auto">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="70" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
+                                        <TextBlock Text="Smoke Lib" FontSize="10" Foreground="#A5D6A7" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Extra CAD · CAD/MS" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Extra CAD · CAD/MS · ObjectLib" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -399,6 +415,12 @@
                                       MinWidth="240" Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                             <TextBlock Text="{Binding CadMsSummary}" Foreground="#B2DFDB" TextWrapping="Wrap" FontSize="11"/>
                             <TextBlock Text="{Binding CadMsResult}" Foreground="#80CBC4" TextWrapping="Wrap" FontSize="11"/>
+                            <TextBlock Text="ObjectLib / BIM / Auto (70)" Foreground="#A5D6A7" FontWeight="Bold"/>
+                            <ComboBox ItemsSource="{Binding ObjectLibToolNames}"
+                                      SelectedIndex="{Binding SelectedObjectLibToolIndex}"
+                                      MinWidth="240" Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                            <TextBlock Text="{Binding ObjectLibSummary}" Foreground="#C8E6C9" TextWrapping="Wrap" FontSize="11"/>
+                            <TextBlock Text="{Binding ObjectLibResult}" Foreground="#A5D6A7" TextWrapping="Wrap" FontSize="11"/>
                             <TextBlock Text="Przekrój" Foreground="White" FontWeight="Bold"/>
                             <TextBox Text="{Binding SectionText}" IsReadOnly="True" AcceptsReturn="True"
                                      TextWrapping="Wrap" FontFamily="Consolas,Courier New,monospace" FontSize="10"
@@ -421,7 +443,7 @@
 
         <Border Grid.Row="2" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Foreground="DimGray" FontSize="11"
-                       Text="Modelowanie 3D: chmura/DEM→TIN→AI accept/reject→as-built CAD≤30→Extra CAD≈30→przekrój→ΔV→OBJ/PLY+UV · modeling/ + monitoring/ w .prj"/>
+                       Text="Modelowanie 3D: chmura/DEM→TIN→AI→as-built→Extra CAD→CAD/MS→ObjectLib70 (BIM/IFC/detekcja/auto)→przekrój→ΔV→OBJ/PLY · modeling/ w .prj"/>
         </Border>
     </Grid>
 </UserControl>
