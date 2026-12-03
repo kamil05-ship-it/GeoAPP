@@ -1,3 +1,6 @@
+using System.Collections.Generic;
+using GeoAPP.Models.Geoportale;
+
 namespace GeoAPP.Models;
 
 public class AppSettings
@@ -26,4 +29,9 @@ public class AppSettings
 
     /// <summary>Opcjonalny klucz API do usług sieciowych (WFS/WMS) — bez hardcode w kodzie.</summary>
     public string NetworkApiKey { get; set; } = "";
+
+    /// <summary>
+    /// Poświadczenia geoportali powiatowych (login / API key per portal) — lokalnie w appsettings, bez hardcode.
+    /// </summary>
+    public List<PowiatPortalCredential> PowiatPortalCredentials { get; set; } = new();
 }
