@@ -3,7 +3,8 @@ using System.Collections.Generic;
 namespace GeoAPP.Models.Modeling;
 
 /// <summary>
-/// Fala ObjectLib / BIM / autowykrywanie / automodelowanie — 70 narzędzi Modelowanie 3D.
+/// Fala ObjectLib / BIM / autowykrywanie / automodelowanie — 76 narzędzi Modelowanie 3D
+/// (70 baza + 6 tory/stal/podesty estradowe).
 /// Własna implementacja C# (inspiracja Revit/Metashape/QGIS — nie port 1:1).
 /// </summary>
 public enum ObjectLibToolId
@@ -84,7 +85,15 @@ public enum ObjectLibToolId
     AutoModelAcceptAll = 67,
     AutoModelRejectLowConf = 68,
     AutoModelCommitToBim = 69,
-    AutoModelReportProvenance = 70
+    AutoModelReportProvenance = 70,
+
+    // ── Tory / stal / podesty estradowe (71–76) ────────────────────────────
+    DetectTrackRails = 71,
+    DetectSteelElements = 72,
+    DetectSteelPlatforms = 73,
+    AutoModelTracks = 74,
+    AutoModelSteel = 75,
+    AutoModelSteelPlatforms = 76
 }
 
 public static class ObjectLibToolCatalog
@@ -169,7 +178,15 @@ public static class ObjectLibToolCatalog
         new(ObjectLibToolId.AutoModelAcceptAll, "Auto: accept wszystkich", "Automodel", "commit proposals"),
         new(ObjectLibToolId.AutoModelRejectLowConf, "Auto: reject niskiej ufności", "Automodel", "QA"),
         new(ObjectLibToolId.AutoModelCommitToBim, "Auto: commit → BIM-lite", "Automodel", "archive"),
-        new(ObjectLibToolId.AutoModelReportProvenance, "Auto: raport provenance", "Automodel", "AI vs auto vs lib")
+        new(ObjectLibToolId.AutoModelReportProvenance, "Auto: raport provenance", "Automodel", "AI vs auto vs lib"),
+
+        // Tory / stal / estrady
+        new(ObjectLibToolId.DetectTrackRails, "Wykryj: tory (szyny)", "Detekcja", "gauge + ASPRS rail"),
+        new(ObjectLibToolId.DetectSteelElements, "Wykryj: elementy stalowe", "Detekcja", "belki/profile"),
+        new(ObjectLibToolId.DetectSteelPlatforms, "Wykryj: podesty estradowe", "Detekcja", "deck + nogi"),
+        new(ObjectLibToolId.AutoModelTracks, "Auto: modeluj tory", "Automodel", "track solids"),
+        new(ObjectLibToolId.AutoModelSteel, "Auto: modeluj stal", "Automodel", "steel beams"),
+        new(ObjectLibToolId.AutoModelSteelPlatforms, "Auto: modeluj podesty", "Automodel", "stage platforms")
     ];
 
     public static int Count => All.Count;

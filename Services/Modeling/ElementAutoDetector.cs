@@ -10,10 +10,15 @@ namespace GeoAPP.Services.Modeling;
 
 /// <summary>
 /// Autowykrywanie elementów z chmury / TIN → kandydaci ObjectLibDetection.
-/// Heurystyki geodezyjne (ASPRS + płaszczyzny/cylindry) — nie ML vendor-lock.
+/// Heurystyki geodezyjne v2 (ASPRS + PCA płaszczyzny/cylindry + gauge torów + stal/estrady) — nie ML vendor-lock.
 /// </summary>
 public static class ElementAutoDetector
 {
+    /// <summary>Nominalny rozstaw torów normalnych [m].</summary>
+    public const double StandardTrackGaugeM = 1.435;
+    /// <summary>Tolerancja rozstawu torów [m].</summary>
+    public const double TrackGaugeToleranceM = 0.18;
+
     public sealed record DetectResult(IReadOnlyList<ObjectLibDetection> Items, string Summary);
 
     public static DetectResult Detect(
@@ -39,6 +44,9 @@ public static class ElementAutoDetector
             ObjectLibCategory.Vehicle => DetectByClass(cloud, AsprsClassification.Vehicle, "Vehicle", ObjectLibCategory.Vehicle),
             ObjectLibCategory.Rail => DetectLinearEdges(cloud, "Rail", ObjectLibCategory.Rail, maxLen: 40),
             ObjectLibCategory.Ramp => DetectRamps(cloud, surface),
+            ObjectLibCategory.Track => DetectTracks(cloud),
+            ObjectLibCategory.Steel => DetectSteelElements(cloud),
+            ObjectLibCategory.SteelPlatform => DetectSteelPlatforms(cloud),
             _ => DetectBuildingFootprints(cloud)
         };
 
@@ -152,13 +160,16 @@ public static class ElementAutoDetector
         int n = 0;
         foreach (var c in cells.Take(16))
         {
-            var plane = FitPlane(c);
-            double tilt = Math.Acos(Math.Clamp(Math.Abs(plane.Nz), 0, 1)) * 180.0 / Math.PI; // from vertical? Nz~0 → vertical
+            var fit = FitPlanePca(c);
             // vertical wall: normal nearly horizontal → |Nz| small
-            if (Math.Abs(plane.Nz) > Math.Sin(tiltMaxDeg * Math.PI / 180.0) + 0.35 && Math.Abs(plane.Nz) > 0.55)
+            if (Math.Abs(fit.Nz) > Math.Sin(tiltMaxDeg * Math.PI / 180.0) + 0.35 && Math.Abs(fit.Nz) > 0.55)
                 continue; // too horizontal
+            if (fit.ResidualRms > 0.45) continue; // poor plane fit
             n++;
             var hull = ConvexHull(c.Select(p => new MapVertex(p.X, p.Y)).ToList());
+            double conf = Math.Clamp(
+                0.25 + (1.0 - Math.Min(1.0, fit.ResidualRms)) * 0.4 + Math.Min(0.35, c.Count / 200.0),
+                0.25, 0.95);
             list.Add(new ObjectLibDetection
             {
                 Category = cat,
@@ -166,9 +177,14 @@ public static class ElementAutoDetector
                 Contour = hull.Count >= 2 ? hull : RectAround(c),
                 ZMin = c.Min(p => p.Z),
                 ZMax = c.Max(p => p.Z),
-                Confidence = Math.Clamp(c.Count / 120.0, 0.25, 0.92),
-                Method = $"grid-plane |Nz|={Math.Abs(plane.Nz):F2}",
-                Attributes = { ["pointCount"] = c.Count.ToString(), ["tiltFromHorizDeg"] = (Math.Acos(Math.Clamp(Math.Abs(plane.Nz), 0, 1)) * 180 / Math.PI).ToString("F1") }
+                Confidence = conf,
+                Method = $"PCA-plane |Nz|={Math.Abs(fit.Nz):F2} rms={fit.ResidualRms:F2}",
+                Attributes =
+                {
+                    ["pointCount"] = c.Count.ToString(),
+                    ["tiltFromHorizDeg"] = (Math.Acos(Math.Clamp(Math.Abs(fit.Nz), 0, 1)) * 180 / Math.PI).ToString("F1"),
+                    ["residualRms"] = fit.ResidualRms.ToString("F3")
+                }
             });
         }
 
@@ -213,19 +229,38 @@ public static class ElementAutoDetector
 
     private static List<ObjectLibDetection> DetectSlopedPlanes(PointCloudBuffer? cloud, string label, ObjectLibCategory cat)
     {
-        var list = DetectVerticalPlanes(cloud, label, cat, tiltMaxDeg: 60);
-        // Keep planes that are neither flat floor nor wall — reuse and retag
-        foreach (var d in list)
+        var list = new List<ObjectLibDetection>();
+        if (cloud is null || cloud.Count < 50) return DemoPlanes(label, cat, vertical: false);
+
+        var cells = GridCluster(cloud, cell: 3.5, minPts: 35, classFilter: null);
+        int n = 0;
+        foreach (var c in cells.Take(16))
         {
-            d.Category = cat;
-            d.Method = "sloped-roof heuristic";
-            if (!d.Label.StartsWith(label, StringComparison.Ordinal))
-                d.Label = label + " " + d.Label;
+            var fit = FitPlanePca(c);
+            // roof: normal tilt from horizontal 12°–55°
+            double tiltFromHoriz = Math.Acos(Math.Clamp(Math.Abs(fit.Nz), 0, 1)) * 180.0 / Math.PI;
+            if (tiltFromHoriz < 12 || tiltFromHoriz > 55) continue;
+            if (fit.ResidualRms > 0.35) continue;
+            n++;
+            list.Add(new ObjectLibDetection
+            {
+                Category = cat,
+                Label = $"{label} #{n}",
+                Contour = ConvexHull(c.Select(p => new MapVertex(p.X, p.Y)).ToList()),
+                ZMin = c.Min(p => p.Z),
+                ZMax = c.Max(p => p.Z),
+                Confidence = Math.Clamp(0.35 + (1.0 - fit.ResidualRms) * 0.45 + c.Count / 200.0, 0.3, 0.93),
+                Method = $"PCA roof tilt={tiltFromHoriz:F0}° rms={fit.ResidualRms:F2}",
+                Attributes =
+                {
+                    ["tiltDeg"] = tiltFromHoriz.ToString("F1"),
+                    ["residualRms"] = fit.ResidualRms.ToString("F3"),
+                    ["pointCount"] = c.Count.ToString()
+                }
+            });
         }
 
-        if (list.Count == 0)
-            return DemoPlanes(label, cat, vertical: false);
-        return list;
+        return list.Count > 0 ? list : DemoPlanes(label, cat, vertical: false);
     }
 
     private static List<ObjectLibDetection> DetectCylinders(PointCloudBuffer? cloud, string label, ObjectLibCategory cat)
@@ -380,24 +415,25 @@ public static class ElementAutoDetector
         int n = 0;
         foreach (var c in cells)
         {
-            double dx = c.Max(p => p.X) - c.Min(p => p.X);
-            double dy = c.Max(p => p.Y) - c.Min(p => p.Y);
-            if (Math.Max(dx, dy) < 2 || Math.Min(dx, dy) > 1.2) continue;
+            var lin = LinearityXy(c);
+            if (lin.LengthM < 2 || lin.LengthM > maxLen + 5) continue;
+            if (lin.Linearity < 0.55 || lin.WidthM > 1.4) continue;
             n++;
-            var ordered = c.OrderBy(p => dx >= dy ? p.X : p.Y).ToList();
             list.Add(new ObjectLibDetection
             {
                 Category = cat,
                 Label = $"{label} #{n}",
-                Contour =
-                [
-                    new(ordered.First().X, ordered.First().Y),
-                    new(ordered.Last().X, ordered.Last().Y)
-                ],
+                Contour = [lin.A, lin.B],
                 ZMin = c.Min(p => p.Z),
                 ZMax = c.Max(p => p.Z),
-                Confidence = 0.55,
-                Method = "linear edge cluster"
+                Confidence = Math.Clamp(0.35 + lin.Linearity * 0.45, 0.35, 0.9),
+                Method = $"PCA-linear L={lin.LengthM:F1}m lin={lin.Linearity:F2}",
+                Attributes =
+                {
+                    ["lengthM"] = lin.LengthM.ToString("F2"),
+                    ["widthM"] = lin.WidthM.ToString("F2"),
+                    ["linearity"] = lin.Linearity.ToString("F3")
+                }
             });
         }
 
@@ -410,6 +446,282 @@ public static class ElementAutoDetector
                 ZMin = 100, ZMax = 100.25, Confidence = 0.4, Method = "demo"
             }
         };
+    }
+
+    /// <summary>
+    /// Tory: ASPRS Rail + pary równoległych linii o rozstawie ~1435 mm (lub wąskotorowy).
+    /// </summary>
+    public static List<ObjectLibDetection> DetectTracks(PointCloudBuffer? cloud)
+    {
+        var list = new List<ObjectLibDetection>();
+        if (cloud is null || cloud.Count < 40)
+            return DemoTracks();
+
+        EnsureClassified(cloud);
+        var railPts = new List<P3>();
+        int step = Math.Max(1, cloud.Count / 8000);
+        for (int i = 0; i < cloud.Count; i += step)
+        {
+            byte cls = cloud.HasClassification ? cloud.Classification[i] : AsprsClassification.Unclassified;
+            bool railClass = cls == AsprsClassification.Rail;
+            // fallback: near-ground thin linear candidates later if few rail points
+            if (railClass)
+                railPts.Add(new P3(cloud.X[i], cloud.Y[i], cloud.Z[i]));
+        }
+
+        var source = railPts.Count >= 30 ? railPts : SamplePoints(cloud, 5000)
+            .Where(p =>
+            {
+                // prefer low Z-band relative to local — thin elevated strips near ground
+                return true;
+            }).ToList();
+
+        // Prefer ASPRS rail; if sparse, still try linearity on samples near median Z
+        if (railPts.Count < 30)
+        {
+            double zMed = Median(source.Select(p => p.Z).OrderBy(z => z).ToList());
+            source = source.Where(p => Math.Abs(p.Z - zMed) <= 0.55).ToList();
+        }
+        else
+        {
+            source = railPts;
+        }
+
+        var cells = SpatialCells(source, 4.0).Where(c => c.Count >= 18).Take(24).ToList();
+        var rails = new List<(MapVertex A, MapVertex B, double ZMin, double ZMax, double DirX, double DirY, double Conf, int Pts)>();
+        foreach (var c in cells)
+        {
+            var lin = LinearityXy(c);
+            if (lin.LengthM < 3 || lin.Linearity < 0.6 || lin.WidthM > 0.55) continue;
+            double len = Math.Sqrt(lin.DirX * lin.DirX + lin.DirY * lin.DirY);
+            if (len < 1e-9) continue;
+            rails.Add((lin.A, lin.B, c.Min(p => p.Z), c.Max(p => p.Z), lin.DirX / len, lin.DirY / len,
+                Math.Clamp(0.4 + lin.Linearity * 0.4 + (railPts.Count >= 30 ? 0.1 : 0), 0.4, 0.95), c.Count));
+        }
+
+        var used = new bool[rails.Count];
+        int n = 0;
+        for (int i = 0; i < rails.Count; i++)
+        {
+            if (used[i]) continue;
+            var a = rails[i];
+            var ca = Mid(a.A, a.B);
+            int bestJ = -1;
+            double bestGaugeErr = double.MaxValue;
+            for (int j = i + 1; j < rails.Count; j++)
+            {
+                if (used[j]) continue;
+                var b = rails[j];
+                double parallel = Math.Abs(a.DirX * b.DirX + a.DirY * b.DirY);
+                if (parallel < 0.92) continue;
+                var cb = Mid(b.A, b.B);
+                double dx = cb.X - ca.X, dy = cb.Y - ca.Y;
+                // lateral distance (perpendicular to rail dir)
+                double lat = Math.Abs(dx * (-a.DirY) + dy * a.DirX);
+                double err = Math.Abs(lat - StandardTrackGaugeM);
+                // also allow metre-gauge / industrial ~1.0 m
+                double errNarrow = Math.Abs(lat - 1.00);
+                double errUse = Math.Min(err, errNarrow);
+                if (errUse <= TrackGaugeToleranceM && errUse < bestGaugeErr)
+                {
+                    bestGaugeErr = errUse;
+                    bestJ = j;
+                }
+            }
+
+            if (bestJ < 0) continue;
+            used[i] = used[bestJ] = true;
+            var mate = rails[bestJ];
+            var c1 = Mid(a.A, a.B);
+            var c2 = Mid(mate.A, mate.B);
+            double gauge = Math.Sqrt((c1.X - c2.X) * (c1.X - c2.X) + (c1.Y - c2.Y) * (c1.Y - c2.Y));
+            // centerline
+            var clA = new MapVertex((a.A.X + mate.A.X) * 0.5, (a.A.Y + mate.A.Y) * 0.5);
+            var clB = new MapVertex((a.B.X + mate.B.X) * 0.5, (a.B.Y + mate.B.Y) * 0.5);
+            n++;
+            list.Add(new ObjectLibDetection
+            {
+                Category = ObjectLibCategory.Track,
+                Label = $"Track #{n} gauge={gauge:F3}m",
+                Contour = [clA, clB],
+                ZMin = Math.Min(a.ZMin, mate.ZMin),
+                ZMax = Math.Max(a.ZMax, mate.ZMax),
+                Confidence = Math.Clamp((a.Conf + mate.Conf) * 0.5 + (1.0 - bestGaugeErr / TrackGaugeToleranceM) * 0.1, 0.45, 0.96),
+                Method = railPts.Count >= 30 ? "ASPRS rail + gauge pair" : "linear pair gauge-v2",
+                Attributes =
+                {
+                    ["gaugeM"] = gauge.ToString("F3"),
+                    ["railPoints"] = (a.Pts + mate.Pts).ToString(),
+                    ["standardGauge"] = (Math.Abs(gauge - StandardTrackGaugeM) <= TrackGaugeToleranceM).ToString()
+                }
+            });
+        }
+
+        // unpaired long rail class → single-rail proposal (still useful)
+        if (list.Count == 0)
+        {
+            foreach (var r in rails.OrderByDescending(x => x.Conf).Take(4))
+            {
+                n++;
+                list.Add(new ObjectLibDetection
+                {
+                    Category = ObjectLibCategory.Track,
+                    Label = $"Track rail #{n}",
+                    Contour = [r.A, r.B],
+                    ZMin = r.ZMin, ZMax = r.ZMax,
+                    Confidence = r.Conf * 0.75,
+                    Method = "single-rail candidate",
+                    Attributes = { ["gaugeM"] = StandardTrackGaugeM.ToString("F3"), ["pair"] = "false" }
+                });
+            }
+        }
+
+        return list.Count > 0 ? list : DemoTracks();
+    }
+
+    /// <summary>
+    /// Elementy stalowe: wąskie wydłużone klastry (belki/profile), bonus za wysoką intensywność.
+    /// </summary>
+    public static List<ObjectLibDetection> DetectSteelElements(PointCloudBuffer? cloud)
+    {
+        var list = new List<ObjectLibDetection>();
+        if (cloud is null || cloud.Count < 50) return DemoSteel();
+
+        var samples = SamplePointsWithIntensity(cloud, 6000);
+        var cells = SpatialCells(samples.Select(p => new P3(p.X, p.Y, p.Z)).ToList(), 1.8)
+            .Where(c => c.Count >= 16).Take(30);
+        int n = 0;
+        foreach (var c in cells)
+        {
+            double dx = c.Max(p => p.X) - c.Min(p => p.X);
+            double dy = c.Max(p => p.Y) - c.Min(p => p.Y);
+            double dz = c.Max(p => p.Z) - c.Min(p => p.Z);
+            double major = Math.Max(dx, Math.Max(dy, dz));
+            double mid = Math.Max(Math.Min(dx, dy), Math.Min(Math.Max(dx, dy), dz));
+            double minor = Math.Min(dx, Math.Min(dy, dz));
+            // steel beam / profile: long + thin cross-section
+            if (major < 1.2 || minor > 0.55 || major / Math.Max(0.05, minor) < 4.0) continue;
+            if (mid > major * 0.55 && dz < 1.2) continue; // blob-like
+
+            var lin = LinearityXy(c);
+            bool vertical = dz >= Math.Max(dx, dy) * 1.2;
+            double meanI = 0;
+            int iCount = 0;
+            foreach (var s in samples)
+            {
+                if (s.X < c.Min(p => p.X) - 0.01 || s.X > c.Max(p => p.X) + 0.01) continue;
+                if (s.Y < c.Min(p => p.Y) - 0.01 || s.Y > c.Max(p => p.Y) + 0.01) continue;
+                meanI += s.I;
+                iCount++;
+            }
+            if (iCount > 0) meanI /= iCount;
+            bool bright = meanI >= 180; // reflective steel often bright in MLS
+
+            n++;
+            var contour = vertical
+                ? RectAround(c)
+                : (lin.LengthM >= 1
+                    ? ExpandSegment(lin.A, lin.B, Math.Max(0.05, minor * 0.5))
+                    : RectAround(c));
+
+            list.Add(new ObjectLibDetection
+            {
+                Category = ObjectLibCategory.Steel,
+                Label = vertical ? $"Steel column #{n}" : $"Steel beam #{n}",
+                Contour = contour,
+                ZMin = c.Min(p => p.Z),
+                ZMax = c.Max(p => p.Z),
+                Confidence = Math.Clamp(0.35 + Math.Min(0.35, major / 12.0) + (bright ? 0.12 : 0) + lin.Linearity * 0.15, 0.35, 0.94),
+                Method = bright ? "thin-elongation + intensity" : "thin-elongation PCA",
+                Attributes =
+                {
+                    ["kind"] = vertical ? "column" : "beam",
+                    ["lengthM"] = major.ToString("F2"),
+                    ["sectionM"] = minor.ToString("F3"),
+                    ["meanIntensity"] = meanI.ToString("F0"),
+                    ["material"] = "steel"
+                }
+            });
+            if (n >= 16) break;
+        }
+
+        return list.Count > 0 ? list : DemoSteel();
+    }
+
+    /// <summary>
+    /// Podesty/podpory estradowe: podniesiony poziomy deck + pobliskie pionowe nogi.
+    /// </summary>
+    public static List<ObjectLibDetection> DetectSteelPlatforms(PointCloudBuffer? cloud)
+    {
+        var list = new List<ObjectLibDetection>();
+        if (cloud is null || cloud.Count < 80) return DemoSteelPlatforms();
+
+        var samples = SamplePoints(cloud, 7000);
+        if (samples.Count < 40) return DemoSteelPlatforms();
+
+        double zGround = Percentile(samples.Select(p => p.Z).OrderBy(z => z).ToList(), 0.12);
+        // candidate deck bands: elevated horizontal slabs 0.4–4.5 m above ground
+        var elevated = samples.Where(p => p.Z >= zGround + 0.4 && p.Z <= zGround + 4.5).ToList();
+        if (elevated.Count < 25) return DemoSteelPlatforms();
+
+        var deckCells = SpatialCells(elevated, 2.5).Where(c => c.Count >= 20).Take(20);
+        var legs = SpatialCells(samples, 1.0)
+            .Where(c =>
+            {
+                double dx = c.Max(p => p.X) - c.Min(p => p.X);
+                double dy = c.Max(p => p.Y) - c.Min(p => p.Y);
+                double dz = c.Max(p => p.Z) - c.Min(p => p.Z);
+                return dz >= 0.6 && dx <= 0.9 && dy <= 0.9;
+            }).ToList();
+
+        int n = 0;
+        foreach (var c in deckCells)
+        {
+            var fit = FitPlanePca(c);
+            double tilt = Math.Acos(Math.Clamp(Math.Abs(fit.Nz), 0, 1)) * 180.0 / Math.PI;
+            if (tilt > 12 || fit.ResidualRms > 0.25) continue; // need flat deck
+            double zDeck = c.Average(p => p.Z);
+            double elev = zDeck - zGround;
+            if (elev < 0.45 || elev > 4.5) continue;
+
+            double minX = c.Min(p => p.X), maxX = c.Max(p => p.X);
+            double minY = c.Min(p => p.Y), maxY = c.Max(p => p.Y);
+            double area = Math.Max(0.5, (maxX - minX) * (maxY - minY));
+            if (area < 1.5 || area > 400) continue;
+
+            int supportLegs = legs.Count(leg =>
+            {
+                double cx = leg.Average(p => p.X), cy = leg.Average(p => p.Y);
+                return cx >= minX - 0.4 && cx <= maxX + 0.4 && cy >= minY - 0.4 && cy <= maxY + 0.4
+                       && leg.Max(p => p.Z) >= zDeck - 0.35;
+            });
+
+            // stage platforms usually have ≥2 supports; still accept large flat decks
+            if (supportLegs < 2 && area < 6) continue;
+
+            n++;
+            list.Add(new ObjectLibDetection
+            {
+                Category = ObjectLibCategory.SteelPlatform,
+                Label = $"Platform #{n} +{elev:F1}m legs={supportLegs}",
+                Contour = [new(minX, minY), new(maxX, minY), new(maxX, maxY), new(minX, maxY)],
+                ZMin = zGround,
+                ZMax = zDeck + 0.08,
+                Confidence = Math.Clamp(0.4 + Math.Min(0.25, supportLegs * 0.06) + Math.Min(0.2, area / 40.0), 0.4, 0.94),
+                Method = "elevated-deck + leg supports",
+                Attributes =
+                {
+                    ["elevationM"] = elev.ToString("F2"),
+                    ["legs"] = supportLegs.ToString(),
+                    ["areaM2"] = area.ToString("F1"),
+                    ["deckZ"] = zDeck.ToString("F2"),
+                    ["kind"] = "stage-platform"
+                }
+            });
+            if (n >= 12) break;
+        }
+
+        return list.Count > 0 ? list : DemoSteelPlatforms();
     }
 
     private static List<ObjectLibDetection> DetectOpeningsFromWalls(PointCloudBuffer? cloud)
@@ -657,6 +969,40 @@ public static class ElementAutoDetector
         }
     ];
 
+    private static List<ObjectLibDetection> DemoTracks() =>
+    [
+        new ObjectLibDetection
+        {
+            Category = ObjectLibCategory.Track,
+            Label = $"Track demo gauge={StandardTrackGaugeM:F3}m",
+            Contour = [new(0, 0), new(40, 0)],
+            ZMin = 100.0, ZMax = 100.18, Confidence = 0.42, Method = "demo",
+            Attributes = { ["gaugeM"] = StandardTrackGaugeM.ToString("F3"), ["standardGauge"] = "True" }
+        }
+    ];
+
+    private static List<ObjectLibDetection> DemoSteel() =>
+    [
+        new ObjectLibDetection
+        {
+            Category = ObjectLibCategory.Steel, Label = "Steel beam demo",
+            Contour = [new(0, 0), new(8, 0), new(8, 0.2), new(0, 0.2)],
+            ZMin = 102, ZMax = 102.4, Confidence = 0.4, Method = "demo",
+            Attributes = { ["kind"] = "beam", ["material"] = "steel", ["lengthM"] = "8" }
+        }
+    ];
+
+    private static List<ObjectLibDetection> DemoSteelPlatforms() =>
+    [
+        new ObjectLibDetection
+        {
+            Category = ObjectLibCategory.SteelPlatform, Label = "Platform demo +1.2m legs=4",
+            Contour = [new(0, 0), new(6, 0), new(6, 4), new(0, 4)],
+            ZMin = 100, ZMax = 101.28, Confidence = 0.42, Method = "demo",
+            Attributes = { ["elevationM"] = "1.20", ["legs"] = "4", ["kind"] = "stage-platform", ["areaM2"] = "24" }
+        }
+    ];
+
     private static void AddEdge(List<(MapVertex A, MapVertex B, double Dz, double Len)> edges, TinVertex a, TinVertex b)
     {
         double len = Math.Sqrt((a.X - b.X)*(a.X - b.X)+(a.Y - b.Y)*(a.Y - b.Y));
@@ -677,7 +1023,9 @@ public static class ElementAutoDetector
     }
 
     private readonly record struct P3(double X, double Y, double Z);
-    private readonly record struct Plane(double Nx, double Ny, double Nz);
+    private readonly record struct P3I(double X, double Y, double Z, float I);
+    private readonly record struct PlaneFit(double Nx, double Ny, double Nz, double ResidualRms);
+    private readonly record struct LineFit(MapVertex A, MapVertex B, double DirX, double DirY, double LengthM, double WidthM, double Linearity);
 
     private static List<List<P3>> GridCluster(PointCloudBuffer cloud, double cell, int minPts, byte? classFilter)
     {
@@ -715,22 +1063,154 @@ public static class ElementAutoDetector
     private static List<List<P3>> SpatialCells(List<(double X, double Y, double Z)> pts, double cell) =>
         SpatialCells(pts.Select(p => new P3(p.X, p.Y, p.Z)).ToList(), cell);
 
-    private static Plane FitPlane(List<P3> pts)
+    /// <summary>PCA plane: covariance → power-iter smallest eigenvector as normal + RMS residual.</summary>
+    private static PlaneFit FitPlanePca(List<P3> pts)
     {
-        if (pts.Count < 3) return new Plane(0, 0, 1);
+        if (pts.Count < 3) return new PlaneFit(0, 0, 1, 999);
         double cx = pts.Average(p => p.X), cy = pts.Average(p => p.Y), cz = pts.Average(p => p.Z);
-        // covariance approx via two vectors
-        var p0 = pts[0];
-        var p1 = pts[pts.Count / 2];
-        var p2 = pts[^1];
-        double ux = p1.X - p0.X, uy = p1.Y - p0.Y, uz = p1.Z - p0.Z;
-        double vx = p2.X - p0.X, vy = p2.Y - p0.Y, vz = p2.Z - p0.Z;
-        double nx = uy * vz - uz * vy;
-        double ny = uz * vx - ux * vz;
-        double nz = ux * vy - uy * vx;
-        double len = Math.Sqrt(nx * nx + ny * ny + nz * nz);
-        if (len < 1e-9) return new Plane(0, 0, 1);
-        return new Plane(nx / len, ny / len, nz / len);
+        double xx = 0, xy = 0, xz = 0, yy = 0, yz = 0, zz = 0;
+        foreach (var p in pts)
+        {
+            double dx = p.X - cx, dy = p.Y - cy, dz = p.Z - cz;
+            xx += dx * dx; xy += dx * dy; xz += dx * dz;
+            yy += dy * dy; yz += dy * dz; zz += dz * dz;
+        }
+        double inv = 1.0 / pts.Count;
+        xx *= inv; xy *= inv; xz *= inv; yy *= inv; yz *= inv; zz *= inv;
+
+        // power iteration on cov for dominant, then deflate-ish pick smallest via cross of two top dirs
+        // Start with seed; iterate Cov*v for largest eigenvector, then Cov^{-1}-like via residual subspace.
+        double ax = 1, ay = 0.2, az = 0.1;
+        for (int i = 0; i < 12; i++)
+        {
+            double bx = xx * ax + xy * ay + xz * az;
+            double by = xy * ax + yy * ay + yz * az;
+            double bz = xz * ax + yz * ay + zz * az;
+            double ln = Math.Sqrt(bx * bx + by * by + bz * bz);
+            if (ln < 1e-12) break;
+            ax = bx / ln; ay = by / ln; az = bz / ln;
+        }
+        // second direction orthogonal-ish
+        double bx0 = ay, by0 = -ax, bz0 = 0;
+        if (Math.Abs(bx0) + Math.Abs(by0) < 1e-9) { bx0 = 0; by0 = az; bz0 = -ay; }
+        double bLen = Math.Sqrt(bx0 * bx0 + by0 * by0 + bz0 * bz0);
+        bx0 /= bLen; by0 /= bLen; bz0 /= bLen;
+        for (int i = 0; i < 10; i++)
+        {
+            double cxv = xx * bx0 + xy * by0 + xz * bz0;
+            double cyv = xy * bx0 + yy * by0 + yz * bz0;
+            double czv = xz * bx0 + yz * by0 + zz * bz0;
+            // remove component along first
+            double dot = cxv * ax + cyv * ay + czv * az;
+            cxv -= dot * ax; cyv -= dot * ay; czv -= dot * az;
+            double ln = Math.Sqrt(cxv * cxv + cyv * cyv + czv * czv);
+            if (ln < 1e-12) break;
+            bx0 = cxv / ln; by0 = cyv / ln; bz0 = czv / ln;
+        }
+        // normal = a × b (smallest variance axis)
+        double nx = ay * bz0 - az * by0;
+        double ny = az * bx0 - ax * bz0;
+        double nz = ax * by0 - ay * bx0;
+        double nLen = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+        if (nLen < 1e-9)
+        {
+            // fallback triangle cross
+            var p0 = pts[0]; var p1 = pts[pts.Count / 2]; var p2 = pts[^1];
+            nx = (p1.Y - p0.Y) * (p2.Z - p0.Z) - (p1.Z - p0.Z) * (p2.Y - p0.Y);
+            ny = (p1.Z - p0.Z) * (p2.X - p0.X) - (p1.X - p0.X) * (p2.Z - p0.Z);
+            nz = (p1.X - p0.X) * (p2.Y - p0.Y) - (p1.Y - p0.Y) * (p2.X - p0.X);
+            nLen = Math.Sqrt(nx * nx + ny * ny + nz * nz);
+            if (nLen < 1e-9) return new PlaneFit(0, 0, 1, 999);
+        }
+        nx /= nLen; ny /= nLen; nz /= nLen;
+        double d = -(nx * cx + ny * cy + nz * cz);
+        double rss = 0;
+        foreach (var p in pts)
+        {
+            double r = nx * p.X + ny * p.Y + nz * p.Z + d;
+            rss += r * r;
+        }
+        return new PlaneFit(nx, ny, nz, Math.Sqrt(rss / pts.Count));
+    }
+
+    private static LineFit LinearityXy(List<P3> pts)
+    {
+        if (pts.Count < 2)
+            return new LineFit(new(0, 0), new(1, 0), 1, 0, 0, 0, 0);
+        double cx = pts.Average(p => p.X), cy = pts.Average(p => p.Y);
+        double xx = 0, xy = 0, yy = 0;
+        foreach (var p in pts)
+        {
+            double dx = p.X - cx, dy = p.Y - cy;
+            xx += dx * dx; xy += dx * dy; yy += dy * dy;
+        }
+        // dominant 2D eigenvector
+        double trace = xx + yy;
+        double det = xx * yy - xy * xy;
+        double disc = Math.Max(0, trace * trace * 0.25 - det);
+        double l1 = trace * 0.5 + Math.Sqrt(disc);
+        double l2 = trace * 0.5 - Math.Sqrt(disc);
+        double dxv = l1 - yy, dyv = xy;
+        if (Math.Abs(dxv) + Math.Abs(dyv) < 1e-12) { dxv = xy; dyv = l1 - xx; }
+        double vLen = Math.Sqrt(dxv * dxv + dyv * dyv);
+        if (vLen < 1e-12) { dxv = 1; dyv = 0; vLen = 1; }
+        dxv /= vLen; dyv /= vLen;
+        double minT = double.MaxValue, maxT = double.MinValue;
+        double maxW = 0;
+        foreach (var p in pts)
+        {
+            double t = (p.X - cx) * dxv + (p.Y - cy) * dyv;
+            double w = Math.Abs(-(p.X - cx) * dyv + (p.Y - cy) * dxv);
+            if (t < minT) minT = t;
+            if (t > maxT) maxT = t;
+            if (w > maxW) maxW = w;
+        }
+        double length = Math.Max(0, maxT - minT);
+        double linearity = (l1 + l2) > 1e-9 ? Math.Clamp((l1 - l2) / (l1 + l2), 0, 1) : 0;
+        return new LineFit(
+            new MapVertex(cx + dxv * minT, cy + dyv * minT),
+            new MapVertex(cx + dxv * maxT, cy + dyv * maxT),
+            dxv, dyv, length, maxW * 2, linearity);
+    }
+
+    private static List<P3I> SamplePointsWithIntensity(PointCloudBuffer cloud, int max)
+    {
+        var list = new List<P3I>(Math.Min(max, cloud.Count));
+        int step = Math.Max(1, cloud.Count / max);
+        for (int i = 0; i < cloud.Count; i += step)
+        {
+            float inten = cloud.HasIntensity ? cloud.Intensity[i] : 0f;
+            list.Add(new P3I(cloud.X[i], cloud.Y[i], cloud.Z[i], inten));
+        }
+        return list;
+    }
+
+    private static MapVertex Mid(MapVertex a, MapVertex b) => new((a.X + b.X) * 0.5, (a.Y + b.Y) * 0.5);
+
+    private static List<MapVertex> ExpandSegment(MapVertex a, MapVertex b, double halfW)
+    {
+        double dx = b.X - a.X, dy = b.Y - a.Y;
+        double len = Math.Sqrt(dx * dx + dy * dy);
+        if (len < 1e-9) return [a, new(a.X + 1, a.Y), new(a.X + 1, a.Y + halfW * 2), new(a.X, a.Y + halfW * 2)];
+        double nx = -dy / len * halfW, ny = dx / len * halfW;
+        return [new(a.X + nx, a.Y + ny), new(b.X + nx, b.Y + ny), new(b.X - nx, b.Y - ny), new(a.X - nx, a.Y - ny)];
+    }
+
+    private static double Median(List<double> sorted)
+    {
+        if (sorted.Count == 0) return 0;
+        int m = sorted.Count / 2;
+        return sorted.Count % 2 == 0 ? 0.5 * (sorted[m - 1] + sorted[m]) : sorted[m];
+    }
+
+    private static double Percentile(List<double> sorted, double p)
+    {
+        if (sorted.Count == 0) return 0;
+        double idx = Math.Clamp(p, 0, 1) * (sorted.Count - 1);
+        int i = (int)idx;
+        double f = idx - i;
+        if (i + 1 >= sorted.Count) return sorted[^1];
+        return sorted[i] * (1 - f) + sorted[i + 1] * f;
     }
 
     private static List<MapVertex> RectAround(List<P3> c)

@@ -255,7 +255,7 @@
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding RunAllObjectLibToolsSmokeCommand}"
-                                        ToolTip.Tip="Smoke 70 narzędzi ObjectLib/BIM/Auto">
+                                        ToolTip.Tip="Smoke 76 narzędzi ObjectLib/BIM/Auto (tory/stal/podesty)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="70" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
                                         <TextBlock Text="Smoke Lib" FontSize="10" Foreground="#A5D6A7" HorizontalAlignment="Center"/>
@@ -415,7 +415,7 @@
                                       MinWidth="240" Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                             <TextBlock Text="{Binding CadMsSummary}" Foreground="#B2DFDB" TextWrapping="Wrap" FontSize="11"/>
                             <TextBlock Text="{Binding CadMsResult}" Foreground="#80CBC4" TextWrapping="Wrap" FontSize="11"/>
-                            <TextBlock Text="ObjectLib / BIM / Auto (70)" Foreground="#A5D6A7" FontWeight="Bold"/>
+                            <TextBlock Text="ObjectLib / BIM / Auto (76)" Foreground="#A5D6A7" FontWeight="Bold"/>
                             <ComboBox ItemsSource="{Binding ObjectLibToolNames}"
                                       SelectedIndex="{Binding SelectedObjectLibToolIndex}"
                                       MinWidth="240" Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
@@ -443,7 +443,7 @@
 
         <Border Grid.Row="2" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Foreground="DimGray" FontSize="11"
-                       Text="Modelowanie 3D: chmura/DEM→TIN→AI→as-built→Extra CAD→CAD/MS→ObjectLib70 (BIM/IFC/detekcja/auto)→przekrój→ΔV→OBJ/PLY · modeling/ w .prj"/>
+                       Text="Modelowanie 3D: chmura/DEM→TIN→AI→as-built→Extra CAD→CAD/MS→ObjectLib76 (BIM/IFC/detekcja/auto+tory/stal)→przekrój→ΔV→OBJ/PLY · modeling/ w .prj"/>
         </Border>
     </Grid>
 </UserControl>
