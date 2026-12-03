@@ -10,10 +10,16 @@ using GeoAPP.Services.Geoportale;
 
 namespace GeoAPP.ViewModels;
 
+/// <summary>
+/// Moduł Geoportale — <b>Panel obsługi wykonawcy robót</b> (ścieżka główna).
+/// WMS/WMTS = podkład mapowy (drugorzędny); zgłoszenia/materiały = Portal Geodety (bez fake REST).
+/// </summary>
 public partial class GeoportaleViewModel : ViewModelBase
 {
     private readonly string _projectPath;
 
+    public ObservableCollection<WykonawcaRobota> RobotyItems { get; } = new();
+    public ObservableCollection<string> StatusFilterOptions { get; } = new();
     public ObservableCollection<PowiatGeoportalEntry> PortalItems { get; } = new();
     public ObservableCollection<string> DiscoveredTypeNames { get; } = new();
     public ObservableCollection<PowiatMapLayerInfo> DiscoveredMapLayers { get; } = new();
@@ -21,15 +27,20 @@ public partial class GeoportaleViewModel : ViewModelBase
         ["Brak", "Klucz API", "Login / hasło"]);
 
     [ObservableProperty] private string _statusText =
-        "Geoportale: WMS/WMTS (warstwy) · WFS (GML) · Portal Geodety (zgłoszenia/materiały w przeglądarce).";
+        "Panel obsługi wykonawcy robót — lista/filtr robót, Portal Geodety, paczka zgłoszenia, materiały, ΔGML. WMS/WMTS = podkład.";
+    [ObservableProperty] private string _robotyFilterText = "";
+    [ObservableProperty] private string _selectedStatusFilterLabel = "Wszystkie statusy";
+    [ObservableProperty] private WykonawcaRobota? _selectedRobota;
     [ObservableProperty] private string _filterText = "";
     [ObservableProperty] private PowiatGeoportalEntry? _selectedPortal;
     [ObservableProperty] private PowiatMapLayerInfo? _selectedMapLayer;
-    [ObservableProperty] private string _connectSummary = "Brak połączenia";
+    [ObservableProperty] private string _connectSummary = "Podkład mapowy: brak połączenia WMS/WMTS";
     [ObservableProperty] private string _sessionSummary = "Sesja trybu chronionego: nieaktywna";
     [ObservableProperty] private string _portalGeodetySummary = "Portal Geodety: —";
+    [ObservableProperty] private string _robotySummary = "Brak robót — dodaj pierwszą.";
     [ObservableProperty] private bool _isProtectedSessionActive;
     [ObservableProperty] private bool _isBusy;
+    [ObservableProperty] private bool _showMapBackdropPanel;
 
     [ObservableProperty] private string _credUsername = "";
     [ObservableProperty] private string _credPassword = "";
@@ -58,24 +69,71 @@ public partial class GeoportaleViewModel : ViewModelBase
     [ObservableProperty] private string _bboxMaxY = "201000";
     [ObservableProperty] private string _gmlTypeNames = "";
     [ObservableProperty] private string _workNoticeNumber = "";
+    [ObservableProperty] private string _robotaTytul = "";
     [ObservableProperty] private string _zgloszenieObiekt = "";
     [ObservableProperty] private string _zgloszenieZakres = "Zgłoszenie / zmiana obszaru prac geodezyjnych";
     [ObservableProperty] private string _zgloszenieWykonawca = "";
     [ObservableProperty] private string _zgloszenieWkt = "";
+    [ObservableProperty] private string _zgloszenieUwagi = "";
+    [ObservableProperty] private string _selectedRobotaStatusLabel = "Szkic";
     [ObservableProperty] private string _lastOutputPath = "";
     [ObservableProperty] private string _lastDifferentialHook = "";
+    [ObservableProperty] private string _gmlDiffWorkflowHint =
+        "Po pobraniu GML (WFS) użyj w module Rysowanie przycisków ΔGML↓ / ΔGML↑ — import/eksport różnicowy BDOT/GESUT/EGiB.";
     [ObservableProperty] private string _actionLog = "";
     [ObservableProperty] private bool _hasProject;
     [ObservableProperty] private bool _openPortalGeodetyOnPackage = true;
+
+    public ObservableCollection<string> RobotaStatusOptions { get; } = new();
 
     public GeoportaleViewModel(string? projectPath = null)
     {
         _projectPath = projectPath ?? "";
         HasProject = !string.IsNullOrWhiteSpace(_projectPath) && File.Exists(_projectPath);
+        StatusFilterOptions.Clear();
+        StatusFilterOptions.Add("Wszystkie statusy");
+        foreach (RobotyStatus s in Enum.GetValues<RobotyStatus>())
+            StatusFilterOptions.Add(WykonawcaRobota.StatusToPolish(s));
+        RobotaStatusOptions.Clear();
+        foreach (RobotyStatus s in Enum.GetValues<RobotyStatus>())
+            RobotaStatusOptions.Add(WykonawcaRobota.StatusToPolish(s));
         ReloadCatalog();
+        ReloadRoboty();
     }
 
+    partial void OnRobotyFilterTextChanged(string value) => ReloadRoboty();
+    partial void OnSelectedStatusFilterLabelChanged(string value) => ReloadRoboty();
     partial void OnFilterTextChanged(string value) => ReloadCatalog();
+
+    partial void OnSelectedRobotaChanged(WykonawcaRobota? value)
+    {
+        if (value is null) return;
+        RobotaTytul = value.Tytul;
+        WorkNoticeNumber = value.NumerZgloszenia;
+        ZgloszenieObiekt = value.Obiekt;
+        ZgloszenieZakres = string.IsNullOrWhiteSpace(value.ZakresPrac)
+            ? ZgloszenieZakres
+            : value.ZakresPrac;
+        ZgloszenieWykonawca = value.Wykonawca;
+        ZgloszenieWkt = value.BboxOrPolygonWkt;
+        ZgloszenieUwagi = value.Uwagi;
+        SelectedRobotaStatusLabel = value.StatusLabel;
+        LastOutputPath = value.LastPackagePath
+                         ?? value.LastMaterialsGuidePath
+                         ?? value.LastGmlPath
+                         ?? "";
+        LastDifferentialHook = value.DifferentialGmlHookHint ?? "";
+        if (!string.IsNullOrWhiteSpace(value.PortalId))
+        {
+            var portal = PortalItems.FirstOrDefault(p =>
+                             p.Id.Equals(value.PortalId, StringComparison.OrdinalIgnoreCase))
+                         ?? PowiatGeoportalCatalog.Find(value.PortalId);
+            if (portal is not null && (SelectedPortal is null
+                                       || !SelectedPortal.Id.Equals(portal.Id, StringComparison.OrdinalIgnoreCase)))
+                SelectedPortal = portal;
+        }
+        RefreshRobotySummary();
+    }
 
     partial void OnSelectedPortalChanged(PowiatGeoportalEntry? value)
     {
@@ -86,10 +144,24 @@ public partial class GeoportaleViewModel : ViewModelBase
         IsProtectedSessionActive = PowiatProtectedSessionService.IsActiveFor(value.Id);
         RefreshSessionSummary();
         RefreshPortalGeodetySummary(value);
-        ConnectSummary = "Wybrano: " + value.Name + (string.IsNullOrWhiteSpace(value.Notes) ? "" : " — " + value.Notes);
+        ConnectSummary = "Powiat: " + value.Name
+                         + (string.IsNullOrWhiteSpace(value.Notes) ? "" : " — " + value.Notes);
         DiscoveredMapLayers.Clear();
         DiscoveredTypeNames.Clear();
         SelectedMapLayer = null;
+    }
+
+    [RelayCommand]
+    private void ReloadRoboty()
+    {
+        RobotyStatus? st = ParseStatusFilter(SelectedStatusFilterLabel);
+        string? portalId = null;
+        RobotyItems.Clear();
+        foreach (var r in WykonawcaRobotyStore.Search(RobotyFilterText, st, portalId, ProjectPathOrNull()))
+            RobotyItems.Add(r);
+        RefreshRobotySummary();
+        StatusText = $"Roboty: {RobotyItems.Count} · filtr={(string.IsNullOrWhiteSpace(RobotyFilterText) ? "—" : RobotyFilterText)}"
+                     + $" · status={SelectedStatusFilterLabel}";
     }
 
     [RelayCommand]
@@ -99,7 +171,112 @@ public partial class GeoportaleViewModel : ViewModelBase
         PortalItems.Clear();
         foreach (var e in PowiatGeoportalCatalog.Search(FilterText))
             PortalItems.Add(e);
-        StatusText = $"Katalog: {PortalItems.Count} geoportal(i). Filtr: {(string.IsNullOrWhiteSpace(FilterText) ? "—" : FilterText)}";
+    }
+
+    [RelayCommand]
+    private void AddRobota()
+    {
+        if (SelectedPortal is null)
+        {
+            StatusText = "Wybierz powiat / Portal Geodety z katalogu, potem dodaj robotę.";
+            return;
+        }
+        var r = new WykonawcaRobota
+        {
+            Tytul = string.IsNullOrWhiteSpace(RobotaTytul)
+                ? (string.IsNullOrWhiteSpace(ZgloszenieObiekt) ? "Nowa robota" : ZgloszenieObiekt.Trim())
+                : RobotaTytul.Trim(),
+            NumerZgloszenia = WorkNoticeNumber?.Trim() ?? "",
+            PortalId = SelectedPortal.Id,
+            PortalName = SelectedPortal.Name,
+            TerytPowiat = SelectedPortal.TerytPowiat,
+            Status = RobotyStatus.Szkic,
+            Obiekt = ZgloszenieObiekt?.Trim() ?? "",
+            ZakresPrac = ZgloszenieZakres?.Trim() ?? "",
+            Wykonawca = ZgloszenieWykonawca?.Trim() ?? "",
+            BboxOrPolygonWkt = ResolveWkt(),
+            Uwagi = ZgloszenieUwagi?.Trim() ?? ""
+        };
+        var saved = WykonawcaRobotyStore.Upsert(r, ProjectPathOrNull());
+        ReloadRoboty();
+        SelectedRobota = RobotyItems.FirstOrDefault(x => x.Id == saved.Id);
+        StatusText = $"Dodano robotę: {saved}";
+        AppendLog(StatusText);
+    }
+
+    [RelayCommand]
+    private void SaveRobota()
+    {
+        if (SelectedRobota is null)
+        {
+            StatusText = "Wybierz robotę z listy lub dodaj nową.";
+            return;
+        }
+        if (SelectedPortal is null)
+        {
+            StatusText = "Wybierz portal powiatowy powiązany z robotą.";
+            return;
+        }
+        SelectedRobota.Tytul = string.IsNullOrWhiteSpace(RobotaTytul)
+            ? SelectedRobota.Tytul
+            : RobotaTytul.Trim();
+        SelectedRobota.NumerZgloszenia = WorkNoticeNumber?.Trim() ?? "";
+        SelectedRobota.PortalId = SelectedPortal.Id;
+        SelectedRobota.PortalName = SelectedPortal.Name;
+        SelectedRobota.TerytPowiat = SelectedPortal.TerytPowiat;
+        SelectedRobota.Obiekt = ZgloszenieObiekt?.Trim() ?? "";
+        SelectedRobota.ZakresPrac = ZgloszenieZakres?.Trim() ?? "";
+        SelectedRobota.Wykonawca = ZgloszenieWykonawca?.Trim() ?? "";
+        SelectedRobota.BboxOrPolygonWkt = ResolveWkt();
+        SelectedRobota.Uwagi = ZgloszenieUwagi?.Trim() ?? "";
+        SelectedRobota.Status = ParseStatusLabel(SelectedRobotaStatusLabel) ?? SelectedRobota.Status;
+        var saved = WykonawcaRobotyStore.Upsert(SelectedRobota, ProjectPathOrNull());
+        ReloadRoboty();
+        SelectedRobota = RobotyItems.FirstOrDefault(x => x.Id == saved.Id);
+        StatusText = $"Zapisano robotę: {saved}";
+        AppendLog(StatusText);
+    }
+
+    [RelayCommand]
+    private void RemoveRobota()
+    {
+        if (SelectedRobota is null)
+        {
+            StatusText = "Wybierz robotę do usunięcia.";
+            return;
+        }
+        string id = SelectedRobota.Id;
+        string label = SelectedRobota.ToString();
+        if (!WykonawcaRobotyStore.Remove(id, ProjectPathOrNull()))
+        {
+            StatusText = "Nie usunięto roboty.";
+            return;
+        }
+        SelectedRobota = null;
+        ReloadRoboty();
+        StatusText = "Usunięto: " + label;
+        AppendLog(StatusText);
+    }
+
+    [RelayCommand]
+    private void ApplyRobotaStatus()
+    {
+        if (SelectedRobota is null)
+        {
+            StatusText = "Wybierz robotę.";
+            return;
+        }
+        var st = ParseStatusLabel(SelectedRobotaStatusLabel);
+        if (st is null)
+        {
+            StatusText = "Nieznany status.";
+            return;
+        }
+        var saved = WykonawcaRobotyStore.SetStatus(SelectedRobota.Id, st.Value, ProjectPathOrNull());
+        ReloadRoboty();
+        SelectedRobota = RobotyItems.FirstOrDefault(x => x.Id == saved.Id);
+        StatusText = $"Status → {saved.StatusLabel}: {saved}";
+        AppendLog(StatusText);
     }
 
     [RelayCommand]
@@ -117,7 +294,7 @@ public partial class GeoportaleViewModel : ViewModelBase
             PasswordOrToken = CredPassword ?? "",
             ApiKey = CredApiKey?.Trim() ?? ""
         });
-        StatusText = "Poświadczenia lokalne zapisane (WMS chronione / wskazówka loginu Portalu Geodety). Bez hardcode.";
+        StatusText = "Poświadczenia lokalne zapisane (WMS chronione / wskazówka loginu Portalu Geodety).";
     }
 
     [RelayCommand]
@@ -186,7 +363,7 @@ public partial class GeoportaleViewModel : ViewModelBase
             return;
         }
         IsBusy = true;
-        StatusText = "Łączenie / discover WMS·WMTS·WFS·Portal Geodety…";
+        StatusText = "Discover podkładu WMS/WMTS (+ WFS / Portal Geodety)…";
         try
         {
             SaveCredentialsIfFilled();
@@ -222,7 +399,7 @@ public partial class GeoportaleViewModel : ViewModelBase
     {
         if (SelectedPortal is null || SelectedMapLayer is null)
         {
-            StatusText = "Wybierz portal i warstwę WMS/WMTS po Połącz.";
+            StatusText = "Wybierz portal i warstwę WMS/WMTS (sekcja podkładu) po Połącz.";
             return;
         }
         PowiatActionResult result = PowiatGeoportalClient.ApplyMapLayerToDrawing(
@@ -274,6 +451,22 @@ public partial class GeoportaleViewModel : ViewModelBase
                 string.IsNullOrWhiteSpace(GmlTypeNames) ? null : GmlTypeNames,
                 outDir).ConfigureAwait(true);
             ApplyActionResult(result);
+            if (result.Success && SelectedRobota is not null)
+            {
+                string robId = SelectedRobota.Id;
+                SelectedRobota.LastGmlPath = result.OutputPath;
+                SelectedRobota.DifferentialGmlHookHint = result.DifferentialGmlHookHint;
+                if (SelectedRobota.Status is RobotyStatus.Przyjeta
+                    or RobotyStatus.MaterialyDostepne
+                    or RobotyStatus.PaczkaPrzygotowana
+                    or RobotyStatus.OczekujacaWPortalu)
+                    SelectedRobota.Status = RobotyStatus.GmlWToku;
+                SelectedRobotaStatusLabel = SelectedRobota.StatusLabel;
+                WykonawcaRobotyStore.Upsert(SelectedRobota, ProjectPathOrNull());
+                ReloadRoboty();
+                SelectedRobota = RobotyItems.FirstOrDefault(x =>
+                    x.Id.Equals(robId, StringComparison.OrdinalIgnoreCase));
+            }
         }
         finally { IsBusy = false; }
     }
@@ -285,10 +478,25 @@ public partial class GeoportaleViewModel : ViewModelBase
         IsBusy = true;
         try
         {
+            PersistFormFieldsOntoSelectedRobota();
             string? outDir = ResolveProjectOutDir("geoportale_operaty");
             PowiatActionResult result = await PowiatGeoportalClient.DownloadOperatPackageAsync(
                 SelectedPortal, WorkNoticeNumber, outDir).ConfigureAwait(true);
             ApplyActionResult(result);
+            if (result.Success && SelectedRobota is not null)
+            {
+                string robId = SelectedRobota.Id;
+                SelectedRobota.LastMaterialsGuidePath = result.OutputPath;
+                if (SelectedRobota.Status is RobotyStatus.Przyjeta
+                    or RobotyStatus.OczekujacaWPortalu
+                    or RobotyStatus.PaczkaPrzygotowana)
+                    SelectedRobota.Status = RobotyStatus.MaterialyDostepne;
+                SelectedRobotaStatusLabel = SelectedRobota.StatusLabel;
+                WykonawcaRobotyStore.Upsert(SelectedRobota, ProjectPathOrNull());
+                ReloadRoboty();
+                SelectedRobota = RobotyItems.FirstOrDefault(x =>
+                    x.Id.Equals(robId, StringComparison.OrdinalIgnoreCase));
+            }
         }
         finally { IsBusy = false; }
     }
@@ -299,6 +507,17 @@ public partial class GeoportaleViewModel : ViewModelBase
         if (SelectedPortal is null) { StatusText = "Wybierz portal."; return; }
         PowiatActionResult result = PortalGeodetyService.OpenInBrowser(SelectedPortal);
         ApplyActionResult(result);
+        if (result.Success && SelectedRobota is not null
+            && SelectedRobota.Status is RobotyStatus.Szkic or RobotyStatus.PaczkaPrzygotowana)
+        {
+            string robId = SelectedRobota.Id;
+            SelectedRobota.Status = RobotyStatus.OczekujacaWPortalu;
+            SelectedRobotaStatusLabel = SelectedRobota.StatusLabel;
+            WykonawcaRobotyStore.Upsert(SelectedRobota, ProjectPathOrNull());
+            ReloadRoboty();
+            SelectedRobota = RobotyItems.FirstOrDefault(x =>
+                x.Id.Equals(robId, StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     [RelayCommand]
@@ -308,15 +527,15 @@ public partial class GeoportaleViewModel : ViewModelBase
         IsBusy = true;
         try
         {
+            PersistFormFieldsOntoSelectedRobota();
             var draft = new ZgloszenieZmianyObszaruDraft
             {
                 NumerZgloszenia = WorkNoticeNumber?.Trim() ?? "",
                 Obiekt = ZgloszenieObiekt?.Trim() ?? "",
                 ZakresPrac = ZgloszenieZakres?.Trim() ?? "",
-                BboxOrPolygonWkt = string.IsNullOrWhiteSpace(ZgloszenieWkt)
-                    ? $"BBOX({BboxMinX} {BboxMinY},{BboxMaxX} {BboxMaxY})"
-                    : ZgloszenieWkt.Trim(),
-                Wykonawca = ZgloszenieWykonawca?.Trim() ?? ""
+                BboxOrPolygonWkt = ResolveWkt(),
+                Wykonawca = ZgloszenieWykonawca?.Trim() ?? "",
+                Uwagi = ZgloszenieUwagi?.Trim() ?? ""
             };
             string? outDir = ResolveProjectOutDir("geoportale_zgloszenia");
             PowiatActionResult result = await PowiatGeoportalClient
@@ -324,8 +543,60 @@ public partial class GeoportaleViewModel : ViewModelBase
                     SelectedPortal, draft, outDir, openPortalGeodety: OpenPortalGeodetyOnPackage)
                 .ConfigureAwait(true);
             ApplyActionResult(result);
+            if (result.Success)
+            {
+                if (SelectedRobota is null)
+                    AddRobota();
+                if (SelectedRobota is not null)
+                {
+                    string robId = SelectedRobota.Id;
+                    SelectedRobota.LastPackagePath = result.OutputPath;
+                    SelectedRobota.Status = OpenPortalGeodetyOnPackage
+                        ? RobotyStatus.OczekujacaWPortalu
+                        : RobotyStatus.PaczkaPrzygotowana;
+                    SelectedRobotaStatusLabel = SelectedRobota.StatusLabel;
+                    WykonawcaRobotyStore.Upsert(SelectedRobota, ProjectPathOrNull());
+                    ReloadRoboty();
+                    SelectedRobota = RobotyItems.FirstOrDefault(x =>
+                        x.Id.Equals(robId, StringComparison.OrdinalIgnoreCase));
+                }
+            }
         }
         finally { IsBusy = false; }
+    }
+
+    [RelayCommand]
+    private void ToggleMapBackdropPanel()
+    {
+        ShowMapBackdropPanel = !ShowMapBackdropPanel;
+        StatusText = ShowMapBackdropPanel
+            ? "Pokazano sekcję podkładu WMS/WMTS (drugorzędną)."
+            : "Ukryto podkład WMS/WMTS — wróć do panelu robót.";
+    }
+
+    [RelayCommand]
+    private void ShowGmlDiffHint()
+    {
+        StatusText = GmlDiffWorkflowHint;
+        AppendLog(GmlDiffWorkflowHint);
+        if (!string.IsNullOrWhiteSpace(LastDifferentialHook))
+            AppendLog("Hook: " + LastDifferentialHook);
+    }
+
+    private void PersistFormFieldsOntoSelectedRobota()
+    {
+        if (SelectedRobota is null || SelectedPortal is null) return;
+        SelectedRobota.Tytul = string.IsNullOrWhiteSpace(RobotaTytul) ? SelectedRobota.Tytul : RobotaTytul.Trim();
+        SelectedRobota.NumerZgloszenia = WorkNoticeNumber?.Trim() ?? "";
+        SelectedRobota.PortalId = SelectedPortal.Id;
+        SelectedRobota.PortalName = SelectedPortal.Name;
+        SelectedRobota.TerytPowiat = SelectedPortal.TerytPowiat;
+        SelectedRobota.Obiekt = ZgloszenieObiekt?.Trim() ?? "";
+        SelectedRobota.ZakresPrac = ZgloszenieZakres?.Trim() ?? "";
+        SelectedRobota.Wykonawca = ZgloszenieWykonawca?.Trim() ?? "";
+        SelectedRobota.BboxOrPolygonWkt = ResolveWkt();
+        SelectedRobota.Uwagi = ZgloszenieUwagi?.Trim() ?? "";
+        WykonawcaRobotyStore.Upsert(SelectedRobota, ProjectPathOrNull());
     }
 
     private void ApplyActionResult(PowiatActionResult result)
@@ -380,6 +651,20 @@ public partial class GeoportaleViewModel : ViewModelBase
         PortalGeodetySummary = $"Portal Geodety ({vendor}): {e.PortalGeodetyUrl}";
     }
 
+    private void RefreshRobotySummary()
+    {
+        if (RobotyItems.Count == 0)
+        {
+            RobotySummary = "Brak robót — dodaj pierwszą (powiat + tytuł / obiekt).";
+            return;
+        }
+        var groups = RobotyItems.GroupBy(r => r.StatusLabel)
+            .Select(g => $"{g.Key}: {g.Count()}")
+            .ToList();
+        string sel = SelectedRobota is null ? "brak zaznaczenia" : SelectedRobota.ToString();
+        RobotySummary = $"Łącznie {RobotyItems.Count} · {string.Join(" · ", groups)} · wybrane: {sel}";
+    }
+
     private void FillEditFrom(PowiatGeoportalEntry e)
     {
         EditId = e.Id;
@@ -429,6 +714,13 @@ public partial class GeoportaleViewModel : ViewModelBase
         });
     }
 
+    private string ResolveWkt()
+    {
+        if (!string.IsNullOrWhiteSpace(ZgloszenieWkt))
+            return ZgloszenieWkt.Trim();
+        return $"BBOX({BboxMinX} {BboxMinY},{BboxMaxX} {BboxMaxY})";
+    }
+
     private bool TryParseBbox(out double minX, out double minY, out double maxX, out double maxY)
     {
         minX = minY = maxX = maxY = 0;
@@ -450,6 +742,26 @@ public partial class GeoportaleViewModel : ViewModelBase
             Path.GetFileNameWithoutExtension(_projectPath) + "_data", "geoportale", sub);
         Directory.CreateDirectory(root);
         return root;
+    }
+
+    private string? ProjectPathOrNull() => HasProject ? _projectPath : null;
+
+    private static RobotyStatus? ParseStatusFilter(string? label)
+    {
+        if (string.IsNullOrWhiteSpace(label) || label.StartsWith("Wszystkie", StringComparison.OrdinalIgnoreCase))
+            return null;
+        return ParseStatusLabel(label);
+    }
+
+    private static RobotyStatus? ParseStatusLabel(string? label)
+    {
+        if (string.IsNullOrWhiteSpace(label)) return null;
+        foreach (RobotyStatus s in Enum.GetValues<RobotyStatus>())
+        {
+            if (WykonawcaRobota.StatusToPolish(s).Equals(label, StringComparison.OrdinalIgnoreCase))
+                return s;
+        }
+        return null;
     }
 
     private static PowiatAuthMode ParseAuthMode(string? label) => label switch

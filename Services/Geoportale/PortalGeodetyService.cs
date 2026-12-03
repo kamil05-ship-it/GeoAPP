@@ -23,7 +23,7 @@ public static class PortalGeodetyService
     private static HttpClient CreateClient()
     {
         var c = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-        c.DefaultRequestHeaders.UserAgent.ParseAdd("GeoAPP/0.7.84 (PortalGeodety)");
+        c.DefaultRequestHeaders.UserAgent.ParseAdd("GeoAPP/0.7.85 (PortalGeodety)");
         return c;
     }
 

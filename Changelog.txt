@@ -1,3 +1,8 @@
+Nowości w wersji 0.7.85:
+• Geoportale: ścieżka główna **Panel obsługi wykonawcy robót** — lokalny rejestr robót (lista/filtr/statusy), Portal Geodety, paczka zgłoszenia zmiany obszaru, materiały, wskazówka ΔGML
+• WMS/WMTS zdegradowane do **podkładu mapowego** (sekcja drugorzędna); bez fake REST
+• WykonawcaRobotyStore (%LocalAppData% / projekt_data); GeoportalSmoke 0.7.85; etykieta menu „Geoportale · Roboty”
+
 Nowości w wersji 0.7.84:
 • Geoportale: ścieżka główna **WMS/WMTS** (GetCapabilities → lista warstw → dodaj do Rysowania); WFS tylko do GML + hook ΔGML
 • **Portal Geodety** (WebEWID/iKonto/GEOPOZ): katalog realnych URL, probe, otwarcie w przeglądarce, paczka pól+WKT+checklista pod zgłoszenia — **bez fikcyjnego REST** i bez udawania, że WMS składa zgłoszenia

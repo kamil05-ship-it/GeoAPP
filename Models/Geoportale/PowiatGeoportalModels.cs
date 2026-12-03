@@ -120,7 +120,7 @@ public sealed class PowiatMapLayerInfo
             : $"[{Service}] {Name} — {Title}";
 }
 
-/// <summary>Wynik odkrycia / połączenia (WMS/WMTS primary, WFS opcjonalnie).</summary>
+/// <summary>Wynik odkrycia / połączenia (WMS/WMTS podkład, WFS opcjonalnie).</summary>
 public sealed class PowiatConnectResult
 {
     public bool Success { get; init; }
