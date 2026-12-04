@@ -2,7 +2,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:GeoAPP.ViewModels"
              xmlns:geo="using:GeoAPP.Models.Geoportale"
+             xmlns:ekw="using:GeoAPP.Models.Ekw"
              x:Class="GeoAPP.Views.GeoportaleView"
+             x:Name="GeoportaleRoot"
              x:DataType="vm:GeoportaleViewModel">
 
     <Grid RowDefinitions="Auto,*,Auto">
@@ -92,6 +94,14 @@
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="ΔGML" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#4DB6AC"/>
                                         <TextBlock Text="workflow" FontSize="10" Foreground="#4DB6AC" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="110" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding OpenParcelPrintPanelCommand}"
+                                        ToolTip.Tip="Wydruk działek ewidencyjnych (ciągły/strony) + e-KW przy numerze KW">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Wydruk" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#FFAB91"/>
+                                        <TextBlock Text="działki · e-KW" FontSize="10" Foreground="#FFAB91" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
@@ -341,6 +351,131 @@
 
         <Border Grid.Row="2" Background="#18181A" Padding="10,6" BorderBrush="#333" BorderThickness="0,1,0,0">
             <TextBlock Text="{Binding StatusText}" Foreground="#B0BEC5" FontSize="12" TextWrapping="Wrap"/>
+        </Border>
+
+        <!-- Overlay: wydruk działek + e-KW -->
+        <Border Grid.Row="0" Grid.RowSpan="3"
+                IsVisible="{Binding IsParcelPrintPanelVisible}"
+                Background="#CC0A0A0C" ZIndex="20">
+            <Border Width="920" MaxHeight="640" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Background="#1A1A1C" BorderBrush="#555" BorderThickness="1" CornerRadius="8" Padding="14">
+                <Grid RowDefinitions="Auto,*,Auto">
+                    <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                        <Button DockPanel.Dock="Right" Content="Zamknij" Command="{Binding CloseParcelPrintPanelCommand}"
+                                Padding="12,4"/>
+                        <TextBlock Text="Wydruk działek ewidencyjnych · e-KW" FontWeight="Bold" Foreground="White"
+                                   FontSize="16" VerticalAlignment="Center"/>
+                    </DockPanel>
+
+                    <Grid Grid.Row="1" ColumnDefinitions="*,280" IsVisible="{Binding !IsEkwViewerVisible}">
+                        <DockPanel Grid.Column="0" Margin="0,0,10,0">
+                            <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
+                                <TextBlock Text="{Binding ParcelPrintSummary}" Foreground="#FFAB91" FontSize="11" TextWrapping="Wrap"/>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="Układ wydruku" Foreground="Gray" VerticalAlignment="Center"/>
+                                    <ComboBox Width="260" ItemsSource="{Binding ParcelPrintLayoutOptions}"
+                                              SelectedItem="{Binding SelectedParcelPrintLayoutLabel}"/>
+                                    <Button Content="Odśwież listę" Command="{Binding ReloadParcelPrintListCommand}"/>
+                                    <Button Content="Drukuj PDF" Command="{Binding PrintParcelsCommand}"
+                                            Background="#3E2723" Foreground="#FFAB91"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <ListBox ItemsSource="{Binding ParcelPrintItems}"
+                                     SelectedItem="{Binding SelectedParcelPrintRow}"
+                                     Background="#121212">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="ekw:ParcelPrintRow">
+                                        <Grid ColumnDefinitions="140,*,Auto,Auto" Margin="0,4">
+                                            <TextBlock Grid.Column="0" Text="{Binding Number}" Foreground="White" FontWeight="SemiBold"/>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                                <TextBlock Text="{Binding KwNumber}" Foreground="#FFE082" VerticalAlignment="Center"/>
+                                                <TextBlock Text="{Binding LegalStatusLabel}" Foreground="#90A4AE" FontSize="11" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="{Binding Details}" Foreground="#B0BEC5"
+                                                       Margin="8,0" VerticalAlignment="Center"/>
+                                            <Button Grid.Column="3" Content="e-KW" Margin="8,0,0,0" Padding="10,2"
+                                                    IsVisible="{Binding CanBrowseEkw}"
+                                                    Command="{Binding #GeoportaleRoot.((vm:GeoportaleViewModel)DataContext).OpenEkwChooserCommand}"
+                                                    CommandParameter="{Binding}"
+                                                    ToolTip.Tip="Otwórz e-KW (stan aktualny / zupełny) w oficjalnej przeglądarce MS"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+
+                        <Border Grid.Column="1" Background="#141416" BorderBrush="#333" BorderThickness="1"
+                                CornerRadius="6" Padding="10" IsVisible="{Binding IsEkwChooserVisible}">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Wybór widoku e-KW" FontWeight="Bold" Foreground="#FFE082"/>
+                                <TextBlock Text="Po CAPTCHA na stronie MS wybierz odpowiadający przycisk." Foreground="#90A4AE"
+                                           FontSize="11" TextWrapping="Wrap"/>
+                                <ListBox ItemsSource="{Binding EkwViewOptions}"
+                                         SelectedItem="{Binding SelectedEkwViewOption}"
+                                         Background="#0E1014" Height="180">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="ekw:EkwViewOption">
+                                            <StackPanel Margin="0,4">
+                                                <TextBlock Text="{Binding Label}" Foreground="White" FontWeight="SemiBold"/>
+                                                <TextBlock Text="{Binding Description}" Foreground="#90A4AE" FontSize="11" TextWrapping="Wrap"/>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Content="Otwórz e-KW" Command="{Binding ConfirmEkwViewCommand}"
+                                            Background="#3E2723" Foreground="#FFCC80"/>
+                                    <Button Content="Anuluj" Command="{Binding CancelEkwChooserCommand}"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="1" Background="#141416" BorderBrush="#333" BorderThickness="1"
+                                CornerRadius="6" Padding="10"
+                                IsVisible="{Binding !IsEkwChooserVisible}">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Wybrana działka" FontWeight="Bold" Foreground="White"/>
+                                <TextBlock Text="{Binding SelectedParcelPrintRow.Number}" Foreground="#FFAB91" FontSize="14"/>
+                                <TextBlock Text="{Binding SelectedParcelPrintRow.KwNumber, StringFormat=KW: {0}}" Foreground="#FFE082"/>
+                                <TextBlock Text="{Binding SelectedParcelPrintRow.LegalStatusLabel}" Foreground="#90A4AE" FontSize="11"/>
+                                <Button Content="e-KW…" Command="{Binding OpenEkwChooserCommand}"
+                                        CommandParameter="{Binding SelectedParcelPrintRow}"
+                                        IsEnabled="{Binding CanOpenEkwForSelected}"
+                                        HorizontalAlignment="Stretch" Margin="0,8,0,0"
+                                        ToolTip.Tip="Ukryte/wyłączone przy nieuregulowanym stanie prawnym lub braku KW"/>
+                                <TextBlock Foreground="#78909C" FontSize="10" TextWrapping="Wrap" Margin="0,8,0,0"
+                                           Text="e-KW: https://ekw.ms.gov.pl — GeoAPP otwiera wyszukiwarkę; CAPTCHA i wybór treści po stronie użytkownika."/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Viewer e-KW / PDF -->
+                    <Grid Grid.Row="1" IsVisible="{Binding IsEkwViewerVisible}" RowDefinitions="Auto,*,Auto">
+                        <TextBlock Grid.Row="0" Text="{Binding EkwViewerTitle}" FontWeight="Bold" Foreground="#FFE082" Margin="0,0,0,8"/>
+                        <Grid Grid.Row="1" ColumnDefinitions="*,*">
+                            <TextBox Grid.Column="0" Text="{Binding EkwViewerBody}" IsReadOnly="True"
+                                     AcceptsReturn="True" TextWrapping="Wrap" Background="#121212" Margin="0,0,8,0"/>
+                            <DockPanel Grid.Column="1">
+                                <TextBlock DockPanel.Dock="Top" Text="Notatki / wklejona treść (opcjonalnie do PDF)"
+                                           Foreground="Gray" FontSize="11" Margin="0,0,0,4"/>
+                                <TextBox Text="{Binding EkwViewerNotes}" AcceptsReturn="True" TextWrapping="Wrap"
+                                         Background="#121212" PlaceholderText="Wklej fragment z przeglądarki e-KW…"/>
+                            </DockPanel>
+                        </Grid>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
+                            <Button Content="Ponów w przeglądarce" Command="{Binding ReopenEkwBrowserCommand}"/>
+                            <Button Content="Zapisz PDF" Command="{Binding SaveEkwPdfCommand}"
+                                    Background="#1B5E20" Foreground="#A5D6A7"/>
+                            <Button Content="Wróć do listy" Command="{Binding CloseEkwViewerCommand}"/>
+                            <TextBlock Text="{Binding EkwViewerStatus}" Foreground="#B0BEC5" FontSize="11"
+                                       TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="420"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Grid.Row="2" Margin="0,8,0,0" Foreground="#607D8B" FontSize="10" TextWrapping="Wrap"
+                               Text="Legal: wyłącznie oficjalny przepływ e-KW (przeglądarka użytkownika). Brak scrapingu poświadczeń / CAPTCHA."/>
+                </Grid>
+            </Border>
         </Border>
     </Grid>
 </UserControl>

@@ -9,6 +9,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using GeoAPP.Models.Drawing;
+using GeoAPP.Models.Ekw;
 using GeoAPP.ViewModels;
 
 namespace GeoAPP.Views;
@@ -269,6 +270,26 @@ public partial class RysowanieView : UserControl
         try { Vm.TryLoadRaster(path); }
         catch (Exception ex) { ShowStatus(ex.Message); }
     }
+
+    private async void ParcelPrintPdf_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null || TopLevel.GetTopLevel(this) is not { } top) return;
+        var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Wydruk działek PDF",
+            SuggestedFileName = "dzialki_wydruk.pdf",
+            FileTypeChoices = [new FilePickerFileType("PDF") { Patterns = ["*.pdf"] }]
+        });
+        if (file is null) return;
+        try { Vm.ExportParcelPrintPdf(file.Path.LocalPath); }
+        catch (Exception ex) { Vm.StatusMessage = "Wydruk działek: " + ex.Message; }
+    }
+
+    private void ParcelEkwAktualny_Click(object? sender, RoutedEventArgs e) =>
+        Vm?.OpenEkwForPendingParcel(EkwViewMode.StanAktualny);
+
+    private void ParcelEkwZupelny_Click(object? sender, RoutedEventArgs e) =>
+        Vm?.OpenEkwForPendingParcel(EkwViewMode.StanZupelny);
 
     private async void ExportPdf_Click(object? sender, RoutedEventArgs e) =>
         await ExportFormatAsync("mapa.pdf", "PDF", ["pdf"]);

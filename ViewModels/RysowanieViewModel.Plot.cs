@@ -4,7 +4,9 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Media.Imaging;
 using GeoAPP.Models.Drawing;
+using GeoAPP.Models.Ekw;
 using GeoAPP.Services.Drawing;
+using GeoAPP.Services.Ekw;
 
 namespace GeoAPP.ViewModels;
 
@@ -93,5 +95,40 @@ public partial class RysowanieViewModel
         }
 
         throw new NotSupportedException($"Format {format} nieobsługiwany.");
+    }
+
+    /// <summary>Wydruk listy działek (ciągły) z KW — ten sam silnik co Geoportale.</summary>
+    public string ExportParcelPrintPdf(string path, ParcelPrintLayout layout = ParcelPrintLayout.Continuous)
+    {
+        var rows = ParcelPrintService.FromDrawing(Document);
+        ParcelPrintService.ExportPdf(path, rows, layout, PlotTitle);
+        StatusMessage = $"Wydruk działek ({rows.Count}): {path}";
+        return path;
+    }
+
+    /// <summary>
+    /// e-KW dla działki o numerze <see cref="PendingParcelNumber"/> (gdy jest KW / podstawa).
+    /// </summary>
+    public EkwBrowseResult? OpenEkwForPendingParcel(EkwViewMode mode = EkwViewMode.StanAktualny)
+    {
+        DrawingParcel? parcel = Document.Parcels.FirstOrDefault(p =>
+            p.Number.Equals(PendingParcelNumber, StringComparison.OrdinalIgnoreCase));
+        if (parcel is null)
+        {
+            StatusMessage = $"Brak działki „{PendingParcelNumber}” na rysunku.";
+            return null;
+        }
+
+        if (!EkwBrowseService.CanBrowse(parcel))
+        {
+            StatusMessage = parcel.LegalStatus == ParcelLegalStatus.Unregulated
+                ? $"Działka {parcel.Number}: nieuregulowany stan prawny — brak e-KW."
+                : $"Działka {parcel.Number}: brak numeru KW / podstawy — brak przycisku e-KW.";
+            return null;
+        }
+
+        EkwBrowseResult result = EkwBrowseService.OpenInBrowser(parcel.KwNumber, mode, parcel.Number);
+        StatusMessage = result.Message;
+        return result;
     }
 }

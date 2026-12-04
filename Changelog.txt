@@ -1,3 +1,12 @@
+Nowości w wersji 0.7.94:
+• e-KW przy wydrukach działek ewidencyjnych (workflow Geoportale → GML obszaru zgłoszenia)
+• Lista działek: wydruk ciągły lub strony (PDF) z kolumną KW / stanem prawnym
+• Przycisk e-KW obok numeru KW tylko gdy jest podstawa/KW; ukryty przy nieuregulowanym stanie prawnym
+• Wybór widoku: stan aktualny, stan zupełny, aktualny — dotychczasowa postać (oficjalne opcje e-KW)
+• Otwarcie oficjalnej przeglądarki e-KW (CAPTCHA użytkownika); karta sesji + zapis PDF (bez scrapingu)
+• Rysowanie: skróty wydruk działek / e-KW przy polu nr działki; GML/WFS mapuje numerKW → DrawingParcel
+• GeoportalSmoke: GML KW + unreg + PDF ciągły/strony + sesja e-KW; wersja 0.7.94
+
 Nowości w wersji 0.7.93:
 • Specjaliści one-class (klasa vs rest) dla urban: grunt, pojazd, niska roślinność, drzewa, budynek, chodnik, płot
 • Każdy ekspert RF binarny + próg soft-score; F1+ ≥ 90% na syntetycznym urban GT (holdout seed=99)

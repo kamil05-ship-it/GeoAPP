@@ -569,6 +569,18 @@
                             <ComboBoxItem Content="Pionowa"/>
                             <ComboBoxItem Content="Pozioma"/>
                         </ComboBox>
+                        <TextBlock Text="Działki / e-KW" FontWeight="Bold" Foreground="#FFAB91" Margin="0,8,0,0"/>
+                        <TextBlock Foreground="#90A4AE" FontSize="10" TextWrapping="Wrap"
+                                   Text="Po EGiB/GML: wydruk listy z KW; e-KW dla nr działki z pola powyżej (gdy jest podstawa/KW)."/>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Button Content="Wydruk działek PDF" Click="ParcelPrintPdf_Click"
+                                    ToolTip.Tip="Ciągły wydruk listy działek z kolumną KW"/>
+                            <Button Content="e-KW (aktualny)" Click="ParcelEkwAktualny_Click"
+                                    ToolTip.Tip="Oficjalna przeglądarka e-KW — stan aktualny"/>
+                        </StackPanel>
+                        <Button Content="e-KW (zupełny)" Click="ParcelEkwZupelny_Click"
+                                HorizontalAlignment="Stretch"
+                                ToolTip.Tip="Oficjalna przeglądarka e-KW — stan zupełny"/>
 
                         <Separator/>
                         <TextBlock Text="Wersja AutoCAD (eksport / konwersja)" FontWeight="Bold" Foreground="White"/>
