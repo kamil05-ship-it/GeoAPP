@@ -20,4 +20,6 @@ public enum ClassificationMethodId
     EigenGeometric = 7,
     /// <summary>Wczytany / wytrenowany model użytkownika (ensemble drzew).</summary>
     TrainedModel = 8,
+    /// <summary>Ensemble specjalistów one-class (klasa vs rest) — urban F1≥90%.</summary>
+    SpecialistEnsemble = 9,
 }

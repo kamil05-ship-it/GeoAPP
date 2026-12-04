@@ -1,3 +1,11 @@
+Nowości w wersji 0.7.93:
+• Specjaliści one-class (klasa vs rest) dla urban: grunt, pojazd, niska roślinność, drzewa, budynek, chodnik, płot
+• Każdy ekspert RF binarny + próg soft-score; F1+ ≥ 90% na syntetycznym urban GT (holdout seed=99)
+• API: SpecialistClassification.ClassifyOne / ClassifyEnsemble; metoda UI „Specjaliści one-class”
+• Open-weights: models/classification/specialists/geoapp-spec-*-v1; GenSpecialistModels; FDriveSmoke --specialist-cls-f1
+• Bez regresji multi-class (Hybrid★ / urban-v2 / TrainedModel); izolacja od CRS/ObjectLib/rejestracji
+• Wersja 0.7.93
+
 Nowości w wersji 0.7.92:
 • Hillclimb 2×3 (klasyfikacja / auto-rejestracja / GCP): zmierz→dźwignia→ponowny pomiar
 • A) RF: balanced bootstrap + soft voting (macroF1 ↑, F1 vehicle 0→≈37% na synth imbalanced)

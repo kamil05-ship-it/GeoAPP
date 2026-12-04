@@ -279,10 +279,26 @@
                                 </StackPanel>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding ClassifyAutoCommand}"
-                                        ToolTip.Tip="Auto: Hybrid★ urban (grunt/chodnik/pojazd/płot/roślinność/drzewa/budynek) · PMF*/SMRF*/PTD*/Eigen*/CSF/model">
+                                        ToolTip.Tip="Auto: Hybrid★ urban · Specjaliści one-class (F1≥90%) · PMF*/SMRF*/PTD*/Eigen*/CSF/model">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="🏷" FontSize="18" HorizontalAlignment="Center" Foreground="#CE93D8"/>
                                         <TextBlock Text="Auto klasa" FontSize="10" Foreground="#CE93D8" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding LoadSpecialistPackCommand}"
+                                        ToolTip.Tip="Wczytaj 7 specjalistów one-class (grunt/pojazd/niska roślinność/drzewa/budynek/chodnik/płot)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="①" FontSize="18" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Specjaliści" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ClassifyWithSpecialistsCommand}"
+                                        ToolTip.Tip="Ensemble specjalistów one-class (argmax score ≥ thr)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▶①" FontSize="16" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Ensemble ①" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <StackPanel Spacing="2" Width="130">
@@ -371,7 +387,7 @@
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Klasyfikacja urban F1 · grunt/pojazd/roślinność/drzewa/budynek/chodnik/płot · open-weights · trening →" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Urban F1 · multi-class + specjaliści one-class (≥90%) · grunt/pojazd/roślinność/drzewa/budynek/chodnik/płot · open-weights →" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -776,6 +792,7 @@
                         <TextBlock Text="{Binding ClassificationSummary}" Foreground="#CE93D8" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding ModelSummary}" Foreground="#B39DDB" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding UserModelLibrarySummary}" Foreground="#CE93D8" TextWrapping="Wrap" FontSize="11"/>
+                        <TextBlock Text="{Binding SpecialistPackSummary}" Foreground="#80CBC4" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding RemoteModelCatalogSummary}" Foreground="#81D4FA" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding SelectedRemoteModel.Description}" Foreground="#80CBC4" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding SelectedRemoteModel.DetailLine}" Foreground="#78909C" TextWrapping="Wrap" FontSize="10"/>

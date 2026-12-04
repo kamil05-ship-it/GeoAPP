@@ -33,7 +33,8 @@ public static class PointCloudClassifier
         double clothResolution = 1.0,
         double rigidness = 2.0,
         IProgress<string>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IReadOnlyList<ClassificationModel>? specialists = null)
     {
         cloud.EnableClassificationChannel();
         progress?.Report($"Klasyfikacja: {method}…");
@@ -51,6 +52,17 @@ public static class PointCloudClassifier
             ClassificationMethodId.EigenGeometric => ClassifyEigenGeometric(cloud, cellSizeMeters, ct),
             ClassificationMethodId.TrainedModel =>
                 ClassifyWithModel(cloud, model ?? throw new InvalidOperationException("Brak modelu."), cellSizeMeters, ct),
+            ClassificationMethodId.SpecialistEnsemble =>
+                SpecialistClassification.ClassifyEnsemble(
+                    cloud,
+                    specialists is { Count: > 0 }
+                        ? specialists
+                        : model is not null
+                            ? [model]
+                            : throw new InvalidOperationException(
+                                "Brak pakietu specjalistów one-class (wczytaj models/classification/specialists)."),
+                    cellSizeMeters,
+                    ct),
             _ => ClassifyGeoAppHybrid(cloud, cellSizeMeters, clothResolution, rigidness, ct)
         };
 
@@ -226,6 +238,7 @@ public static class PointCloudClassifier
             Correct = ok,
             PerClass = per,
             F1 = f1,
+            MacroF1 = macro,
             ConfusionDiag = per.ToDictionary(kv => kv.Key, kv => kv.Value.Tp),
             Summary = $"acc={ok / (double)Math.Max(1, tot):P1}, macroF1={macro:P1} | {top}"
         };

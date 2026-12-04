@@ -78,14 +78,23 @@ public sealed class ClassificationModel
     /// <summary>Gdy true — Predict uśrednia rozkłady liści (soft voting).</summary>
     public bool SoftVoting { get; set; }
 
+    /// <summary>One-class specialist: klasa pozytywna (null = multi-class).</summary>
+    public byte? SpecialistPositiveClass { get; set; }
+    /// <summary>Etykieta „reszta” w modelu binarnym (domyślnie Unclassified).</summary>
+    public byte SpecialistRestClass { get; set; } = AsprsClassification.Unclassified;
+    /// <summary>Próg score pozytywnej (soft) dla decyzji one-class.</summary>
+    public double DecisionThreshold { get; set; } = 0.5;
+    public bool IsSpecialist => SpecialistPositiveClass.HasValue;
+
     public byte Predict(ClassificationFeatures f)
     {
         if (Trees.Count == 0) return AsprsClassification.Unclassified;
+        if (IsSpecialist && SpecialistPositiveClass is byte pos)
+            return PositiveScore(f) >= DecisionThreshold ? pos : SpecialistRestClass;
+
         if (SoftVoting)
         {
-            var soft = new Dictionary<byte, double>();
-            foreach (var t in Trees)
-                t.AccumulateSoftVotes(f, soft);
+            var soft = SoftScores(f);
             return soft.Count == 0
                 ? AsprsClassification.Unclassified
                 : soft.OrderByDescending(kv => kv.Value).First().Key;
@@ -98,6 +107,36 @@ public sealed class ClassificationModel
             votes[c] = votes.GetValueOrDefault(c) + 1;
         }
         return votes.OrderByDescending(kv => kv.Value).First().Key;
+    }
+
+    /// <summary>Znormalizowany score klasy pozytywnej (0–1) — soft voting / majority.</summary>
+    public double PositiveScore(ClassificationFeatures f)
+    {
+        if (!IsSpecialist || SpecialistPositiveClass is not byte pos || Trees.Count == 0)
+            return 0;
+        var soft = SoftScores(f);
+        double tot = soft.Values.Sum();
+        if (tot <= 1e-12) return 0;
+        return soft.GetValueOrDefault(pos) / tot;
+    }
+
+    public Dictionary<byte, double> SoftScores(ClassificationFeatures f)
+    {
+        var soft = new Dictionary<byte, double>();
+        if (Trees.Count == 0) return soft;
+        if (SoftVoting)
+        {
+            foreach (var t in Trees)
+                t.AccumulateSoftVotes(f, soft);
+            return soft;
+        }
+
+        foreach (var t in Trees)
+        {
+            byte c = t.Predict(f);
+            soft[c] = soft.GetValueOrDefault(c) + 1.0;
+        }
+        return soft;
     }
 
     public async Task SaveAsync(string path, CancellationToken ct = default)
@@ -126,6 +165,9 @@ public sealed class ClassificationModel
         FeatureCount = FeatureCount,
         MaxDepth = MaxDepth,
         SoftVoting = SoftVoting,
+        SpecialistPositiveClass = SpecialistPositiveClass,
+        SpecialistRestClass = SpecialistRestClass,
+        DecisionThreshold = DecisionThreshold,
         Notes = Notes,
         ClassHistogram = ClassHistogram,
         PerClassF1 = PerClassF1,
@@ -142,6 +184,11 @@ public sealed class ClassificationModel
         FeatureCount = dto.FeatureCount <= 0 ? ClassificationFeatures.ClassicCount : dto.FeatureCount,
         MaxDepth = dto.MaxDepth,
         SoftVoting = dto.SoftVoting,
+        SpecialistPositiveClass = dto.SpecialistPositiveClass,
+        SpecialistRestClass = dto.SpecialistRestClass == 0 && dto.SpecialistPositiveClass is null
+            ? AsprsClassification.Unclassified
+            : dto.SpecialistRestClass,
+        DecisionThreshold = dto.DecisionThreshold <= 0 ? 0.5 : dto.DecisionThreshold,
         Notes = dto.Notes ?? "",
         ClassHistogram = dto.ClassHistogram ?? new Dictionary<string, int>(),
         PerClassF1 = dto.PerClassF1 ?? new Dictionary<string, double>(),
@@ -232,6 +279,9 @@ public sealed class ClassificationModel
         public int FeatureCount { get; set; }
         public int MaxDepth { get; set; }
         public bool SoftVoting { get; set; }
+        public byte? SpecialistPositiveClass { get; set; }
+        public byte SpecialistRestClass { get; set; } = AsprsClassification.Unclassified;
+        public double DecisionThreshold { get; set; } = 0.5;
         public string? Notes { get; set; }
         public Dictionary<string, int>? ClassHistogram { get; set; }
         public Dictionary<string, double>? PerClassF1 { get; set; }
@@ -366,6 +416,13 @@ public sealed class ClassificationTrainOptions
     public bool SoftVoting { get; set; } = true;
     /// <summary>Hillclimb A1b: kryterium podziału entropy (information gain) zamiast Gini.</summary>
     public bool UseEntropySplit { get; set; } = true;
+    /// <summary>
+    /// One-class: remap etykiet → positive vs rest podczas próbkowania.
+    /// null = trening multi-class (domyślnie).
+    /// </summary>
+    public byte? BinaryPositiveClass { get; set; }
+    /// <summary>Klasa „reszta” przy BinaryPositiveClass (domyślnie Unclassified).</summary>
+    public byte BinaryRestClass { get; set; } = AsprsClassification.Unclassified;
 }
 
 /// <summary>Metryki zgodności predykcji vs etykiety.</summary>
@@ -481,16 +538,28 @@ public static class ClassificationModelTrainer
             for (int i = 0; i < labeled.Count; i += step)
             {
                 ct.ThrowIfCancellationRequested();
-                byte y = labeled.Classification[i];
-                if (skipUnlabeled)
+                byte yRaw = labeled.Classification[i];
+                byte y;
+                if (options.BinaryPositiveClass is byte posCls)
                 {
-                    if (y == AsprsClassification.Unclassified)
+                    // One-class: keep all points; remap to positive vs rest (skip only empty Created unless keep).
+                    if (yRaw == AsprsClassification.Created && !keepCreated && skipUnlabeled)
                         continue;
-                    if (y == AsprsClassification.Created && !keepCreated)
+                    y = yRaw == posCls ? posCls : options.BinaryRestClass;
+                }
+                else
+                {
+                    y = yRaw;
+                    if (skipUnlabeled)
+                    {
+                        if (y == AsprsClassification.Unclassified)
+                            continue;
+                        if (y == AsprsClassification.Created && !keepCreated)
+                            continue;
+                    }
+                    if (options.IncludeClasses is { Count: > 0 } && !options.IncludeClasses.Contains(y))
                         continue;
                 }
-                if (options.IncludeClasses is { Count: > 0 } && !options.IncludeClasses.Contains(y))
-                    continue;
 
                 double x = labeled.OriginX + labeled.X[i];
                 double yW = labeled.OriginY + labeled.Y[i];
@@ -559,12 +628,18 @@ public static class ClassificationModelTrainer
             FeatureCount = featureDim,
             MaxDepth = maxDepth,
             SoftVoting = softVoting,
+            SpecialistPositiveClass = options.BinaryPositiveClass,
+            SpecialistRestClass = options.BinaryRestClass,
+            DecisionThreshold = 0.5,
             Trees = trees,
             ClassHistogram = trainSet.GroupBy(s => s.Y)
                 .ToDictionary(g => g.Key.ToString(), g => g.Count()),
-            Notes = options.UseGeometricFeatures
+            Notes = (options.BinaryPositiveClass is byte bp
+                    ? $"Specialist one-class ASPRS {bp} vs rest; "
+                    : "")
+                + (options.UseGeometricFeatures
                 ? $"GeoAPP RF depth≤{maxDepth} + PCA; balBag={(balancedBag ? 1 : 0)} soft={(softVoting ? 1 : 0)} ent={(entropySplit ? 1 : 0)}."
-                : $"GeoAPP RF depth≤{maxDepth}; balBag={(balancedBag ? 1 : 0)} soft={(softVoting ? 1 : 0)} ent={(entropySplit ? 1 : 0)}."
+                : $"GeoAPP RF depth≤{maxDepth}; balBag={(balancedBag ? 1 : 0)} soft={(softVoting ? 1 : 0)} ent={(entropySplit ? 1 : 0)}.")
         };
 
         int okTrain = 0;
