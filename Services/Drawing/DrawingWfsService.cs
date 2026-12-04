@@ -233,11 +233,28 @@ public static class DrawingWfsService
                 var ring = closed ? coords.Take(coords.Count - 1).ToList() : coords;
                 if (ring.Count >= 3 && (closed || LooksLikePolygon(feature)))
                 {
-                    parcels.Add(new DrawingParcel
+                    var parcel = new DrawingParcel
                     {
                         Number = number ?? id,
                         Vertices = ring.Select(c => new MapVertex(c.X, c.Y)).ToList()
-                    });
+                    };
+                    var attrs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["wfs_id"] = id,
+                        ["source"] = "wfs"
+                    };
+                    foreach (XElement child in feature.Elements())
+                    {
+                        if (!child.HasElements && !string.IsNullOrWhiteSpace(child.Value))
+                            attrs[child.Name.LocalName] = child.Value.Trim();
+                    }
+                    string? kw = feature.Descendants().FirstOrDefault(e =>
+                        e.Name.LocalName is "numerKW" or "nrKW" or "KW" or "idKW"
+                            or "numerKsiegiWieczystej")?.Value?.Trim();
+                    if (!string.IsNullOrWhiteSpace(kw))
+                        attrs["numerKW"] = kw;
+                    ParcelEkwHelpers.ApplyEwidencjaAttrs(parcel, attrs);
+                    parcels.Add(parcel);
                 }
                 else
                 {

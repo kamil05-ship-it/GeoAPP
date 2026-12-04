@@ -1,11 +1,14 @@
 using System.Text;
+using GeoAPP.Models.Drawing;
+using GeoAPP.Models.Ekw;
 using GeoAPP.Models.Geoportale;
 using GeoAPP.Services.Drawing;
+using GeoAPP.Services.Ekw;
 using GeoAPP.Services.Geoportale;
 
 static void Log(string m) => Console.WriteLine(m);
 
-Log($"GeoAPP Geoportale Panel wykonawcy robót 0.7.85 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+Log($"GeoAPP Geoportale Panel wykonawcy robót 0.7.94 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
 // 1) Catalog
 var all = PowiatGeoportalCatalog.All();
@@ -228,6 +231,82 @@ if (!WykonawcaRobotyStore.Remove(robId))
 if (WykonawcaRobotyStore.Find(robId) is not null)
     throw new Exception("Robota still present after remove");
 Log($"Wykonawca roboty store OK (path hint {robotyPath})");
+
+// 14) e-KW + wydruk działek (GML z KW / nieuregulowany)
+const string ekwGml = """
+<?xml version="1.0"?>
+<wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:egb="urn:gugik:specyfikacje:gmlas:ewidencjaGruntowIBudynkow:1.0">
+  <wfs:member>
+    <egb:EGB_DzialkaEwidencyjna gml:id="D1">
+      <egb:idDzialki>123/4</egb:idDzialki>
+      <egb:numerKW>WA1P/00012345/6</egb:numerKW>
+      <egb:geometria>
+        <gml:Polygon srsName="EPSG:2180">
+          <gml:exterior><gml:LinearRing>
+            <gml:posList>500000 200000 500020 200000 500020 200015 500000 200015 500000 200000</gml:posList>
+          </gml:LinearRing></gml:exterior>
+        </gml:Polygon>
+      </egb:geometria>
+    </egb:EGB_DzialkaEwidencyjna>
+  </wfs:member>
+  <wfs:member>
+    <egb:EGB_DzialkaEwidencyjna gml:id="D2">
+      <egb:idDzialki>99/1</egb:idDzialki>
+      <egb:stanPrawny>nieuregulowany stan prawny</egb:stanPrawny>
+      <egb:geometria>
+        <gml:Polygon srsName="EPSG:2180">
+          <gml:exterior><gml:LinearRing>
+            <gml:posList>500030 200000 500050 200000 500050 200015 500030 200015 500030 200000</gml:posList>
+          </gml:LinearRing></gml:exterior>
+        </gml:Polygon>
+      </egb:geometria>
+    </egb:EGB_DzialkaEwidencyjna>
+  </wfs:member>
+</wfs:FeatureCollection>
+""";
+
+string ekwGmlPath = Path.Combine(dir, "dzialki_ekw.gml");
+File.WriteAllText(ekwGmlPath, ekwGml);
+var ekwParcels = ParcelEkwHelpers.LoadParcelsFromGml(ekwGmlPath);
+if (ekwParcels.Count != 2)
+    throw new Exception("e-KW GML parcel count: " + ekwParcels.Count);
+var withKw = ekwParcels.First(p => p.Number == "123/4");
+var unreg = ekwParcels.First(p => p.Number == "99/1");
+if (!EkwBrowseService.CanBrowse(withKw))
+    throw new Exception("Expected CanBrowse for KW parcel; KW=" + withKw.KwNumber + " status=" + withKw.LegalStatus);
+if (EkwBrowseService.CanBrowse(unreg))
+    throw new Exception("Unregulated parcel must not expose e-KW button");
+if (unreg.LegalStatus != ParcelLegalStatus.Unregulated)
+    throw new Exception("Expected Unregulated status, got " + unreg.LegalStatus);
+if (EkwBrowseService.AvailableViewOptions.Count < 3)
+    throw new Exception("Expected ≥3 e-KW view options");
+if (!EkwBrowseService.TryParseKw("WA1P/00012345/6", out string court, out string num, out string chk)
+    || court != "WA1P" || num != "00012345" || chk != "6")
+    throw new Exception("KW parse failed");
+
+var rows = ParcelEkwHelpers.BuildPrintRows(ekwParcels);
+string continuousPdf = Path.Combine(dir, "wydruk_ciagly.pdf");
+string pagesPdf = Path.Combine(dir, "wydruk_strony.pdf");
+ParcelPrintService.ExportPdf(continuousPdf, rows, ParcelPrintLayout.Continuous, "Smoke ciągły");
+ParcelPrintService.ExportPdf(pagesPdf, rows, ParcelPrintLayout.SinglePages, "Smoke strony");
+if (!File.Exists(continuousPdf) || new FileInfo(continuousPdf).Length < 64)
+    throw new Exception("Continuous parcel PDF missing/empty");
+if (!File.Exists(pagesPdf) || new FileInfo(pagesPdf).Length < 64)
+    throw new Exception("Single-pages parcel PDF missing/empty");
+
+EkwBrowseResult ekwSession = EkwBrowseService.OpenInBrowser(
+    withKw.KwNumber, EkwViewMode.StanAktualny, withKw.Number, openBrowser: false);
+if (!ekwSession.Success || string.IsNullOrWhiteSpace(ekwSession.SessionSheetText))
+    throw new Exception("e-KW session sheet failed: " + ekwSession.Message);
+string ekwPdf = Path.Combine(dir, "ekw_sesja.pdf");
+EkwBrowseService.SaveSessionPdf(ekwPdf, ekwSession, "Smoke notatka użytkownika");
+if (!File.Exists(ekwPdf) || new FileInfo(ekwPdf).Length < 64)
+    throw new Exception("e-KW session PDF missing/empty");
+EkwBrowseResult zup = EkwBrowseService.OpenInBrowser(
+    withKw.KwNumber, EkwViewMode.StanZupelny, withKw.Number, openBrowser: false);
+if (!zup.SessionSheetText.Contains("zupełn", StringComparison.OrdinalIgnoreCase))
+    throw new Exception("Stan zupełny sheet missing label");
+Log($"e-KW + wydruk działek OK (KW={withKw.KwNumber}; unreg hidden; PDFs ok)");
 
 PowiatProtectedSessionService.End();
 Log("Geoportale smoke PASSED");

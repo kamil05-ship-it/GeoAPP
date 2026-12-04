@@ -79,12 +79,14 @@ public static class DrawingGmlExchange
 
             if (isParcel && geometries.Count > 0 && geometries[0].Count >= 3)
             {
-                parcels.Add(new DrawingParcel
+                var parcel = new DrawingParcel
                 {
                     Number = parcelNumber ?? objectCode,
                     LayerId = layerName,
                     Vertices = geometries[0].Select(v => v.Clone()).ToList()
-                });
+                };
+                ParcelEkwHelpers.ApplyEwidencjaAttrs(parcel, attrs);
+                parcels.Add(parcel);
                 continue;
             }
 
