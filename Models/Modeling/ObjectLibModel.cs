@@ -58,6 +58,12 @@ public enum ObjectLibCategory
     Vehicle = 13,
     Ceiling = 14,
     Ramp = 15,
+    /// <summary>Tory kolejowe / tramwajowe (para szyn + rozstaw).</summary>
+    Track = 16,
+    /// <summary>Elementy stalowe (belki, profile, kratownice).</summary>
+    Steel = 17,
+    /// <summary>Podesty / podpory estradowe (stage platforms).</summary>
+    SteelPlatform = 18,
     Generic = 99
 }
 

@@ -1,3 +1,7 @@
+Nowości w wersji 0.7.89:
+• ObjectLib: przeuczenie/ulepszenie autowykrywania (PCA płaszczyzn, residual RMS, linearity) + detekcja/automodel **torów** (gauge ~1435 mm / ASPRS Rail), **elementów stalowych** (belki/profile + intensywność) i **podestów estradowych** (deck + nogi)
+• Katalog ObjectLib **76** narzędzi (70→76); szablony tor/stal/podest; batch typów obejmuje nowe kategorie; ModelingSmoke 76/76 + synthetic track/steel/platform
+
 Nowości w wersji 0.7.88:
 • Skanery: toolkit chmury **26** narzędzi — SOR/radius/voxel/crop/RANSAC ground+fasada/normals→RGB/pose-graph lite/IMU LIO lite + raporty gęstości/PCA
 • Drony: toolkit fotogrametrii **24** narzędzi — GSD/photo, hull footprintów, scale-bar 2GCP, Bundler/ODM export, ΔDSM 2 naloty, cutlines, MS batch, calib charts

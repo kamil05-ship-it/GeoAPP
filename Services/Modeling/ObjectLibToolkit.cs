@@ -13,7 +13,8 @@ using GeoAPP.Models.PointCloud;
 namespace GeoAPP.Services.Modeling;
 
 /// <summary>
-/// 70 narzędzi: biblioteki obiektów + BIM/IFC-lite + autowykrywanie + automodelowanie.
+/// 76 narzędzi: biblioteki obiektów + BIM/IFC-lite + autowykrywanie + automodelowanie
+/// (w tym tory / stal / podesty estradowe).
 /// </summary>
 public static class ObjectLibToolkit
 {
@@ -109,6 +110,12 @@ public static class ObjectLibToolkit
             ObjectLibToolId.AutoModelRejectLowConf => AutoModelRejectLowConf(model, cloud, surface, workDir),
             ObjectLibToolId.AutoModelCommitToBim => AutoModelCommitToBim(model, cloud, surface, workDir),
             ObjectLibToolId.AutoModelReportProvenance => AutoModelReportProvenance(model, workDir),
+            ObjectLibToolId.DetectTrackRails => DetectTrackRails(model, cloud, surface, workDir),
+            ObjectLibToolId.DetectSteelElements => DetectSteelElements(model, cloud, surface, workDir),
+            ObjectLibToolId.DetectSteelPlatforms => DetectSteelPlatforms(model, cloud, surface, workDir),
+            ObjectLibToolId.AutoModelTracks => AutoModelTracks(model, cloud, surface, workDir),
+            ObjectLibToolId.AutoModelSteel => AutoModelSteel(model, cloud, surface, workDir),
+            ObjectLibToolId.AutoModelSteelPlatforms => AutoModelSteelPlatforms(model, cloud, surface, workDir),
             _ => new ToolResult { Id = id, Ok = false, Message = "Nieznane narzędzie." }
         };
     }
@@ -165,6 +172,9 @@ public static class ObjectLibToolkit
         ObjectLibCategory.Ceiling => "IfcCovering",
         ObjectLibCategory.Ramp => "IfcRamp",
         ObjectLibCategory.Rail => "IfcRailing",
+        ObjectLibCategory.Track => "IfcRail",
+        ObjectLibCategory.Steel => "IfcBeam",
+        ObjectLibCategory.SteelPlatform => "IfcSlab",
         _ => "IfcBuildingElementProxy"
     };
 
@@ -269,6 +279,12 @@ public static class ObjectLibToolkit
             ("Ramp 8%", ObjectLibCategory.Ramp, "IfcRamp", new[]{0.08, 6.0}, new[]{"rampa"}),
             ("Balustrada", ObjectLibCategory.Rail, "IfcRailing", new[]{1.1, 0.05}, new[]{"balustrada"}),
             ("Bryła budynku", ObjectLibCategory.Mass, "IfcBuildingElementProxy", new[]{3.0}, new[]{"mass","budynek"}),
+            ("Tor 1435 mm", ObjectLibCategory.Track, "IfcRail", new[]{1.435, 0.15}, new[]{"tor","track","kolej"}),
+            ("Tor wąski 1000 mm", ObjectLibCategory.Track, "IfcRail", new[]{1.000, 0.12}, new[]{"tor","tramwaj"}),
+            ("Belka stalowa HEB", ObjectLibCategory.Steel, "IfcBeam", new[]{0.3, 6.0}, new[]{"stal","beam","HEB"}),
+            ("Słup stalowy HEA", ObjectLibCategory.Steel, "IfcColumn", new[]{0.2, 3.5}, new[]{"stal","column"}),
+            ("Podest estradowy 2×1", ObjectLibCategory.SteelPlatform, "IfcSlab", new[]{2.0, 1.0, 1.0}, new[]{"podest","estrada","stage"}),
+            ("Podpora estradowa", ObjectLibCategory.SteelPlatform, "IfcColumn", new[]{0.15, 1.2}, new[]{"podpora","leg","stage"}),
         };
         int added = 0;
         foreach (var s in seeds)
@@ -285,6 +301,7 @@ public static class ObjectLibToolkit
             };
             if (s.Pars.Length >= 1) t.Params["thicknessOrRadius"] = s.Pars[0];
             if (s.Pars.Length >= 2) t.Params["heightOrAngle"] = s.Pars[1];
+            if (s.Pars.Length >= 3) t.Params["depthOrGauge"] = s.Pars[2];
             model.Templates.Add(t);
             added++;
         }
@@ -1023,7 +1040,8 @@ public static class ObjectLibToolkit
         var cats = new[]
         {
             ObjectLibCategory.Wall, ObjectLibCategory.Floor, ObjectLibCategory.Roof,
-            ObjectLibCategory.Pipe, ObjectLibCategory.Terrain, ObjectLibCategory.Column, ObjectLibCategory.Mass
+            ObjectLibCategory.Pipe, ObjectLibCategory.Terrain, ObjectLibCategory.Column, ObjectLibCategory.Mass,
+            ObjectLibCategory.Track, ObjectLibCategory.Steel, ObjectLibCategory.SteelPlatform
         };
         int total = 0;
         foreach (var cat in cats)
@@ -1034,6 +1052,45 @@ public static class ObjectLibToolkit
         }
         return Ok(ObjectLibToolId.AutoModelByTypeBatch, $"Batch typów: +{total} brył (Σ{m.Solids.Count})");
     }
+
+    private static ToolResult DetectTrackRails(ObjectLibModel m, PointCloudBuffer? cloud, SurfaceModel? surface, string? workDir)
+    {
+        var r = ElementAutoDetector.Detect(ObjectLibCategory.Track, cloud, surface, m.ConfidenceThreshold * 0.5);
+        AppendDetections(m, r.Items);
+        return Ok(ObjectLibToolId.DetectTrackRails, r.Summary);
+    }
+
+    private static ToolResult DetectSteelElements(ObjectLibModel m, PointCloudBuffer? cloud, SurfaceModel? surface, string? workDir)
+    {
+        var r = ElementAutoDetector.Detect(ObjectLibCategory.Steel, cloud, surface, m.ConfidenceThreshold * 0.5);
+        AppendDetections(m, r.Items);
+        return Ok(ObjectLibToolId.DetectSteelElements, r.Summary);
+    }
+
+    private static ToolResult DetectSteelPlatforms(ObjectLibModel m, PointCloudBuffer? cloud, SurfaceModel? surface, string? workDir)
+    {
+        var r = ElementAutoDetector.Detect(ObjectLibCategory.SteelPlatform, cloud, surface, m.ConfidenceThreshold * 0.5);
+        AppendDetections(m, r.Items);
+        return Ok(ObjectLibToolId.DetectSteelPlatforms, r.Summary);
+    }
+
+    private static ToolResult AutoModelTracks(ObjectLibModel m, PointCloudBuffer? cloud, SurfaceModel? surface, string? workDir) =>
+        AutoModelFromCat(m, cloud, surface, ObjectLibCategory.Track, ObjectLibToolId.AutoModelTracks, "Track",
+            d =>
+            {
+                double halfGauge = 0.72;
+                if (d.Attributes.TryGetValue("gaugeM", out var g) &&
+                    double.TryParse(g, NumberStyles.Float, Inv, out var gauge) && gauge > 0.3)
+                    halfGauge = gauge * 0.5;
+                return ExpandLine(d.Contour, halfGauge);
+            });
+
+    private static ToolResult AutoModelSteel(ObjectLibModel m, PointCloudBuffer? cloud, SurfaceModel? surface, string? workDir) =>
+        AutoModelFromCat(m, cloud, surface, ObjectLibCategory.Steel, ObjectLibToolId.AutoModelSteel, "Steel",
+            d => d.Contour.Count >= 3 ? d.Contour : ExpandLine(d.Contour, 0.12));
+
+    private static ToolResult AutoModelSteelPlatforms(ObjectLibModel m, PointCloudBuffer? cloud, SurfaceModel? surface, string? workDir) =>
+        AutoModelFromCat(m, cloud, surface, ObjectLibCategory.SteelPlatform, ObjectLibToolId.AutoModelSteelPlatforms, "Platform");
 
     private static ToolResult AutoModelLodSet(ObjectLibModel m, PointCloudBuffer? cloud, SurfaceModel? surface, string? workDir)
     {

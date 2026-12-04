@@ -9,7 +9,7 @@ using GeoAPP.Services.PointCloud;
 
 static void Log(string m) => Console.WriteLine(m);
 
-Log($"GeoAPP Modelowanie 0.7.87 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+Log($"GeoAPP Modelowanie 0.7.89 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
 string dir = Path.Combine(Path.GetTempPath(), "geoapp_model_smoke_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
 Directory.CreateDirectory(dir);
@@ -182,9 +182,9 @@ if (solid.Model.Triangles.Count < 10 || solid.VolumeM3 < 200)
 SurfaceModelStore.Save(prj, solid.Model);
 Log("Extrude solid OK");
 
-// 11) ObjectLib / BIM / auto-detect / auto-model (70)
-if (ObjectLibToolCatalog.Count != 70)
-    throw new Exception($"Expected 70 ObjectLib tools, got {ObjectLibToolCatalog.Count}");
+// 11) ObjectLib / BIM / auto-detect / auto-model (76)
+if (ObjectLibToolCatalog.Count != 76)
+    throw new Exception($"Expected 76 ObjectLib tools, got {ObjectLibToolCatalog.Count}");
 var objectLib = new ObjectLibModel { Name = "smoke-object-lib" };
 string objLibDir = Path.Combine(dir, "objectlib");
 Directory.CreateDirectory(objLibDir);
@@ -193,8 +193,8 @@ int okObjLib = objLibResults.Count(r => r.Ok);
 Log($"ObjectLib tools: {okObjLib}/{objLibResults.Count}");
 foreach (var fail in objLibResults.Where(r => !r.Ok))
     Log($"  FAIL {(int)fail.Id} {fail.Id}: {fail.Message}");
-if (okObjLib < 68)
-    throw new Exception($"Too many ObjectLib tool failures: {okObjLib}/70");
+if (okObjLib < 74)
+    throw new Exception($"Too many ObjectLib tool failures: {okObjLib}/76");
 ObjectLibStore.Save(prj, objectLib);
 var objLibReload = ObjectLibStore.Read(prj);
 if (objLibReload.Templates.Count == 0)
@@ -202,5 +202,79 @@ if (objLibReload.Templates.Count == 0)
 if (objLibReload.Solids.Count == 0 && objLibReload.Detections.Count == 0)
     throw new Exception("ObjectLib archive empty (solids/detections)");
 Log($"ObjectLib archive: tpl={objLibReload.Templates.Count} det={objLibReload.Detections.Count} solids={objLibReload.Solids.Count} inst={objLibReload.Instances.Count}");
+if (!objLibReload.Templates.Any(t => t.Category == ObjectLibCategory.Track))
+    throw new Exception("Expected Track template after seed");
+if (!objLibReload.Templates.Any(t => t.Category == ObjectLibCategory.Steel))
+    throw new Exception("Expected Steel template after seed");
+if (!objLibReload.Templates.Any(t => t.Category == ObjectLibCategory.SteelPlatform))
+    throw new Exception("Expected SteelPlatform template after seed");
 
-Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30 + CAD/MS 224 + Extrude + ObjectLib 70)");
+// 12) Synthetic retrain targets: tracks / steel / stage platforms
+var synth = new PointCloudBuffer();
+// ground pad
+for (int i = 0; i < 400; i++)
+{
+    double x = (i % 40) * 0.5;
+    double y = (i / 40) * 0.5;
+    synth.AddWorldPoint(x, y, 100.0, intensity: 40f, classification: AsprsClassification.Ground);
+}
+// parallel rails @ gauge 1.435 m along X
+for (int i = 0; i < 120; i++)
+{
+    double x = i * 0.35;
+    synth.AddWorldPoint(x, 5.0, 100.12, intensity: 220f, classification: AsprsClassification.Rail);
+    synth.AddWorldPoint(x, 5.0 + ElementAutoDetector.StandardTrackGaugeM, 100.12, intensity: 220f, classification: AsprsClassification.Rail);
+    // slight noise around rail head
+    synth.AddWorldPoint(x, 5.0 + 0.02, 100.13, intensity: 200f, classification: AsprsClassification.Rail);
+    synth.AddWorldPoint(x, 5.0 + ElementAutoDetector.StandardTrackGaugeM - 0.02, 100.13, intensity: 200f, classification: AsprsClassification.Rail);
+}
+// steel beam along X at Z=103
+for (int i = 0; i < 80; i++)
+{
+    double x = 2 + i * 0.1;
+    synth.AddWorldPoint(x, 12.0, 103.0, intensity: 240f, classification: AsprsClassification.Building);
+    synth.AddWorldPoint(x, 12.05, 103.05, intensity: 235f, classification: AsprsClassification.Building);
+}
+// stage platform deck + 4 legs
+for (int ix = 0; ix < 20; ix++)
+for (int iy = 0; iy < 12; iy++)
+    synth.AddWorldPoint(20 + ix * 0.25, 20 + iy * 0.25, 101.2, intensity: 180f, classification: AsprsClassification.Building);
+foreach (var (lx, ly) in new[] { (20.2, 20.2), (24.5, 20.2), (20.2, 22.7), (24.5, 22.7) })
+{
+    for (int k = 0; k < 25; k++)
+        synth.AddWorldPoint(lx, ly, 100.0 + k * 0.05, intensity: 210f, classification: AsprsClassification.Building);
+}
+
+var trackDet = ElementAutoDetector.Detect(ObjectLibCategory.Track, synth, minConfidence: 0.2);
+Log($"Synthetic Track: {trackDet.Summary}");
+if (trackDet.Items.Count < 1)
+    throw new Exception("Track detection returned 0 on synthetic rails");
+var steelDet = ElementAutoDetector.Detect(ObjectLibCategory.Steel, synth, minConfidence: 0.2);
+Log($"Synthetic Steel: {steelDet.Summary}");
+if (steelDet.Items.Count < 1)
+    throw new Exception("Steel detection returned 0 on synthetic beam");
+var platDet = ElementAutoDetector.Detect(ObjectLibCategory.SteelPlatform, synth, minConfidence: 0.2);
+Log($"Synthetic Platform: {platDet.Summary}");
+if (platDet.Items.Count < 1)
+    throw new Exception("SteelPlatform detection returned 0 on synthetic stage");
+
+var steelLib = new ObjectLibModel { Name = "synth-steel" };
+foreach (var id in new[]
+{
+    ObjectLibToolId.DetectTrackRails, ObjectLibToolId.DetectSteelElements, ObjectLibToolId.DetectSteelPlatforms,
+    ObjectLibToolId.AutoModelTracks, ObjectLibToolId.AutoModelSteel, ObjectLibToolId.AutoModelSteelPlatforms
+})
+{
+    var tr = ObjectLibToolkit.Run(id, steelLib, drawingMs, loaded, synth, points, objLibDir);
+    Log($"  {(int)id} {id}: {(tr.Ok ? "OK" : "FAIL")} — {tr.Message}");
+    if (!tr.Ok) throw new Exception($"Tool {id} failed: {tr.Message}");
+}
+if (!steelLib.Solids.Any(s => s.Category == ObjectLibCategory.Track))
+    throw new Exception("AutoModelTracks produced no Track solids");
+if (!steelLib.Solids.Any(s => s.Category == ObjectLibCategory.Steel))
+    throw new Exception("AutoModelSteel produced no Steel solids");
+if (!steelLib.Solids.Any(s => s.Category == ObjectLibCategory.SteelPlatform))
+    throw new Exception("AutoModelSteelPlatforms produced no platform solids");
+Log($"Synth automodel solids: track/steel/platform OK (Σ{steelLib.Solids.Count})");
+
+Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30 + CAD/MS 224 + Extrude + ObjectLib 76 + synth track/steel/platform)");
