@@ -165,10 +165,10 @@
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding ApplyGeorefCommand}"
-                                        ToolTip.Tip="Umeyama 3D na GCP — MLS / TLS / ALS">
+                                        ToolTip.Tip="Umeyama 3D na GCP — MLS/TLS/ALS · residua mean/max · bez EPSG (tor CRS)">
                                     <StackPanel Spacing="2">
-                                        <TextBlock Text="🌐" FontSize="18" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="Georef" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="🌐" FontSize="18" HorizontalAlignment="Center" Foreground="#64B5F6"/>
+                                        <TextBlock Text="Georef" FontSize="10" Foreground="#64B5F6" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
@@ -279,10 +279,10 @@
                                 </StackPanel>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding ClassifyAutoCommand}"
-                                        ToolTip.Tip="Automatyczna klasyfikacja (Hybrid★ / PMF* / SMRF* / PTD* / Eigen* / CSF / model)">
+                                        ToolTip.Tip="Auto: Hybrid★ urban (grunt/chodnik/pojazd/płot/roślinność/drzewa/budynek) · PMF*/SMRF*/PTD*/Eigen*/CSF/model">
                                     <StackPanel Spacing="2">
-                                        <TextBlock Text="🏷" FontSize="18" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="Auto klasa" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="🏷" FontSize="18" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Auto klasa" FontSize="10" Foreground="#CE93D8" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <StackPanel Spacing="2" Width="130">
@@ -371,7 +371,7 @@
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Klasyfikacja (auto / ręczna / open-weights) · trening → panel obok" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Klasyfikacja urban F1 · grunt/pojazd/roślinność/drzewa/budynek/chodnik/płot · open-weights · trening →" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

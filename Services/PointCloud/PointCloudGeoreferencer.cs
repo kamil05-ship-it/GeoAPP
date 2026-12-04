@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -25,6 +26,17 @@ public static class PointCloudGeoreferencer
         public string Summary { get; init; } = "";
         public IReadOnlyList<string> LogLines { get; init; } = [];
         public IReadOnlyList<(string Id, double ResidualMeters)> Residuals { get; init; } = [];
+        public double MeanResidualMeters { get; init; }
+        public double MaxResidualMeters { get; init; }
+        /// <summary>
+        /// True gdy RMSE/residua wyglądają sensownie (&lt; 0.15 m typowo dla RTK/GCP).
+        /// Brak EPSG/CRS na chmurze — osobny tor CRS (nie ustawiane tutaj).
+        /// </summary>
+        public bool ResidualsOk { get; init; }
+        public string QualityNote { get; init; } = "";
+        /// <summary>Luka: brak znacznika EPSG/CRS na bufferze po georef (świat geo bez metadanych układu).</summary>
+        public string CrsGapNote { get; init; } =
+            "Brak EPSG/CRS na chmurze po georef — współrzędne geo bez tagu układu (tor CRS).";
     }
 
     public static async Task<Result> ApplyAsync(
@@ -128,9 +140,21 @@ public static class PointCloudGeoreferencer
         geoCloud.Name = cloud.Name + "_georef";
         geoCloud.ScannerKind = kind;
 
+        double meanRes = residuals.Count == 0 ? xf.Rmse : residuals.Average(r => r.ResidualMeters);
+        double maxRes = residuals.Count == 0 ? xf.Rmse : residuals.Max(r => r.ResidualMeters);
+        bool ok = xf.Rmse <= 0.15 && maxRes <= 0.35;
+        string quality = ok
+            ? "Residua OK (RMSE≤0.15 m)."
+            : $"Uwaga residua: RMSE={xf.Rmse:F3} m, max={maxRes:F3} m — sprawdź GCP / układ.";
+        log.Add(quality);
+        log.Add("Luka CRS: brak EPSG na chmurze po georef (osobny tor CRS).");
+        if (kind == ScannerKind.Mls)
+            log.Add("Luka: ślad GPS lat/lon nie jest kotwicą GCP bez konwersji CRS → ENU/projekt.");
+
         var traj = new List<TrajectoryPose> { xf.ToApproximatePose($"georef_{kind}") };
         string summary =
-            $"Georef {kind}: {gcps.Count} GCP, RMSE={xf.Rmse:F4} m, s={xf.Scale:F8}";
+            $"Georef {kind}: {gcps.Count} GCP, RMSE={xf.Rmse:F4} m, meanΔ={meanRes:F4} m, maxΔ={maxRes:F4} m, s={xf.Scale:F8}" +
+            (ok ? "" : " ⚠");
         log.Add(summary);
         PointCloudProgress.Report(progress, summary, 1, "georef");
 
@@ -142,8 +166,37 @@ public static class PointCloudGeoreferencer
             Trajectory = traj,
             Summary = summary,
             LogLines = log,
-            Residuals = residuals
+            Residuals = residuals,
+            MeanResidualMeters = meanRes,
+            MaxResidualMeters = maxRes,
+            ResidualsOk = ok,
+            QualityNote = quality
         };
+    }
+
+    /// <summary>Eksport macierzy podobieństwa + residua GCP (sidecar po georef).</summary>
+    public static async Task SaveTransformReportAsync(
+        Result result, string path, CancellationToken ct = default)
+    {
+        await using var w = new StreamWriter(path, false, System.Text.Encoding.UTF8);
+        await w.WriteLineAsync("# GeoAPP georef transform report").ConfigureAwait(false);
+        await w.WriteLineAsync($"scanner={result.ScannerKind}").ConfigureAwait(false);
+        await w.WriteLineAsync($"summary={result.Summary}").ConfigureAwait(false);
+        await w.WriteLineAsync($"quality={result.QualityNote}").ConfigureAwait(false);
+        await w.WriteLineAsync($"crs_gap={result.CrsGapNote}").ConfigureAwait(false);
+        var xf = result.Transform;
+        await w.WriteLineAsync(
+                $"scale={xf.Scale:G17}; tx={xf.Tx:G17}; ty={xf.Ty:G17}; tz={xf.Tz:G17}; rmse={xf.Rmse:G17}")
+            .ConfigureAwait(false);
+        await w.WriteLineAsync(
+                $"R=[{xf.R00:G17},{xf.R01:G17},{xf.R02:G17}; {xf.R10:G17},{xf.R11:G17},{xf.R12:G17}; {xf.R20:G17},{xf.R21:G17},{xf.R22:G17}]")
+            .ConfigureAwait(false);
+        await w.WriteLineAsync("id,residual_m").ConfigureAwait(false);
+        foreach (var (id, res) in result.Residuals)
+        {
+            ct.ThrowIfCancellationRequested();
+            await w.WriteLineAsync($"{id},{res:G17}").ConfigureAwait(false);
+        }
     }
 
     /// <summary>
