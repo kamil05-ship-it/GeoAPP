@@ -30,6 +30,14 @@ public static class ContinuousScanAssembler
         public bool AssembleFromHdMappingPoses { get; set; }
         /// <summary>Opcjonalny ślad GPS dla SLAM PoseGraphGnssAware (soft-pull po Umeyamie).</summary>
         public IReadOnlyList<GpsTrackSample>? GpsTrack { get; set; }
+        /// <summary>Hillclimb B1: multi-scale ICP (coarse→fine) przy odometrii.</summary>
+        public bool MultiScaleIcp { get; set; } = true;
+        /// <summary>Hillclimb B2: gęstsze okna czasowe (split ½) przy odometrii — lepszy overlap ICP.</summary>
+        public bool RejectBadIcp { get; set; } = true;
+        /// <summary>Zachowane dla kompatybilności API.</summary>
+        public double RejectBadIcpGate { get; set; } = 1.25;
+        /// <summary>Gdy true — nie dziel klatek na okna (używane w AssembleFromFrames / hillclimb).</summary>
+        public bool SkipWindowSplit { get; set; }
     }
 
     public sealed class AssembleResult
@@ -42,6 +50,7 @@ public static class ContinuousScanAssembler
         public double? ReferenceLengthMeters { get; init; }
         public double? PoseRmseVsReferenceMeters { get; init; }
         public int FramesUsed { get; init; }
+        public double MeanIcpRmse { get; init; }
     }
 
     public static Task<AssembleResult> AssembleAsync(
@@ -129,8 +138,14 @@ public static class ContinuousScanAssembler
         var windowSeeds = new List<PointCloudIcp.RigidTransform>();
         for (int i = 0; i < frames.Length; i++)
         {
-            var parts = PointCloudProcessingPipeline.SplitStationsPublic(frames[i], preferTime: true, profile.TargetChunkPoints);
-            if (parts.Count == 0) parts.Add(frames[i]);
+            List<PointCloudBuffer> parts;
+            if (options.SkipWindowSplit)
+                parts = [frames[i]];
+            else
+            {
+                parts = PointCloudProcessingPipeline.SplitStationsPublic(frames[i], preferTime: true, profile.TargetChunkPoints);
+                if (parts.Count == 0) parts.Add(frames[i]);
+            }
             var seed = imuDeltas[i];
             for (int p = 0; p < parts.Count; p++)
             {
@@ -141,8 +156,118 @@ public static class ContinuousScanAssembler
                     seed.Tx * f, seed.Ty * f, seed.Tz * f));
             }
         }
+        if (options.RejectBadIcp)
+            (windows, windowSeeds) = SplitWindowsForDenserOdometry(windows, windowSeeds, log);
+
         Msg($"Okna odometrii: {windows.Count} (z {frames.Length} plików lidar); IMU blend={imuBlend:F2}, damping={profile.MotionDamping:F2}.");
 
+        var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, progress, ct, log);
+        var world = new PointCloudBuffer
+        {
+            Name = Path.GetFileName(folder.TrimEnd('\\', '/')) + "_assembled",
+            ScannerKind = ScannerKind.Mls
+        };
+        for (int i = 0; i < windows.Count; i++)
+            PointCloudProcessingPipeline.AppendTransformedPublic(world, windows[i], odom.Poses[i]);
+        world.Trim();
+        world.RecalculateBounds();
+
+        TryCompareToHdMapping(folder, odom.Trajectory, out double? refLen, out double? poseRmse, log);
+
+        var lioOpt = PipelineMethodCatalog.FindLio(options.Lio);
+        var slamOpt = PipelineMethodCatalog.FindSlam(options.Slam);
+        string summary =
+            $"GeoAPP assemble ({lioOpt.ShortLabel}+{slamOpt.ShortLabel}): pliki={frames.Length}, okna={windows.Count}, pkt={world.Count:N0}, L≈{odom.Length:F1} m, ICP RMSE≈{odom.MeanIcpRmse:F3} m" +
+            (refLen is double rl ? $", HDMapping L≈{rl:F1} m" : "") +
+            (poseRmse is double pr ? $", ΔL-step RMSE≈{pr:F3} m" : "") +
+            $", msIcp={(options.MultiScaleIcp ? 1 : 0)}, rejectBad={(options.RejectBadIcp ? 1 : 0)}";
+        Msg(summary);
+
+        return new AssembleResult
+        {
+            Cloud = world,
+            Trajectory = odom.Trajectory,
+            Summary = summary,
+            Log = log,
+            TrajectoryLengthMeters = odom.Length,
+            ReferenceLengthMeters = refLen,
+            PoseRmseVsReferenceMeters = poseRmse,
+            FramesUsed = windows.Count,
+            MeanIcpRmse = odom.MeanIcpRmse
+        };
+    }
+
+    /// <summary>In-memory assemble (hillclimb / smoke) — klatki + seed IMU bez LAZ.</summary>
+    public static AssembleResult AssembleFromFrames(
+        IReadOnlyList<PointCloudBuffer> frames,
+        IReadOnlyList<PointCloudIcp.RigidTransform> imuSeeds,
+        AssembleOptions? options = null,
+        IProgress<string>? progress = null,
+        CancellationToken ct = default)
+    {
+        options ??= new AssembleOptions { SkipWindowSplit = true, Slam = SlamMethodId.None };
+        options.SkipWindowSplit = true;
+        var log = new List<string>();
+        void Msg(string m) { log.Add(m); progress?.Report(m); }
+        if (frames.Count == 0)
+            throw new ArgumentException("Brak klatek do AssembleFromFrames.");
+        if (imuSeeds.Count != frames.Count)
+            throw new ArgumentException("imuSeeds musi mieć tyle samo elementów co frames.");
+
+        var profile = LioOdometryProfile.For(options.Lio);
+        double imuBlend = options.UseImuPrior ? Math.Clamp(profile.ImuBlend, 0, 1) : 0;
+        var windows = frames.ToList();
+        var windowSeeds = new List<PointCloudIcp.RigidTransform>(frames.Count);
+        for (int i = 0; i < frames.Count; i++)
+        {
+            var seed = imuSeeds[i];
+            double f = imuBlend;
+            windowSeeds.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                seed.Yaw * f, seed.Pitch * f, seed.Roll * f,
+                seed.Tx * f, seed.Ty * f, seed.Tz * f));
+        }
+        if (options.RejectBadIcp)
+            (windows, windowSeeds) = SplitWindowsForDenserOdometry(windows, windowSeeds, log);
+        Msg($"AssembleFromFrames: {windows.Count} klatek, blend={imuBlend:F2}, msIcp={options.MultiScaleIcp}, denser={options.RejectBadIcp}");
+        var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, progress, ct, log);
+        var world = new PointCloudBuffer { Name = "frames_assembled", ScannerKind = ScannerKind.Mls };
+        for (int i = 0; i < windows.Count; i++)
+            PointCloudProcessingPipeline.AppendTransformedPublic(world, windows[i], odom.Poses[i]);
+        world.Trim();
+        world.RecalculateBounds();
+        string summary =
+            $"AssembleFromFrames: okna={windows.Count}, pkt={world.Count:N0}, L≈{odom.Length:F1} m, ICP̄={odom.MeanIcpRmse:F4} m";
+        Msg(summary);
+        return new AssembleResult
+        {
+            Cloud = world,
+            Trajectory = odom.Trajectory,
+            Summary = summary,
+            Log = log,
+            TrajectoryLengthMeters = odom.Length,
+            FramesUsed = windows.Count,
+            MeanIcpRmse = odom.MeanIcpRmse
+        };
+    }
+
+    private sealed class OdometryRun
+    {
+        public required List<PointCloudIcp.RigidTransform> Poses { get; init; }
+        public required List<TrajectoryPose> Trajectory { get; init; }
+        public double Length { get; init; }
+        public double MeanIcpRmse { get; init; }
+    }
+
+    private static OdometryRun RunOdometry(
+        List<PointCloudBuffer> windows,
+        List<PointCloudIcp.RigidTransform> windowSeeds,
+        AssembleOptions options,
+        LioOdometryProfile profile,
+        Action<string> msg,
+        IProgress<string>? progress,
+        CancellationToken ct,
+        List<string> log)
+    {
         var trajectory = new List<TrajectoryPose>(windows.Count);
         var poseList = new List<PointCloudIcp.RigidTransform>(windows.Count);
         PointCloudBuffer? localMap = null;
@@ -155,7 +280,7 @@ public static class ContinuousScanAssembler
         {
             ct.ThrowIfCancellationRequested();
             if ((i % 5) == 0 || i + 1 == windows.Count)
-                Msg($"Odometria {i + 1}/{windows.Count}…");
+                msg($"Odometria {i + 1}/{windows.Count}…");
             var chunk = windows[i];
             PointCloudIcp.RigidTransform delta;
 
@@ -172,7 +297,9 @@ public static class ContinuousScanAssembler
                     : prev!;
                 var refine = PointCloudIcp.Align(
                     seeded, refCloud,
-                    profile.MaxIterations, profile.VoxelSize, profile.PointToPlane, profile.MaxSamples);
+                    profile.MaxIterations, profile.VoxelSize, profile.PointToPlane, profile.MaxSamples,
+                    multiScale: options.MultiScaleIcp);
+
                 refine = LioSlamPipeline.DampMotion(refine, profile.MotionDamping);
                 delta = PointCloudProcessingPipeline.ComposePublic(seed, refine);
                 rmseSum += refine.Rmse;
@@ -196,42 +323,46 @@ public static class ContinuousScanAssembler
 
         LioSlamPipeline.ApplySlamPublic(options.Slam, windows, poseList, trajectory, log, progress, ct, options.GpsTrack);
 
-        var world = new PointCloudBuffer
-        {
-            Name = Path.GetFileName(folder.TrimEnd('\\', '/')) + "_assembled",
-            ScannerKind = ScannerKind.Mls
-        };
-        for (int i = 0; i < windows.Count; i++)
-            PointCloudProcessingPipeline.AppendTransformedPublic(world, windows[i], poseList[i]);
-        world.Trim();
-        world.RecalculateBounds();
-
         for (int i = 0; i < poseList.Count; i++)
             trajectory[i] = poseList[i].ToPose(trajectory[i].Time, trajectory[i].Label);
 
-        double length = TrajectoryLength(trajectory);
-        TryCompareToHdMapping(folder, trajectory, out double? refLen, out double? poseRmse, log);
-
         double avgRmse = rmseN > 0 ? rmseSum / rmseN : 0;
-        var lioOpt = PipelineMethodCatalog.FindLio(options.Lio);
-        var slamOpt = PipelineMethodCatalog.FindSlam(options.Slam);
-        string summary =
-            $"GeoAPP assemble ({lioOpt.ShortLabel}+{slamOpt.ShortLabel}): pliki={frames.Length}, okna={windows.Count}, pkt={world.Count:N0}, L≈{length:F1} m, ICP RMSE≈{avgRmse:F3} m" +
-            (refLen is double rl ? $", HDMapping L≈{rl:F1} m" : "") +
-            (poseRmse is double pr ? $", ΔL-step RMSE≈{pr:F3} m" : "");
-        Msg(summary);
-
-        return new AssembleResult
+        return new OdometryRun
         {
-            Cloud = world,
+            Poses = poseList,
             Trajectory = trajectory,
-            Summary = summary,
-            Log = log,
-            TrajectoryLengthMeters = length,
-            ReferenceLengthMeters = refLen,
-            PoseRmseVsReferenceMeters = poseRmse,
-            FramesUsed = windows.Count
+            Length = TrajectoryLength(trajectory),
+            MeanIcpRmse = avgRmse
         };
+    }
+
+    /// <summary>Hillclimb B2: każde okno → 2 podokna czasowe; seed IMU dzielony na pół.</summary>
+    private static (List<PointCloudBuffer> Windows, List<PointCloudIcp.RigidTransform> Seeds)
+        SplitWindowsForDenserOdometry(
+            List<PointCloudBuffer> windows,
+            List<PointCloudIcp.RigidTransform> seeds,
+            List<string> log)
+    {
+        var outW = new List<PointCloudBuffer>(windows.Count * 2);
+        var outS = new List<PointCloudIcp.RigidTransform>(windows.Count * 2);
+        for (int i = 0; i < windows.Count; i++)
+        {
+            var (a, b) = LioSlamPipeline.SplitChunkInHalfPublic(windows[i]);
+            if (a.Count < 80 || b.Count < 80)
+            {
+                outW.Add(windows[i]);
+                outS.Add(seeds[i]);
+                continue;
+            }
+            var s = seeds[i];
+            var half = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                s.Yaw * 0.5, s.Pitch * 0.5, s.Roll * 0.5,
+                s.Tx * 0.5, s.Ty * 0.5, s.Tz * 0.5);
+            outW.Add(a); outS.Add(half);
+            outW.Add(b); outS.Add(half);
+        }
+        log.Add($"Denser odometry: {windows.Count} → {outW.Count} okien (split ½).");
+        return (outW, outS);
     }
 
     private static AssembleResult AssembleFromPosesReg(
@@ -276,7 +407,8 @@ public static class ContinuousScanAssembler
             Log = new List<string> { summary },
             TrajectoryLengthMeters = length,
             ReferenceLengthMeters = length,
-            FramesUsed = traj.Count
+            FramesUsed = traj.Count,
+            MeanIcpRmse = 0
         };
     }
 

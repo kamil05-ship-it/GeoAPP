@@ -75,10 +75,22 @@ public sealed class ClassificationModel
     public List<DecisionTreeNode> Trees { get; set; } = new();
 
     public bool UsesGeometricFeatures => FeatureCount > ClassificationFeatures.ClassicCount;
+    /// <summary>Gdy true — Predict uśrednia rozkłady liści (soft voting).</summary>
+    public bool SoftVoting { get; set; }
 
     public byte Predict(ClassificationFeatures f)
     {
         if (Trees.Count == 0) return AsprsClassification.Unclassified;
+        if (SoftVoting)
+        {
+            var soft = new Dictionary<byte, double>();
+            foreach (var t in Trees)
+                t.AccumulateSoftVotes(f, soft);
+            return soft.Count == 0
+                ? AsprsClassification.Unclassified
+                : soft.OrderByDescending(kv => kv.Value).First().Key;
+        }
+
         var votes = new Dictionary<byte, int>();
         foreach (var t in Trees)
         {
@@ -113,6 +125,7 @@ public sealed class ClassificationModel
         ValidationAccuracy = ValidationAccuracy,
         FeatureCount = FeatureCount,
         MaxDepth = MaxDepth,
+        SoftVoting = SoftVoting,
         Notes = Notes,
         ClassHistogram = ClassHistogram,
         PerClassF1 = PerClassF1,
@@ -128,6 +141,7 @@ public sealed class ClassificationModel
         ValidationAccuracy = dto.ValidationAccuracy,
         FeatureCount = dto.FeatureCount <= 0 ? ClassificationFeatures.ClassicCount : dto.FeatureCount,
         MaxDepth = dto.MaxDepth,
+        SoftVoting = dto.SoftVoting,
         Notes = dto.Notes ?? "",
         ClassHistogram = dto.ClassHistogram ?? new Dictionary<string, int>(),
         PerClassF1 = dto.PerClassF1 ?? new Dictionary<string, double>(),
@@ -142,6 +156,7 @@ public sealed class ClassificationModel
             {
                 IsLeaf = true,
                 LeafClass = n.LeafClass,
+                LeafDistribution = n.LeafDistribution,
                 // stump-compat fields (leaf both sides)
                 Feature = 0,
                 Threshold = 0,
@@ -177,7 +192,14 @@ public sealed class ClassificationModel
     private static DecisionTreeNode DtoToNode(NodeDto dto)
     {
         if (dto.IsLeaf)
-            return DecisionTreeNode.Leaf(dto.LeafClass);
+        {
+            return new DecisionTreeNode
+            {
+                IsLeaf = true,
+                LeafClass = dto.LeafClass,
+                LeafDistribution = dto.LeafDistribution
+            };
+        }
 
         if (dto.LeftChild is null && dto.RightChild is null)
         {
@@ -209,6 +231,7 @@ public sealed class ClassificationModel
         public double ValidationAccuracy { get; set; }
         public int FeatureCount { get; set; }
         public int MaxDepth { get; set; }
+        public bool SoftVoting { get; set; }
         public string? Notes { get; set; }
         public Dictionary<string, int>? ClassHistogram { get; set; }
         public Dictionary<string, double>? PerClassF1 { get; set; }
@@ -223,6 +246,7 @@ public sealed class ClassificationModel
         public byte Right { get; set; }
         public bool IsLeaf { get; set; }
         public byte LeafClass { get; set; }
+        public Dictionary<byte, float>? LeafDistribution { get; set; }
         public NodeDto? LeftChild { get; set; }
         public NodeDto? RightChild { get; set; }
     }
@@ -237,8 +261,23 @@ public sealed class DecisionTreeNode
     public float Threshold { get; init; }
     public DecisionTreeNode? LeftChild { get; init; }
     public DecisionTreeNode? RightChild { get; init; }
+    /// <summary>Znormalizowany rozkład klas w liściu (soft voting). Null = hard leaf.</summary>
+    public Dictionary<byte, float>? LeafDistribution { get; init; }
 
     public static DecisionTreeNode Leaf(byte c) => new() { IsLeaf = true, LeafClass = c };
+
+    public static DecisionTreeNode LeafFromBag(IReadOnlyList<(ClassificationFeatures F, byte Y)> bag)
+    {
+        var votes = new Dictionary<byte, int>();
+        foreach (var s in bag)
+            votes[s.Y] = votes.GetValueOrDefault(s.Y) + 1;
+        byte maj = votes.Count == 0
+            ? AsprsClassification.Unclassified
+            : votes.OrderByDescending(kv => kv.Value).First().Key;
+        double n = Math.Max(1, bag.Count);
+        var dist = votes.ToDictionary(kv => kv.Key, kv => (float)(kv.Value / n));
+        return new DecisionTreeNode { IsLeaf = true, LeafClass = maj, LeafDistribution = dist };
+    }
 
     public byte Predict(ClassificationFeatures f)
     {
@@ -254,6 +293,28 @@ public sealed class DecisionTreeNode
             node = next;
         }
         return node.LeafClass;
+    }
+
+    public void AccumulateSoftVotes(ClassificationFeatures f, Dictionary<byte, double> acc, double weight = 1.0)
+    {
+        DecisionTreeNode node = this;
+        while (!node.IsLeaf)
+        {
+            bool goLeft = f.Get(node.FeatureIndex) <= node.Threshold;
+            var next = goLeft ? node.LeftChild : node.RightChild;
+            if (next is null) break;
+            node = next;
+        }
+
+        if (node.LeafDistribution is { Count: > 0 } dist)
+        {
+            foreach (var kv in dist)
+                acc[kv.Key] = acc.GetValueOrDefault(kv.Key) + weight * kv.Value;
+        }
+        else
+        {
+            acc[node.LeafClass] = acc.GetValueOrDefault(node.LeafClass) + weight;
+        }
     }
 }
 
@@ -299,6 +360,12 @@ public sealed class ClassificationTrainOptions
     public int MinLeafSamples { get; set; } = 12;
     /// <summary>Opcjonalny filtr klas ASPRS (null = wszystkie poza unlabeled).</summary>
     public HashSet<byte>? IncludeClasses { get; set; }
+    /// <summary>Hillclimb A1: bootstrap zbalansowany klasowo (wspiera minority F1).</summary>
+    public bool BalancedBootstrap { get; set; } = true;
+    /// <summary>Hillclimb A2: miękkie głosowanie (rozkład w liściach zamiast hard majority).</summary>
+    public bool SoftVoting { get; set; } = true;
+    /// <summary>Hillclimb A1b: kryterium podziału entropy (information gain) zamiast Gini.</summary>
+    public bool UseEntropySplit { get; set; } = true;
 }
 
 /// <summary>Metryki zgodności predykcji vs etykiety.</summary>
@@ -310,6 +377,8 @@ public sealed class ClassificationEvalResult
     public Dictionary<byte, int> ConfusionDiag { get; init; } = new();
     public Dictionary<byte, (int Tp, int Fp, int Fn)> PerClass { get; init; } = new();
     public Dictionary<byte, double> F1 { get; init; } = new();
+    /// <summary>Średnia F1 po klasach obecnych w ewaluacji (macro).</summary>
+    public double MacroF1 { get; init; }
     public string Summary { get; init; } = "";
 }
 
@@ -462,15 +531,19 @@ public static class ClassificationModelTrainer
         }
 
         var trees = new List<DecisionTreeNode>(treeCount);
+        bool balancedBag = options.BalancedBootstrap;
+        bool softVoting = options.SoftVoting;
+        bool entropySplit = options.UseEntropySplit;
         progress?.Report(PointCloudJobProgress.Of(
-            $"Trening RF ({treeCount} drzew depth≤{maxDepth}, {trainSet.Count:N0} próbek, feat={featureDim})…",
+            $"Trening RF ({treeCount} drzew depth≤{maxDepth}, {trainSet.Count:N0} próbek, feat={featureDim}" +
+            $", balBag={(balancedBag ? 1 : 0)}, soft={(softVoting ? 1 : 0)}, entropy={(entropySplit ? 1 : 0)})…",
             0.30, "train"));
 
         for (int t = 0; t < treeCount; t++)
         {
             ct.ThrowIfCancellationRequested();
-            var bag = Bootstrap(trainSet, rng);
-            trees.Add(FitTree(bag, featureDim, rng, maxDepth, minLeaf, depth: 0));
+            var bag = balancedBag ? BalancedBootstrap(trainSet, rng) : Bootstrap(trainSet, rng);
+            trees.Add(FitTree(bag, featureDim, rng, maxDepth, minLeaf, depth: 0, softVoting, entropySplit));
             if (t % 8 == 0 || t == treeCount - 1)
             {
                 double frac = 0.30 + 0.55 * ((t + 1) / (double)treeCount);
@@ -485,12 +558,13 @@ public static class ClassificationModelTrainer
             SampleCount = trainSet.Count,
             FeatureCount = featureDim,
             MaxDepth = maxDepth,
+            SoftVoting = softVoting,
             Trees = trees,
             ClassHistogram = trainSet.GroupBy(s => s.Y)
                 .ToDictionary(g => g.Key.ToString(), g => g.Count()),
             Notes = options.UseGeometricFeatures
-                ? $"GeoAPP RF depth≤{maxDepth} + cechy geometryczne PCA (v0.7.78+)."
-                : $"GeoAPP RF depth≤{maxDepth} na cechach HAG/intensity."
+                ? $"GeoAPP RF depth≤{maxDepth} + PCA; balBag={(balancedBag ? 1 : 0)} soft={(softVoting ? 1 : 0)} ent={(entropySplit ? 1 : 0)}."
+                : $"GeoAPP RF depth≤{maxDepth}; balBag={(balancedBag ? 1 : 0)} soft={(softVoting ? 1 : 0)} ent={(entropySplit ? 1 : 0)}."
         };
 
         int okTrain = 0;
@@ -563,14 +637,18 @@ public static class ClassificationModelTrainer
             f1[kv.Key] = prec + rec <= 0 ? 0 : 2 * prec * rec / (prec + rec);
         }
 
+        double macro = f1.Count == 0 ? 0 : f1.Values.Average();
         return new ClassificationEvalResult
         {
             Total = samples.Count,
             Correct = ok,
             PerClass = per,
             F1 = f1,
+            MacroF1 = macro,
             ConfusionDiag = per.ToDictionary(kv => kv.Key, kv => kv.Value.Tp),
-            Summary = $"eval acc={ok / (double)Math.Max(1, samples.Count):P2} n={samples.Count:N0} classes={per.Count}"
+            Summary =
+                $"eval acc={ok / (double)Math.Max(1, samples.Count):P2} macroF1={macro:P2} " +
+                $"n={samples.Count:N0} classes={per.Count}"
         };
 
         static void Ensure(Dictionary<byte, (int Tp, int Fp, int Fn)> d, byte c)
@@ -688,30 +766,50 @@ public static class ClassificationModelTrainer
         return bag;
     }
 
+    /// <summary>Bootstrap z równą liczbą próbek na klasę (z replacement) — hillclimb A1.</summary>
+    private static List<(ClassificationFeatures F, byte Y)> BalancedBootstrap(
+        List<(ClassificationFeatures F, byte Y)> train, Random rng)
+    {
+        var byClass = train.GroupBy(s => s.Y).ToDictionary(g => g.Key, g => g.ToList());
+        if (byClass.Count <= 1) return Bootstrap(train, rng);
+
+        int perClass = Math.Max(8, train.Count / byClass.Count);
+        var bag = new List<(ClassificationFeatures F, byte Y)>(perClass * byClass.Count);
+        foreach (var kv in byClass)
+        {
+            var list = kv.Value;
+            for (int i = 0; i < perClass; i++)
+                bag.Add(list[rng.Next(list.Count)]);
+        }
+        Shuffle(bag, rng);
+        return bag;
+    }
+
     private static DecisionTreeNode FitTree(
         List<(ClassificationFeatures F, byte Y)> bag,
         int featureDim,
         Random rng,
         int maxDepth,
         int minLeaf,
-        int depth)
+        int depth,
+        bool softLeaves,
+        bool entropySplit)
     {
-        byte majority = Majority(bag);
         if (depth >= maxDepth || bag.Count < minLeaf * 2 || IsPure(bag))
-            return DecisionTreeNode.Leaf(majority);
+            return softLeaves ? DecisionTreeNode.LeafFromBag(bag) : DecisionTreeNode.Leaf(Majority(bag));
 
-        if (!TryBestSplit(bag, featureDim, rng, out int feat, out float thr, out var left, out var right))
-            return DecisionTreeNode.Leaf(majority);
+        if (!TryBestSplit(bag, featureDim, rng, entropySplit, out int feat, out float thr, out var left, out var right))
+            return softLeaves ? DecisionTreeNode.LeafFromBag(bag) : DecisionTreeNode.Leaf(Majority(bag));
 
         if (left.Count < minLeaf || right.Count < minLeaf)
-            return DecisionTreeNode.Leaf(majority);
+            return softLeaves ? DecisionTreeNode.LeafFromBag(bag) : DecisionTreeNode.Leaf(Majority(bag));
 
         return new DecisionTreeNode
         {
             FeatureIndex = feat,
             Threshold = thr,
-            LeftChild = FitTree(left, featureDim, rng, maxDepth, minLeaf, depth + 1),
-            RightChild = FitTree(right, featureDim, rng, maxDepth, minLeaf, depth + 1)
+            LeftChild = FitTree(left, featureDim, rng, maxDepth, minLeaf, depth + 1, softLeaves, entropySplit),
+            RightChild = FitTree(right, featureDim, rng, maxDepth, minLeaf, depth + 1, softLeaves, entropySplit)
         };
     }
 
@@ -719,6 +817,7 @@ public static class ClassificationModelTrainer
         List<(ClassificationFeatures F, byte Y)> bag,
         int featureDim,
         Random rng,
+        bool useEntropy,
         out int bestFeat,
         out float bestThr,
         out List<(ClassificationFeatures F, byte Y)> bestLeft,
@@ -728,7 +827,7 @@ public static class ClassificationModelTrainer
         bestThr = 0;
         bestLeft = new List<(ClassificationFeatures F, byte Y)>();
         bestRight = new List<(ClassificationFeatures F, byte Y)>();
-        double bestGini = double.PositiveInfinity;
+        double bestScore = useEntropy ? double.NegativeInfinity : double.PositiveInfinity;
         bool any = false;
 
         int featTries = Math.Min(featureDim, Math.Max(3, 2 + (int)Math.Sqrt(featureDim) + rng.Next(2)));
@@ -766,19 +865,53 @@ public static class ClassificationModelTrainer
                     }
                 }
                 if (left.Count == 0 || right.Count == 0) continue;
-                double g = WeightedGini(leftVotes, left.Count, rightVotes, right.Count);
-                if (g < bestGini)
+
+                if (useEntropy)
                 {
-                    bestGini = g;
-                    bestFeat = feat;
-                    bestThr = thr;
-                    bestLeft = left;
-                    bestRight = right;
-                    any = true;
+                    // information gain = H(parent) − weighted H(children); maximize
+                    double parentH = Entropy(bag.GroupBy(s => s.Y).ToDictionary(g => g.Key, g => g.Count()), bag.Count);
+                    double total = left.Count + right.Count;
+                    double gain = parentH
+                        - (left.Count / total) * Entropy(leftVotes, left.Count)
+                        - (right.Count / total) * Entropy(rightVotes, right.Count);
+                    if (gain > bestScore)
+                    {
+                        bestScore = gain;
+                        bestFeat = feat;
+                        bestThr = thr;
+                        bestLeft = left;
+                        bestRight = right;
+                        any = true;
+                    }
+                }
+                else
+                {
+                    double g = WeightedGini(leftVotes, left.Count, rightVotes, right.Count);
+                    if (g < bestScore)
+                    {
+                        bestScore = g;
+                        bestFeat = feat;
+                        bestThr = thr;
+                        bestLeft = left;
+                        bestRight = right;
+                        any = true;
+                    }
                 }
             }
         }
         return any;
+    }
+
+    private static double Entropy(Dictionary<byte, int> votes, int n)
+    {
+        if (n <= 0) return 0;
+        double h = 0;
+        foreach (var kv in votes)
+        {
+            double p = kv.Value / (double)n;
+            if (p > 0) h -= p * Math.Log(p, 2);
+        }
+        return h;
     }
 
     private static bool IsPure(List<(ClassificationFeatures F, byte Y)> bag)

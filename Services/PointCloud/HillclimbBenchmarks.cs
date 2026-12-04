@@ -1,0 +1,335 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GeoAPP.Models.PointCloud;
+
+namespace GeoAPP.Services.PointCloud;
+
+/// <summary>
+/// Syntetyczne ewaluacje hillclimb (bez F:): klasyfikacja F1, rejestracja trajektorii ICP,
+/// georeferencja GCP z outlierami. Używane przez tools/HillclimbSmoke.
+/// </summary>
+public static class HillclimbBenchmarks
+{
+    public sealed class ClsRoundResult
+    {
+        public required string Label { get; init; }
+        public double Accuracy { get; init; }
+        public double MacroF1 { get; init; }
+        public double VehicleF1 { get; init; }
+        public double BuildingF1 { get; init; }
+        public string Summary { get; init; } = "";
+    }
+
+    public sealed class TrajRoundResult
+    {
+        public required string Label { get; init; }
+        public double PoseRmseMeters { get; init; }
+        public double LengthErrorMeters { get; init; }
+        public double MeanIcpRmse { get; init; }
+        public int Frames { get; init; }
+        public string Summary { get; init; } = "";
+    }
+
+    public sealed class GcpRoundResult
+    {
+        public required string Label { get; init; }
+        public double FitRmseMeters { get; init; }
+        public double CheckRmseMeters { get; init; }
+        public int Inliers { get; init; }
+        public string Summary { get; init; } = "";
+    }
+
+    /// <summary>
+    /// Hard imbalanced MLS-like scene: overlapping HAG/intensity between veg↔vehicle↔facade,
+    /// 8% label noise, rare vehicle class — room for RF levers.
+    /// </summary>
+    public static PointCloudBuffer CreateImbalancedLabeledCloud(int seed = 17, int n = 28_000)
+    {
+        var cloud = new PointCloudBuffer { Name = "hillclimb_cls", ScannerKind = ScannerKind.Mls };
+        cloud.EnableClassificationChannel();
+        var rng = new Random(seed);
+
+        void Add(byte cls, int count, Func<Random, (double x, double y, double z, float i)> gen)
+        {
+            for (int k = 0; k < count; k++)
+            {
+                var (x, y, z, i) = gen(rng);
+                byte yCls = cls;
+                // label noise — minority classes get hit harder
+                if (rng.NextDouble() < (cls == AsprsClassification.Vehicle ? 0.12 : 0.07))
+                {
+                    yCls = rng.Next(4) switch
+                    {
+                        0 => AsprsClassification.Ground,
+                        1 => AsprsClassification.LowVegetation,
+                        2 => AsprsClassification.Building,
+                        _ => AsprsClassification.Vehicle
+                    };
+                }
+                cloud.AddWorldPoint(x, y, z, i, classification: yCls);
+            }
+        }
+
+        int ground = (int)(n * 0.70);
+        int veg = (int)(n * 0.16);
+        int building = (int)(n * 0.10);
+        int vehicle = Math.Max(400, n - ground - veg - building);
+
+        Add(AsprsClassification.Ground, ground, r =>
+        {
+            double x = r.NextDouble() * 80;
+            double y = r.NextDouble() * 40;
+            double z = 0.02 + r.NextDouble() * 0.25 + (r.NextDouble() < 0.08 ? r.NextDouble() * 1.2 : 0);
+            float i = 60 + (float)r.NextDouble() * 120; // overlaps vehicles
+            return (x, y, z, i);
+        });
+
+        Add(AsprsClassification.LowVegetation, veg, r =>
+        {
+            double x = 5 + r.NextDouble() * 70;
+            double y = 2 + r.NextDouble() * 36;
+            double z = 0.2 + r.NextDouble() * 2.8; // overlaps vehicle HAG
+            float i = 40 + (float)r.NextDouble() * 140;
+            return (x, y, z, i);
+        });
+
+        Add(AsprsClassification.Building, building, r =>
+        {
+            double x = 20 + r.NextDouble() * 18;
+            double y = 8 + r.NextDouble() * 14;
+            double z = 0.5 + r.NextDouble() * 14;
+            float i = 80 + (float)r.NextDouble() * 140;
+            return (x, y, z, i);
+        });
+
+        Add(AsprsClassification.Vehicle, vehicle, r =>
+        {
+            double x = 35 + r.NextDouble() * 30;
+            double y = 12 + r.NextDouble() * 16;
+            double z = 0.25 + r.NextDouble() * 1.8;
+            float i = 70 + (float)r.NextDouble() * 130; // intentional overlap
+            return (x, y, z, i);
+        });
+
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            if (rng.NextDouble() < 0.06)
+                cloud.Intensity[i] = 30 + (float)rng.NextDouble() * 220;
+        }
+
+        cloud.Trim();
+        cloud.RecalculateBounds();
+        return cloud;
+    }
+
+    public static ClsRoundResult RunClassification(
+        string label,
+        ClassificationTrainOptions options,
+        int seed = 17)
+    {
+        var labeled = CreateImbalancedLabeledCloud(seed);
+        var train = ClassificationModelTrainer.TrainFromLabeledCloud(labeled, options);
+        // hold-out on a second draw with different seed (true generalization)
+        var holdout = CreateImbalancedLabeledCloud(seed + 101);
+        var ev = ClassificationModelTrainer.EvaluateOnCloud(train.Model, holdout, demCellMeters: 2.0, maxPoints: 60_000);
+        double veh = ev.F1.GetValueOrDefault(AsprsClassification.Vehicle);
+        double bld = ev.F1.GetValueOrDefault(AsprsClassification.Building);
+        return new ClsRoundResult
+        {
+            Label = label,
+            Accuracy = ev.Accuracy,
+            MacroF1 = ev.MacroF1,
+            VehicleF1 = veh,
+            BuildingF1 = bld,
+            Summary =
+                $"{label}: acc={ev.Accuracy:P2} macroF1={ev.MacroF1:P2} F1_vehicle={veh:P2} F1_building={bld:P2} " +
+                $"(train val≈{train.Model.ValidationAccuracy:P2})"
+        };
+    }
+
+    /// <summary>
+    /// Overlapping corridor frames with known GT poses + noisy IMU seeds.
+    /// </summary>
+    public static (List<PointCloudBuffer> Frames, List<PointCloudIcp.RigidTransform> Seeds, List<PointCloudIcp.RigidTransform> Truth)
+        CreateTrajectoryRegistrationFixture(int frames = 12, int pointsPerFrame = 4_500, int seed = 9)
+    {
+        var rng = new Random(seed);
+        var truth = new List<PointCloudIcp.RigidTransform>();
+        var seeds = new List<PointCloudIcp.RigidTransform>();
+        var framesList = new List<PointCloudBuffer>();
+
+        double yaw = 0, x = 0, y = 0, z = 0;
+        for (int f = 0; f < frames; f++)
+        {
+            double dyaw = 0.035 + (rng.NextDouble() - 0.5) * 0.01;
+            double step = 1.15 + (rng.NextDouble() - 0.5) * 0.08;
+            yaw += dyaw;
+            x += Math.Cos(yaw) * step;
+            y += Math.Sin(yaw) * step;
+            z += (rng.NextDouble() - 0.5) * 0.02;
+            var T = PointCloudIcp.RigidTransform.FromYawPitchRoll(yaw, 0, 0, x, y, z);
+            truth.Add(T);
+
+            // IMU seed: truth delta with noise (relative to previous)
+            if (f == 0)
+            {
+                seeds.Add(PointCloudIcp.RigidTransform.Identity);
+            }
+            else
+            {
+                var prev = truth[f - 1];
+                double sx = T.Tx - prev.Tx + (rng.NextDouble() - 0.5) * 0.18;
+                double sy = T.Ty - prev.Ty + (rng.NextDouble() - 0.5) * 0.18;
+                double sz = T.Tz - prev.Tz + (rng.NextDouble() - 0.5) * 0.05;
+                double syaw = T.Yaw - prev.Yaw + (rng.NextDouble() - 0.5) * 0.025;
+                seeds.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(syaw, 0, 0, sx, sy, sz));
+            }
+
+            var cloud = new PointCloudBuffer { Name = $"frame_{f}", ScannerKind = ScannerKind.Mls };
+            cloud.EnableTimeChannel();
+            // local points around sensor; walls + ground for ICP
+            for (int i = 0; i < pointsPerFrame; i++)
+            {
+                double ang = rng.NextDouble() * Math.PI * 2;
+                double rad = 1.5 + rng.NextDouble() * 12;
+                double lx = Math.Cos(ang) * rad;
+                double ly = Math.Sin(ang) * rad;
+                double lz = rng.NextDouble() < 0.35
+                    ? rng.NextDouble() * 0.05
+                    : 0.2 + rng.NextDouble() * 4.5;
+                // bake a stable world structure then inverse-transform to local
+                double wx = x + Math.Cos(yaw) * lx - Math.Sin(yaw) * ly;
+                double wy = y + Math.Sin(yaw) * lx + Math.Cos(yaw) * ly;
+                double wz = z + lz;
+                // encode as local by inverse of T
+                double dx = wx - x, dy = wy - y, dz = wz - z;
+                double ilx = Math.Cos(yaw) * dx + Math.Sin(yaw) * dy;
+                double ily = -Math.Sin(yaw) * dx + Math.Cos(yaw) * dy;
+                cloud.AddLocalPoint((float)ilx, (float)ily, (float)dz, intensity: 80 + (float)rng.NextDouble() * 100,
+                    time: f + i / (double)pointsPerFrame);
+            }
+            cloud.Trim();
+            framesList.Add(cloud);
+        }
+
+        return (framesList, seeds, truth);
+    }
+
+    public static TrajRoundResult RunTrajectoryRegistration(
+        string label,
+        ContinuousScanAssembler.AssembleOptions options)
+    {
+        var (frames, seeds, truth) = CreateTrajectoryRegistrationFixture();
+        var result = ContinuousScanAssembler.AssembleFromFrames(frames, seeds, options);
+        // gdy denser windows (2×), porównuj co 2. pozę z GT klatek
+        int step = result.Trajectory.Count >= truth.Count * 2 - 1 ? 2 : 1;
+        double sum = 0;
+        int n = 0;
+        for (int t = 0; t < truth.Count; t++)
+        {
+            int i = Math.Min(t * step, result.Trajectory.Count - 1);
+            double dx = result.Trajectory[i].X - truth[t].Tx;
+            double dy = result.Trajectory[i].Y - truth[t].Ty;
+            double dz = result.Trajectory[i].Z - truth[t].Tz;
+            sum += dx * dx + dy * dy + dz * dz;
+            n++;
+        }
+        double poseRmse = n > 0 ? Math.Sqrt(sum / n) : double.PositiveInfinity;
+        double truthLen = 0;
+        for (int i = 1; i < truth.Count; i++)
+        {
+            double dx = truth[i].Tx - truth[i - 1].Tx;
+            double dy = truth[i].Ty - truth[i - 1].Ty;
+            double dz = truth[i].Tz - truth[i - 1].Tz;
+            truthLen += Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+        double lenErr = Math.Abs(result.TrajectoryLengthMeters - truthLen);
+        return new TrajRoundResult
+        {
+            Label = label,
+            PoseRmseMeters = poseRmse,
+            LengthErrorMeters = lenErr,
+            MeanIcpRmse = result.MeanIcpRmse,
+            Frames = result.FramesUsed,
+            Summary =
+                $"{label}: poseRMSE={poseRmse:F4} m, |ΔL|={lenErr:F3} m, ICP̄={result.MeanIcpRmse:F4} m, frames={result.FramesUsed}"
+        };
+    }
+
+    /// <summary>GCP set with 2 gross outliers + clean check points.</summary>
+    public static (List<GroundControlPoint> Train, List<GroundControlPoint> Check, SimilarityTransform3D Truth)
+        CreateNoisyGcpFixture()
+    {
+        var (local, clean, truth) = PointCloudGeoreferencer.CreateSyntheticGeorefDemo(ScannerKind.Mls, 8_000);
+        _ = local;
+        var train = new List<GroundControlPoint>();
+        foreach (var g in clean.Take(5))
+            train.Add(g);
+
+        // inject 2 outliers into train set
+        train.Add(new GroundControlPoint
+        {
+            Id = "OUT1",
+            LocalX = clean[0].LocalX + 3.5,
+            LocalY = clean[0].LocalY - 2.0,
+            LocalZ = clean[0].LocalZ + 1.2,
+            GeoX = clean[0].GeoX,
+            GeoY = clean[0].GeoY,
+            GeoZ = clean[0].GeoZ,
+            Weight = 1
+        });
+        train.Add(new GroundControlPoint
+        {
+            Id = "OUT2",
+            LocalX = clean[1].LocalX,
+            LocalY = clean[1].LocalY,
+            LocalZ = clean[1].LocalZ,
+            GeoX = clean[1].GeoX + 4.0,
+            GeoY = clean[1].GeoY - 3.5,
+            GeoZ = clean[1].GeoZ + 0.8,
+            Weight = 1
+        });
+
+        var check = clean.Skip(2).Take(3).ToList();
+        return (train, check, truth);
+    }
+
+    public static GcpRoundResult RunGcpRegistration(string label, bool robust, bool ransac)
+    {
+        var (train, check, _) = CreateNoisyGcpFixture();
+        SimilarityTransform3D xf;
+        int inliers = train.Count;
+        if (robust || ransac)
+        {
+            var fit = UmeyamaSimilarity3D.FitRobust(
+                train.Select(g => new UmeyamaSimilarity3D.Pair(g.LocalX, g.LocalY, g.LocalZ, g.GeoX, g.GeoY, g.GeoZ, g.Weight)).ToList(),
+                allowScale: true,
+                useRansac: ransac,
+                useHuber: robust);
+            xf = fit.Transform;
+            inliers = fit.InlierCount;
+        }
+        else
+        {
+            xf = UmeyamaSimilarity3D.FitFromGcps(train, allowScale: true);
+        }
+
+        double sse = 0;
+        foreach (var g in check)
+        {
+            xf.Apply(g.LocalX, g.LocalY, g.LocalZ, out double ox, out double oy, out double oz);
+            double dx = ox - g.GeoX, dy = oy - g.GeoY, dz = oz - g.GeoZ;
+            sse += dx * dx + dy * dy + dz * dz;
+        }
+        double checkRmse = Math.Sqrt(sse / Math.Max(1, check.Count));
+        return new GcpRoundResult
+        {
+            Label = label,
+            FitRmseMeters = xf.Rmse,
+            CheckRmseMeters = checkRmse,
+            Inliers = inliers,
+            Summary = $"{label}: fitRMSE={xf.Rmse:F4} m, checkRMSE={checkRmse:F4} m, inliers={inliers}/{train.Count}"
+        };
+    }
+}

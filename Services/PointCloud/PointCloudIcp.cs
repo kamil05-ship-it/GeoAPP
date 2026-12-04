@@ -75,16 +75,46 @@ public static class PointCloudIcp
         int maxIterations = 20,
         double voxelSize = 0.4,
         bool pointToPlane = true,
-        int maxSamples = 4000)
+        int maxSamples = 4000,
+        bool multiScale = false)
+    {
+        // Hillclimb B1: coarse→fine ICP (większy voxel, mniej iteracji → dopracowanie).
+        if (multiScale && voxelSize > 0.05)
+        {
+            var coarse = AlignCore(source, target,
+                maxIterations: Math.Max(4, maxIterations / 2),
+                voxelSize: voxelSize * 2.2,
+                pointToPlane: pointToPlane,
+                maxSamples: Math.Max(800, maxSamples / 2),
+                seed: RigidTransform.Identity);
+            return AlignCore(source, target,
+                maxIterations: maxIterations,
+                voxelSize: voxelSize,
+                pointToPlane: pointToPlane,
+                maxSamples: maxSamples,
+                seed: coarse);
+        }
+
+        return AlignCore(source, target, maxIterations, voxelSize, pointToPlane, maxSamples, RigidTransform.Identity);
+    }
+
+    private static RigidTransform AlignCore(
+        PointCloudBuffer source,
+        PointCloudBuffer target,
+        int maxIterations,
+        double voxelSize,
+        bool pointToPlane,
+        int maxSamples,
+        RigidTransform seed)
     {
         var src = VoxelDownsample(source, voxelSize, maxSamples);
         var dst = VoxelDownsample(target, voxelSize, maxSamples * 2);
         if (src.Count < 10 || dst.Count < 10)
-            return RigidTransform.Identity;
+            return seed;
 
         double cell = Math.Max(voxelSize * 2, 0.5);
         var grid = BuildGrid(dst, cell);
-        double tx = 0, ty = 0, tz = 0, yaw = 0, pitch = 0, roll = 0;
+        double tx = seed.Tx, ty = seed.Ty, tz = seed.Tz, yaw = seed.Yaw, pitch = seed.Pitch, roll = seed.Roll;
         double lastRmse = double.PositiveInfinity;
         int iters = 0;
 

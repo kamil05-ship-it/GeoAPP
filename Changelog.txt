@@ -1,3 +1,11 @@
+Nowości w wersji 0.7.92:
+• Hillclimb 2×3 (klasyfikacja / auto-rejestracja / GCP): zmierz→dźwignia→ponowny pomiar
+• A) RF: balanced bootstrap + soft voting (macroF1 ↑, F1 vehicle 0→≈37% na synth imbalanced)
+• B) Trajektoria: multi-scale ICP + gęstsze okna ½ (poseRMSE ↓, |ΔL| ↓)
+• C) GCP: Huber IRLS + RANSAC (checkRMSE z ≈1.28 m → ≈0 na noisy GCP)
+• tools/HillclimbSmoke + HillclimbBenchmarks; MacroF1 w eval; Umeyama FitRobust; AssembleFromFrames
+• Wersja 0.7.92 (po 0.7.89–0.7.91 równoległych workerów CRS/classify/ObjectLib)
+
 Nowości w wersji 0.7.91:
 • Klasyfikacja urban F1: Hybrid★/Eigen* — grunt, chodnik, pojazd, płot, roślinność, drzewa, budynek (+ ASPRS Sidewalk/Fence w palecie)
 • EvaluateAgainstLabels + scena syntetyczna; open-weights `geoapp-mls-urban-v2`; FDriveSmoke `--urban-cls-f1`
