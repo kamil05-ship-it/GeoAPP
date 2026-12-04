@@ -867,6 +867,84 @@ if (args.Any(a => a.Equals("--urban-cls-f1", StringComparison.OrdinalIgnoreCase)
     return 0;
 }
 
+// One-class specialists (class vs rest) — F1+ ≥ 0.90 each on synthetic urban GT
+if (args.Any(a => a.Equals("--specialist-cls-f1", StringComparison.OrdinalIgnoreCase)))
+{
+    Log($"GeoAPP specialist one-class F1 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    string packDir = SpecialistClassification.ResolveBundledPackDir();
+    IReadOnlyList<ClassificationModel> pack;
+    if (Directory.Exists(packDir)
+        && File.Exists(Path.Combine(packDir, SpecialistClassification.UrbanSpecialists[0].FileName)))
+    {
+        Log("Loading pack: " + packDir);
+        pack = await SpecialistClassification.LoadPackAsync(packDir);
+    }
+    else
+    {
+        string tmpPack = Path.Combine(Path.GetTempPath(), "geoapp_specialists_smoke");
+        Log("Pack missing — training to " + tmpPack);
+        pack = await SpecialistClassification.TrainExportUrbanPackAsync(
+            tmpPack, hillclimb: true, progress: new Progress<string>(Log));
+        packDir = tmpPack;
+    }
+
+    var holdout = PointCloudClassifier.CreateUrbanLabeledScene(seed: 99);
+    bool allOk = true;
+    foreach (var def in SpecialistClassification.UrbanSpecialists)
+    {
+        var model = pack.First(m => m.SpecialistPositiveClass == def.ClassCode);
+        var ev = SpecialistClassification.EvaluateSpecialist(model, holdout, def);
+        Log(ev.Summary + (ev.MeetsTarget ? " PASS" : " FAIL"));
+        if (!ev.MeetsTarget) allOk = false;
+
+        // Single-specialist API
+        var oneCloud = PointCloudClassifier.CreateUrbanLabeledScene(seed: 99);
+        byte[] gtOne = (byte[])oneCloud.Classification.Clone();
+        // Binary GT: positive vs rest
+        for (int i = 0; i < gtOne.Length; i++)
+            gtOne[i] = gtOne[i] == def.ClassCode ? def.ClassCode : AsprsClassification.Unclassified;
+        oneCloud.FillClassification(AsprsClassification.Unclassified);
+        SpecialistClassification.ClassifyOne(oneCloud, model);
+        var binEval = PointCloudClassifier.EvaluateAgainstLabels(oneCloud, gtOne, [def.ClassCode]);
+        double f1One = binEval.F1.GetValueOrDefault(def.ClassCode);
+        Log($"  ClassifyOne F1+={f1One:P2}");
+        if (f1One + 1e-9 < SpecialistClassification.TargetPositiveF1)
+            allOk = false;
+    }
+
+    var ensCloud = PointCloudClassifier.CreateUrbanLabeledScene(seed: 99);
+    var ens = SpecialistClassification.ClassifyAndEvalEnsemble(ensCloud, pack);
+    Log("Ensemble: " + ens.Eval?.Summary);
+    Log($"Ensemble macroF1={ens.Eval?.MacroF1:P2}");
+
+    // Multi-class urban RF must still work (no regression)
+    var mcTrain = PointCloudClassifier.CreateUrbanLabeledScene(seed: 42);
+    var mc = ClassificationModelTrainer.TrainFromLabeledCloud(mcTrain, new ClassificationTrainOptions
+    {
+        ModelName = "urban-mc-regression",
+        TreeCount = 32,
+        MaxSamples = 30_000,
+        MaxDepth = 8,
+        UseGeometricFeatures = true,
+        StratifyByClass = true,
+        Seed = 3
+    });
+    var mcTest = PointCloudClassifier.CreateUrbanLabeledScene(seed: 77);
+    byte[] mcGt = (byte[])mcTest.Classification.Clone();
+    mcTest.FillClassification(AsprsClassification.Unclassified);
+    PointCloudClassifier.Classify(mcTest, ClassificationMethodId.TrainedModel, mc.Model);
+    var mcEval = PointCloudClassifier.EvaluateAgainstLabels(mcTest, mcGt, AsprsClassification.UrbanTargetClasses);
+    Log("Multi-class RF regression: " + mcEval.Summary);
+    double mcMacro = AsprsClassification.UrbanTargetClasses.Average(c => mcEval.F1.GetValueOrDefault(c));
+    if (mcMacro < 0.45)
+        throw new Exception($"Multi-class regression failed macroF1={mcMacro:F3}");
+
+    if (!allOk)
+        throw new Exception("One or more specialists below F1 0.90 on synthetic holdout.");
+    Log("SPECIALIST_CLS_F1_OK pack=" + packDir);
+    return 0;
+}
+
 // Synthetic multi-algorithm classification (no F: drive needed)
 if (args.Any(a => a.Equals("--synthetic-cls", StringComparison.OrdinalIgnoreCase)))
 {
@@ -897,7 +975,8 @@ if (args.Any(a => a.Equals("--synthetic-cls", StringComparison.OrdinalIgnoreCase
 
     foreach (ClassificationMethodId alg in Enum.GetValues<ClassificationMethodId>())
     {
-        if (alg == ClassificationMethodId.TrainedModel) continue;
+        if (alg is ClassificationMethodId.TrainedModel or ClassificationMethodId.SpecialistEnsemble)
+            continue;
         var c = new PointCloudBuffer { Name = "copy" };
         for (int i = 0; i < cloud.Count; i++)
             c.AddWorldPoint(cloud.OriginX + cloud.X[i], cloud.OriginY + cloud.Y[i], cloud.OriginZ + cloud.Z[i], cloud.Intensity[i]);

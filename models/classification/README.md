@@ -11,6 +11,22 @@ Katalog publicznych modeli klasyfikacji chmur punktów dla GeoAPP.
 | `geoapp-mls-urban-v2` | MLS urban F1 | Grunt, chodnik, pojazd, płot, roślinność, drzewa, budynek |
 | `geoapp-tls-scene-v1` | TLS | Scena teren + obiekty |
 
+### One-class specialists (`specialists/`, MIT)
+
+Każdy model = ekspert **jednej** klasy (binary: klasa vs rest) z progiem soft-score. Cel: **F1+ ≥ 90%** na syntetycznym urban GT.
+
+| Id | Klasa ASPRS |
+|----|-------------|
+| `geoapp-spec-ground-v1` | Ground (2) |
+| `geoapp-spec-vehicle-v1` | Vehicle (19) |
+| `geoapp-spec-lowveg-v1` | LowVegetation (3) |
+| `geoapp-spec-trees-v1` | HighVegetation / Tree (5) |
+| `geoapp-spec-building-v1` | Building (6) |
+| `geoapp-spec-sidewalk-v1` | Sidewalk (64) |
+| `geoapp-spec-fence-v1` | Fence (13) |
+
+API: `SpecialistClassification.ClassifyOne` / `ClassifyEnsemble` · UI: metoda „Specjaliści one-class” · smoke: `FDriveSmoke --specialist-cls-f1`.
+
 Inference in-process (ensemble drzew).
 
 ## Publiczne huby OSS
@@ -32,4 +48,5 @@ Regeneracja native (dev):
 
 ```bash
 dotnet run --project tools/GenOpenClsModels -c Release -- models/classification
+dotnet run --project tools/GenSpecialistModels -c Release -- models/classification/specialists
 ```

@@ -32,6 +32,7 @@ public partial class SkaneryViewModel : ViewModelBase
     private List<TrajectoryPose> _lastTrajectory = new();
     private List<GpsTrackSample> _gpsTrack = new();
     private ClassificationModel? _userModel;
+    private IReadOnlyList<ClassificationModel>? _specialistPack;
     private OssClassificationBridge.BridgeContext? _activeOssBridge;
 
     public ObservableCollection<string> LogLines { get; } = new();
@@ -105,6 +106,7 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private RemoteClassificationModelItem? _selectedRemoteModel;
     [ObservableProperty] private UserClassificationModelItem? _selectedUserModel;
     [ObservableProperty] private string _userModelLibrarySummary = "Biblioteka modeli użytkownika: —";
+    [ObservableProperty] private string _specialistPackSummary = "Specjaliści one-class: nie wczytane";
     [ObservableProperty] private string _trainModelName = "user-model";
     [ObservableProperty] private string _selectedTrainDataSource = "Aktywna chmura";
     [ObservableProperty] private int _trainTreeCount = 64;
@@ -996,14 +998,28 @@ public partial class SkaneryViewModel : ViewModelBase
                 StatusText = "Brak modelu — wczytaj lub wytrenuj.";
                 return;
             }
+            if (methodId == ClassificationMethodId.SpecialistEnsemble
+                && (_specialistPack is null || _specialistPack.Count == 0))
+            {
+                StatusText = "Brak pakietu specjalistów — wczytaj Specjaliści (urban F1≥90%).";
+                return;
+            }
             var progress = new Progress<string>(msg => { StatusText = msg; AppendLog(msg); });
             var model = _userModel;
+            var specialists = _specialistPack;
             var result = await Task.Run(() =>
-                PointCloudClassifier.Classify(cloud, methodId, model, progress: progress), _processCts?.Token ?? default)
+                PointCloudClassifier.Classify(
+                    cloud, methodId, model, progress: progress, specialists: specialists),
+                _processCts?.Token ?? default)
                 .ConfigureAwait(true);
-            string urbanHint = methodId is ClassificationMethodId.GeoAppHybrid or ClassificationMethodId.EigenGeometric
-                ? " · urban: grunt/chodnik/pojazd/płot/roślinność/drzewa/budynek"
-                : "";
+            string urbanHint = methodId switch
+            {
+                ClassificationMethodId.GeoAppHybrid or ClassificationMethodId.EigenGeometric
+                    => " · urban: grunt/chodnik/pojazd/płot/roślinność/drzewa/budynek",
+                ClassificationMethodId.SpecialistEnsemble
+                    => " · one-class F1≥90%: grunt/pojazd/niska roślinność/drzewa/budynek/chodnik/płot",
+                _ => ""
+            };
             ClassificationSummary = result.Summary + urbanHint;
             ColorMode = PointCloudColorMode.Classification;
             ApplyRenderSettings();
@@ -1290,6 +1306,47 @@ public partial class SkaneryViewModel : ViewModelBase
             }
         }
         SelectedClassificationMethod = ClassificationMethodCatalog.Find(ClassificationMethodId.TrainedModel);
+        await ClassifyAutoAsync().ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task LoadSpecialistPackAsync()
+    {
+        IsBusy = true;
+        try
+        {
+            StatusText = "Wczytywanie specjalistów one-class…";
+            string dir = SpecialistClassification.ResolveBundledPackDir();
+            var pack = await Task.Run(() => SpecialistClassification.LoadPackAsync(dir)).ConfigureAwait(true);
+            _specialistPack = pack;
+            SpecialistPackSummary =
+                $"Specjaliści×{pack.Count}: " +
+                string.Join(", ", pack.Select(m =>
+                    $"{AsprsClassification.NameFor(m.SpecialistPositiveClass ?? 0)} thr={m.DecisionThreshold:F2}"));
+            SelectedClassificationMethod = ClassificationMethodCatalog.Find(ClassificationMethodId.SpecialistEnsemble);
+            StatusText = SpecialistPackSummary + " · " + dir;
+            AppendLog(StatusText);
+        }
+        catch (Exception ex)
+        {
+            SpecialistPackSummary = "Specjaliści: błąd wczytania";
+            StatusText = "Specjaliści: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ClassifyWithSpecialistsAsync()
+    {
+        if (_specialistPack is null || _specialistPack.Count == 0)
+            await LoadSpecialistPackAsync().ConfigureAwait(true);
+        if (_specialistPack is null || _specialistPack.Count == 0)
+            return;
+        SelectedClassificationMethod = ClassificationMethodCatalog.Find(ClassificationMethodId.SpecialistEnsemble);
         await ClassifyAutoAsync().ConfigureAwait(true);
     }
 

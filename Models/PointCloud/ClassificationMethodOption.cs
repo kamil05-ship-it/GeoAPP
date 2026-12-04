@@ -102,6 +102,16 @@ public static class ClassificationMethodCatalog
             Description =
                 "Wytrenowany, wczytany z pliku lub pobrany z internetu ensemble drzew (.geoapp-cls.json) " +
                 "na cechach HAG + intensywność. Katalog open-weights: ALS/MLS/TLS (MIT)."
+        },
+        new ClassificationMethodOption
+        {
+            Id = ClassificationMethodId.SpecialistEnsemble,
+            Key = "cls-specialists",
+            ShortLabel = "Specjaliści",
+            DisplayName = "Specjaliści one-class (urban F1≥90%)",
+            Description =
+                "Siedem ekspertów one-class (grunt / pojazd / niska roślinność / drzewa / budynek / chodnik / płot): " +
+                "każdy RF binarny vs rest + próg score; ensemble argmax. Open-weights w models/classification/specialists/."
         }
     ];
 
