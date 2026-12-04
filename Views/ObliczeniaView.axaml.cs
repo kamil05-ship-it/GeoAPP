@@ -895,6 +895,15 @@ public partial class ObliczeniaView : UserControl
         ResetVisiblePointSelections();
     }
 
+    private void AutoDetectImportCrs_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.AutoDetectImportSourceCrs();
+
+    private void ApplyImportSuggestedZone_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.ApplyImportSuggestedZone();
+
+    private void ApplyPointSuggestedZone_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.ApplyPointSuggestedZone();
+
     private void RecodingPointsFromMenu_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if (ViewModel is { } viewModel) PreparePointSelection(viewModel.StartPointRecodingMode);

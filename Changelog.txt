@@ -1,3 +1,9 @@
+Nowości w wersji 0.7.90:
+• Obliczenia: autowykrycie CRS / strefy PL-2000 (PUWG) z X/Y; ostrzeżenie przy złej strefie + „Zastosuj sugerowaną strefę”
+• UI: zmiana strefy/układu z przeliczeniem X/Y (istniejący dialog CRS dopracowany) + przeliczanie wysokości H (EVRF2007 ↔ KRON86 ↔ elipsoidalna)
+• Import punktów: Wykryj układ, źródłowy/docelowy układ wysokości, checkbox „Przelicz H”; podpowiedzi strefy 2000
+• Serwisy: CrsAutoDetectService, HeightSystemConversionService (PROJ gdy dostępny, inaczej aproksymacja PL); CalcSmoke 6b
+
 Nowości w wersji 0.7.89:
 • ObjectLib: przeuczenie/ulepszenie autowykrywania (PCA płaszczyzn, residual RMS, linearity) + detekcja/automodel **torów** (gauge ~1435 mm / ASPRS Rail), **elementów stalowych** (belki/profile + intensywność) i **podestów estradowych** (deck + nogi)
 • Katalog ObjectLib **76** narzędzi (70→76); szablony tor/stal/podest; batch typów obejmuje nowe kategorie; ModelingSmoke 76/76 + synthetic track/steel/platform
