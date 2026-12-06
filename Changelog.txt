@@ -1,3 +1,9 @@
+Nowości w wersji 0.8.2:
+• README GitHub: sekcja **Historia wydań** — czytelne opisy PL od pierwszego publicznego release **v0.0.11** do bieżącej linii (**0.8.2**)
+• Źródła: `Changelog.txt` + tagi/releases GitHub; ★ Release = artefakt na Releases; overnight 0.7.26–0.7.76 skondensowane z odsyłaczem do Changelogu
+• Uzupełnienie opisu 0.7.89 (ObjectLib 76 / tory–stal–podesty) pod dokumentację publiczną
+• Po merge: tag `v0.8.2` (workflow `release.yml`); O programie czyta ten Changelog
+
 Nowości w wersji 0.8.1:
 • O programie / Changelog: rozbudowane opisy użytkowe (PL) dla każdego publicznego wydania GitHub — od v0.0.11 do v0.8.0
 • Uzupełniono linię 0.6.x (Modelowanie 3D, Monitoring epok) oraz wczesne 0.7.0–0.7.2 (wymiana branżowa, workflow, GPU/audyt)
@@ -62,7 +68,9 @@ Nowości w wersji 0.7.90:
 
 Nowości w wersji 0.7.89:
 • ObjectLib: przeuczenie/ulepszenie autowykrywania (PCA płaszczyzn, residual RMS, linearity) + detekcja/automodel **torów** (gauge ~1435 mm / ASPRS Rail), **elementów stalowych** (belki/profile + intensywność) i **podestów estradowych** (deck + nogi)
-• Katalog ObjectLib **76** narzędzi (70→76); szablony tor/stal/podest; batch typów obejmuje nowe kategorie; ModelingSmoke 76/76 + synthetic track/steel/platform
+• Katalog ObjectLib **76** narzędzi (70→76); szablony tor/stal/podest; batch typów obejmuje nowe kategorie
+• ModelingSmoke 76/76 + sceny syntetyczne track/steel/platform; bez regresji wcześniejszego ObjectLib 70
+• Dla BIM-lite: szybsze rozpoznanie torów/stali/podestów z chmury; wydanie w linii 0.7.x (bez osobnego GitHub Release)
 
 Nowości w wersji 0.7.88:
 • Skanery: toolkit chmury 26 narzędzi — SOR/radius/voxel/crop, RANSAC grunt+fasada, normals→RGB, pose-graph lite, IMU LIO lite, raporty gęstości/PCA
