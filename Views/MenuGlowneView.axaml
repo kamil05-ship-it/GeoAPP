@@ -150,7 +150,7 @@
                                               Foreground="LightGray"/>
 
                                     <TextBlock FontSize="12" Foreground="DimGray" TextWrapping="Wrap"
-                                               Text="Natywny = OpenCL (zwycięzca A/B na tym PC). Emulacja = DX12 ComputeSharp (najlepszy przenośny / WARP). CPU/RAM suwaki jak wyżej; GPU 0% wyłącza compute."/>
+                                               Text="Natywny = OpenCL (AMD / Adreno na Snapdragon — domyślny). Emulacja = DX12 ComputeSharp (przenośny / WARP). Viewport: ANGLE→iGPU. CPU/RAM suwaki jak wyżej; GPU 0% wyłącza compute."/>
                                 </StackPanel>
                             </Border>
 

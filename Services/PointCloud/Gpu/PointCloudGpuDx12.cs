@@ -7,8 +7,8 @@ using GeoAPP.Models.PointCloud;
 namespace GeoAPP.Services.PointCloud.Gpu;
 
 /// <summary>
-/// Backend DX12 (ComputeSharp) — działa na AMD (RX 6700 XT), NVIDIA i Intel bez CUDA.
-/// ROCm/HIP/ZLUDA nie są wymagane na Windows: DX12 to wspólna warstwa vendor-neutral.
+/// Backend DX12 (ComputeSharp) — AMD, NVIDIA, Intel oraz Qualcomm Adreno (Snapdragon Windows).
+/// ROCm/HIP/ZLUDA nie są wymagane: DX12 to wspólna warstwa vendor-neutral; WARP = CPU fallback.
 /// </summary>
 internal static class PointCloudGpuDx12
 {

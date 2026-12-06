@@ -8,7 +8,8 @@ using GeoAPP.Models.PointCloud;
 namespace GeoAPP.Services.PointCloud.Gpu;
 
 /// <summary>
-/// Native AMD OpenCL via OpenCL.dll (RX 6700 XT APP) — bez CUDA/HIP/ZLUDA.
+/// Native OpenCL via OpenCL.dll — AMD APP (RX 6700 XT), Qualcomm Adreno (Snapdragon Windows),
+/// Intel/NVIDIA gdy OpenCL dostępne. Bez CUDA/HIP/ZLUDA.
 /// </summary>
 internal static unsafe class PointCloudGpuOpenCl
 {
@@ -67,6 +68,7 @@ __kernel void rigid_xform(
 
                 nint best = 0;
                 string bestName = "";
+                int bestScore = int.MinValue;
                 foreach (var plat in plats)
                 {
                     uint nDev = 0;
@@ -78,20 +80,14 @@ __kernel void rigid_xform(
                     foreach (var d in devs)
                     {
                         string name = GetDeviceName(d);
-                        if (best == 0 || name.Contains("Radeon", StringComparison.OrdinalIgnoreCase)
-                            || name.Contains("AMD", StringComparison.OrdinalIgnoreCase))
+                        int score = ScoreGpuDevice(name);
+                        if (best == 0 || score > bestScore)
                         {
                             best = d;
                             bestName = name;
-                        }
-                        if (name.Contains("6700", StringComparison.OrdinalIgnoreCase))
-                        {
-                            best = d;
-                            bestName = name;
-                            break;
+                            bestScore = score;
                         }
                     }
-                    if (bestName.Contains("6700", StringComparison.OrdinalIgnoreCase)) break;
                 }
 
                 if (best == 0) { _deviceName = "no GPU"; return; }
@@ -131,6 +127,40 @@ __kernel void rigid_xform(
                 _deviceName = "opencl-fail: " + ex.Message;
             }
         }
+    }
+
+    /// <summary>
+    /// Preferuj Adreno/Qualcomm na Snapdragon, potem dyskretne AMD/NVIDIA, Intel iGPU; unikaj WARP.
+    /// </summary>
+    static int ScoreGpuDevice(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return 0;
+        int score = 10;
+        if (name.Contains("Adreno", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Qualcomm", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Snapdragon", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("QCOM", StringComparison.OrdinalIgnoreCase))
+            score += 100;
+        if (name.Contains("Radeon", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("AMD", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("gfx", StringComparison.OrdinalIgnoreCase))
+            score += 50;
+        if (name.Contains("6700", StringComparison.OrdinalIgnoreCase))
+            score += 25;
+        if (name.Contains("NVIDIA", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("GeForce", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("RTX", StringComparison.OrdinalIgnoreCase))
+            score += 45;
+        if (name.Contains("Intel", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Arc", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("UHD", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Iris", StringComparison.OrdinalIgnoreCase))
+            score += 30;
+        if (name.Contains("WARP", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("Microsoft Basic Render", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("CPU", StringComparison.OrdinalIgnoreCase))
+            score -= 80;
+        return score;
     }
 
     static string GetDeviceName(nint device)

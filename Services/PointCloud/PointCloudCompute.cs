@@ -11,8 +11,8 @@ namespace GeoAPP.Services.PointCloud;
 /// <summary>
 /// Backend obliczeń na chmurze (transformacje / warpy).
 ///
-/// GPU (0.7.2+): dwa tryby użytkownika —
-/// - <b>native</b> = OpenCL (AMD APP gfx1031 itd.) — zwycięzca A/B na RX 6700 XT;
+/// GPU (0.7.2+ / 0.8.0+): dwa tryby użytkownika —
+/// - <b>native</b> = OpenCL (AMD APP / Qualcomm Adreno na Snapdragon Windows) — domyślny;
 /// - <b>emu</b> = DX12 ComputeSharp (przenośny; WARP gdy brak GPU).
 /// Linux RID: CPU Parallel.
 /// </summary>
@@ -244,11 +244,18 @@ public static class PointCloudCompute
 
     public static string ProbeGpu()
     {
+        string platform = GeoAPP.Services.Platform.PlatformCapabilities.SummaryLine();
+        string gdal = GeoAPP.Services.Platform.GdalRuntime.ProbeSummary();
 #if GEOAPP_GPU_DX12
         string probe = PointCloudGpuOpenCl.ProbeSummary() + " | " + PointCloudGpuDx12.ProbeSummary();
-        return probe + Environment.NewLine + "HIP: " + HipInstallAdvice.UserMessage;
+        return platform + Environment.NewLine
+               + probe + Environment.NewLine
+               + "HIP: " + HipInstallAdvice.UserMessage + Environment.NewLine
+               + gdal;
 #else
-        return "CPU-only build (GEOAPP_GPU_DX12 off)";
+        return platform + Environment.NewLine
+               + "CPU-only build (GEOAPP_GPU_DX12 off)" + Environment.NewLine
+               + gdal;
 #endif
     }
 

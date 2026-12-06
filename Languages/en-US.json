@@ -94,7 +94,7 @@
   "GEOAPP": "GEOAPP",
   "GeoAPP": "GeoAPP",
   "GEOAPP MENU": "GEOAPP MENU",
-  "GeoAPP to profesjonalne oprogramowanie geodezyjne wspierające obliczenia, rysowanie CAD oraz analizę danych przestrzennych i modeli 3D.": "GeoAPP is professional surveying software for calculations, CAD drawing, spatial data analysis, and 3D modelling.",
+  "GeoAPP to profesjonalne oprogramowanie geodezyjne wspierające obliczenia, rysowanie CAD oraz analizę danych przestrzennych i modeli 3D. Od 0.8.0: Windows ARM64 (Snapdragon) + iGPU (OpenCL Adreno / DX12) dla mapy, viewportu 3D i skanowania.": "GeoAPP is professional surveying software for calculations, CAD drawing, spatial data analysis, and 3D modelling. From 0.8.0: Windows ARM64 (Snapdragon) + iGPU (OpenCL Adreno / DX12) for map, 3D viewport, and scanning.",
   "Geoida / układ wysokości": "Geoid / height system",
   "GeoLab": "GeoLab",
   "GI2000 (.gi2000)": "GI2000 (.gi2000)",

@@ -6,10 +6,15 @@ Licencja: [MIT](LICENSE). Zgłaszanie luk: [SECURITY.md](SECURITY.md). Wkład: [
 ## Pobieranie
 Gotowe buildy są na stronie [Releases](https://github.com/kamil05-ship-it/GeoAPP/releases):
 
-- **Windows x64** — `GeoAPP-win-x64.zip` → rozpakuj i uruchom `GeoAPP.exe`
+- **Windows x64** — `GeoAPP-win-x64.zip` → rozpakuj i uruchom `GeoAPP.exe` (pełny GDAL)
+- **Windows ARM64 (Snapdragon)** — `GeoAPP-win-arm64.zip` → natywny ARM64; iGPU przez OpenCL (Adreno) / DX12; funkcje GDAL (SHP/część GIS) wymagają paczki x64 pod emulacją Prism (redist MaxRev tylko win-x64)
 - **Linux x64** — `GeoAPP-linux-x64.tar.gz` → rozpakuj i uruchom `./GeoAPP`
 
 Pakiety są self-contained (nie trzeba instalować .NET). Instalator MSIX / setup poza ZIP jest kandydatem na późniejszy tor dystrybucji.
+
+### GPU (Windows)
+
+Ustawienia → **Tryb GPU compute**: **Natywny (OpenCL)** (domyślny) lub **Emulacja (DX12 / WARP)**. Na Snapdragon OpenCL wybiera Adreno, gdy dostępne; DX12 działa na tej samej iGPU. Viewport mapy/3D używa Avalonia ANGLE → iGPU.
 
 ## Build from source
 

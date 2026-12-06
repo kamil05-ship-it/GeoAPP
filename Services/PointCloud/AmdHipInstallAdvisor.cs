@@ -87,6 +87,9 @@ public static class AmdHipInstallAdvisor
         n.Contains("Radeon", StringComparison.OrdinalIgnoreCase)
         || n.Contains("GeForce", StringComparison.OrdinalIgnoreCase)
         || n.Contains("Intel", StringComparison.OrdinalIgnoreCase)
+        || n.Contains("Adreno", StringComparison.OrdinalIgnoreCase)
+        || n.Contains("Snapdragon", StringComparison.OrdinalIgnoreCase)
+        || n.Contains("Qualcomm", StringComparison.OrdinalIgnoreCase)
         || Regex.IsMatch(n, @"\bRX\s*\d", RegexOptions.IgnoreCase);
 
     public static Advice Advise(string? deviceName)
@@ -103,6 +106,13 @@ public static class AmdHipInstallAdvisor
         {
             return new Advice(raw, "NVIDIA", null, "CUDA Toolkit (nie HIP)", "n/a",
                 $"Wykryto {raw}. HIP nie dotyczy NVIDIA — zostaw Natywny/Emulację albo CUDA.",
+                IsAmd: false);
+        }
+
+        if (LooksQualcomm(raw))
+        {
+            return new Advice(raw, "Qualcomm Adreno", null, "—", "n/a",
+                $"Wykryto {raw} (Snapdragon iGPU). HIP nie dotyczy Adreno — używaj Natywny OpenCL / Emulacja DX12.",
                 IsAmd: false);
         }
 
@@ -264,6 +274,12 @@ public static class AmdHipInstallAdvisor
         n.Contains("intel", StringComparison.OrdinalIgnoreCase)
         || n.Contains("arc", StringComparison.OrdinalIgnoreCase)
         || n.Contains("uhd", StringComparison.OrdinalIgnoreCase);
+
+    static bool LooksQualcomm(string n) =>
+        n.Contains("qualcomm", StringComparison.OrdinalIgnoreCase)
+        || n.Contains("adreno", StringComparison.OrdinalIgnoreCase)
+        || n.Contains("snapdragon", StringComparison.OrdinalIgnoreCase)
+        || n.Contains("qcom", StringComparison.OrdinalIgnoreCase);
 
     static bool LooksWarp(string n) =>
         n.Contains("WARP", StringComparison.OrdinalIgnoreCase)

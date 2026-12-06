@@ -1,6 +1,6 @@
 using System;
 using System.Globalization;
-using MaxRev.Gdal.Core;
+using GeoAPP.Services.Platform;
 using OSGeo.OSR;
 
 namespace GeoAPP.Services;
@@ -11,8 +11,6 @@ namespace GeoAPP.Services;
 /// </summary>
 public static class HeightSystemConversionService
 {
-    private static bool _configured;
-
     public const string PlEvrf2007 = "PL-EVRF2007-NH";
     public const string PlKron86 = "PL-KRON86-NH";
     public const string Ellipsoidal = "ellipsoidal";
@@ -25,9 +23,8 @@ public static class HeightSystemConversionService
 
     public static void EnsureConfigured()
     {
-        if (_configured) return;
-        GdalBase.ConfigureAll();
-        _configured = true;
+        // Soft: height conversion has non-GDAL fallbacks; ignore ARM64 GDAL gap.
+        GdalRuntime.TryEnsure(out _);
     }
 
     public static bool CanConvert(string? sourceCode, string? targetCode)

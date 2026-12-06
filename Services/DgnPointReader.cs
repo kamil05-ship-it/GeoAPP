@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using GeoAPP.Models;
-using MaxRev.Gdal.Core;
+using GeoAPP.Services.Platform;
 using OSGeo.OGR;
 
 namespace GeoAPP.Services;
@@ -12,7 +12,7 @@ public static class DgnPointReader
 {
     public static IReadOnlyList<SurveyPoint> ReadPoints(string path)
     {
-        GdalBase.ConfigureAll();
+        GdalRuntime.Ensure();
         using DataSource? source = Ogr.Open(path, 0);
         if (source is null)
         {

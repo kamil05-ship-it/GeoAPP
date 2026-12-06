@@ -1,3 +1,12 @@
+Nowości w wersji 0.8.0:
+• Tor polish/platforma: Windows ARM64 (Snapdragon) + iGPU
+• Release: artefakt `GeoAPP-win-arm64.zip` obok win-x64 i linux-x64 (cross-publish z windows-latest)
+• GPU compute: Natywny OpenCL preferuje Adreno/Qualcomm na Snapdragon; Emulacja DX12/WARP bez zmian UI
+• Viewport 2D/3D: Avalonia ANGLE/EGL → iGPU (Adreno), fallback software
+• Soft-fallback GDAL na win-arm64 (MaxRev tylko win-x64 native) — GIS GDAL: paczka x64 pod Prism
+• About/Ustawienia: opis Snapdragon ARM64 + iGPU; PlatformCapabilities + GdalRuntime
+• Wersja 0.8.0
+
 Nowości w wersji 0.7.95:
 • Pełny zestaw metod niwelacji w Obliczeniach (UI + realne kalkulacje, nie tylko opis)
 • Geometryczna: ciąg BS/FS, w przód, ze środka, techniczna (f_dop), precyzyjna tam–powrót, powierzchniowa

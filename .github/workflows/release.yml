@@ -27,6 +27,9 @@ jobs:
           - os: windows-latest
             rid: win-x64
             archive: GeoAPP-win-x64.zip
+          - os: windows-latest
+            rid: win-arm64
+            archive: GeoAPP-win-arm64.zip
           - os: ubuntu-latest
             rid: linux-x64
             archive: GeoAPP-linux-x64.tar.gz
@@ -70,7 +73,7 @@ jobs:
         run: chmod +x "publish/${{ matrix.rid }}/GeoAPP"
 
       - name: Pack Windows zip
-        if: matrix.rid == 'win-x64'
+        if: startsWith(matrix.rid, 'win-')
         shell: pwsh
         run: |
           Compress-Archive -Path "publish/${{ matrix.rid }}/*" -DestinationPath "${{ matrix.archive }}" -Force
@@ -136,9 +139,11 @@ jobs:
           text = "\n".join(excerpt).strip()
           Path("release-notes.md").write_text(
               text + "\n\n### Pobieranie\n"
-              "- **Windows x64:** `GeoAPP-win-x64.zip` — rozpakuj i uruchom `GeoAPP.exe`\n"
+              "- **Windows x64:** `GeoAPP-win-x64.zip` — rozpakuj i uruchom `GeoAPP.exe` (pełny GDAL)\n"
+              "- **Windows ARM64 (Snapdragon):** `GeoAPP-win-arm64.zip` — natywny ARM64; iGPU OpenCL/DX12; GDAL GIS → paczka x64 pod Prism\n"
               "- **Linux x64:** `GeoAPP-linux-x64.tar.gz` — rozpakuj i uruchom `./GeoAPP`\n"
-              "\nBuildy są self-contained (nie wymagają instalacji .NET).\n",
+              "\nBuildy są self-contained (nie wymagają instalacji .NET).\n"
+              "win-arm64 jest cross-publish z `windows-latest` (x64 runner) — nie wymaga ARM runnera GitHub.\n",
               encoding="utf-8",
           )
           PY
