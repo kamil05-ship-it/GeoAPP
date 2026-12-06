@@ -200,13 +200,14 @@
                 </Grid>
 
                 <!-- ZAKŁADKA 2: O PROGRAMIE -->
-                <Grid IsVisible="{Binding PokazujeOProgramie}" RowDefinitions="Auto, Auto, Auto, *">
+                <Grid IsVisible="{Binding PokazujeOProgramie}" RowDefinitions="Auto, Auto, Auto, Auto, *">
                     <TextBlock FontSize="28" FontWeight="Light" Foreground="White" Grid.Row="0" Margin="0,0,0,20" Text="O programie"/>
                     
                     <TextBlock FontSize="14" FontWeight="Bold" Foreground="LightGray" TextAlignment="Center" Grid.Row="1" Margin="0,0,0,15" Text="{Binding OpisProgramu}" TextWrapping="Wrap"/>
-                    <TextBlock FontSize="18" FontWeight="Bold" Foreground="#27C93F" Grid.Row="2" Margin="0,0,0,10" Text="{Binding AppVersion}"/>
+                    <TextBlock FontSize="18" FontWeight="Bold" Foreground="#27C93F" Grid.Row="2" Margin="0,0,0,4" Text="{Binding AppVersion}"/>
+                    <TextBlock FontSize="12" Foreground="#888888" Grid.Row="3" Margin="0,0,0,10" Text="Historia wersji (Changelog) — od pierwszego wydania GitHub v0.0.11"/>
                     
-                    <Border Background="#1A1A1A" BorderBrush="#333333" BorderThickness="1" CornerRadius="8" Grid.Row="3" Padding="20">
+                    <Border Background="#1A1A1A" BorderBrush="#333333" BorderThickness="1" CornerRadius="8" Grid.Row="4" Padding="20">
                         <ScrollViewer>
                             <TextBlock FontSize="14" Foreground="LightGray" LineHeight="24" Text="{Binding Changelog}" TextWrapping="Wrap"/>
                         </ScrollViewer>

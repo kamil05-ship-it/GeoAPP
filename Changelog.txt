@@ -1,28 +1,35 @@
+Nowości w wersji 0.8.1:
+• O programie / Changelog: rozbudowane opisy użytkowe (PL) dla każdego publicznego wydania GitHub — od v0.0.11 do v0.8.0
+• Uzupełniono linię 0.6.x (Modelowanie 3D, Monitoring epok) oraz wczesne 0.7.0–0.7.2 (wymiana branżowa, workflow, GPU/audyt)
+• Oznaczone numery pominięte w bumpach (0.7.4, 0.7.21, 0.7.24, 0.7.86); historia ułożona malejąco semver
+• About czyta pełny Changelog (nagłówki wszystkich wersji) + wersja z assembly; 0.0.1–0.0.10 opisane jako pre-release przed v0.0.11
+• Wersja 0.8.1
+
 Nowości w wersji 0.8.0:
-• Tor polish/platforma: Windows ARM64 (Snapdragon) + iGPU
-• Release: artefakt `GeoAPP-win-arm64.zip` obok win-x64 i linux-x64 (cross-publish z windows-latest)
-• GPU compute: Natywny OpenCL preferuje Adreno/Qualcomm na Snapdragon; Emulacja DX12/WARP bez zmian UI
-• Viewport 2D/3D: Avalonia ANGLE/EGL → iGPU (Adreno), fallback software
-• Soft-fallback GDAL na win-arm64 (MaxRev tylko win-x64 native) — GIS GDAL: paczka x64 pod Prism
-• About/Ustawienia: opis Snapdragon ARM64 + iGPU; PlatformCapabilities + GdalRuntime
-• Wersja 0.8.0
+• Pierwsza linia polish/platforma (tor 0.8): natywne Windows ARM64 (Snapdragon X Elite / Plus i pokrewne) obok win-x64 i linux-x64
+• Wydanie GitHub: paczka `GeoAPP-win-arm64.zip` razem z win-x64 oraz linux-x64 (cross-publish z runners Windows)
+• GPU: tryb Natywny (OpenCL) preferuje Adreno / Qualcomm na Snapdragon; Emulacja DX12/WARP bez zmiany układu ustawień
+• Viewport 2D/3D: Avalonia ANGLE/EGL na iGPU Adreno; przy braku sterownika — soft-fallback z czytelnym komunikatem
+• GDAL na win-arm64: soft-fallback (native MaxRev jest win-x64); GIS ciężki na Prism / x64 — opis w About i Ustawieniach
+• About / Ustawienia: opis platformy Snapdragon ARM64 + iGPU; `PlatformCapabilities` + `GdalRuntime`
+• Dla użytkownika: instalacja na laptopach ARM64 bez emulacji x64; ten sam workflow mapy/chmury z limitem GDAL native
 
 Nowości w wersji 0.7.95:
-• Pełny zestaw metod niwelacji w Obliczeniach (UI + realne kalkulacje, nie tylko opis)
-• Geometryczna: ciąg BS/FS, w przód, ze środka, techniczna (f_dop), precyzyjna tam–powrót, powierzchniowa
-• Pozostałe metody: trygonometryczna (tachymetryczna), hydrostatyczna, barometryczna, satelitarna/GNSS (EVRF/KRON), laserowa, fotogrametryczna/DSM-DTM, wzajemna/przez przeszkodę/rzekę, różnicowa
-• Osnowa: sieć niwelacyjna (MNW) bez zmian wejścia + diagnostyka błędów; ribbon „Metody niwelacji”
-• Błędy grube (czerwone) i systematyczne (żółte) w ciągu oraz w sieci: domknięcie, skoki ΔH, Baarda/3σ, m₀, nierównowaga ramion, dryf poprawek; heurystyki oznaczone w protokole
-• CalcSmoke: pokrycie metod + diagnostyki; wersja 0.7.95
+• Obliczenia → Niwelacja: pełny zestaw metod z realnymi kalkulacjami (nie tylko opisy / placeholdery)
+• Geometryczna: ciąg BS/FS, w przód, ze środka, techniczna (f_dop), precyzyjna tam–powrót, powierzchniowa — protokół i domknięcie
+• Pozostałe metody w ribbonie „Metody niwelacji”: trygonometryczna, hydrostatyczna, barometryczna, satelitarna/GNSS (EVRF/KRON), laserowa, fotogrametryczna/DSM–DTM, wzajemna / przez przeszkodę / rzekę, różnicowa
+• Osnowa: sieć niwelacyjna MNW bez zmiany wejścia + diagnostyka błędów (grube na czerwono, systematyczne na żółto)
+• Diagnostyka: domknięcie, skoki ΔH, Baarda/3σ, m₀, nierównowaga ramion, dryf poprawek — heurystyki w protokole
+• Smoke CalcSmoke pokrywa metody i diagnostykę; wydanie GitHub v0.7.95
 
 Nowości w wersji 0.7.94:
-• e-KW przy wydrukach działek ewidencyjnych (workflow Geoportale → GML obszaru zgłoszenia)
-• Lista działek: wydruk ciągły lub strony (PDF) z kolumną KW / stanem prawnym
+• Geoportale / ewidencja: e-KW przy wydrukach działek (workflow GML obszaru zgłoszenia → lista działek z KW)
+• Wydruk listy działek: ciągły lub stronami (PDF) z kolumną KW i stanem prawnym
 • Przycisk e-KW obok numeru KW tylko gdy jest podstawa/KW; ukryty przy nieuregulowanym stanie prawnym
-• Wybór widoku: stan aktualny, stan zupełny, aktualny — dotychczasowa postać (oficjalne opcje e-KW)
-• Otwarcie oficjalnej przeglądarki e-KW (CAPTCHA użytkownika); karta sesji + zapis PDF (bez scrapingu)
-• Rysowanie: skróty wydruk działek / e-KW przy polu nr działki; GML/WFS mapuje numerKW → DrawingParcel
-• GeoportalSmoke: GML KW + unreg + PDF ciągły/strony + sesja e-KW; wersja 0.7.94
+• Oficjalne widoki e-KW: stan aktualny, stan zupełny, „aktualny — dotychczasowa postać”
+• Otwarcie oficjalnej przeglądarki e-KW (CAPTCHA użytkownika); karta sesji + zapis PDF — bez scrapingu treści KW
+• Rysowanie: skróty wydruk działek / e-KW przy polu nr działki; GML/WFS mapuje `numerKW` → DrawingParcel
+• Wydanie GitHub v0.7.94; GeoportalSmoke: GML KW, unreg, PDF ciągły/strony, sesja e-KW
 
 Nowości w wersji 0.7.93:
 • Specjaliści one-class (klasa vs rest) dla urban: grunt, pojazd, niska roślinność, drzewa, budynek, chodnik, płot
@@ -58,21 +65,26 @@ Nowości w wersji 0.7.89:
 • Katalog ObjectLib **76** narzędzi (70→76); szablony tor/stal/podest; batch typów obejmuje nowe kategorie; ModelingSmoke 76/76 + synthetic track/steel/platform
 
 Nowości w wersji 0.7.88:
-• Skanery: toolkit chmury **26** narzędzi — SOR/radius/voxel/crop/RANSAC ground+fasada/normals→RGB/pose-graph lite/IMU LIO lite + raporty gęstości/PCA
-• Drony: toolkit fotogrametrii **24** narzędzi — GSD/photo, hull footprintów, scale-bar 2GCP, Bundler/ODM export, ΔDSM 2 naloty, cutlines, MS batch, calib charts
-• UI PL: Combo+▶ Toolkit / Smoke w Skanery i Drony; checklisty Etap L (scan) + Etap L (drony); DroneSmoke SCAN+DRONE TOOLKIT 50
-• Domknięcie kandydatów: Pose-graph globalny lite + IMU prior LIO lite (nie pełny g2o/HDMapping_LI0)
+• Skanery: toolkit chmury 26 narzędzi — SOR/radius/voxel/crop, RANSAC grunt+fasada, normals→RGB, pose-graph lite, IMU LIO lite, raporty gęstości/PCA
+• Drony: toolkit fotogrametrii 24 narzędzi — GSD/photo, hull footprintów, scale-bar 2×GCP, Bundler/ODM, ΔDSM 2 naloty, cutlines, MS batch, wykresy kalibracji
+• UI PL: Combo + ▶ Toolkit / Smoke w Skanery i Drony; checklisty Etap L (scan) oraz Etap L (drony)
+• Domknięcie kandydatów: globalny pose-graph lite + IMU prior LIO lite (nie pełny g2o / HDMapping_LI0)
+• Dla użytkownika: jeden katalog narzędzi „na co dzień” w chmurze i nalocie; wydanie GitHub v0.7.88
 
 Nowości w wersji 0.7.87:
 • Modelowanie 3D: **ObjectLib 70** — biblioteki obiektów (szablony ścian/dachów/rur/terenu/słupów…), BIM semantyczny + IFC-lite import/export, autowykrywanie z chmury/TIN, automatyczne modelowanie wg rodzaju obiektu
 • Archiwum `modeling/object-lib.json`; UI panel + smoke 70/70 w ModelingSmoke
 • ElementAutoDetector (płaszczyzny/cylindry/ASPRS/breaklines) + commit→BIM + raport provenance
 
+Nowości w wersji 0.7.86:
+• Numer wersji pominięty (po 0.7.85 Panel wykonawcy od razu 0.7.87 — ObjectLib 70)
+• Brak osobnego tagu/release GitHub dla 0.7.86
 
 Nowości w wersji 0.7.85:
-• Geoportale: ścieżka główna **Panel obsługi wykonawcy robót** — lokalny rejestr robót (lista/filtr/statusy), Portal Geodety, paczka zgłoszenia zmiany obszaru, materiały, wskazówka ΔGML
-• WMS/WMTS zdegradowane do **podkładu mapowego** (sekcja drugorzędna); bez fake REST
-• WykonawcaRobotyStore (%LocalAppData% / projekt_data); GeoportalSmoke 0.7.85; etykieta menu „Geoportale · Roboty”
+• Geoportale: główna ścieżka to Panel obsługi wykonawcy robót — lokalny rejestr (lista/filtr/statusy), Portal Geodety, paczka zgłoszenia zmiany obszaru, materiały, wskazówka ΔGML
+• WMS/WMTS jako podkład mapowy (sekcja drugorzędna); bez udawanego REST-u zgłoszeń
+• Dane w `WykonawcaRobotyStore` (%LocalAppData% / projekt_data); etykieta menu „Geoportale · Roboty”
+• Dla geodety wykonawcy: jeden panel od rejestru roboty do paczki i podkładu; wydanie GitHub v0.7.85
 
 Nowości w wersji 0.7.84:
 • Geoportale: ścieżka główna **WMS/WMTS** (GetCapabilities → lista warstw → dodaj do Rysowania); WFS tylko do GML + hook ΔGML
@@ -92,11 +104,11 @@ Nowości w wersji 0.7.82:
 • UI: przyciski TurboMAP na wstążce Wymiana branżowa + panel boczny; smoke tools/ExchangeSmoke
 
 Nowości w wersji 0.7.81:
-• Rysowanie: **GML różnicowe** (BDOT/GESUT/EGiB) — import scalający (nowe/zmienione/usunięte/konflikty) i eksport I/U/D
-• Cykl życia GUGiK: startObiekt / startWersjaObiekt / koniecObiekt / koniecWersjaObiekt; śledzenie przy rysowaniu, przesuwaniu, usuwaniu
-• UI: ΔGML↓/ΔGML↑ obok zwykłego GML, panel „GML różnicowe” (status, konflikt lokalny, ustaw bazę)
-• DrawingSmoke: round-trip pełny + różnicowy (I/U/D) oraz import różnicowy z ODGiK-like XML
-• Zwykły import/eksport GML bez zmian zachowania (pełna baza)
+• Rysowanie: GML różnicowe (BDOT/GESUT/EGiB) — import scalający nowe/zmienione/usunięte/konflikty oraz eksport I/U/D
+• Cykl życia GUGiK: startObiekt / startWersjaObiekt / koniecObiekt / koniecWersjaObiekt; śledzenie przy rysowaniu, przesuwaniu i usuwaniu
+• UI: ΔGML↓ / ΔGML↑ obok zwykłego GML; panel „GML różnicowe” (status, konflikt lokalny, ustaw bazę)
+• Zwykły pełny import/eksport GML bez zmiany zachowania; DrawingSmoke: round-trip pełny + różnicowy oraz ODGiK-like XML
+• Dla ODGiK/PODGiK: różnicówka zamiast ciągłego „cała baza”; wydanie GitHub v0.7.81
 
 Nowości w wersji 0.7.80:
 • Obliczenia → Osnowa: **Analiza dokładnościowa** — elipsy/mP z Qxx (MNW), poziom ufności 68%/95%/99%, dokładność względna par punktów, wzory klasyczne + protokół
@@ -433,6 +445,10 @@ Nowości w wersji 0.7.25:
 • UI Modelowanie 3D (PL): CAD/MS · Smoke MS + combo katalogu; archiwum modeling/cad-ms.json
 • Smoke: ModelingSmoke CAD/MS 20/20
 
+Nowości w wersji 0.7.24:
+• Numer wersji pominięty (po 0.7.23 Operaty PODGiK od razu 0.7.25 — CAD/MS overnight)
+• Brak osobnego tagu/release GitHub dla 0.7.24
+
 Nowości w wersji 0.7.23:
 • Operaty: wybór ośrodka PODGiK (powiat/miejski) + listy dokumentów do pobrania/zamówienia
 • Helpery ewidencji PL: obręby, numery działek, powiat/gmina/jednostka, placeholdery KW/miejscowości
@@ -445,6 +461,10 @@ Nowości w wersji 0.7.22:
 • Affine (przesuń/obróć/skala), otoczka wypukła, min. okrąg opisany, poligon↔linie, skrzyżowania, granica, odwróć linie
 • UI Analizy (PL): sekcja Overnight — Hex · TRI · Hub · SplitL · Aff · Conv · MCirc · P→L · L→P · L∩ · Bnd · Rev
 • Smoke: AnalysisSmoke OVERNIGHT QGIS
+
+Nowości w wersji 0.7.21:
+• Numer wersji pominięty (po 0.7.20 Pix4D/Metashape gaps od razu 0.7.22 — overnight QGIS)
+• Brak osobnego tagu/release GitHub dla 0.7.21
 
 Nowości w wersji 0.7.20:
 • Drony — luki Pix4D / Agisoft Metashape (poza post-flight): depth maps quality report
@@ -469,28 +489,25 @@ Nowości w wersji 0.7.18:
 • Smoke: Phase1Cycles --lio-slam-catalog (syntetyczny corridor, bez F:)
 
 Nowości w wersji 0.7.17:
-• Trajektoria ↔ GPS: import NMEA (RMC/GGA), GPX, CSV time+lat+lon+alt
-• Wyrównanie MLS/skanera/drona do śladu GPS — auto/ręczny Δt, skala t, pary czasowe lub po łuku
-• Tryby Similarity (Umeyama) oraz Snap GPS; wynik w trajektorii projektu / „Do mapy”
+• Trajektoria ↔ GPS: import śladu NMEA (RMC/GGA), GPX oraz CSV (czas + lat/lon/alt)
+• Wyrównanie chmury MLS / skanera / drona do śladu GPS — auto lub ręczny Δt, skala czasu, pary czasowe albo po łuku
+• Tryby Similarity (Umeyama) oraz Snap GPS; wynik wraca do trajektorii projektu / „Do mapy”
 • UI Skanery + Drony (PL): GPS ślad · GPS align · Demo GPS · Auto Δt / Snap
-• Smoke: FDriveSmoke --gps-track
+• Typowy case: dojazd MLS/dron z NMEA/GPX i dociągnięcie trajektorii do GNSS; wydanie GitHub v0.7.17
 
 Nowości w wersji 0.7.16:
-• Krok 9 wrap-up (fala P1): clash solid↔solid / cloud↔solid, stockpile wizard, building pad cut-fill
-• Contours-from-DSM + etykiety, map atlas z poligonów, mesh LOD presets, density filter dense
-• Ortho color-balance lite, eksport COLMAP cameras/images lite
-• UI Analizy: Stock / Pad / DSM↦C / Atlas; smoke AnalysisSmoke PHASE9
-• Po złożeniu nalotu: pakiet produktów 1-klik — dense LOD, DSM, DTM/NMT, NMPT/CHM, TIN, mesh, orto, kontury, hillshade, slope/aspect, density, volume, manifest JSON
-• Szachownica: detekcja auto + zaznaczenie manualne + Zhang-lite intrinsics (f/cx/cy/k1)
-• Panel kalibracji kamery: EXIF/preset + import pliku (JSON/YAML OpenCV/XML/sidecar) + apply na sesję
-• UI Drony: Produkty · Cam.calib · Calib file; smoke DroneSmoke POST-FLIGHT PRODUCTS
+• Wrap-up analiz P1: clash solid↔solid / cloud↔solid, kreator hałdy (stockpile), building pad cut–fill
+• Contours z DSM + etykiety, atlas map z poligonów, mesh LOD, filtr gęstości; ortho color-balance lite; eksport COLMAP lite
+• Po złożeniu nalotu: pakiet produktów 1-klik — dense LOD, DSM, DTM/NMT, NMPT/CHM, TIN, mesh, orto, kontury, hillshade, slope/aspect, density, volume + manifest JSON
+• Szachownica: detekcja auto + ręczne + Zhang-lite (f/cx/cy/k1); panel kalibracji kamery (EXIF/preset + JSON/YAML/XML/sidecar)
+• UI: Analizy Stock/Pad/DSM↦C/Atlas; Drony Produkty · Cam.calib · Calib file; wydanie GitHub v0.7.16
 
 Nowości w wersji 0.7.15:
-• EKSPERYMENTALNE AI video→chmura: cue'y scene/surroundings (depth + semantic) do zagęszczania/stabilizacji kolorowej chmury z MP4/360
-• Katalog publicznych presetów (dropdown): Classical builtin · Depth Anything V2 Small (HF ONNX, Apache-2.0) · FCN-ResNet50 (ONNX Zoo, Apache-2.0) · DeepLabV3-MobileNetV2 VOC (HF, Apache-2.0)
-• Pobieranie ONNX do cache lokalnego + wybór lokalnego .onnx / .geoapp-v2c.json; Microsoft.ML.OnnxRuntime in-process (fallback classical gdy graf niepasujący)
-• Trening własnego modelu scene AI (.geoapp-v2c) z oznaczonej chmury / klatek+masek; pełny NN train poza procesem — import wag ONNX
-• UI Skanery (PL) obok Video→chmura; flaga eksperymentalna zachowana; smoke FDriveSmoke --scene-ai
+• EKSPERYMENTALNE AI video→chmura: cue'y scene/surroundings (depth + semantic) do zagęszczania i stabilizacji kolorowej chmury z MP4/360
+• Katalog publicznych presetów ONNX: Classical builtin · Depth Anything V2 Small · FCN-ResNet50 · DeepLabV3-MobileNetV2
+• Pobieranie wag do cache lokalnego albo własny .onnx / .geoapp-v2c.json; OnnxRuntime in-process z fallbackiem classical
+• Trening własnego modelu scene AI z oznaczonej chmury / klatek+masek; import wag ONNX
+• UI Skanery obok Video→chmura (flaga eksperymentalna); wydanie GitHub v0.7.15
 
 Nowości w wersji 0.7.14:
 • Viewport Skanery / Modelowanie 3D: spektra koloru z polskimi etykietami — elewacja, intensywność, RGB, klasyfikacja, stanowisko, epoka, czas GPS, numer powrotu, kąt skanowania, gęstość lokalna, jednolity
@@ -514,7 +531,6 @@ Nowości w wersji 0.7.12:
 • Eksport PDF operatu: wielostronicowy (ten sam układ co podgląd)
 • Smoke: DroneSmoke trajektoria+thumbnail; OperatSmoke PDF preview ↔ BuildPdfBytes
 
-
 Nowości w wersji 0.7.11:
 • Drony: rozszerzenie presetów kalibracji kamery DJI Enterprise / Matrice (kamera only — nie skaner)
 • Zenmuse: H20/H20T/H20N (wide RGB + IR H20T), H30/H30T wide, P1 24/35/50 mm (EXIF ZenmuseP1 + f), L1 RGB (EP800), L2 RGB mapping
@@ -533,66 +549,11 @@ Nowości w wersji 0.7.10:
 • Smoke tools/DroneSmoke: katalog + match FC6310/RedEdge/Sequoia/Wingtra + AQ sidecar
 • Uwaga: preset skanera LiDAR = osobny model — poza tym PR
 
-
-Nowości w wersji 0.7.2:
-• Faza 3 audyt: macierze Obliczenia↔WinKalk/C-Geo oraz Rysowanie↔ewMAPA (docs w store projektu)
-• P0 Obliczenia: krzywizna+refrakcja k w redukcji odległości (protokół + pole UI)
-• P0 Rysowanie: wymiar kątowy (∠), SVG z geometrią warstw/działek, podkład GeoTIFF (GDAL)
-• Smoke polowy tools/CalcSmoke + tools/DrawingSmoke
-• GPU DX12 ComputeSharp (AMD RX 6700 XT / NVIDIA / Intel) — rigid transform + HAG classify; CPU Parallel fallback
-• Linux RID bez ComputeSharp (GEOAPP_GPU_DX12 off); Windows win-x64 z GPU
-• ContinuousScan: równoległy odczyt lidar*.laz + FilterRange; ICP normals cache + slot arrays (bez ConcurrentBag)
-• Klasyfikacja: równoległy BuildMinZDem + Parallel Hybrid; harness tools/Phase1Cycles (CPU/RAM/GPU metrics)
-• GPU multi-backend: OpenCL (AMD APP gfx1031 / vendor GPU) + DX12 ComputeSharp; auto-kalibracja vs CPU
-• GEOAPP_GPU=auto|opencl|dx12|cpu; ZLUDA opcjonalnie (wymaga HIP SDK — nie bundlowane)
-• ContinuousScan: równoległy odczyt lidar*.laz + FilterRange; ICP normals cache + slot arrays
-• Klasyfikacja: równoległy BuildMinZDem + Parallel Hybrid + HAG DX12; harness tools/Phase1Cycles
-• GPU multi-backend: OpenCL (AMD APP gfx1031) + DX12; auto-kalibracja; limity CPU/RAM/GPU compute w Ustawieniach
-• ComputeResourceBudget egzekwuje suwaki; backend auto|opencl|dx12|cpu; HIP/ZLUDA opcjonalnie (installer lokalny)
-• GPU: 2 tryby w Ustawieniach — Natywny (OpenCL) vs Emulacja (DX12); limity CPU/RAM/GPU
-• Po detekcji karty: podpowiedź którą wersję HIP SDK zainstalować (RDNA2/3/4 → 6.2.4 / 7.2); po instalacji HIP — UI potwierdza 2 tryby OpenCL/DX12
-• ComputeResourceBudget; domyślnie Natywny (zwycięzca A/B na RX 6700 XT); HIP/ZLUDA opcjonalnie
-• ContinuousScan: równoległy LAZ + FilterRange; ICP normals cache; Phase1Cycles --resource-ab / --gpu-ab
-• Klasyfikacja: równoległy DEM + Hybrid + HAG DX12
-
-
-• Operaty PODGiK: profile zakresów 1 / 2 / 4 (wymagane załączniki, kolejność, spis paczki)
-• Walidacja kompletności przed statusem „Do podpisu”; eksport paczki folder + ZIP
-• Auto szkic polowy z punktów i działek (SVG/PNG) + mapa wywiadu (istniejące/projektowane/kolizje)
-• Szablon operatu „Mapa wywiadu”; smoke tools/OperatSmoke rozszerzony
-
-
-Nowości w wersji 0.7.3 (Faza 2 — luki QGIS/Metashape/Revit P0):
-• Analizy: Merge layers, Fix geometries, Join by field, Count points in polygon, Reproject layer
-• Raster: Aspect (0–360°), Warp EPSG, Rasterize, Polygonize (bbox regions), DEM hole fill
-• Modelowanie BIM-lite: Extrude footprint → bryła (OBJ/TIN), przycisk Extrude
-• Workflow: kroki CountPointsInPolygon, BuildAspectFromDem, ExtrudeFootprintSolid + szablon „Faza2 Analizy/BIM-lite”
-• Smoke: AnalysisSmoke (PHASE2 P0), ModelingSmoke (extrude), WorkflowSmoke (Faza2)
-• Backlog list luk (docs store): backlog-qgis/metashape/revit-gaps.md
-
-
 Nowości w wersji 0.7.9 (Faza 5 — Modelowanie AI + as-built CAD):
 • Modelowanie 3D pogłębione: DEM→TIN, tekstura orto UV (OBJ+MTL), pipeline chmura/DEM→TIN→przekrój→objętości
 • AI-lite: propozycje footprint/bryła/breakline/poziom/klasa (reuse Hybrid★); accept/reject/pin + raport provenance
 • BIM-lite / as-built: katalog 30 narzędzi wzorowanych na Revit/AutoCAD (poziomy, bryły, siatka, bloki, snap TIN, warstwy, MOVE/COPY/ROTATE/MIRROR/JOIN/TRIM…)
 • Archiwum modeling/ai-proposals.json + modeling/bim-lite.json; UI w Modelowanie 3D; smoke ModelingSmoke (30/30)
-
-
-Nowości w wersji 0.7.5 (Wrap-up krok 9 — P0 z backlog-wrapup-50):
-• Analizy: multi-ring buffer, symmetrical difference, distance matrix, create grid, extract vertices, points along, join by nearest, heatmap KDE, TPI/Roughness
-• Obliczenia: domiar łańcuchowy przyrostowy (Δl, WinKalk); LandXML lite wypełnia Parcels z rysunku projektu
-• Rysowanie: klient WMTS GetTile (+ fallback WMS) dla endpointów Geoportal /WMTS/
-• Smoke: AnalysisSmoke WRAP-UP P0; backlog docs/backlog-wrapup-50.md (store)
-• GPU retest deferred
-
-
-Nowości w wersji 0.7.6:
-• Krok 10: dodatkowe 30 narzędzi CAD/Revit as-built (poza pulą fazy 5) — ExtraCadToolkit / ExtraCadToolCatalog
-• Snap END/MID/INT/PERP/CEN/NEA, wymiary ALIGNED/LINEAR/ANGULAR/ORDINATE/CONTINUE + DIMSTYLE
-• Bryły REVOLVE/SWEEP/UNION/SUBTRACT/SLICE, OFFSET/SCALE/HATCH, LAYERSTATE/MATCHPROP/OFF-by-attr
-• Bloki redefine/ATTEDIT/BCOUNT, shared coords, floor plan, elevation, quantity takeoff lite
-• Archiwum modeling/extra-cad.json; UI Extra CAD w Modelowanie 3D; smoke ModelingSmoke 30/30
-
 
 Nowości w wersji 0.7.8:
 • Faza 8 — wymiana branżowa + BIM-lite deepen (IFC-lite / LandXML / DXF↔model)
@@ -603,7 +564,6 @@ Nowości w wersji 0.7.8:
 • Archiwum exchange/bim-lite.json; UI Relink/DXF 3D/As-built + Level/Extrude/Schedule
 • Smoke tools/ExchangeSmoke rozszerzony
 
-
 Nowości w wersji 0.7.7:
 • Faza 7 — photogrammetry/mesh deepen (Metashape-inspired, własny C# Avalonia)
 • Dense quality tiers: Preview / Medium / High (komórka, max siatka, minViews, confidence)
@@ -612,8 +572,7 @@ Nowości w wersji 0.7.7:
 • Multi-chunk merge-lite: podział XY 2×2 + Umeyama overlap kamer/sparse
 • UI Drony: Combo jakości, Mesh+, Residua, Chunki; smoke DroneSmoke rozszerzony
 
-
-Nowości w wersji 0.7.6 (Faza 6 — GIS deep tools):
+Nowości w wersji 0.7.6 (Faza 6 — GIS deep tools; historyczny kolizyjny numer z Extra CAD):
 • Topologia: TopologyChecker (valid / overlap / gaps / dangles / endpoints covered)
 • Network-lite: shortest path (Dijkstra) + service area z linii rysunku
 • Advanced vector: buffer-by-attr, split-by-field, snap batch, stats-by-cat, aggregate,
@@ -624,36 +583,68 @@ Nowości w wersji 0.7.6 (Faza 6 — GIS deep tools):
 • UI wstążka „Faza 6 — GIS deep”; smoke AnalysisSmoke PHASE6 GIS DEEP
 • Świadomie poza #58/#60 (P0 QGIS / wrap-up P0)
 
-Nowości w wersji 0.7.1:
-• Automatyzacja batch: WorkflowTemplate (whitelist kroków), WorkflowCatalog, WorkflowRunner (progress/cancel/log)
-• Kroki: ImportPointsCsv, BuildTinFromPoints, ComputeSection, ExportOperatPdf, RunParcelTable, AlignEpochsDemo
-• Panel Workflow w Operaty, eksport/import szablonu JSON; smoke tools/WorkflowSmoke (--workflow=)
+Nowości w wersji 0.7.6 (Extra CAD / as-built toolkit):
+• Krok 10: dodatkowe 30 narzędzi CAD/Revit as-built (poza pulą fazy 5) — ExtraCadToolkit / ExtraCadToolCatalog
+• Snap END/MID/INT/PERP/CEN/NEA, wymiary ALIGNED/LINEAR/ANGULAR/ORDINATE/CONTINUE + DIMSTYLE
+• Bryły REVOLVE/SWEEP/UNION/SUBTRACT/SLICE, OFFSET/SCALE/HATCH, LAYERSTATE/MATCHPROP/OFF-by-attr
+• Bloki redefine/ATTEDIT/BCOUNT, shared coords, floor plan, elevation, quantity takeoff lite
+• Archiwum modeling/extra-cad.json; UI Extra CAD w Modelowanie 3D; smoke ModelingSmoke 30/30
 
+Nowości w wersji 0.7.5 (Wrap-up krok 9 — P0 z backlog-wrapup-50):
+• Analizy: multi-ring buffer, symmetrical difference, distance matrix, create grid, extract vertices, points along, join by nearest, heatmap KDE, TPI/Roughness
+• Obliczenia: domiar łańcuchowy przyrostowy (Δl, WinKalk); LandXML lite wypełnia Parcels z rysunku projektu
+• Rysowanie: klient WMTS GetTile (+ fallback WMS) dla endpointów Geoportal /WMTS/
+• Smoke: AnalysisSmoke WRAP-UP P0; backlog docs/backlog-wrapup-50.md (store)
+• GPU retest deferred
+
+Nowości w wersji 0.7.4:
+• Numer wersji pominięty w historii wydań (po 0.7.3 od razu 0.7.5 — wrap-up P0 / backlog)
+• Brak osobnego tagu/release GitHub dla 0.7.4
+
+Nowości w wersji 0.7.3 (Faza 2 — luki QGIS/Metashape/Revit P0):
+• Analizy: Merge layers, Fix geometries, Join by field, Count points in polygon, Reproject layer
+• Raster: Aspect (0–360°), Warp EPSG, Rasterize, Polygonize (bbox regions), DEM hole fill
+• Modelowanie BIM-lite: Extrude footprint → bryła (OBJ/TIN), przycisk Extrude
+• Workflow: kroki CountPointsInPolygon, BuildAspectFromDem, ExtrudeFootprintSolid + szablon „Faza2 Analizy/BIM-lite”
+• Smoke: AnalysisSmoke (PHASE2 P0), ModelingSmoke (extrude), WorkflowSmoke (Faza2)
+• Backlog list luk (docs store): backlog-qgis/metashape/revit-gaps.md
+
+Nowości w wersji 0.7.2:
+• Faza 3 audyt: Obliczenia↔WinKalk/C-Geo oraz Rysowanie↔ewMAPA (macierze luk w store projektu)
+• P0 Obliczenia: krzywizna + refrakcja k w redukcji odległości (protokół + pole UI)
+• P0 Rysowanie: wymiar kątowy (∠), SVG z geometrią warstw/działek, podkład GeoTIFF (GDAL)
+• Operaty PODGiK: profile zakresów 1/2/4, walidacja kompletności, paczka folder+ZIP, auto szkic polowy + mapa wywiadu
+• GPU: dwa tryby w Ustawieniach — Natywny (OpenCL) i Emulacja (DX12); limity CPU/RAM/GPU; podpowiedź HIP SDK wg generacji karty
+• ContinuousScan: równoległy LAZ + FilterRange; ICP normals cache; klasyfikacja Parallel DEM/Hybrid/HAG
+• Harness Phase1Cycles (--resource-ab / --gpu-ab); CalcSmoke + DrawingSmoke + OperatSmoke
+
+Nowości w wersji 0.7.1:
+• Automatyzacja batch / workflow (0.7.1): szablony z whitelistą kroków, katalog, runner (progress/cancel/log)
+• Kroki m.in.: ImportPointsCsv, BuildTinFromPoints, ComputeSection, ExportOperatPdf, RunParcelTable, AlignEpochsDemo
+• Panel Workflow w Operatach; eksport/import szablonu JSON; WorkflowSmoke (`--workflow=`)
 
 Nowości w wersji 0.7.0:
-• Wymiana branżowa: LandXML lite (import/export punktów, działek, osi, TIN), IFC-lite, CityJSON LOD0-1
-• Słownik atrybutów ExchangeAttributeMap, raport strat ExchangeLossReport
-• Wstążka Wymiana branżowa w Rysowaniu (profil road/rail/building); smoke tools/ExchangeSmoke
-
+• Start wymiany branżowej (0.7): LandXML lite (punkty, działki, osie, TIN), IFC-lite, CityJSON LOD0–1
+• Słownik atrybutów `ExchangeAttributeMap` + raport strat `ExchangeLossReport`
+• Wstążka Wymiana branżowa w Rysowaniu (profil road/rail/building); ExchangeSmoke
 
 Nowości w wersji 0.6.1:
-• Monitoring epok: rejestr w projekcie (monitoring/epochs.json), wyrównanie MLS (reuse MlsEpochAligner)
+• Monitoring epok (0.6.1+): rejestr w projekcie (`monitoring/epochs.json`), wyrównanie MLS (MlsEpochAligner)
 • Mapa ΔH, raport punktów kontrolnych (ΔE/ΔN/ΔH, RMS), porównanie powierzchni działek, przekrój różnicowy A−B
-• Protokół TXT + eksport CSV; panel Monitoring w Modelowanie 3D; smoke tools/MonitoringSmoke
-
+• Protokół TXT + eksport CSV; panel Monitoring w Modelowanie 3D; MonitoringSmoke
+• Typowy case: dwie epoki skanu / nalotu i szybki raport zmian wysokości oraz PK
 
 Nowości w wersji 0.6.0:
-• Modelowanie 3D: TIN z chmury / punktów / DEM, breaklines, decimate, podgląd w viewportcie
-• Przekroje wzdłuż osi (tabela + wykres ASCII), objętości A↔B, eksport OBJ/PLY/CSV/DXF
-• Zapis powierzchni w archiwum (modeling/), UI jobów z progress/cancel, smoke ModelingSmoke
-
+• Start toru Modelowanie 3D (0.6): TIN z chmury / punktów / DEM, breaklines, decymacja, podgląd w viewportcie
+• Przekroje wzdłuż osi (tabela + wykres ASCII), objętości powierzchni A↔B
+• Eksport OBJ/PLY/CSV/DXF; zapis powierzchni w archiwum projektu (`modeling/`)
+• UI jobów z progress/cancel; ModelingSmoke — baza pod późniejsze BIM/ObjectLib (0.7.x)
 
 Nowości w wersji 0.5.1:
 • Katalog usług Geoportal (WMS/WMTS/WFS) w Rysowaniu + klient WFS GetCapabilities/GetFeature
 • Warstwy wektorowe z bbox widoku / EGiB działki; cache, limit COUNT, klucz API w ustawieniach
 • Kontrola schematów GUGiK + probe endpointów katalogu; eksport GML/GeoJSON
 • Smoke offline tools/WfsSmoke (mock capabilities + GML)
-
 
 Nowości w wersji 0.5.0:
 • Moduł Operaty: kreator (osnowa / mapa / inwentaryzacja / fotogrametria), metadane, spis treści
@@ -662,12 +653,110 @@ Nowości w wersji 0.5.0:
 • Szablony wbudowane + zapis własnego; eksport PDF / DOCX / RTF
 • Smoke CLI tools/OperatSmoke
 
+Meta / dystrybucja (tor produktowy, poza bumpem funkcjonalnym):
+• CONTRIBUTING.md + .github/CODEOWNERS; README: LICENSE/SECURITY, dane sieciowe vs lokalne, brak telemetrii
+• LICENSE, SECURITY.md, Dependabot, CodeQL i pin actions w release.yml
+• Publiczne artefakty: GitHub Releases (win-x64, linux-x64, od 0.8.0 także win-arm64)
 
-Meta / dystrybucja (tor 8, bez bumpa minor):
-• CONTRIBUTING.md + .github/CODEOWNERS
-• README: LICENSE/SECURITY/CONTRIBUTING, dane sieciowe vs lokalne, brak telemetrii, build/run
-• LICENSE, SECURITY.md, Dependabot, CodeQL i pin actions w release.yml — już na main (hardening #14)
+Nowości w wersji 0.4.3:
+• QA nalotu: mapa pokrycia / GSD / overlap, residua GCP+check, DSM↔osnowa, protokół TXT/CSV
+• Footprinty zdjęć + trajektoria → warstwy Rysowania; ortofoto jako raster podkładu (PNG+world)
+• Eksport GeoTIFF DSM/DTM (GDAL) obok PNG+TFW/ASC; kamery CSV + QA + mesh OBJ + plan WP
+• Planowanie lotu (siatka WP, overlap/GSD); mesh lite z DSM; maski orto (woda/ciemne)
+• Multi-nalot / epoki (Umeyama kamer); bogatszy parser DJI MRK (hemisfera + H elipsoidalna)
+• UI Drony: QA / Do mapy / Planuj lot / Mesh; wydanie GitHub v0.4.3 — domknięcie toru fotogrametrii 0.4.x
 
+Nowości w wersji 0.4.2:
+• Produkty gęste z nalotu: dense MVS-lite (siatka IDW + multi-view kolor) → chmura w viewportcie
+• DSM (max Z / komórkę) oraz DTM (klasyfikacja Hybrid★ ASPRS ground + morfologiczne min)
+• Ortofoto z mozaiki RGB dense; eksport LAZ + DSM/DTM (PNG+TFW/ASC) + orto PNG+world + cameras.csv
+• UI: Dense / Eksport; zapis LastDense w drone-flight.json; demo + smoke dense
+
+Nowości w wersji 0.4.1:
+• GCP / georeferencja nalotu: import CSV (id,X,Y,Z[,check]) oraz pomiary na zdjęciach (gcp_id,photo,u,v)
+• Wskazanie GCP na zdjęciach z UI (Id + u/v + zaznaczone zdjęcie) oraz przełącznik CHECK/CTRL
+• Bundle: triangulacja multi-view → Umeyama 3D (reuse Skanery) → kamery/sparse w układzie projektu
+• Check points (nieużyte w dopasowaniu) → raport ΔX/ΔY/ΔZ/Δ3D + RMSE; zapis GCP w drone-flight.json
+• Demo syntetyczne: 3 CTRL + 2 CHECK z automatycznymi pomiarami; smoke DroneSmoke rozszerzony o GCP
+
+Nowości w wersji 0.4.0:
+• Moduł Drony — start toru fotogrametrii (wersja 0.4; skanowanie pozostaje 0.3.x)
+• Import katalogu / listy zdjęć JPG·TIFF·PNG z odczytem EXIF (ogniskowa, rozmiar, data, orientacja)
+• GNSS z EXIF GPS (+ XMP DJI AbsoluteAltitude) oraz zewnętrzny CSV / DJI MRK (lite)
+• Lista zdjęć w UI: status EXIF/GNSS, braki, ręczne odrzucenie outlierów przed wyrównaniem
+• ★ Hybrid wyrównanie: kamery z GNSS ENU + yaw z trajektorii + ORB-lite matching → sparse + raport
+• Fallback Relative SfM bez GNSS (łańcuch disparity); podgląd sparse/kamer we wspólnym viewportcie 3D
+• Zapis sesji nalotu w archiwum projektu (drone-flight.json); demo syntetyczne 3×4
+• Poza P0 (później): GCP, dense/orto/DSM/DTM, QA, plan lotu
+
+Nowości w wersji 0.3.9:
+• Zapis wynikowej chmury do archiwum projektu (.prj): LAZ + opcjonalna trajektoria CSV w `scanning/`
+• Indeks `scanning/index.json` (historia zapisów, flaga IsLatest); UI Skanery: Do projektu / Z projektu
+• Podgląd trajektorii jako polilinii 3D (żółta linia + markery poz; przełącznik Trajektoria 3D)
+• Fix zapisu LAZ: poprawny `number_of_point_records` + bezpieczny odczyt do EOF
+• Round-trip LAZ/trajektoria przez archiwum; wydanie GitHub v0.3.9
+
+Nowości w wersji 0.3.8:
+• Pełny panel treningu własnego modelu klasyfikacji chmury: źródło (aktywna chmura / LAZ), nazwa, drzewa, max próbek, holdout %, seed
+• Opcje: cechy PCA (planarity/linearity/scattering), stratyfikacja klas, pomijanie etykiet 0/1
+• Pipeline Random Forest z progiem Gini + walidacja holdout; progress % + cancel; zapis do biblioteki lokalnej
+• Biblioteka użytkownika (`%LocalAppData%/GeoAPP/UserClassificationModels`): lista, użyj, inferencja, zapisz, usuń
+• Export/import `.geoapp-cls.json` v2 — kompatybilne z v1; wydanie GitHub v0.3.8
+
+Nowości w wersji 0.3.7:
+• Publiczne huby OSS modeli klasyfikacji: Hugging Face oraz Autoware lidar_frnet — metadane licencji i SHA-256
+• Katalog v2: hub, licencja, homepage, URL, sidecar, mapa etykiet→ASPRS, adapter mostkujący
+• Download multi-plik (wagi + sidecar) + cache lokalny; weryfikacja integralności
+• Adapter onnx-runtime-bridge / torch-bridge → Hybrid★ + ASPRS (własna ścieżka GeoAPP)
+• Zachowane 3 natywne modele GeoAPP in-process; UI: badge hub/bridge; wydanie GitHub v0.3.7
+
+Nowości w wersji 0.3.6:
+• Gotowe modele klasyfikacji open-weights: katalog publiczny, pobieranie, cache, wybór i inference
+• 3 modele MIT (ALS HAG / MLS Urban / TLS Scene) w `.geoapp-cls.json` — profile GeoAPP, nie port sieci DL
+• UI Skanery: lista modeli, Odśwież katalog, Pobierz, Użyj, Inferencja; fallback bundled offline
+• Cache `%LocalAppData%/GeoAPP/ClassificationModels` (+ SHA-256); wydanie GitHub v0.3.6
+
+Nowości w wersji 0.3.5:
+• Więcej algorytmów klasyfikacji chmur w Skanery (combo z opisami + ★ zalecane)
+• ★ GeoAPP Hybrid: CSF grunt + cechy własne PCA (planarity/scattering) + intensywność + morfologia
+• PMF* (Progressive Morphological Filter, Zhang) — rosnące okno + HAG/intensywność (nie port 1:1)
+• SMRF* (Simple Morphological Filter, Pingel) — próg od nachylenia + strata ASPRS
+• PTD* (Progressive TIN densify lite, Axelsson-style) — nasiona + zagęszczanie powierzchni
+• Eigen* — cechy geometryczne PCA w sąsiedztwie (Weinmann/Hackel-style) + HAG
+• Zachowane: CSF-lite, warstwy HAG, intensywność+HAG, model użytkownika
+
+Nowości w wersji 0.3.4:
+• Import/eksport LAZ (LASzip) z kanałem klasyfikacji ASPRS; kolorowanie widoku wg klasy
+• Klasyfikacja automatyczna: CSF-lite + HAG + intensywność, warstwy wysokości, intensywność+HAG
+• Narzędzia ręczne: malowanie klasy (cylinder / niski HAG) z paletą ASPRS
+• Trening własnego modelu użytkownika (ensemble drzew) na oznaczonym LAZ + zapis/odczyt .geoapp-cls.json
+• Składanie continuousScanning: lidar*.laz + IMU → okna + LIO GeoAPP (IMU prior + scan-to-map); porównanie z HDMapping poses.reg / lio_result_1
+• Referencyjne składanie scan_lio wg poses.reg (HDMapping) do weryfikacji
+
+Nowości w wersji 0.3.3:
+• Pasek postępu jobów chmury (status + %): import, pipeline MLS/ALS/TLS, georef, dema, fine-tune; Stop anuluje przez CancellationToken
+• Compute: Parallel.For na warpach/ICP correspondence (CPU Parallel) — GPU (ComputeSharp/Silk.NET/OpenCL) odłożone z uzasadnieniem (Windows-only / natywne runtime / duży rewrite viewportu)
+• Podgląd: HUD z FPS + etykietą backendu; headless eksport PNG demo (ten sam LOD/frustum/soft-Z)
+
+Nowości w wersji 0.3.2:
+• Wyrównanie epok MLS (centroid+PCA → ICP) z raportem Δ; po auto — ręczne doprecyzowanie
+• TLS na tarcze/sfery (wspólne ID → Umeyama rigid + opcjonalny ICP); tryby ICP / Tarcze / Tarcze+ICP
+• Georeferencja GCP (Umeyama 3D) osobno dla MLS, TLS i ALS — skale/wagi per typ; kotwice GNSS-RTK
+• Import CSV: GCP oraz tarcze TLS; dema w module Skanery
+• Ręczne fine-tune: overlay ref/ruchoma, LMB obrót, Shift/MMB przesuw, Alt+LPM kamera; wydanie GitHub v0.3.2
+
+Nowości w wersji 0.3.1:
+• Wybór wielu metod LIO (Hybrid★, Scan→Map, Scan→Scan, KISS-ICP*, FAST-LIO*, CT-ICP*, NDT-lite, GICP) oraz SLAM (Pose-graph+★, brak, soft loops, global ICP, hierarchiczny, session HDM*)
+• Domyślnie ★ GeoAPP Hybrid LIO + Pose-graph batch (jasno oznaczone jako zalecane); przycisk „Zalecane” przywraca zestaw
+• Opisy metod w panelu bocznym; pipeline MLS używa wybranego profilu; TLS/ALS korzystają z wybranego back-endu SLAM
+
+Nowości w wersji 0.3.0:
+• Moduł Skanery 3D / chmury punktów — nowy tor funkcjonalny (wersja 0.3; rysowanie pozostaje 0.1.x, analizy 0.2.x)
+• Wydajny viewport: SoA, oktree z LOD, culling stożkiem FOV, soft-Z, progressive stream, budżet punktów/klatkę, limit FPS z ustawień
+• Import progresywny LAS (nieskompresowany) / PLY / XYZ / PTS / TXT / CSV; demo syntetyczne 1.2M punktów
+• Przerzedzanie wyświetlania (co n-ty punkt, bazowo n=1000) — opcjonalne, po wyczerpaniu LOD/culling/budżetu
+• Pipeline przetwarzania wzorowany na HDMapping (nie port 1:1): MLS LIO-lite (scan-to-map ICP + loop closure), TLS multi-view, ALS strip matching → trajektoria CSV
+• Modelowanie 3D współdzieli ten sam udoskonalony silnik podglądu chmury
 
 Nowości w wersji 0.2.10 (Analizy / Rysowanie — domknięcie kandydatów 0.1–0.3):
 • Bufor jednostronny / dwustronny dla linii (Lewa / Prawa / Dwustronny — wzorzec QGIS Buffer side)
@@ -677,16 +766,6 @@ Nowości w wersji 0.2.10 (Analizy / Rysowanie — domknięcie kandydatów 0.1–
 • Rysowanie → „Raport działek → Analizy” (bez duplikacji silnika raportu)
 • Smoke: sided buffer, poles, snap topologii
 • Kandydaci kosztowni Skanowania (pełne LIO+IMU, pose-graph g2o) pozostają otwarte
-
-
-Nowości w wersji 0.4.3:
-• QA nalotu: mapa pokrycia / GSD / overlap, residuals GCP+check, DSM↔osnowa, protokół TXT/CSV
-• Footprinty + trajektoria → warstwy Rysowania; ortofoto → raster podkładu (PNG+world)
-• Eksport GeoTIFF DSM/DTM (GDAL) obok PNG+TFW/ASC; kamery CSV + QA + mesh OBJ + plan WP
-• Planowanie lotu (siatka WP, overlap/GSD); mesh lite z DSM; maski orto (woda/ciemne)
-• Multi-nalot / epoki (Umeyama kamer); pełniejszy parser DJI MRK (hemi + H elipsoidalna)
-• UI: QA / Do mapy / Planuj lot / Mesh; smoke rozszerzony
-
 
 Nowości w wersji 0.2.9 (Analizy — DEM QA / raporty):
 • Raport pokrycia DEM / GSD / dziury NoData
@@ -718,21 +797,6 @@ Nowości w wersji 0.2.5 (Analizy — TIN / contour polygons / isolines):
 • Simplify / smooth warstwic (Douglas–Peucker) + densify geometrii
 • Smoke: TIN/NN + isolines + strefy + simplify
 
-Nowości w wersji 0.4.2:
-• Produkty gęste z nalotu: dense MVS-lite (siatka IDW + multi-view kolor) → chmura w viewportcie
-• DSM (max Z / komórkę) oraz DTM (klasyfikacja Hybrid★ ASPRS ground + morfologiczne min)
-• Ortofoto z mozaiki RGB dense; eksport LAZ + DSM/DTM (PNG+TFW/ASC) + orto PNG+world + cameras.csv
-• UI: Dense / Eksport; zapis LastDense w drone-flight.json; demo + smoke dense
-
-
-Nowości w wersji 0.4.1:
-• GCP / georeferencja nalotu: import CSV (id,X,Y,Z[,check]) oraz pomiary na zdjęciach (gcp_id,photo,u,v)
-• Wskazanie GCP na zdjęciach z UI (Id + u/v + zaznaczone zdjęcie) oraz przełącznik CHECK/CTRL
-• Bundle: triangulacja multi-view → Umeyama 3D (reuse Skanery) → kamery/sparse w układzie projektu
-• Check points (nieużyte w dopasowaniu) → raport ΔX/ΔY/ΔZ/Δ3D + RMSE; zapis GCP w drone-flight.json
-• Demo syntetyczne: 3 CTRL + 2 CHECK z automatycznymi pomiarami; smoke DroneSmoke rozszerzony o GCP
-
-
 Nowości w wersji 0.2.4 (Analizy — volume / profil / DEM I/O):
 • Objętość / nasyp-wykop z DEM względem H₀ (jak Raster Surface Volume QGIS)
 • Powierzchnia 3D / skośna z DEM (√(1+(∂z/∂x)²+(∂z/∂y)²)×ΔA)
@@ -741,18 +805,6 @@ Nowości w wersji 0.2.4 (Analizy — volume / profil / DEM I/O):
 • Hillshade / cieniowanie DEM (Horn, az 315° / alt 45°)
 • Smoke: volume + profile + ASC/XYZ/GeoTIFF round-trip
 
-
-Nowości w wersji 0.4.0:
-• Moduł Drony — start toru fotogrametrii (wersja 0.4; skanowanie pozostaje 0.3.x)
-• Import katalogu / listy zdjęć JPG·TIFF·PNG z odczytem EXIF (ogniskowa, rozmiar, data, orientacja)
-• GNSS z EXIF GPS (+ XMP DJI AbsoluteAltitude) oraz zewnętrzny CSV / DJI MRK (lite)
-• Lista zdjęć w UI: status EXIF/GNSS, braki, ręczne odrzucenie outlierów przed wyrównaniem
-• ★ Hybrid wyrównanie: kamery z GNSS ENU + yaw z trajektorii + ORB-lite matching → sparse + raport
-• Fallback Relative SfM bez GNSS (łańcuch disparity); podgląd sparse/kamer we wspólnym viewportcie 3D
-• Zapis sesji nalotu w archiwum projektu (drone-flight.json); demo syntetyczne 3×4
-• Poza P0 (później): GCP, dense/orto/DSM/DTM, QA, plan lotu
-
-
 Nowości w wersji 0.2.3 (Analizy — QGIS-parity start: stats / warstwice / DEM / zonal):
 • Statystyki warstwy wektorowej (liczebność, sumy/średnie długości i powierzchni, BBox, H min/max/śr.)
 • Statystyki wszystkich warstw zbiorczo
@@ -760,14 +812,6 @@ Nowości w wersji 0.2.3 (Analizy — QGIS-parity start: stats / warstwice / DEM 
 • DEM/DSM lite z punktów (siatka IDW): summary H, sampling w punktach, nachylenie %
 • Zonal statistics — min/mean/max/count H w poligonach/działkach (jak Zonal statistics QGIS)
 • Warstwa „Warstwice” + tabela wyników + smoke
-
-Nowości w wersji 0.3.9:
-• Zapis chmury wynikowej do archiwum projektu (.prj): LAZ + opcjonalna trajektoria CSV w scanning/
-• Indeks scanning/index.json (historia zapisów, flaga IsLatest); UI Skanery: Do projektu / Z projektu
-• Podgląd trajektorii jako polilinii 3D w viewportcie (żółta linia + markery poz; toggle Trajektoria 3D)
-• Fix zapisu LAZ: poprawny number_of_point_records (bug update_inventory → npr=1) + bezpieczny odczyt do EOF
-• Round-trip LAZ/trajektoria przez archiwum; smoke `--project-scan`
-
 
 Nowości w wersji 0.2.2 (Analizy — overlay):
 • Przecięcie warstw (intersection), clip do poligonu/zasięgu
@@ -781,85 +825,20 @@ Nowości w wersji 0.2.1 (Analizy — bufory):
 • Panel Geoprocessing w Analizach (warstwa wejściowa / overlay, odległość)
 • Zapis warstwy wynikowej do projektu; tabela wyników + eksport CSV/XLSX (reuse 0.2.0)
 
-
 Nowości w wersji 0.2.0:
-• Moduł Analizy przestrzenne — start toru 0.2 (szkielet + pomiary + zapytania MVP)
-• Podpięcie rysunku projektu i punktów z Obliczeń; spójny CRS / jednostki; odświeżanie z archiwum
+• Start toru Analizy przestrzenne (0.2): szkielet modułu + pomiary + zapytania MVP
+• Podpięcie rysunku projektu i punktów z Obliczeń; wspólny CRS / jednostki; odświeżanie z archiwum `.prj`
 • Pomiary: długość linii/polilinii, powierzchnia i obwód poligonów (klik lub zbiorczo)
-• Raport działek (nr, P [m²], obwód, ha) → tabela wyników + eksport CSV/XLSX
-• Zapytania: najbliższy punkt projektu; selektor „w poligonie” / „w zasięgu”
-• Podgląd mapy z wyróżnieniem wyników; zapis warstwy „Wyniki analiz” do rysunku projektu
-
-
-Nowości w wersji 0.3.8:
-• Pełny panel treningu własnego modelu klasyfikacji: źródło (aktywna chmura / LAZ), nazwa, drzewa, max próbek, holdout %, seed
-• Opcje: cechy geometryczne PCA (planarity/linearity/scattering), stratyfikacja klas, pomijanie etykiet 0/1
-• Pipeline RF z wyborem progu Gini + walidacja holdout; progress % + cancel; zapis do biblioteki lokalnej
-• Biblioteka użytkownika (%LocalAppData%/GeoAPP/UserClassificationModels): lista, użyj, inferencja, zapisz, usuń
-• Export / import .geoapp-cls.json (v2: FeatureCount, ValidationAccuracy, histogram klas) — kompatybilne wstecz z modelami v1
-• Inference modelu z cechami PCA gdy FeatureCount>4; smoke `--train-cls`
-
-Nowości w wersji 0.3.7:
-• Publiczne huby OSS modeli klasyfikacji: Hugging Face (dronc/onnx-semseg-models MIT, Autoware lidar_frnet Apache-2.0)
-• Katalog v2 z metadanymi: hub, licencja, homepage, URL, SHA-256, sidecar meta, mapa etykiet→ASPRS, adapter
-• Download multi-plik (wagi + sidecar) + cache lokalny per model; weryfikacja SHA-256
-• Jasny adapter onnx-runtime-bridge / torch-bridge: Hybrid★ + ASPRS (nie port 1:1 FPS+KNN/TensorRT); manifest bridge w cache
-• Zachowane 3 native GeoAPP (.geoapp-cls.json) z inference in-process; UI: badge hub/bridge
-
-Nowości w wersji 0.3.6:
-• Gotowe modele klasyfikacji open-weights z internetu: katalog publiczny, download, cache lokalny, wybór i inference
-• 3 modele MIT (ALS HAG / MLS Urban / TLS Scene) w formacie .geoapp-cls.json — udoskonalone profile GeoAPP (nie port sieci DL)
-• UI Skanery: lista modeli, Odśwież katalog, Pobierz, Użyj, Inferencja; fallback bundled offline
-• Cache: %LocalAppData%/GeoAPP/ClassificationModels (+ weryfikacja SHA-256)
-
-Nowości w wersji 0.3.5:
-• Więcej algorytmów klasyfikacji chmur w Skanery (combo z opisami + ★ zalecane)
-• ★ GeoAPP Hybrid: CSF grunt + cechy własne PCA (planarity/scattering) + intensywność + morfologia
-• PMF* (Progressive Morphological Filter, Zhang) — rosnące okno + HAG/intensywność (nie port 1:1)
-• SMRF* (Simple Morphological Filter, Pingel) — próg od nachylenia + strata ASPRS
-• PTD* (Progressive TIN densify lite, Axelsson-style) — nasiona + zagęszczanie powierzchni
-• Eigen* — cechy geometryczne PCA w sąsiedztwie (Weinmann/Hackel-style) + HAG
-• Zachowane: CSF-lite, warstwy HAG, intensywność+HAG, model użytkownika
-
-Nowości w wersji 0.3.4:
-• Import/eksport LAZ (LASzip) z kanałem klasyfikacji ASPRS; kolorowanie widoku wg klasy
-• Klasyfikacja automatyczna: CSF-lite + HAG + intensywność, warstwy wysokości, intensywność+HAG
-• Narzędzia ręczne: malowanie klasy (cylinder / niski HAG) z paletą ASPRS
-• Trening własnego modelu użytkownika (ensemble drzew) na oznaczonym LAZ + zapis/odczyt .geoapp-cls.json
-• Składanie continuousScanning: lidar*.laz + IMU → okna + LIO GeoAPP (IMU prior + scan-to-map); porównanie z HDMapping poses.reg / lio_result_1
-• Referencyjne składanie scan_lio wg poses.reg (HDMapping) do weryfikacji
-
-Nowości w wersji 0.3.3:
-• Pasek postępu jobów chmury (status + %): import, pipeline MLS/ALS/TLS, georef, dema, fine-tune; Stop anuluje przez CancellationToken
-• Compute: Parallel.For na warpach/ICP correspondence (CPU Parallel) — GPU (ComputeSharp/Silk.NET/OpenCL) odłożone z uzasadnieniem (Windows-only / natywne runtime / duży rewrite viewportu)
-• Podgląd: HUD z FPS + etykietą backendu; headless eksport PNG demo (ten sam LOD/frustum/soft-Z)
-
-Nowości w wersji 0.3.2:
-• Wyrównanie między epokami MLS (centroid+PCA → ICP) z raportem Δ; po auto — ręczne doprecyzowanie
-• Wyrównanie TLS na tarcze/sfery (wspólne ID → Umeyama rigid + opcjonalny ICP polish); tryby ICP / Tarcze / Tarcze+ICP
-• Georeferencja GCP (Umeyama 3D) osobno dla MLS, TLS i ALS — strategie skali/wag per typ skanera; kotwice GNSS-RTK
-• Import CSV: GCP (id,local_xyz,geo_xyz) oraz tarcze TLS (id,station,scan_xyz[,control_xyz]); dema w module Skanery
-• Ręczne fine-tune po auto: overlay ref/ruchoma (cyjan/pomarańcz), LMB obrót, Shift/MMB przesuw, Alt+LPM kamera, Zastosuj/Reset
-
-Nowości w wersji 0.3.1:
-• Wybór wielu metod LIO (Hybrid★, Scan→Map, Scan→Scan, KISS-ICP*, FAST-LIO*, CT-ICP*, NDT-lite, GICP) oraz SLAM (Pose-graph+★, brak, soft loops, global ICP, hierarchiczny, session HDM*)
-• Domyślnie ★ GeoAPP Hybrid LIO + Pose-graph batch (jasno oznaczone jako zalecane); przycisk „Zalecane” przywraca zestaw
-• Opisy metod w panelu bocznym; pipeline MLS używa wybranego profilu; TLS/ALS korzystają z wybranego back-endu SLAM
-
-Nowości w wersji 0.3.0:
-• Moduł Skanery 3D / chmury punktów — nowy tor funkcjonalny (wersja 0.3; rysowanie pozostaje 0.1.x, analizy 0.2.x)
-• Wydajny viewport: SoA, oktree z LOD, culling stożkiem FOV, soft-Z, progressive stream, budżet punktów/klatkę, limit FPS z ustawień
-• Import progresywny LAS (nieskompresowany) / PLY / XYZ / PTS / TXT / CSV; demo syntetyczne 1.2M punktów
-• Przerzedzanie wyświetlania (co n-ty punkt, bazowo n=1000) — opcjonalne, po wyczerpaniu LOD/culling/budżetu
-• Pipeline przetwarzania wzorowany na HDMapping (nie port 1:1): MLS LIO-lite (scan-to-map ICP + loop closure), TLS multi-view, ALS strip matching → trajektoria CSV
-• Modelowanie 3D współdzieli ten sam udoskonalony silnik podglądu chmury
+• Raport działek (nr, P [m²], obwód, ha) → tabela + eksport CSV/XLSX
+• Zapytania: najbliższy punkt; selektor „w poligonie” / „w zasięgu”; podgląd mapy z wyróżnieniem
+• Warstwa „Wyniki analiz” zapisana z powrotem do rysunku projektu; wydanie GitHub v0.2.0
 
 Nowości w wersji 0.1.2:
-• Konwersja plików CAD w module Rysowanie (Wymiana → Konwersja): DWG↔DXF oraz DWG/DXF → GeoJSON/SHP
-• Biblioteka ACadSharp (cross-platform) — odczyt/zapis DWG bez zewnętrznego AutoCAD / ODA
-• Wybór wersji AutoCAD przy eksporcie DXF/DWG i konwersji: 2000, 2004, 2007 (DXF), 2010, 2015, 2018, 2020
-• Eksport rysunku także do DWG; ten sam wybór wersji przy eksporcie punktów DXF/DWG w Obliczeniach
-• Ograniczenie: zapis DWG AC1021 (AutoCAD 2007) niewspierany przez ACadSharp — użyj DXF lub innej wersji
+• Konwersja CAD w Rysowaniu (Wymiana → Konwersja): DWG↔DXF oraz DWG/DXF → GeoJSON/SHP
+• ACadSharp cross-platform — bez zewnętrznego AutoCAD / ODA File Converter
+• Wybór wersji AutoCAD przy eksporcie/konwersji: 2000, 2004, 2007 (DXF), 2010, 2015, 2018, 2020
+• Eksport rysunku do DWG; ten sam wybór wersji przy eksporcie punktów DXF/DWG w Obliczeniach
+• Ograniczenie: zapis DWG AC1021 (2007) niewspierany przez ACadSharp — użyj DXF lub innej wersji; wydanie GitHub v0.1.2
 
 Nowości w wersji 0.1.1:
 • Integracja GML w module Rysowanie — import do warstw BDOT / GESUT / EGiB / działki
@@ -895,12 +874,12 @@ Nowości w wersji 0.0.22:
 • Kalkulator geodezyjny: zadanie odwrotne/wprost, azymut, długość, zasłona/offset
 
 Nowości w wersji 0.0.21:
-• Wolne stanowisko / resekcja — warianty kątowa (kierunki/kąty), liniowa, mieszana z nadliczbowymi (zakładka Wcięcia)
+• Wolne stanowisko / resekcja: warianty kątowa, liniowa i mieszana z nadliczbowymi (zakładka Wcięcia)
 • Wyrównanie lokalne stanowiska: m₀, elipsa błędów, residua, protokół tekstowy
-• Workflow polowy: po stanowisku polary do punktów nowych (kierunek limbusa lub azymut)
-• Redukcje odległości — osobny moduł (zakładka Pomiary): nachylenie→horyzontalna→poziom odniesienia
-• Korekta atmosferyczna (ppm), skala elipsoidy/odwzorowania, stała pryzmatu i addytywna/offset
-• Protokół redukcji z pełnym śladem kroków
+• Workflow polowy: po stanowisku — polary do punktów nowych (kierunek limbusa lub azymut)
+• Redukcje odległości (zakładka Pomiary): nachylenie → horyzontalna → poziom odniesienia
+• Korekty: atmosfera (ppm), skala elipsoidy/odwzorowania, stała pryzmatu i addytywna/offset
+• Protokół redukcji ze śladem kroków; wydanie GitHub v0.0.21
 
 Nowości w wersji 0.0.20:
 • Kontrola kątów osnowy — nowy moduł (zakładka Osnowa → Kontrola kątów)
@@ -915,23 +894,17 @@ Nowości w wersji 0.0.20:
 • Domiar ortogonalny — łańcuch (wiele par l;d;L|P w jednym przebiegu)
 
 Nowości w wersji 0.0.19:
-• Domiar liniowy / ortogonalny (odcięta l, rzędna d) — zakładka Pomiary
-• Wcięcie wstecz: Pothenot (Cassini) i Hansen — zakładka Wcięcia
-• Przecięcie prostych / łuków (prosta–prosta, prosta–okrąg, okrąg–okrąg)
-• Transformacja Helmerta 2D i afiniczna 2D (pary łączne → przeliczenie punktów) — Edycja
-• Objętości / powierzchnie z punktów (shoelace + pryzma względem H₀)
-• Niwelacja geometryczna: ciąg BS/FS, domknięcie, wyrównanie proporcjonalne do odległości, protokół
-• Tachymetria z redukcjami H/V oraz korekcją krzywizny/refrakcji (1−k)S²/2R
-• Domiar wysokościowy / wcięcie wysokościowe (ΔH, 2 stanowiska, kąt pionowy)
-• Kalibracja lokalna GNSS ↔ osnowa (Helmert / afiniczna) — Statyka
-• Raporty klasyczne: m₀, elipsy błędów punktów, protokół MNW — Osnowa
-• Okna przesuwalne, nieblokujące (jak Lista punktów / wcięcia); wyniki można zapisać do projektu
+• Domiar liniowy/ortogonalny (l, d); wcięcie wstecz Pothenot/Hansen; przecięcia prostych i łuków
+• Transformacje Helmerta 2D i afiniczna 2D (pary łączne); objętości/powierzchnie z punktów
+• Niwelacja geometryczna BS/FS z domknięciem i wyrównaniem; tachymetria z krzywizną/refrakcją
+• Domiar wysokościowy; kalibracja lokalna GNSS↔osnowa; raporty klasyczne m₀ / elipsy / protokół MNW
+• Okna przesuwalne, nieblokujące; wyniki można zapisać do projektu; wydanie GitHub v0.0.19
 
 Nowości w wersji 0.0.18:
-• Obserwacje: obliczanie współrzędnych z pomiarów każdego stanowiska (polarne: odległość + kąt/kierunek)
-• Punkty stałe przed wyrównaniem MNW — zaznaczanie w Obserwacjach / Wyrównaniu; dodawanie z projektu (np. GNSS); stałe nie wchodzą do niewiadomych
-• Nowa kategoria Statyka: import RINEX pomiaru statycznego (epoki), import ASG-EUPOS (RINEX), wektory bazowe CSV i lokalne wyrównanie MNW
-• Udokumentowane oczekiwane formaty plików Statyki (RINEX 2/3 Observation, CSV From;To;dX;dY;σX;σY)
+• Obserwacje: współrzędne z pomiarów polarnych każdego stanowiska (odległość + kąt/kierunek)
+• Punkty stałe przed MNW — zaznaczanie w Obserwacjach/Wyrównaniu; stałe nie wchodzą do niewiadomych
+• Kategoria Statyka: import RINEX (lokalny / ASG-EUPOS), wektory bazowe CSV, lokalne wyrównanie MNW
+• Udokumentowane formaty wejścia (RINEX 2/3 Observation, CSV From;To;dX;dY;σX;σY); wydanie GitHub v0.0.18
 
 Nowości w wersji 0.0.17:
 • Przy imporcie punktów: wybór układu źródłowego, opcjonalne przeliczenie do układu docelowego oraz wybór geoidy / układu wysokości
@@ -947,68 +920,70 @@ Nowości w wersji 0.0.16:
 • Masowy import punktów podstawowej osnowy z bieżącego widoku przez WFS (te same endpointy GUGiK)
 
 Nowości w wersji 0.0.15:
-• Osnowa — etap 1: dziennik Obserwacje (odległości, kąty poziome, kierunki) na stanowiskach zgodnych z ciągiem poligonowym
-• Import pomiarów z ciągu do dziennika; walidacja zgodności stanowisko/cel/odniesienie z punktami ciągu
-• Osnowa — etap 2: Wyrównanie osnowy metodą najmniejszych kwadratów (MNW), tylko gdy r > 0 (obserwacje nadliczbowe)
-• Wynik wyrównania: współrzędne, poprawki ΔX/ΔY, residua v, m₀; zapis punktów do projektu
+• Osnowa etap 1: dziennik Obserwacje (odległości, kąty poziome, kierunki) na stanowiskach ciągu
+• Import pomiarów z ciągu do dziennika + walidacja stanowisko/cel/odniesienie
+• Osnowa etap 2: wyrównanie MNW tylko przy nadliczbowych (r > 0)
+• Wynik: współrzędne, ΔX/ΔY, residua v, m₀; zapis punktów do projektu; wydanie GitHub v0.0.15
 
 Nowości w wersji 0.0.14:
-• Zakładka Osnowa: moduł Ciąg poligonowy (triangulacja / traverse)
-• Rodzaje ciągu: bez nawiązania, jednostronnie nawiązany, dwustronnie nawiązany, wiszący
-• Dla każdego wiersza: numer punktu, kąt na następny punkt, odległość do następnego punktu
-• Wyraźnie oznaczone sekcje nawiązania: początkowe (jedno-/dwustronny, wiszący) oraz końcowe (dwustronny)
-• Okno przesuwalne, nieblokujące (jak Lista punktów / wcięcia); wynik można dodać do listy punktów
+• Zakładka Osnowa: ciąg poligonowy (traverse) — bez nawiązania, jedno-/dwustronnie nawiązany, wiszący
+• Wiersze: numer punktu, kąt na następny, odległość; sekcje nawiązania początkowego i końcowego
+• Okno przesuwalne, nieblokujące; wynik można dodać do listy punktów; wydanie GitHub v0.0.14
 
 Nowości w wersji 0.0.13:
 • Przy opcjach wcięć (liniowe, kątowe, liniowo-kątowe) dodano schematy pokazujące punkty A, B i punkt wcinany P
 • Schematy to podmienialne pliki PNG w Assets/IntersectionSchemes (łatwa wymiana na docelowe rysunki)
 • Okna wcięć są osobne, przesuwalne i nieblokujące (bez przyciemniania aplikacji), jak Lista punktów
+
 Nowości w wersji 0.0.12:
-• Wcięcie liniowe: wyznaczanie punktu z dwóch odległości od A i B
-• Wcięcie kątowe: wyznaczanie punktu z kątów przy A i B (gony/stopnie)
-• Wcięcie liniowo-kątowe: odległość + kąt z wyborem źródła i strony rozwiązania
-• Wynik wcięcia można od razu dodać do listy punktów projektu
+• Wcięcia w Obliczeniach: liniowe (2 odległości), kątowe (kąty przy A/B w gonach lub stopniach), liniowo-kątowe (odległość+kąt, wybór źródła i strony)
+• Wynik wcięcia od razu można dodać do listy punktów projektu
+• Pierwszy pakiet klasycznych wcięć po bazie listy punktów; wydanie GitHub v0.0.12
+
 Nowości w wersji 0.0.11:
-• Rozbudowano moduł Obliczenia: lista punktów, dodawanie, edycja, usuwanie, przenumerowanie, przekodowanie i uśrednianie
-• Import punktów z TXT, CSV, ODS, DXF/DWG, DGN, GI2000, Geo-Info, TANGO, CGO, EWMAPA, rejestratorów i innego projektu
-• Eksport punktów do TXT, CSV, DXF/DWG, GI2000, MIF, DGN, WMF, EWMapa, Leica GSI i SHP
-• Porównanie współrzędnych oraz wybór warstw przy imporcie DXF/DWG
-• Lokalizacja PL/EN oraz ustawienie separatora dziesiętnego
-• Historia operacji zapisywana w archiwum projektu (operation-history.json)
+• Pierwsze publiczne wydanie GitHub (Windows x64 + Linux x64, self-contained)
+• Moduł Obliczenia: lista punktów — dodawanie, edycja, usuwanie, przenumerowanie, przekodowanie, uśrednianie
+• Import: TXT, CSV, ODS, DXF/DWG, DGN, GI2000, Geo-Info, TANGO, CGO, EWMAPA, rejestratory, inny projekt
+• Eksport: TXT, CSV, DXF/DWG, GI2000, MIF, DGN, WMF, EWMapa, Leica GSI, SHP
+• Porównanie współrzędnych i wybór warstw przy imporcie DXF/DWG; lokalizacja PL/EN + separator dziesiętny
+• Historia operacji w archiwum projektu (`operation-history.json`)
+
 Nowości w wersji 0.0.10:
-• Projekty są zapisywane jako archiwum 7z z rozszerzeniem .prj
-• Stan projektu i lista punktów są przechowywane w archiwum jako state.json i points.csv
+• Projekty jako archiwum 7z z rozszerzeniem `.prj` (state.json + points.csv w środku)
+• Wersja sprzed pierwszego publicznego GitHub Release (v0.0.11)
+
 Nowości w wersji 0.0.9:
-• Poprawki stabilności
-• Changelog generuje się sam :)
+• Poprawki stabilności wczesnego prototypu; Changelog zaczyna być czytany w O programie
+• Wersja sprzed pierwszego publicznego GitHub Release (v0.0.11)
+
 Nowości w wersji 0.0.8:
-• Dodano przycisk zapisu projektu
-• Zapamiętanie aktywnych ustawień
-• Zabezpieczenie przed zamknięciem programu/projektu bez zapisania prac
+• Przycisk zapisu projektu; zapamiętanie ustawień; ochrona przed zamknięciem bez zapisu
+• Wersja sprzed pierwszego publicznego GitHub Release (v0.0.11)
+
 Nowości w wersji 0.0.7:
-• Dodano zakładkę ustawienia
-• Szybkie przejście do ustawień z projektu
-• Zapis i odczyt projektu oraz zapamiętanie aktywnego modułu
+• Zakładka Ustawienia; szybkie przejście z projektu; zapis/odczyt projektu + aktywny moduł
+• Wersja sprzed pierwszego publicznego GitHub Release (v0.0.11)
+
 Nowości w wersji 0.0.6:
-• Dodano zakładkę O programie
-• Dodano tryb pełnoekranowy
-• Dodano możliwość zmiany ustawień rozmiaru okna wyświetlanego programu oraz wyświelanej rozdzielczości
-• Dodano ograniczanie zasobów sprzętowych wykorzystywanych przez program
+• Zakładka O programie; tryb pełnoekranowy; rozmiar/rozdzielczość okna; limity zasobów
+• Wersja sprzed pierwszego publicznego GitHub Release (v0.0.11)
+
 Nowości w wersji 0.0.5:
-• Dodano moduł Operaty.
-• Wdrożono dynamiczną siatkę ostatnich projektów.
-• Zoptymalizowano nawigację w Menu Głównym.
+• Szkic nawigacji: wczesny placeholder Operaty; dynamiczna siatka ostatnich projektów; Menu Główne
+• Wersja sprzed pierwszego publicznego GitHub Release (v0.0.11) — pełny moduł Operaty wrócił w 0.5.0
+
 Nowości w wersji 0.0.4:
-• Dodano tworzenie nowego projektu,
-• Dodano możliwośc przełączania między modułami
+• Tworzenie nowego projektu; przełączanie między modułami
+• Wersja sprzed pierwszego publicznego GitHub Release (v0.0.11)
+
 Nowości w wersji 0.0.3:
-• Utworzono zakładki i podmenu w aplikacji
-• Dodano moduł Rysunki
-• Dodano moduł Obliczenia
-• Dodano moduł Skanery
-• Dodano moduł Drony
-• Dodano moduł Analizy Gis
+• Szkielet zakładek/podmenu oraz placeholdery modułów: Rysunki, Obliczenia, Skanery, Drony, Analizy GIS
+• Wersja sprzed pierwszego publicznego GitHub Release (v0.0.11)
+
 Nowości w wersji 0.0.2:
-• Utworzono menu główne aplikacji
+• Utworzono menu główne aplikacji (start / projekty)
+• Wersja sprzed pierwszego publicznego GitHub Release (v0.0.11)
+
 Nowości w wersji 0.0.1:
-• Utworzono interfejs główny aplikacji
+• Utworzono interfejs główny aplikacji (pierwszy commit UI)
+• Wersja sprzed pierwszego publicznego GitHub Release (v0.0.11)
