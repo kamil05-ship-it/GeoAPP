@@ -608,22 +608,24 @@ public void SelectWindowResolution(string? value)
 
     private void WczytajChangelog()
     {
+        // Wersja z assembly (csproj) — niezależnie od kolejności sekcji w Changelog.txt
+        Version? asm = typeof(MenuGlowneViewModel).Assembly.GetName().Version;
+        AppVersion = asm is null || asm.Major == 0 && asm.Minor == 0 && asm.Build == 0
+            ? "Wersja nieznana"
+            : $"Wersja {asm.Major}.{asm.Minor}.{asm.Build}";
+
         string sciezka = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Changelog.txt");
         if (File.Exists(sciezka))
         {
-            var linie = File.ReadAllLines(sciezka);
-            if (linie.Length > 0)
+            // Pełna historia wersji (wszystkie nagłówki „Nowości w wersji …”) — źródło About
+            Changelog = File.ReadAllText(sciezka).Trim();
+            if (string.IsNullOrWhiteSpace(Changelog))
             {
-                // Wyciąga wersję z 1 linijki (z "Nowości w wersji 0.0.6:" robi "Wersja 0.0.6")
-                AppVersion = linie[0].Replace("Nowości w ", "").Replace(":", "").Replace("wersji", "Wersja").Trim();
-                
-                // Resztę pliku (od 2. linijki w dół) ładuje jako treść zmian
-                Changelog = string.Join(Environment.NewLine, linie.Skip(1)).Trim();
+                Changelog = "Plik Changelog.txt jest pusty.";
             }
         }
         else
         {
-            AppVersion = "Brak wersji";
             Changelog = "Brak pliku Changelog.txt. Utwórz go w głównym folderze programu.";
         }
     }
