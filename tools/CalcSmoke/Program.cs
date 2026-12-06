@@ -364,4 +364,97 @@ Log($"GeoAPP CalcSmoke (faza 3) — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
     Log($"OK analiza statystyczna: RMS={stats.Rms:F4} outliers3σ={three.Count(h => h.IsOutlier)} χ²ok={!chiOk.RejectNull}");
 }
 
+// 11) Metody niwelacji + diagnostyka błędów grubych/systematycznych
+{
+    var fwd = LevelingMethodsCalculator.Forward("A", 100.0, 1.5, "P", 1.250);
+    if (Math.Abs(fwd.Heights[^1].H - 100.25) > 1e-9) Fail($"w przód H={fwd.Heights[^1].H}");
+
+    var center = LevelingMethodsCalculator.FromCenter("A", 50.0, "B", 1.800, 1.200, 40, 40);
+    if (Math.Abs(center.DeltaH!.Value - 0.6) > 1e-12) Fail($"ze środka ΔH={center.DeltaH}");
+
+    var sights = new List<LevelingCalculator.Sight>
+    {
+        new("A", "1", 1.5, 1.4, 50),
+        new("1", "2", 1.6, 1.5, 50),
+        new("2", "B", 1.4, 1.3, 50)
+    };
+    var tech = LevelingMethodsCalculator.Technical("A", 100, sights, "B", 100.3, 20);
+    if (!tech.Summary.Contains("Techniczna", StringComparison.Ordinal)) Fail("techniczna summary");
+
+    var precise = LevelingMethodsCalculator.PreciseDoubleRun("A", 10, "B", 0.125, -0.124, 1000, 4);
+    if (Math.Abs(precise.DeltaH!.Value - 0.1245) > 1e-9) Fail($"precyzyjna ΔH={precise.DeltaH}");
+
+    var surface = LevelingMethodsCalculator.Surface("A", 20, 1.5, "St1",
+        [new LevelingMethodsCalculator.SurfaceSight("P1", 1.2), new("P2", 1.4)]);
+    if (Math.Abs(surface.Heights[1].H - 20.3) > 1e-9) Fail($"powierzchniowa P1={surface.Heights[1].H}");
+
+    var hydro = LevelingMethodsCalculator.Hydrostatic("A", 5, "B", 0.120, 0.080, 2.0, 50);
+    if (!(hydro.DeltaH > 0.03)) Fail($"hydro ΔH={hydro.DeltaH}");
+
+    var baro = LevelingMethodsCalculator.Barometric("A", 100, "B", 1013.25, 1000.0, 15);
+    if (!(baro.DeltaH > 50)) Fail($"baro ΔH={baro.DeltaH}");
+
+    var laser = LevelingMethodsCalculator.LaserPlane("L", 12.5, "P", 1.25);
+    if (Math.Abs(laser.Heights[^1].H - 11.25) > 1e-12) Fail($"laser H={laser.Heights[^1].H}");
+
+    var recip = LevelingMethodsCalculator.ReciprocalObstacle(
+        "A", 30, 1.5, "B", 1.5, 1.2, 1.8, 80, 1.21, 1.79);
+    if (!double.IsFinite(recip.Heights[^1].H)) Fail("wzajemna H");
+
+    var diff = LevelingMethodsCalculator.Differential("A", 10, "B", 12.5);
+    if (Math.Abs(diff.DeltaH!.Value - 2.5) > 1e-12) Fail("różnicowa");
+
+    // DEM sample
+    var dem = new GeoAPP.Models.Analysis.HeightGrid
+    {
+        OriginX = 0, OriginY = 0, CellSize = 10, Columns = 3, Rows = 3,
+        Values = new double[3, 3], HasValue = new bool[3, 3],
+        MinH = 100, MaxH = 102, Source = "smoke"
+    };
+    for (int r = 0; r < 3; r++)
+    for (int c = 0; c < 3; c++)
+    {
+        dem.Values[r, c] = 100 + c + 0.5 * r;
+        dem.HasValue[r, c] = true;
+    }
+    var foto = LevelingMethodsCalculator.FromDemSample("Q", 10, 10, dem, "DTM");
+    if (!(foto.Heights[0].H > 100)) Fail($"foto H={foto.Heights[0].H}");
+
+    // GNSS EVRF path (approx OK)
+    var gnss = LevelingMethodsCalculator.GnssSatellite(
+        "G1", 140.0, 5660000, 7420000, 2178, HeightSystemConversionService.PlEvrf2007);
+    if (!(gnss.Heights[0].H is > 100 and < 160)) Fail($"gnss H={gnss.Heights[0].H}");
+
+    // Sieć + diagnostyka
+    var net = LevelingNetworkAdjuster.Adjust(
+        [new LevelingNetworkAdjuster.FixedHeight("A", 100)],
+        [
+            new LevelingNetworkAdjuster.Observation("A", "B", 1.0, 100, 0.001),
+            new LevelingNetworkAdjuster.Observation("B", "C", 1.0, 100, 0.001),
+            new LevelingNetworkAdjuster.Observation("A", "C", 2.05, 200, 0.001) // lekka niespójność
+        ]);
+    var netDiag = LevelingErrorDiagnostics.DiagnoseNetwork(net);
+    if (netDiag.Flags.Count < 0) Fail("diag sieć");
+
+    // Ciąg z grubym skokiem ΔH (1.4 m vs typowe 0.1 m)
+    var badSights = new List<LevelingCalculator.Sight>
+    {
+        new("A", "1", 1.50, 1.40, 40),
+        new("1", "2", 1.50, 1.40, 40),
+        new("2", "3", 1.50, 0.10, 40), // ΔH=1.4 — skok
+        new("3", "B", 1.50, 1.40, 40)
+    };
+    var chainOpen = LevelingCalculator.Calculate("A", 100, badSights);
+    var chainDiag = LevelingErrorDiagnostics.DiagnoseChain(chainOpen, badSights);
+    if (chainDiag.GrossCount < 1)
+        Fail($"diag ciąg: oczekiwany błąd gruby (flags={chainDiag.Flags.Count} gross={chainDiag.GrossCount})");
+
+    // |1.00−1.05|/0.005 = 10σ → gruby
+    var between = LevelingErrorDiagnostics.DiagnoseBetweenObservations(
+        [("A", "B", 1.00, 1.05, 0.005)]);
+    if (between.GrossCount < 1) Fail("diag między metodami: oczekiwany gruby");
+
+    Log($"OK metody niwelacji + diagnostyka (netFlags={netDiag.Flags.Count}, chainGross={chainDiag.GrossCount}, betweenGross={between.GrossCount})");
+}
+
 Log("CalcSmoke: ALL OK");

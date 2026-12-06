@@ -1,3 +1,11 @@
+Nowości w wersji 0.7.95:
+• Pełny zestaw metod niwelacji w Obliczeniach (UI + realne kalkulacje, nie tylko opis)
+• Geometryczna: ciąg BS/FS, w przód, ze środka, techniczna (f_dop), precyzyjna tam–powrót, powierzchniowa
+• Pozostałe metody: trygonometryczna (tachymetryczna), hydrostatyczna, barometryczna, satelitarna/GNSS (EVRF/KRON), laserowa, fotogrametryczna/DSM-DTM, wzajemna/przez przeszkodę/rzekę, różnicowa
+• Osnowa: sieć niwelacyjna (MNW) bez zmian wejścia + diagnostyka błędów; ribbon „Metody niwelacji”
+• Błędy grube (czerwone) i systematyczne (żółte) w ciągu oraz w sieci: domknięcie, skoki ΔH, Baarda/3σ, m₀, nierównowaga ramion, dryf poprawek; heurystyki oznaczone w protokole
+• CalcSmoke: pokrycie metod + diagnostyki; wersja 0.7.95
+
 Nowości w wersji 0.7.94:
 • e-KW przy wydrukach działek ewidencyjnych (workflow Geoportale → GML obszaru zgłoszenia)
 • Lista działek: wydruk ciągły lub strony (PDF) z kolumną KW / stanem prawnym

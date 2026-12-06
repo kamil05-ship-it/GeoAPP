@@ -362,7 +362,7 @@ public partial class ObliczeniaViewModel
         }
     }
     public bool IsNiwelacjaResizeGripVisible => !IsNiwelacjaWindowMaximized;
-    public string NiwelacjaWindowTitle => LocalizationService.Translate("Niwelacja geometryczna");
+    public string NiwelacjaWindowTitle => LocalizationService.Translate("Niwelacja geometryczna — warianty + diagnostyka");
 
     public void OpenNiwelacjaWindow()
     {

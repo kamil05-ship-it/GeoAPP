@@ -1515,8 +1515,43 @@ public partial class ObliczeniaView : UserControl
     {
         if (sender is Button { DataContext: LevelingSightRow row }) ViewModel?.RemoveLevelingSight(row);
     }
+    private void AddNivSurfaceSight_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.AddNivSurfaceSight();
+    private void RemoveNivSurfaceSight_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: LevelingSurfaceSightRow row }) ViewModel?.RemoveNivSurfaceSight(row);
+    }
     private void RunLeveling_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.RunLeveling();
     private void SaveLeveling_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.SaveLevelingHeights();
+
+    private Rect _metodyNiwelacjiRestoreBounds;
+    private void OpenMetodyNiwelacji_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.OpenMetodyNiwelacjiWindow();
+    private void CloseMetodyNiwelacji_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.CloseMetodyNiwelacjiWindow();
+    private void MinimizeMetodyNiwelacji_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.MinimizeMetodyNiwelacjiWindow();
+    private void RestoreMetodyNiwelacji_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RestoreMetodyNiwelacjiWindow();
+    private void MaximizeMetodyNiwelacji_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ToggleMaximize(MetodyNiwelacjiWindow, ref _metodyNiwelacjiRestoreBounds,
+            ViewModel?.IsMetodyNiwelacjiWindowMaximized ?? false,
+            value => { if (ViewModel is not null) ViewModel.IsMetodyNiwelacjiWindowMaximized = value; });
+    }
+    private void MetodyNiwelacjiWindowTitleBar_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginDrag(MetodyNiwelacjiWindow, e);
+    private void MetodyNiwelacjiResize_PointerPressed(object? sender, PointerPressedEventArgs e) =>
+        BeginIntersectionResize(MetodyNiwelacjiWindow, sender, e, ViewModel?.IsMetodyNiwelacjiWindowMaximized == true);
+    private void RunMetodyNiwelacji_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.RunMetodyNiwelacji();
+    private void SaveMetodyNiwelacji_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.SaveMetodyNiwelacji();
+    private void AddMnFotoPoint_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) =>
+        ViewModel?.AddMnFotoPoint();
+    private void RemoveMnFotoPoint_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: LevelingDemPointRow row }) ViewModel?.RemoveMnFotoPoint(row);
+    }
     private void SaveTachymetria_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.SaveTachymetriaResult();
     private void SaveDomiarH_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.SaveDomiarHResult();
     private void AddKalibracjaPair_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => ViewModel?.AddKalibracjaPair();

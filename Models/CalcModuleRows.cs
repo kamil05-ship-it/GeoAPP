@@ -1,3 +1,4 @@
+using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace GeoAPP.Models;
@@ -26,6 +27,32 @@ public partial class LevelingSightRow : ObservableObject
     [ObservableProperty] private string _backsight = "";
     [ObservableProperty] private string _foresight = "";
     [ObservableProperty] private string _distance = "";
+}
+
+/// <summary>Wiersz diagnostyki błędów niwelacji (czerwony = gruby, żółty = systematyczny).</summary>
+public partial class LevelingErrorFlagRow : ObservableObject
+{
+    [ObservableProperty] private string _color = "";
+    [ObservableProperty] private string _scope = "";
+    [ObservableProperty] private string _label = "";
+    [ObservableProperty] private string _test = "";
+    [ObservableProperty] private string _message = "";
+    [ObservableProperty] private IBrush _brush = Brushes.OrangeRed;
+}
+
+public partial class LevelingSurfaceSightRow : ObservableObject
+{
+    [ObservableProperty] private string _point = "";
+    [ObservableProperty] private string _foresight = "";
+    [ObservableProperty] private string _distance = "";
+}
+
+public partial class LevelingDemPointRow : ObservableObject
+{
+    [ObservableProperty] private string _point = "";
+    [ObservableProperty] private string _x = "";
+    [ObservableProperty] private string _y = "";
+    [ObservableProperty] private string _h = "";
 }
 
 public partial class PolygonVertexRow : ObservableObject
