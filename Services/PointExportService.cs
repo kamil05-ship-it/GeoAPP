@@ -9,7 +9,6 @@ using ACadSharp.Entities;
 using ACadSharp.IO;
 using CSMath;
 using GeoAPP.Models;
-using MaxRev.Gdal.Core;
 using OSGeo.OGR;
 
 namespace GeoAPP.Services;
@@ -168,7 +167,7 @@ public static class PointExportService
         IReadOnlyList<SurveyPoint> points,
         OgrDatasetType datasetType)
     {
-        GdalBase.ConfigureAll();
+        Platform.GdalRuntime.Ensure();
         Driver? driver = Ogr.GetDriverByName(driverName);
         if (driver is null)
             throw new NotSupportedException($"Sterownik GDAL „{driverName}” nie jest dostępny.");

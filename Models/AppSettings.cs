@@ -17,7 +17,8 @@ public class AppSettings
     /// <summary>0 = wyłącz GPU compute (CPU only); 100 = pełny OpenCL/DX12.</summary>
     public int GpuComputeLimitPercent { get; set; } = 100;
     /// <summary>
-    /// Tryb compute: <c>native</c> (OpenCL — najlepszy na AMD) lub <c>emu</c> (DX12 ComputeSharp).
+    /// Tryb compute: <c>native</c> (OpenCL — AMD APP / Adreno Snapdragon; domyślny)
+    /// lub <c>emu</c> (DX12 ComputeSharp / WARP).
     /// Legacy: auto/opencl → native, dx12 → emu, cpu → cpu.
     /// </summary>
     public string ComputeBackend { get; set; } = "native";

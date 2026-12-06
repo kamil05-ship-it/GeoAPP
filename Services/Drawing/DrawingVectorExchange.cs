@@ -6,7 +6,6 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using GeoAPP.Models.Drawing;
-using MaxRev.Gdal.Core;
 using OSGeo.OGR;
 using OSGeo.OSR;
 
@@ -94,7 +93,7 @@ public static class DrawingVectorExchange
     /// </summary>
     public static IReadOnlyList<string> ExportShapefile(string path, DrawingDocument drawing)
     {
-        GdalBase.ConfigureAll();
+        Platform.GdalRuntime.Ensure();
         Driver? driver = Ogr.GetDriverByName("ESRI Shapefile");
         if (driver is null)
             throw new InvalidOperationException("Sterownik ESRI Shapefile niedostępny (GDAL).");
@@ -325,7 +324,7 @@ public static class DrawingVectorExchange
     private static (List<DrawingEntity>, List<DrawingParcel>, List<string>) ImportOgr(
         string path, IReadOnlyList<DrawingLayerMapping>? mappings)
     {
-        GdalBase.ConfigureAll();
+        Platform.GdalRuntime.Ensure();
         using DataSource? ds = Ogr.Open(path, 0);
         if (ds is null)
             throw new InvalidDataException($"Nie można otworzyć pliku wektorowego: {path}");

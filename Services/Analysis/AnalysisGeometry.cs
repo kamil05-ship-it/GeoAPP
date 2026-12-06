@@ -5,7 +5,7 @@ using System.Linq;
 using GeoAPP.Models;
 using GeoAPP.Models.Drawing;
 using GeoAPP.Services.Drawing;
-using MaxRev.Gdal.Core;
+using GeoAPP.Services.Platform;
 using OSGeo.OGR;
 
 namespace GeoAPP.Services.Analysis;
@@ -13,14 +13,7 @@ namespace GeoAPP.Services.Analysis;
 /// <summary>Konwersje Drawing ↔ OGR Geometry oraz rozbijanie wyników Multi* na poligony.</summary>
 public static class AnalysisGeometry
 {
-    private static bool _configured;
-
-    public static void EnsureGdal()
-    {
-        if (_configured) return;
-        GdalBase.ConfigureAll();
-        _configured = true;
-    }
+    public static void EnsureGdal() => GdalRuntime.Ensure();
 
     public static Geometry? EntityToOgr(DrawingEntity entity)
     {

@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using GeoAPP.Models.Analysis;
-using MaxRev.Gdal.Core;
+using GeoAPP.Services.Platform;
 using OSGeo.GDAL;
 
 namespace GeoAPP.Services.Analysis;
@@ -14,15 +14,8 @@ public static class DemRasterIo
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     private const double NoData = -9999;
-    private static bool _gdalReady;
 
-    public static void EnsureGdal()
-    {
-        if (_gdalReady) return;
-        GdalBase.ConfigureAll();
-        Gdal.AllRegister();
-        _gdalReady = true;
-    }
+    public static void EnsureGdal() => GdalRuntime.Ensure();
 
     public static void Export(HeightGrid grid, string filePath)
     {

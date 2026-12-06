@@ -1,20 +1,13 @@
 using System;
 using System.Globalization;
-using MaxRev.Gdal.Core;
+using GeoAPP.Services.Platform;
 using OSGeo.OSR;
 
 namespace GeoAPP.Services;
 
 public static class CoordinateTransformService
 {
-    private static bool _configured;
-
-    public static void EnsureConfigured()
-    {
-        if (_configured) return;
-        GdalBase.ConfigureAll();
-        _configured = true;
-    }
+    public static void EnsureConfigured() => GdalRuntime.Ensure();
 
     /// <summary>
     /// Transforms Polish surveying coordinates X(northing)/Y(easting) from source EPSG to target EPSG.

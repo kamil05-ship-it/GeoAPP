@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using Avalonia.Media.Imaging;
 using GeoAPP.Models.Drawing;
-using MaxRev.Gdal.Core;
 using OSGeo.GDAL;
 using SkiaSharp;
 
@@ -14,8 +13,6 @@ namespace GeoAPP.Services.Drawing;
 /// </summary>
 public static class GeoTiffUnderlayLoader
 {
-    private static bool _configured;
-
     public static bool IsGeoTiffPath(string path)
     {
         string ext = Path.GetExtension(path).ToLowerInvariant();
@@ -27,7 +24,7 @@ public static class GeoTiffUnderlayLoader
         if (!File.Exists(path))
             throw new FileNotFoundException("Nie znaleziono GeoTIFF.", path);
 
-        EnsureGdal();
+        Platform.GdalRuntime.Ensure();
         Dataset? ds = Gdal.Open(path, Access.GA_ReadOnly);
         if (ds is null)
             throw new InvalidOperationException($"GDAL nie otworzył rastra: {path}");
@@ -102,11 +99,4 @@ public static class GeoTiffUnderlayLoader
         }
     }
 
-    private static void EnsureGdal()
-    {
-        if (_configured) return;
-        GdalBase.ConfigureAll();
-        Gdal.AllRegister();
-        _configured = true;
-    }
 }

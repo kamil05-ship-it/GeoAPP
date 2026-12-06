@@ -269,13 +269,13 @@ public void SelectWindowResolution(string? value)
         {
             Id = "native",
             Label = "Natywny (OpenCL)",
-            Description = "Najszybszy na RX 6700 XT (OpenCL gfx1031) — zwycięzca A/B vs CPU/DX12. Realne GPU, nie emulator."
+            Description = "Domyślny: OpenCL na AMD APP / Qualcomm Adreno (Snapdragon Windows iGPU) / innych GPU z OpenCL. Zwycięzca A/B vs CPU/DX12 na RX 6700 XT."
         },
         new()
         {
             Id = "emu",
             Label = "Emulacja (DX12)",
-            Description = "Najlepsza ścieżka przenośna (ComputeSharp DX12; WARP gdy brak GPU). Wolniejsza od OpenCL na AMD APP."
+            Description = "Przenośna ścieżka ComputeSharp DX12 (Adreno/AMD/Intel/NVIDIA; WARP gdy brak GPU). Fallback gdy OpenCL niedostępne."
         }
     };
 
@@ -304,7 +304,9 @@ public void SelectWindowResolution(string? value)
 
     /// <summary>Po detekcji karty: którą wersję HIP SDK zainstalować (opcjonalnie / ZLUDA).</summary>
     public string DetectedGpuHipHint =>
-        GeoAPP.Services.PointCloud.PointCloudCompute.HipInstallAdvice.UserMessage;
+        GeoAPP.Services.PointCloud.PointCloudCompute.HipInstallAdvice.UserMessage
+        + Environment.NewLine
+        + GeoAPP.Services.Platform.PlatformCapabilities.UserFacingPlatformNote();
 
     public int GpuMaxFps
     {
@@ -386,7 +388,8 @@ public void SelectWindowResolution(string? value)
         set => SetProperty(ref _appVersion, value);
     }
     public string OpisProgramu => LocalizationService.Translate(
-        "GeoAPP to profesjonalne oprogramowanie geodezyjne wspierające obliczenia, rysowanie CAD oraz analizę danych przestrzennych i modeli 3D.");
+        "GeoAPP to profesjonalne oprogramowanie geodezyjne wspierające obliczenia, rysowanie CAD oraz analizę danych przestrzennych i modeli 3D. "
+        + "Od 0.8.0: Windows ARM64 (Snapdragon) + iGPU (OpenCL Adreno / DX12) dla mapy, viewportu 3D i skanowania.");
 
     private string _changelog = "";
     public string Changelog
