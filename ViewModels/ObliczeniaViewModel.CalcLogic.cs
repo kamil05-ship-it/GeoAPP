@@ -753,51 +753,19 @@ public partial class ObliczeniaViewModel
     {
         if (LevelingSights.Count == 0)
             LevelingSights.Add(new LevelingSightRow());
+        if (NivSurfaceSights.Count == 0)
+            NivSurfaceSights.Add(new LevelingSurfaceSightRow());
+        OnPropertyChanged(nameof(NivGeomModeOptions));
+        OnPropertyChanged(nameof(SelectedNivGeomMode));
+        NivStatus = LocalizationService.Translate(
+            "Wybierz wariant geometryczny. Po Oblicz: błędy grube = czerwone, systematyczne = żółte (heurystyki oznaczone).");
     }
 
     public void AddLevelingSight() => LevelingSights.Add(new LevelingSightRow());
     public void RemoveLevelingSight(LevelingSightRow row) => LevelingSights.Remove(row);
 
-    public void RunLeveling()
-    {
-        try
-        {
-            if (!TryReadCoordinate(NivStartH, out double startH) || string.IsNullOrWhiteSpace(NivStartPoint))
-                throw new FormatException("Podaj punkt startowy i jego H.");
-            var sights = new List<LevelingCalculator.Sight>();
-            foreach (LevelingSightRow row in LevelingSights)
-            {
-                if (string.IsNullOrWhiteSpace(row.FromStation) || string.IsNullOrWhiteSpace(row.ToPoint))
-                    continue;
-                if (!TryReadCoordinate(row.Backsight, out double bs) ||
-                    !TryReadCoordinate(row.Foresight, out double fs) ||
-                    !TryReadCoordinate(row.Distance, out double d))
-                    throw new FormatException($"Odczyt {row.FromStation}→{row.ToPoint}: BS/FS/d.");
-                sights.Add(new LevelingCalculator.Sight(row.FromStation.Trim(), row.ToPoint.Trim(), bs, fs, d));
-            }
-            string? endPt = NivClosed ? NivEndPoint.Trim() : null;
-            double? endH = null;
-            if (NivClosed)
-            {
-                if (!TryReadCoordinate(NivEndH, out double eh))
-                    throw new FormatException("Ciąg zamknięty: podaj H końcową.");
-                endH = eh;
-            }
-            var result = LevelingCalculator.Calculate(NivStartPoint.Trim(), startH, sights, endPt, endH);
-            _lastLeveling = result;
-            LevelingResultLines.Clear();
-            foreach (var h in result.Heights)
-                LevelingResultLines.Add($"{h.Point}: H={h.H:F4} m  v={h.Correction * 1000:F2} mm{(h.IsFixed ? " (stały)" : "")}");
-            NivProtocol = result.Protocol;
-            NivStatus = result.Summary;
-        }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
-        {
-            _lastLeveling = null;
-            LevelingResultLines.Clear();
-            NivStatus = ex.Message;
-        }
-    }
+    /// <summary>Uruchamia wybraną metodę geometryczną + diagnostykę błędów grubych/systematycznych.</summary>
+    public void RunLeveling() => RunLevelingExtended();
 
     public void SaveLevelingHeights()
     {

@@ -426,7 +426,8 @@ public partial class ObliczeniaViewModel
         }
     }
     public bool IsSiecNiwelacyjnaResizeGripVisible => !IsSiecNiwelacyjnaWindowMaximized;
-    public string SiecNiwelacyjnaWindowTitle => LocalizationService.Translate("Sieć niwelacyjna");
+    public string SiecNiwelacyjnaWindowTitle =>
+        LocalizationService.Translate("Sieć niwelacyjna — MNW + diagnostyka błędów");
 
     public void OpenSiecNiwelacyjnaWindow()
     {
@@ -526,6 +527,7 @@ public partial class ObliczeniaViewModel
         OnPropertyChanged(nameof(DzialkiWindowTitle));
         OnPropertyChanged(nameof(SiecNiwelacyjnaWindowTitle));
         OnPropertyChanged(nameof(KalkulatorGeoWindowTitle));
+        OnPropertyChanged(nameof(MetodyNiwelacjiWindowTitle));
         OnPropertyChanged(nameof(TrasowanieModeOptions));
         OnPropertyChanged(nameof(SelectedTrasowanieMode));
         OnPropertyChanged(nameof(PorownanieMatchOptions));
@@ -538,5 +540,9 @@ public partial class ObliczeniaViewModel
         OnPropertyChanged(nameof(SelectedFormatyWymienneMode));
         OnPropertyChanged(nameof(KalkulatorGeoModeOptions));
         OnPropertyChanged(nameof(SelectedKalkulatorGeoMode));
+        OnPropertyChanged(nameof(NivGeomModeOptions));
+        OnPropertyChanged(nameof(SelectedNivGeomMode));
+        OnPropertyChanged(nameof(MetodyNiwModeOptions));
+        OnPropertyChanged(nameof(SelectedMetodyNiwMode));
     }
 }

@@ -317,10 +317,20 @@
                         </Button>
 
                         <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
-                                Click="OpenNiwelacja_Click">
+                                Click="OpenNiwelacja_Click"
+                                ToolTip.Tip="Ciąg BS/FS, w przód, ze środka, techniczna, precyzyjna, powierzchniowa + diagnostyka błędów (czerwone/żółte)">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
                                 <TextBlock Text="≡" FontSize="22" HorizontalAlignment="Center"/>
                                 <TextBlock Text="Niwelacja geometryczna" FontSize="10" Foreground="LightGray"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
+                                Click="OpenMetodyNiwelacji_Click"
+                                ToolTip.Tip="Trygonometryczna, hydrostatyczna, barometryczna, GNSS/EVRF, laserowa, DSM-DTM, wzajemna/rzeka, różnicowa">
+                            <StackPanel VerticalAlignment="Center" Spacing="4">
+                                <TextBlock Text="⌖" FontSize="22" HorizontalAlignment="Center"/>
+                                <TextBlock Text="Metody niwelacji" FontSize="10" Foreground="LightGray"
                                            TextWrapping="Wrap" TextAlignment="Center"/>
                             </StackPanel>
                         </Button>
@@ -349,7 +359,8 @@
                             </StackPanel>
                         </Button>
                         <Button Background="Transparent" BorderThickness="0" Width="120" Height="68"
-                                Click="OpenSiecNiwelacyjna_Click">
+                                Click="OpenSiecNiwelacyjna_Click"
+                                ToolTip.Tip="Wyrównanie MNW sieci ΔH + flagi błędów grubych (czerwone) i systematycznych (żółte)">
                             <StackPanel VerticalAlignment="Center" Spacing="4">
                                 <TextBlock Text="≋" FontSize="22" HorizontalAlignment="Center"/>
                                 <TextBlock Text="Sieć niwelacyjna" FontSize="10" Foreground="LightGray"
@@ -2416,37 +2427,119 @@
                         <ScrollViewer Grid.Row="1" Margin="16,10" VerticalScrollBarVisibility="Auto">
                             <StackPanel Spacing="10">
 
+                                <TextBlock Text="Wariant geometryczny (pozioma): ciąg / w przód / ze środka / techniczna / precyzyjna / powierzchniowa"
+                                           Foreground="LightGray" TextWrapping="Wrap"/>
+                                <ComboBox ItemsSource="{Binding NivGeomModeOptions}"
+                                          SelectedItem="{Binding SelectedNivGeomMode, Mode=TwoWay}"/>
+                                <TextBlock Text="Diagnostyka: czerwony = błąd gruby (pewny), żółty = systematyczny / heurystyka (oznaczona w protokole)."
+                                           Foreground="#C0C0A0" FontSize="11" TextWrapping="Wrap"/>
+
                                 <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
                                     <StackPanel Spacing="4">
-                                        <TextBlock Text="Punkt startowy" Foreground="LightGray"/>
+                                        <TextBlock Text="Punkt startowy / znany" Foreground="LightGray"/>
                                         <TextBox Text="{Binding NivStartPoint, Mode=TwoWay}"/>
                                         <TextBox PlaceholderText="H start" Text="{Binding NivStartH, Mode=TwoWay}"/>
                                     </StackPanel>
                                     <StackPanel Grid.Column="1" Spacing="4">
-                                        <CheckBox Content="Ciąg zamknięty / nawiązany" IsChecked="{Binding NivClosed, Mode=TwoWay}" Foreground="LightGray"/>
+                                        <CheckBox IsVisible="{Binding IsNivModeChainLike}"
+                                                  Content="Ciąg zamknięty / nawiązany"
+                                                  IsChecked="{Binding NivClosed, Mode=TwoWay}" Foreground="LightGray"/>
                                         <TextBox IsVisible="{Binding NivClosed}" Text="{Binding NivEndPoint, Mode=TwoWay}" PlaceholderText="Punkt końcowy"/>
                                         <TextBox IsVisible="{Binding NivClosed}" Text="{Binding NivEndH, Mode=TwoWay}" PlaceholderText="H końcowa"/>
+                                        <TextBox IsVisible="{Binding IsNivModePrecise}" Text="{Binding NivEndPoint, Mode=TwoWay}" PlaceholderText="Punkt końcowy"/>
+                                        <TextBox IsVisible="{Binding IsNivModeTechnical}" Text="{Binding NivToleranceC, Mode=TwoWay}" PlaceholderText="c (mm/√km), np. 20"/>
+                                        <TextBox IsVisible="{Binding IsNivModePrecise}" Text="{Binding NivToleranceC, Mode=TwoWay}" PlaceholderText="c precyzyjna (np. 4)"/>
                                     </StackPanel>
                                 </Grid>
-                                <TextBlock Text="Odczyty BS / FS" Foreground="White" FontWeight="Bold"/>
-                                <ItemsControl ItemsSource="{Binding LevelingSights}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid ColumnDefinitions="70,70,70,70,70,Auto" ColumnSpacing="4" Margin="0,0,0,4">
-                                                <TextBox Text="{Binding FromStation, Mode=TwoWay}" PlaceholderText="Od"/>
-                                                <TextBox Grid.Column="1" Text="{Binding ToPoint, Mode=TwoWay}" PlaceholderText="Do"/>
-                                                <TextBox Grid.Column="2" Text="{Binding Backsight, Mode=TwoWay}" PlaceholderText="BS"/>
-                                                <TextBox Grid.Column="3" Text="{Binding Foresight, Mode=TwoWay}" PlaceholderText="FS"/>
-                                                <TextBox Grid.Column="4" Text="{Binding Distance, Mode=TwoWay}" PlaceholderText="d"/>
-                                                <Button Grid.Column="5" Content="−" Width="32" Click="RemoveLevelingSight_Click"/>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <Button Content="Dodaj odczyt" Click="AddLevelingSight_Click" HorizontalAlignment="Left"/>
+
+                                <!-- Ciąg / techniczna -->
+                                <StackPanel IsVisible="{Binding IsNivModeChainLike}" Spacing="6">
+                                    <TextBlock Text="Odczyty BS / FS" Foreground="White" FontWeight="Bold"/>
+                                    <ItemsControl ItemsSource="{Binding LevelingSights}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid ColumnDefinitions="70,70,70,70,70,Auto" ColumnSpacing="4" Margin="0,0,0,4">
+                                                    <TextBox Text="{Binding FromStation, Mode=TwoWay}" PlaceholderText="Od"/>
+                                                    <TextBox Grid.Column="1" Text="{Binding ToPoint, Mode=TwoWay}" PlaceholderText="Do"/>
+                                                    <TextBox Grid.Column="2" Text="{Binding Backsight, Mode=TwoWay}" PlaceholderText="BS"/>
+                                                    <TextBox Grid.Column="3" Text="{Binding Foresight, Mode=TwoWay}" PlaceholderText="FS"/>
+                                                    <TextBox Grid.Column="4" Text="{Binding Distance, Mode=TwoWay}" PlaceholderText="d"/>
+                                                    <Button Grid.Column="5" Content="−" Width="32" Click="RemoveLevelingSight_Click"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Button Content="Dodaj odczyt" Click="AddLevelingSight_Click" HorizontalAlignment="Left"/>
+                                </StackPanel>
+
+                                <!-- W przód -->
+                                <StackPanel IsVisible="{Binding IsNivModeForward}" Spacing="6">
+                                    <TextBox Text="{Binding NivInstrumentH, Mode=TwoWay}" PlaceholderText="Wysokość instrumentu i [m]"/>
+                                    <TextBox Text="{Binding NivForwardTarget, Mode=TwoWay}" PlaceholderText="Punkt docelowy"/>
+                                    <TextBox Text="{Binding NivForwardReading, Mode=TwoWay}" PlaceholderText="Odczyt na łacie"/>
+                                </StackPanel>
+
+                                <!-- Ze środka -->
+                                <StackPanel IsVisible="{Binding IsNivModeCenter}" Spacing="6">
+                                    <TextBox Text="{Binding NivCenterTarget, Mode=TwoWay}" PlaceholderText="Punkt B"/>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                        <TextBox Text="{Binding NivCenterBs, Mode=TwoWay}" PlaceholderText="BS"/>
+                                        <TextBox Grid.Column="1" Text="{Binding NivCenterFs, Mode=TwoWay}" PlaceholderText="FS"/>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                                        <TextBox Text="{Binding NivCenterDistA, Mode=TwoWay}" PlaceholderText="d_A (opcjonalnie)"/>
+                                        <TextBox Grid.Column="1" Text="{Binding NivCenterDistB, Mode=TwoWay}" PlaceholderText="d_B (opcjonalnie)"/>
+                                    </Grid>
+                                </StackPanel>
+
+                                <!-- Precyzyjna -->
+                                <StackPanel IsVisible="{Binding IsNivModePrecise}" Spacing="6">
+                                    <TextBox Text="{Binding NivPreciseDhFwd, Mode=TwoWay}" PlaceholderText="ΔH tam [m]"/>
+                                    <TextBox Text="{Binding NivPreciseDhBack, Mode=TwoWay}" PlaceholderText="ΔH powrót [m]"/>
+                                    <TextBox Text="{Binding NivPreciseDist, Mode=TwoWay}" PlaceholderText="L [m]"/>
+                                </StackPanel>
+
+                                <!-- Powierzchniowa -->
+                                <StackPanel IsVisible="{Binding IsNivModeSurface}" Spacing="6">
+                                    <TextBox Text="{Binding NivSurfaceStation, Mode=TwoWay}" PlaceholderText="Etykieta stanowiska"/>
+                                    <TextBox Text="{Binding NivSurfaceBs, Mode=TwoWay}" PlaceholderText="BS na punkt znany"/>
+                                    <ItemsControl ItemsSource="{Binding NivSurfaceSights}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid ColumnDefinitions="90,90,90,Auto" ColumnSpacing="4" Margin="0,0,0,4">
+                                                    <TextBox Text="{Binding Point, Mode=TwoWay}" PlaceholderText="Pikieta"/>
+                                                    <TextBox Grid.Column="1" Text="{Binding Foresight, Mode=TwoWay}" PlaceholderText="FS"/>
+                                                    <TextBox Grid.Column="2" Text="{Binding Distance, Mode=TwoWay}" PlaceholderText="d"/>
+                                                    <Button Grid.Column="3" Content="−" Width="32" Click="RemoveNivSurfaceSight_Click"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Button Content="Dodaj pikietę" Click="AddNivSurfaceSight_Click" HorizontalAlignment="Left"/>
+                                </StackPanel>
+
+                                <TextBlock Text="Wyniki" Foreground="White" FontWeight="Bold"/>
                                 <ItemsControl ItemsSource="{Binding LevelingResultLines}">
                                     <ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Foreground="#7EC8E3" FontSize="12"/></DataTemplate></ItemsControl.ItemTemplate>
                                 </ItemsControl>
+
+                                <TextBlock Text="Błędy grube (czerwone) / systematyczne (żółte)" Foreground="White" FontWeight="Bold"/>
+                                <ItemsControl ItemsSource="{Binding NivErrorFlags}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Margin="0,0,0,4" Padding="8,4" CornerRadius="4" BorderThickness="2"
+                                                    BorderBrush="{Binding Brush}">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding Color}" FontWeight="Bold" Width="80"
+                                                               Foreground="{Binding Brush}"/>
+                                                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap"
+                                                               Foreground="White" FontSize="11"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
                                 <TextBox Text="{Binding NivProtocol}" IsReadOnly="True" AcceptsReturn="True" Height="120" TextWrapping="Wrap"/>
                                 <TextBlock Text="{Binding NivStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
 
@@ -4033,6 +4126,22 @@
                                     <Button Content="Zapisz H" IsEnabled="{Binding CanSaveSiec}" Background="#27C93F" Foreground="Black" Click="SaveSiec_Click"/>
                                 </StackPanel>
                                 <TextBox PlaceholderText="m₀" Text="{Binding SiecSigma0}" IsReadOnly="True" Width="140" HorizontalAlignment="Left"/>
+                                <TextBlock Text="Błędy grube (czerwone) / systematyczne (żółte)" Foreground="White" FontWeight="Bold"/>
+                                <ItemsControl ItemsSource="{Binding SiecErrorFlags}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Margin="0,0,0,4" Padding="8,4" CornerRadius="4" BorderThickness="2"
+                                                    BorderBrush="{Binding Brush}">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding Color}" FontWeight="Bold" Width="80"
+                                                               Foreground="{Binding Brush}"/>
+                                                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap"
+                                                               Foreground="White" FontSize="11"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                                 <TextBox Text="{Binding SiecProtocol}" IsReadOnly="True" AcceptsReturn="True" Height="220" TextWrapping="Wrap" FontFamily="Consolas, monospace" FontSize="11"/>
                                 <TextBlock Text="{Binding SiecStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
 
@@ -4139,6 +4248,192 @@
                     </Grid>
                 </Border>
 
+                <Border x:Name="MetodyNiwelacjiWindow"
+                        Canvas.Left="48" Canvas.Top="20" Width="760" Height="700"
+                        MinWidth="440" MinHeight="360"
+                        IsVisible="{Binding IsMetodyNiwelacjiWindowVisible}"
+                        Background="#121212" BorderBrush="#333333" BorderThickness="1"
+                        CornerRadius="12" ClipToBounds="True">
+                    <Grid>
+                    <Grid RowDefinitions="38,*,Auto">
+                        <Grid Grid.Row="0" Background="#18181A" PointerPressed="MetodyNiwelacjiWindowTitleBar_PointerPressed">
+                            <TextBlock Text="{Binding MetodyNiwelacjiWindowTitle}" Foreground="White" FontWeight="Bold"
+                                       VerticalAlignment="Center" Margin="16,0"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Spacing="8">
+                                <Button Width="14" Height="14" Background="#FFBD2E" BorderThickness="0" CornerRadius="7"
+                                        Click="MinimizeMetodyNiwelacji_Click" ToolTip.Tip="Minimalizuj"/>
+                                <Button Width="14" Height="14" Background="#27C93F" BorderThickness="0" CornerRadius="7"
+                                        Click="MaximizeMetodyNiwelacji_Click" ToolTip.Tip="Maksymalizuj / przywróć"/>
+                                <Button Width="14" Height="14" Background="#FF5F56" BorderThickness="0" CornerRadius="7"
+                                        Click="CloseMetodyNiwelacji_Click" ToolTip.Tip="Zamknij"/>
+                            </StackPanel>
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="16,10" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Pozostałe metody niwelacji w programie: trygonometryczna, hydrostatyczna, barometryczna, GNSS→EVRF/KRON, laserowa, fotogrametryczna/DSM-DTM, wzajemna/przeszkoda/rzeka, różnicowa. Geometryczna i sieć — osobne okna na wstążce Osnowa."
+                                           Foreground="#C0C0A0" FontSize="11" TextWrapping="Wrap"/>
+                                <ComboBox ItemsSource="{Binding MetodyNiwModeOptions}"
+                                          SelectedItem="{Binding SelectedMetodyNiwMode, Mode=TwoWay}"/>
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Punkt A / znany" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding MnPointA, Mode=TwoWay}"/>
+                                        <TextBox Text="{Binding MnHa, Mode=TwoWay}" PlaceholderText="H_A / h (GNSS)"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="4">
+                                        <TextBlock Text="Punkt B / nowy" Foreground="LightGray"/>
+                                        <TextBox Text="{Binding MnPointB, Mode=TwoWay}"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <StackPanel IsVisible="{Binding IsMnTrig}" Spacing="6">
+                                    <TextBlock Text="Trygonometryczna (tachymetryczna)" Foreground="White" FontWeight="Bold"/>
+                                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+                                        <TextBox Text="{Binding MnTrigSx, Mode=TwoWay}" PlaceholderText="X st."/>
+                                        <TextBox Grid.Column="1" Text="{Binding MnTrigSy, Mode=TwoWay}" PlaceholderText="Y st."/>
+                                        <TextBox Grid.Column="2" Text="{Binding MnTrigS, Mode=TwoWay}" PlaceholderText="S skośna"/>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="6">
+                                        <TextBox Text="{Binding MnTrigZenith, Mode=TwoWay}" PlaceholderText="z"/>
+                                        <TextBox Grid.Column="1" Text="{Binding MnTrigAz, Mode=TwoWay}" PlaceholderText="Az"/>
+                                        <TextBox Grid.Column="2" Text="{Binding MnTrigI, Mode=TwoWay}" PlaceholderText="i"/>
+                                        <TextBox Grid.Column="3" Text="{Binding MnTrigT, Mode=TwoWay}" PlaceholderText="t"/>
+                                    </Grid>
+                                </StackPanel>
+
+                                <StackPanel IsVisible="{Binding IsMnHydro}" Spacing="6">
+                                    <TextBlock Text="Hydrostatyczna" Foreground="White" FontWeight="Bold"/>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                                        <TextBox Text="{Binding MnHydroRa, Mode=TwoWay}" PlaceholderText="Odczyt A"/>
+                                        <TextBox Grid.Column="1" Text="{Binding MnHydroRb, Mode=TwoWay}" PlaceholderText="Odczyt B"/>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                                        <TextBox Text="{Binding MnHydroDt, Mode=TwoWay}" PlaceholderText="ΔT [°C] (opc.)"/>
+                                        <TextBox Grid.Column="1" Text="{Binding MnHydroL, Mode=TwoWay}" PlaceholderText="L węża [m] (opc.)"/>
+                                    </Grid>
+                                </StackPanel>
+
+                                <StackPanel IsVisible="{Binding IsMnBaro}" Spacing="6">
+                                    <TextBlock Text="Barometryczna" Foreground="White" FontWeight="Bold"/>
+                                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+                                        <TextBox Text="{Binding MnBaroPa, Mode=TwoWay}" PlaceholderText="P_A [hPa]"/>
+                                        <TextBox Grid.Column="1" Text="{Binding MnBaroPb, Mode=TwoWay}" PlaceholderText="P_B [hPa]"/>
+                                        <TextBox Grid.Column="2" Text="{Binding MnBaroT, Mode=TwoWay}" PlaceholderText="t_śr [°C]"/>
+                                    </Grid>
+                                </StackPanel>
+
+                                <StackPanel IsVisible="{Binding IsMnGnss}" Spacing="6">
+                                    <TextBlock Text="Satelitarna / GNSS → EVRF/KRON" Foreground="White" FontWeight="Bold"/>
+                                    <ComboBox ItemsSource="{Binding MnGnssTargetOptions}" SelectedItem="{Binding MnGnssTarget, Mode=TwoWay}"/>
+                                    <TextBox Text="{Binding MnGnssHEll, Mode=TwoWay}" PlaceholderText="h elipsoidalna A"/>
+                                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+                                        <TextBox Text="{Binding MnGnssX, Mode=TwoWay}" PlaceholderText="X/N"/>
+                                        <TextBox Grid.Column="1" Text="{Binding MnGnssY, Mode=TwoWay}" PlaceholderText="Y/E"/>
+                                        <TextBox Grid.Column="2" Text="{Binding MnGnssEpsg, Mode=TwoWay}" PlaceholderText="EPSG"/>
+                                    </Grid>
+                                    <CheckBox Content="Różnicowa (dwa punkty GNSS)" IsChecked="{Binding MnGnssDifferential, Mode=TwoWay}" Foreground="LightGray"/>
+                                    <StackPanel IsVisible="{Binding MnGnssDifferential}" Spacing="4">
+                                        <TextBox Text="{Binding MnGnssHEllB, Mode=TwoWay}" PlaceholderText="h elipsoidalna B"/>
+                                        <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                                            <TextBox Text="{Binding MnGnssXb, Mode=TwoWay}" PlaceholderText="X_B"/>
+                                            <TextBox Grid.Column="1" Text="{Binding MnGnssYb, Mode=TwoWay}" PlaceholderText="Y_B"/>
+                                        </Grid>
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <StackPanel IsVisible="{Binding IsMnLaser}" Spacing="6">
+                                    <TextBlock Text="Laserowa / niwelator laserowy" Foreground="White" FontWeight="Bold"/>
+                                    <TextBox Text="{Binding MnLaserPlane, Mode=TwoWay}" PlaceholderText="H płaszczyzny lasera"/>
+                                    <TextBox Text="{Binding MnLaserReading, Mode=TwoWay}" PlaceholderText="Odczyt na łacie"/>
+                                    <CheckBox Content="Łata odwrócona" IsChecked="{Binding MnLaserInverted, Mode=TwoWay}" Foreground="LightGray"/>
+                                </StackPanel>
+
+                                <StackPanel IsVisible="{Binding IsMnFoto}" Spacing="6">
+                                    <TextBlock Text="Fotogrametryczna / DSM-DTM" Foreground="White" FontWeight="Bold"/>
+                                    <TextBox Text="{Binding MnFotoLabel, Mode=TwoWay}" PlaceholderText="Etykieta produktu (DTM/DSM)"/>
+                                    <Grid ColumnDefinitions="*,*,*" ColumnSpacing="6">
+                                        <TextBox Text="{Binding MnFotoOriginX, Mode=TwoWay}" PlaceholderText="Origin X"/>
+                                        <TextBox Grid.Column="1" Text="{Binding MnFotoOriginY, Mode=TwoWay}" PlaceholderText="Origin Y"/>
+                                        <TextBox Grid.Column="2" Text="{Binding MnFotoCell, Mode=TwoWay}" PlaceholderText="Cell"/>
+                                    </Grid>
+                                    <TextBox Text="{Binding MnFotoGridCsv, Mode=TwoWay}" AcceptsReturn="True" Height="80"
+                                             PlaceholderText="Siatka H CSV (wiersze); puste = demo 3×3"/>
+                                    <TextBlock Text="Punkty do próbki" Foreground="LightGray"/>
+                                    <ItemsControl ItemsSource="{Binding MnFotoPoints}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid ColumnDefinitions="70,90,90,Auto" ColumnSpacing="4" Margin="0,0,0,3">
+                                                    <TextBox Text="{Binding Point, Mode=TwoWay}" PlaceholderText="Nr"/>
+                                                    <TextBox Grid.Column="1" Text="{Binding X, Mode=TwoWay}" PlaceholderText="X"/>
+                                                    <TextBox Grid.Column="2" Text="{Binding Y, Mode=TwoWay}" PlaceholderText="Y"/>
+                                                    <Button Grid.Column="3" Content="−" Width="32" Click="RemoveMnFotoPoint_Click"/>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Button Content="Dodaj punkt DEM" Click="AddMnFotoPoint_Click" HorizontalAlignment="Left"/>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                                        <TextBox Text="{Binding MnFotoX, Mode=TwoWay}" PlaceholderText="lub pojedyncze X"/>
+                                        <TextBox Grid.Column="1" Text="{Binding MnFotoY, Mode=TwoWay}" PlaceholderText="Y"/>
+                                    </Grid>
+                                </StackPanel>
+
+                                <StackPanel IsVisible="{Binding IsMnReciprocal}" Spacing="6">
+                                    <TextBlock Text="Wzajemna / przez przeszkodę / przez rzekę" Foreground="White" FontWeight="Bold"/>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                                        <TextBox Text="{Binding MnRecIa, Mode=TwoWay}" PlaceholderText="i_A"/>
+                                        <TextBox Grid.Column="1" Text="{Binding MnRecIb, Mode=TwoWay}" PlaceholderText="i_B"/>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                                        <TextBox Text="{Binding MnRecAb, Mode=TwoWay}" PlaceholderText="Odczyt A→B"/>
+                                        <TextBox Grid.Column="1" Text="{Binding MnRecBa, Mode=TwoWay}" PlaceholderText="Odczyt B→A"/>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="6">
+                                        <TextBox Text="{Binding MnRecAb2, Mode=TwoWay}" PlaceholderText="Odczyt₂ A→B (opc.)"/>
+                                        <TextBox Grid.Column="1" Text="{Binding MnRecBa2, Mode=TwoWay}" PlaceholderText="Odczyt₂ B→A (opc.)"/>
+                                    </Grid>
+                                    <TextBox Text="{Binding MnRecDist, Mode=TwoWay}" PlaceholderText="L [m] (opc.)"/>
+                                </StackPanel>
+
+                                <StackPanel IsVisible="{Binding IsMnDiff}" Spacing="6">
+                                    <TextBlock Text="Niwelacja różnicowa" Foreground="White" FontWeight="Bold"/>
+                                    <TextBox Text="{Binding MnDiffHb, Mode=TwoWay}" PlaceholderText="H_B"/>
+                                </StackPanel>
+
+                                <ItemsControl ItemsSource="{Binding MnResultLines}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" Foreground="#7EC8E3" FontSize="12"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBox Text="{Binding MnProtocol}" IsReadOnly="True" AcceptsReturn="True" Height="140" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding MnStatus}" Foreground="#A0A0A0" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right"
+                                    Margin="16,8,16,14" Spacing="8">
+                            <Button Content="Zamknij" Click="CloseMetodyNiwelacji_Click"/>
+                            <Button Content="Oblicz" Background="#3D7EA6" Foreground="White" Click="RunMetodyNiwelacji_Click"/>
+                            <Button Content="Zapisz H" Background="#27C93F" Foreground="Black"
+                                    IsEnabled="{Binding CanSaveMn}" Click="SaveMetodyNiwelacji_Click"/>
+                        </StackPanel>
+                    </Grid>
+                    <Border Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomSide" Tag="Bottom"
+                            IsVisible="{Binding IsMetodyNiwelacjiResizeGripVisible}"
+                            PointerPressed="MetodyNiwelacjiResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomLeftCorner" Tag="BottomLeft"
+                            IsVisible="{Binding IsMetodyNiwelacjiResizeGripVisible}"
+                            PointerPressed="MetodyNiwelacjiResize_PointerPressed"/>
+                    <Border Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Background="Transparent" Cursor="BottomRightCorner" Tag="BottomRight"
+                            IsVisible="{Binding IsMetodyNiwelacjiResizeGripVisible}"
+                            PointerPressed="MetodyNiwelacjiResize_PointerPressed"/>
+                    </Grid>
+                </Border>
+
                 <StackPanel Orientation="Horizontal" Canvas.Left="12" Canvas.Bottom="12" Spacing="8">
                     <Button IsVisible="{Binding IsPointListTaskbarVisible}" Content="Lista punktów" Click="RestorePointList_Click"/>
                     <Button IsVisible="{Binding IsAddPointTaskbarVisible}" Content="Dodaj punkt" Click="RestoreAddPoint_Click"/>
@@ -4176,6 +4471,7 @@
                     <Button IsVisible="{Binding IsDzialkiTaskbarVisible}" Content="{Binding DzialkiWindowTitle}" Click="RestoreDzialki_Click"/>
                     <Button IsVisible="{Binding IsSiecNiwelacyjnaTaskbarVisible}" Content="{Binding SiecNiwelacyjnaWindowTitle}" Click="RestoreSiecNiwelacyjna_Click"/>
                     <Button IsVisible="{Binding IsKalkulatorGeoTaskbarVisible}" Content="{Binding KalkulatorGeoWindowTitle}" Click="RestoreKalkulatorGeo_Click"/>
+                    <Button IsVisible="{Binding IsMetodyNiwelacjiTaskbarVisible}" Content="{Binding MetodyNiwelacjiWindowTitle}" Click="RestoreMetodyNiwelacji_Click"/>
                 </StackPanel>
             </Canvas>
 

@@ -838,7 +838,8 @@ public partial class ObliczeniaViewModel
             SiecObservations.Add(new LevelingNetworkObsRow());
         }
         OnPropertyChanged(nameof(CalcPointChoices));
-        SiecStatus = LocalizationService.Translate("Podaj punkty stałe H oraz obserwacje ΔH (sieć, nie tylko ciąg).");
+        SiecStatus = LocalizationService.Translate(
+            "Sieć niwelacyjna MNW: punkty stałe H + ΔH. Po wyrównaniu: błędy grube (czerwone) i systematyczne (żółte) na residuach/m₀.");
         CanSaveSiec = false;
     }
 
@@ -882,9 +883,8 @@ public partial class ObliczeniaViewModel
                 obs.Add(new LevelingNetworkAdjuster.Observation(r.From.Trim(), r.To.Trim(), dh, Math.Max(dist, 0.1), sig));
             }
             _lastSiec = LevelingNetworkAdjuster.Adjust(fixedPts, obs);
-            SiecProtocol = _lastSiec.Value.Protocol;
             SiecSigma0 = Fmt(_lastSiec.Value.Sigma0);
-            SiecStatus = _lastSiec.Value.Summary;
+            ApplySiecErrorDiagnostics(_lastSiec.Value);
             CanSaveSiec = true;
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or FormatException)
@@ -892,6 +892,7 @@ public partial class ObliczeniaViewModel
             _lastSiec = null;
             CanSaveSiec = false;
             SiecProtocol = SiecSigma0 = "";
+            SiecErrorFlags.Clear();
             SiecStatus = ex.Message;
         }
     }
