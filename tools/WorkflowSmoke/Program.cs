@@ -168,11 +168,16 @@ using (var watcher = new WorkflowFolderWatcher())
     // WaitSettledAsync should return quickly for already-stable stubs
     watcher.ClearPending();
     WorkflowFolderWatcher.EnqueueExisting(watcher, watchDir);
+    string dry = watcher.DryRunScheduleNote(2);
+    Log(dry);
+    if (dry.IndexOf("READY", StringComparison.OrdinalIgnoreCase) < 0 &&
+        dry.IndexOf("WAITING", StringComparison.OrdinalIgnoreCase) < 0)
+        throw new Exception("DryRunScheduleNote missing status");
     var waited = await watcher.WaitSettledAsync(2, TimeSpan.FromSeconds(2));
     Log($"Watcher WaitSettledAsync: {waited.Count}");
     if (waited.Count < 2)
         throw new Exception("WaitSettledAsync undershot");
 }
-Log("Watcher OPTIONAL smoke OK (debounce+settle+wait)");
+Log("Watcher OPTIONAL smoke OK (debounce+settle+wait+dry-run)");
 
 Log("Workflow smoke PASSED");

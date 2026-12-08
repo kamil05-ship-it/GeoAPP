@@ -409,7 +409,9 @@ if (dense.ReportText.IndexOf("Seed Z:", StringComparison.OrdinalIgnoreCase) < 0 
     (dense.ReportText.IndexOf("plane", StringComparison.OrdinalIgnoreCase) < 0 &&
      dense.ReportText.IndexOf("IDW", StringComparison.OrdinalIgnoreCase) < 0))
     throw new Exception("Dense report missing plane/IDW seed polish.");
-Log("Dense seed polish present in report");
+if (dense.ReportText.IndexOf("Photo-consistency Z:", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("Dense report missing photo-consistency Z line.");
+Log("Dense seed + photo-consistency polish present in report");
 
 string outDir = Path.Combine(dir, "products");
 var exported = await DroneProductExporter.ExportDenseAsync(dense, outDir);
@@ -425,6 +427,9 @@ var qa = DroneQaService.Build(alignGcp.Cameras, photosDemo, gcps, bundle, dense.
 Log($"QA: success={qa.Success} footprints={qa.FootprintCount} GSD={qa.MeanGsdCm:F2} cm coverage={qa.CoverageRatio:P0}");
 if (!qa.Success || qa.FootprintCount < 2)
     throw new Exception("QA failed.");
+if (qa.ReportText.IndexOf("GSD robust:", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("QA report missing GSD robust (median/MAD/P90).");
+Log("QA GSD robust stats present");
 await DroneQaService.ExportProtocolAsync(qa, outDir);
 if (!File.Exists(Path.Combine(outDir, "qa-protocol.txt")))
     throw new Exception("qa-protocol.txt missing");

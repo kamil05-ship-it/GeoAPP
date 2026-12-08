@@ -91,6 +91,7 @@ public static class DroneDenseReconstruction
         var dense = new PointCloudBuffer { Name = "drone-dense" };
         dense.EnsureCapacity(cols * rows);
         int denseCount = 0;
+        int photoConsNudged = 0, photoConsTried = 0;
 
         for (int r = 0; r < rows; r++)
         {
@@ -105,7 +106,19 @@ public static class DroneDenseReconstruction
                 double y = minY + r * cell;
                 double z = seed.Values[r, c];
 
-                // Multi-view consistency + confidence (tier MinViews / ConfidenceFloor)
+                // Multi-view photo-consistency Z nudge (±½ cell) when ≥2 bitmaps see the cell
+                if (bitmaps.Count >= 2)
+                {
+                    photoConsTried++;
+                    if (TryPhotoConsistencyZ(aligned, photoById, bitmaps, x, y, z, cell * 0.5, out double zBest)
+                        && Math.Abs(zBest - z) > 1e-6)
+                    {
+                        z = zBest;
+                        photoConsNudged++;
+                    }
+                }
+
+                // Multi-view visibility + confidence (tier MinViews / ConfidenceFloor)
                 byte pr = 180, pg = 180, pb = 190;
                 int views = 0;
                 double bestScore = double.NegativeInfinity;
@@ -130,7 +143,6 @@ public static class DroneDenseReconstruction
                     }
                     else
                     {
-                        // Synthetic color from nearest sparse
                         NearestSparseRgb(sparse, x, y, out pr, out pg, out pb);
                     }
                 }
@@ -190,6 +202,9 @@ public static class DroneDenseReconstruction
         report.AppendLine($"Jakość: {settings.Label} · minViews={settings.MinViews} · conf≥{settings.ConfidenceFloor:F2}");
         report.AppendLine($"Komórka: {cell:F3} m · siatka {cols}×{rows} (max {settings.MaxGridSide})");
         report.AppendLine($"Seed Z: {seed.Source}");
+        report.AppendLine(
+            $"Photo-consistency Z: tried={photoConsTried} nudged={photoConsNudged}" +
+            (bitmaps.Count < 2 ? " (brak ≥2 bitmap — skip)" : ""));
         report.AppendLine($"Dense: {denseCount:N0} pkt · grunt (ASPRS 2): {groundN:N0} ({cls.GroundFraction:P0})");
         report.AppendLine($"DSM: H {dsm.MinH:F2}…{dsm.MaxH:F2} m · DTM: H {dtm.MinH:F2}…{dtm.MaxH:F2} m");
         report.AppendLine($"Orto: {ortho.Width}×{ortho.Height} px · GSD≈{ortho.PixelSizeX:F3} m · {ortho.Source}");
@@ -613,6 +628,50 @@ public static class DroneDenseReconstruction
             Rgba = rgba,
             Source = source
         };
+    }
+
+    /// <summary>
+    /// Pick Z among {z−δ, z, z+δ} that minimizes grayscale variance across ≥2 camera samples.
+    /// </summary>
+    private static bool TryPhotoConsistencyZ(
+        IReadOnlyList<DroneCameraPose> cameras,
+        Dictionary<string, DronePhoto> photoById,
+        IReadOnlyDictionary<string, SKBitmap> bitmaps,
+        double x, double y, double z0, double deltaZ,
+        out double zBest)
+    {
+        zBest = z0;
+        double bestVar = double.PositiveInfinity;
+        bool any = false;
+        foreach (double z in new[] { z0 - deltaZ, z0, z0 + deltaZ })
+        {
+            var grays = new List<double>(4);
+            foreach (var cam in cameras)
+            {
+                if (!photoById.TryGetValue(cam.PhotoId, out var photo)) continue;
+                if (!bitmaps.TryGetValue(cam.PhotoId, out var bmp)) continue;
+                if (!DroneGcpBundle.ProjectToImage(cam, photo, x, y, z, out double u, out double v))
+                    continue;
+                if (u < 0 || v < 0 || u >= photo.WidthPx || v >= photo.HeightPx) continue;
+                int iu = Math.Clamp((int)(u * bmp.Width / Math.Max(1, photo.WidthPx)), 0, bmp.Width - 1);
+                int iv = Math.Clamp((int)(v * bmp.Height / Math.Max(1, photo.HeightPx)), 0, bmp.Height - 1);
+                var col = bmp.GetPixel(iu, iv);
+                grays.Add(0.299 * col.Red + 0.587 * col.Green + 0.114 * col.Blue);
+                if (grays.Count >= 4) break;
+            }
+            if (grays.Count < 2) continue;
+            double mean = grays.Average();
+            double var = 0;
+            foreach (double g in grays) var += (g - mean) * (g - mean);
+            var /= grays.Count;
+            if (var < bestVar)
+            {
+                bestVar = var;
+                zBest = z;
+                any = true;
+            }
+        }
+        return any;
     }
 
     private static void NearestSparseRgb(

@@ -86,6 +86,12 @@ public static class DroneQaService
         report.AppendLine($"Kamery: {aligned.Count} · footprinty: {footprints.Count}");
         report.AppendLine($"Pokrycie (komórki ≥1): {covRatio:P1}");
         report.AppendLine($"GSD średni: {meanGsd:F2} cm · overlap median (views): {medOverlap:F1} %");
+        var gsdStats = ComputeGsdRobustStats(footprints);
+        report.AppendLine(
+            $"GSD robust: median={gsdStats.Median:F2} cm · MAD={gsdStats.Mad:F2} cm · " +
+            $"P90={gsdStats.P90:F2} cm · spread={gsdStats.SpreadRatio:P0}");
+        if (gsdStats.SpreadRatio > 0.35)
+            report.AppendLine("⚠ GSD silnie zmienny (MAD/median > 35%) — sprawdź wysokości / pitch.");
         var (frontOv, sideOv) = EstimateSequentialOverlapPct(aligned, footprints);
         report.AppendLine($"Overlap trajektorii (kolejne kamery): front≈{frontOv:F0}% · side≈{sideOv:F0}%");
         report.AppendLine($"GCP CTRL RMSE: {ctrlRmse:F4} m · CHECK RMSE: {checkRmse:F4} m");
@@ -336,6 +342,20 @@ public static class DroneQaService
         var gsd = ToGrid(minX, minY, cellSize, cols, rows, gsdSum, has, "gsd-cm");
         var overlap = ToGrid(minX, minY, cellSize, cols, rows, cov, has, "overlap-views");
         return (coverage, gsd, overlap, meanGsd, medOverlap, covRatio);
+    }
+
+    private static (double Median, double Mad, double P90, double SpreadRatio) ComputeGsdRobustStats(
+        IReadOnlyList<DronePhotoFootprint> footprints)
+    {
+        var vals = footprints.Where(f => f.GsdCm > 0 && double.IsFinite(f.GsdCm))
+            .Select(f => f.GsdCm).OrderBy(v => v).ToList();
+        if (vals.Count == 0) return (0, 0, 0, 0);
+        double median = vals[vals.Count / 2];
+        var absDev = vals.Select(v => Math.Abs(v - median)).OrderBy(v => v).ToList();
+        double mad = absDev[absDev.Count / 2];
+        double p90 = vals[(int)Math.Clamp(Math.Ceiling(0.9 * (vals.Count - 1)), 0, vals.Count - 1)];
+        double spread = median > 1e-9 ? mad / median : 0;
+        return (median, mad, p90, spread);
     }
 
     /// <summary>

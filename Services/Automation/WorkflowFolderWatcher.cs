@@ -123,6 +123,21 @@ public sealed class WorkflowFolderWatcher : IDisposable
     /// Gdy settled ≥ minFiles, zbuduj opcjonalny szablon Drony z parametrem photosDir.
     /// Nie uruchamia runnera — caller decyduje (OPTIONAL automation).
     /// </summary>
+    /// <summary>Dry-run: ile plików już settled / ile w kolejce — bez dequeue (OPTIONAL).</summary>
+    public string DryRunScheduleNote(int minFiles = 2)
+    {
+        var snapshot = _pending.ToArray();
+        int settled = 0;
+        foreach (string p in snapshot)
+        {
+            if (!string.IsNullOrWhiteSpace(p) && File.Exists(p) && IsFileSettled(p, Settle))
+                settled++;
+        }
+        string ready = settled >= minFiles ? "READY" : "WAITING";
+        return $"Watcher dry-run: {ready} · settled={settled}/{snapshot.Length} · min={minFiles} · " +
+               $"debounce={Debounce.TotalMilliseconds:F0}ms · settle={Settle.TotalMilliseconds:F0}ms · {WatchPath}";
+    }
+
     public WorkflowTemplate? TryBuildDroneTemplate(int minFiles = 2)
     {
         var files = DequeueSettled(500);
