@@ -877,34 +877,55 @@ public static class ElementAutoDetector
             source = source.Where(p => p.Z >= zLo - 0.05 && p.Z <= zLo + 0.45).ToList();
         }
 
-        var cells = SpatialCells(source, 4.0).Where(c => c.Count >= (usedRailClass ? 12 : 22)).Take(20);
+        int minPts = usedRailClass ? 12 : 22;
+        // Large cells keep long rail runs intact (4 m tiles split a 40 m synth rail).
+        var cells = SpatialCells(source, 12.0)
+            .Where(c => c.Count >= minPts)
+            .Select(c =>
+            {
+                var lin = LinearityXy(c);
+                double score = lin.Linearity * 2.0 + Math.Min(1.5, lin.LengthM / 20.0) - Math.Min(1.0, lin.WidthM);
+                return (c, lin, score);
+            })
+            .OrderByDescending(t => t.score)
+            .Take(24)
+            .ToList();
         int n = 0;
-        foreach (var c in cells)
+        foreach (var (c, lin0, _) in cells)
         {
-            var lin = LinearityXy(c);
+            var lin = lin0;
             if (lin.LengthM < 2.0 || lin.LengthM > 80) continue;
             if (lin.Linearity < (usedRailClass ? 0.58 : 0.68)) continue;
             if (lin.WidthM > (usedRailClass ? 0.55 : 0.35)) continue;
             double dz = c.Max(p => p.Z) - c.Min(p => p.Z);
             if (dz > 0.55) continue;
 
+            string span = lin.LengthM switch
+            {
+                < 8 => "segment",
+                < 25 => "run",
+                _ => "long-run"
+            };
+
             n++;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
             list.Add(new ObjectLibDetection
             {
                 Category = ObjectLibCategory.Rail,
-                Label = $"Rail #{n}",
+                Label = $"Rail #{n} ({span})",
                 Contour = [lin.A, lin.B],
                 ZMin = c.Min(p => p.Z),
                 ZMax = c.Max(p => p.Z),
                 Confidence = Math.Clamp(
-                    0.4 + lin.Linearity * 0.35 + (usedRailClass ? 0.12 : 0) + Math.Min(0.1, lin.LengthM / 40.0),
-                    0.4, 0.93),
-                Method = $"rail-v3 L={lin.LengthM:F1}m lin={lin.Linearity:F2}",
+                    0.42 + lin.Linearity * 0.35 + (usedRailClass ? 0.12 : 0) + Math.Min(0.1, lin.LengthM / 40.0),
+                    0.4, 0.94),
+                Method = $"rail-v3.1 {span} L={lin.LengthM.ToString("F1", inv)}m",
                 Attributes =
                 {
-                    ["lengthM"] = lin.LengthM.ToString("F2"),
-                    ["widthM"] = lin.WidthM.ToString("F2"),
-                    ["linearity"] = lin.Linearity.ToString("F3"),
+                    ["lengthM"] = lin.LengthM.ToString("F2", inv),
+                    ["widthM"] = lin.WidthM.ToString("F2", inv),
+                    ["linearity"] = lin.Linearity.ToString("F3", inv),
+                    ["span"] = span,
                     ["classPref"] = usedRailClass ? "Rail" : "near-ground"
                 }
             });
@@ -912,7 +933,7 @@ public static class ElementAutoDetector
         }
 
         if (list.Count >= 2)
-            list = MergeClose(list, distMeters: 1.8);
+            list = MergeClose(list, distMeters: 3.5);
 
         if (list.Count == 0)
         {

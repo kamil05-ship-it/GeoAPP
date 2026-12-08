@@ -17,6 +17,7 @@ Nowości w wersji 0.8.5:
 • Roof-v3.1 pitchPct + kind (low/medium/steep) + tilt assert ~25°
 • Terrain-v3.1 flatness (flat/gentle/sloped) + area assert
 • Horiz-plane-v3.1 floor/ceiling size band + DetectImproveSmoke ceil assert
+• Rail-v3.1 span band + większe komórki (nie split 40 m run)
 • Wersja 0.8.5 (serial: 0.8.3=scan #163, 0.8.4=drone photo)
 
 Nowości w wersji 0.8.4:

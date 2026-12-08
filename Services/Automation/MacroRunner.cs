@@ -492,6 +492,13 @@ public sealed class MacroRunner
             return Fail(MacroActionIds.DetectImproveSmoke, "Curb dzM missing/out of range on synth curb.");
         if (rails.Items.Count == 0 || rails.Items.All(r => r.Method == "demo"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Rail detect empty on synth rails.");
+        if (!rails.Items.Any(r =>
+                r.Attributes.GetValueOrDefault("span") is "segment" or "run" or "long-run"
+                && r.Attributes.TryGetValue("lengthM", out var rl)
+                && double.TryParse(rl, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var railLen)
+                && railLen >= 8.0))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Rail span/length missing on synth rails.");
         if (terrain.Items.Count == 0 || terrain.Items.All(r => r.Method == "demo"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Terrain detect empty on synth ground.");
         if (!terrain.Items.Any(t =>
