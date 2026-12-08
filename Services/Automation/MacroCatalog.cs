@@ -73,7 +73,7 @@ public static class MacroCatalog
             MacroDefinition.From(
                 "Modelowanie: Ściany + otwory",
                 MacroModule.Modelowanie,
-                "Detect Wall + Opening (wall-gap) + merge ≤2 m.",
+                "Wall-v3.1 strips + Opening wall-gap-v3.1 (door/window) + merge ≤2 m.",
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Wall))),
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Opening))),
                 (MacroActionIds.ObjectLibMergeClose, Dict("meters", "2.0"))),
