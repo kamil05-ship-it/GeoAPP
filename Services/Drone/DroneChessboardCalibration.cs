@@ -202,59 +202,84 @@ public static class DroneChessboardCalibration
         if (top.Count < need / 2)
             top = light;
 
-        // Try θ≈0 and a few small rotations; keep best match (v3 robustness)
-        double[] thetas = [0, -8 * Math.PI / 180, 8 * Math.PI / 180, -4 * Math.PI / 180, 4 * Math.PI / 180];
+        // Try θ≈0 and denser small rotations; keep best match (v3.1 robustness)
+        double[] thetas =
+        [
+            0,
+            -2 * Math.PI / 180, 2 * Math.PI / 180,
+            -4 * Math.PI / 180, 4 * Math.PI / 180,
+            -6 * Math.PI / 180, 6 * Math.PI / 180,
+            -8 * Math.PI / 180, 8 * Math.PI / 180,
+            -12 * Math.PI / 180, 12 * Math.PI / 180
+        ];
+        // Also try slight pitch scale tweaks (±3%) when θ≈0 under-matches
+        double[] pitchScales = [1.0, 0.97, 1.03];
         int bestMatched = -1;
         double bestTheta = 0;
+        double bestPitch = pitch;
         List<(double U, double V)> bestAccepted = [];
 
         double cx = top.Take(Math.Min(need, top.Count)).Average(p => p.X);
         double cy = top.Take(Math.Min(need, top.Count)).Average(p => p.Y);
 
+        bool perfect = false;
         foreach (double theta in thetas)
         {
-            double cth = Math.Cos(theta), sth = Math.Sin(theta);
-            double ox = cx - ((innerCornersX - 1) * pitch * 0.5) * cth + ((innerCornersY - 1) * pitch * 0.5) * sth;
-            double oy = cy - ((innerCornersX - 1) * pitch * 0.5) * sth - ((innerCornersY - 1) * pitch * 0.5) * cth;
-            var accepted = new List<(double U, double V)>(need);
-            var used = new bool[top.Count];
-            int matched = 0;
-
-            for (int iy = 0; iy < innerCornersY; iy++)
-            for (int ix = 0; ix < innerCornersX; ix++)
+            if (perfect) break;
+            foreach (double pScale in pitchScales)
             {
-                double tx = ox + ix * pitch * cth - iy * pitch * sth;
-                double ty = oy + ix * pitch * sth + iy * pitch * cth;
-                int bestIdx = -1;
-                double bestD = pitch * 0.45;
-                for (int i = 0; i < top.Count; i++)
+                if (Math.Abs(theta) > 1e-9 && Math.Abs(pScale - 1.0) > 1e-9)
+                    continue; // scale search only at θ≈0
+                double usePitch = pitch * pScale;
+                double cth = Math.Cos(theta), sth = Math.Sin(theta);
+                double ox = cx - ((innerCornersX - 1) * usePitch * 0.5) * cth + ((innerCornersY - 1) * usePitch * 0.5) * sth;
+                double oy = cy - ((innerCornersX - 1) * usePitch * 0.5) * sth - ((innerCornersY - 1) * usePitch * 0.5) * cth;
+                var accepted = new List<(double U, double V)>(need);
+                var used = new bool[top.Count];
+                int matched = 0;
+
+                for (int iy = 0; iy < innerCornersY; iy++)
+                for (int ix = 0; ix < innerCornersX; ix++)
                 {
-                    if (used[i]) continue;
-                    double dx = top[i].X - tx;
-                    double dy = top[i].Y - ty;
-                    double d = Math.Sqrt(dx * dx + dy * dy);
-                    if (d < bestD) { bestD = d; bestIdx = i; }
+                    double tx = ox + ix * usePitch * cth - iy * usePitch * sth;
+                    double ty = oy + ix * usePitch * sth + iy * usePitch * cth;
+                    int bestIdx = -1;
+                    double bestD = usePitch * 0.45;
+                    for (int i = 0; i < top.Count; i++)
+                    {
+                        if (used[i]) continue;
+                        double dx = top[i].X - tx;
+                        double dy = top[i].Y - ty;
+                        double d = Math.Sqrt(dx * dx + dy * dy);
+                        if (d < bestD) { bestD = d; bestIdx = i; }
+                    }
+                    if (bestIdx < 0)
+                    {
+                        accepted.Add((tx, ty));
+                    }
+                    else
+                    {
+                        used[bestIdx] = true;
+                        matched++;
+                        accepted.Add((top[bestIdx].X, top[bestIdx].Y));
+                    }
                 }
-                if (bestIdx < 0)
+
+                if (matched > bestMatched)
                 {
-                    accepted.Add((tx, ty));
+                    bestMatched = matched;
+                    bestTheta = theta;
+                    bestPitch = usePitch;
+                    bestAccepted = accepted;
                 }
-                else
+                if (matched >= need)
                 {
-                    used[bestIdx] = true;
-                    matched++;
-                    accepted.Add((top[bestIdx].X, top[bestIdx].Y));
+                    perfect = true;
+                    break;
                 }
             }
-
-            if (matched > bestMatched)
-            {
-                bestMatched = matched;
-                bestTheta = theta;
-                bestAccepted = accepted;
-            }
-            if (matched >= need) break;
         }
+        pitch = bestPitch;
 
         double score = bestMatched / (double)need;
         bool ok = bestMatched >= need * 0.85;
@@ -262,8 +287,8 @@ public static class DroneChessboardCalibration
         {
             Success = ok,
             Summary = ok
-                ? $"Szachownica auto v3: {bestMatched}/{need} · pitch≈{pitch.ToString("F1", Inv)} px · θ≈{(bestTheta * 180 / Math.PI).ToString("F1", Inv)}°"
-                : $"Słaba detekcja v3: {bestMatched}/{need} (pitch≈{pitch.ToString("F1", Inv)} px)",
+                ? $"Szachownica auto v3.1: {bestMatched}/{need} · pitch≈{pitch.ToString("F1", Inv)} px · θ≈{(bestTheta * 180 / Math.PI).ToString("F1", Inv)}°"
+                : $"Słaba detekcja v3.1: {bestMatched}/{need} (pitch≈{pitch.ToString("F1", Inv)} px)",
             InnerCornersX = innerCornersX,
             InnerCornersY = innerCornersY,
             SquareSizeM = squareSizeM,

@@ -810,7 +810,7 @@ public static class ElementAutoDetector
                 ZMin = Math.Min(a.ZMin, mate.ZMin),
                 ZMax = Math.Max(a.ZMax, mate.ZMax),
                 Confidence = Math.Clamp((a.Conf + mate.Conf) * 0.5 + (1.0 - bestGaugeErr / TrackGaugeToleranceM) * 0.1, 0.45, 0.96),
-                Method = railPts.Count >= 30 ? "ASPRS rail + gauge pair" : "linear pair gauge-v2",
+                Method = railPts.Count >= 30 ? "gauge-v3 ASPRS rail pair" : "gauge-v3 linear pair",
                 Attributes =
                 {
                     ["gaugeM"] = gauge.ToString("F3"),

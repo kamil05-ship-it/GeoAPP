@@ -136,6 +136,11 @@ if (!det.Success)
 }
 if (!det.Success)
     throw new Exception("Chessboard v3 failed on synthetic board");
+using var boardHard = DroneChessboardCalibration.CreateSyntheticBoard(640, 480, 9, 6, 40, noise: 12);
+var detHard = DroneChessboardCalibration.DetectFromBitmap(boardHard, 9, 6, 0.05);
+Log($"Chessboard heavy-noise: {detHard.Summary} score={detHard.DetectionScore:F2}");
+if (!detHard.Success || detHard.DetectionScore < 0.75)
+    throw new Exception($"Chessboard v3.1 weak under noise=12: {detHard.Summary}");
 
 var many = ElementAutoDetector.DetectMany(
     [ObjectLibCategory.Wall, ObjectLibCategory.Opening, ObjectLibCategory.Pipe],
