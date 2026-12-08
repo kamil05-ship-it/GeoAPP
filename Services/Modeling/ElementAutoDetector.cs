@@ -551,27 +551,35 @@ public static class ElementAutoDetector
                 double area = PolygonArea(hull);
                 if (area < 8.0) continue;
 
+                string flatness = tiltFromHoriz switch
+                {
+                    <= 3.0 => "flat",
+                    <= 8.0 => "gentle",
+                    _ => "sloped"
+                };
                 n++;
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
                 list.Add(new ObjectLibDetection
                 {
                     Category = ObjectLibCategory.Terrain,
-                    Label = $"Terrain #{n}",
+                    Label = $"Terrain #{n} ({flatness})",
                     Contour = hull,
                     ZMin = c.Min(p => p.Z),
                     ZMax = c.Max(p => p.Z),
                     Confidence = Math.Clamp(
-                        0.45
+                        0.46
                         + (usedGroundClass ? 0.15 : 0)
                         + (1.0 - Math.Min(1.0, fit.ResidualRms / 0.28)) * 0.25
                         + Math.Min(0.12, area / 400.0),
-                        0.4, 0.92),
-                    Method = $"terrain-v3 tilt={tiltFromHoriz:F1}° rms={fit.ResidualRms:F3}",
+                        0.4, 0.94),
+                    Method = $"terrain-v3.1 {flatness} tilt={tiltFromHoriz.ToString("F1", inv)}°",
                     Attributes =
                     {
-                        ["tiltDeg"] = tiltFromHoriz.ToString("F1"),
-                        ["residualRms"] = fit.ResidualRms.ToString("F3"),
-                        ["areaM2"] = area.ToString("F1"),
-                        ["pointCount"] = c.Count.ToString(),
+                        ["tiltDeg"] = tiltFromHoriz.ToString("F1", inv),
+                        ["residualRms"] = fit.ResidualRms.ToString("F3", inv),
+                        ["areaM2"] = area.ToString("F1", inv),
+                        ["pointCount"] = c.Count.ToString(inv),
+                        ["flatness"] = flatness,
                         ["classPref"] = usedGroundClass ? "Ground" : "mixed-low"
                     }
                 });

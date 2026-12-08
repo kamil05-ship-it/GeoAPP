@@ -480,6 +480,13 @@ public sealed class MacroRunner
             return Fail(MacroActionIds.DetectImproveSmoke, "Rail detect empty on synth rails.");
         if (terrain.Items.Count == 0 || terrain.Items.All(r => r.Method == "demo"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Terrain detect empty on synth ground.");
+        if (!terrain.Items.Any(t =>
+                t.Attributes.GetValueOrDefault("flatness") is "flat" or "gentle"
+                && t.Attributes.TryGetValue("areaM2", out var ta)
+                && double.TryParse(ta, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var tArea)
+                && tArea >= 8.0))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Terrain flatness/area missing on synth ground.");
         if (mass.Items.Count == 0 || mass.Items.All(r => r.Method == "demo"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Mass detect empty on synth building.");
         if (!mass.Items.Any(m =>
