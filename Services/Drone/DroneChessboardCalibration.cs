@@ -465,8 +465,8 @@ public static class DroneChessboardCalibration
             cx = 0.7 * cx + 0.3 * mu;
             cy = 0.7 * cy + 0.3 * mv;
 
-            // Reprojection residual vs ideal grid fitted by similarity
-            FitSimilarity(view, out double s, out double tx, out double ty);
+            // Reprojection residual vs ideal grid fitted by similarity (scale+rot+trans)
+            FitSimilarity(view, out double s, out double cth, out double sth, out double tx, out double ty);
             for (int iy = 0; iy < ny; iy++)
             for (int ix = 0; ix < nx; ix++)
             {
@@ -474,8 +474,8 @@ public static class DroneChessboardCalibration
                 if (idx >= view.CornersPx.Count) continue;
                 double ox = ix * sq;
                 double oy = iy * sq;
-                double pu = s * ox + tx;
-                double pv = s * oy + ty;
+                double pu = s * (cth * ox - sth * oy) + tx;
+                double pv = s * (sth * ox + cth * oy) + ty;
                 double du = view.CornersPx[idx].U - pu;
                 double dv = view.CornersPx[idx].V - pv;
                 residuals.Add(Math.Sqrt(du * du + dv * dv));
@@ -543,20 +543,55 @@ public static class DroneChessboardCalibration
         };
     }
 
-    static void FitSimilarity(DroneChessboardDetectionResult view, out double s, out double tx, out double ty)
+    /// <summary>2D similarity (Umeyama-lite): object grid → image corners.</summary>
+    static void FitSimilarity(
+        DroneChessboardDetectionResult view,
+        out double s, out double cth, out double sth, out double tx, out double ty)
     {
         int nx = view.InnerCornersX;
         int ny = view.InnerCornersY;
         double sq = view.SquareSizeM > 0 ? view.SquareSizeM : 0.05;
-        // Use first and last corner of first row for scale/translation
-        var p0 = view.CornersPx[0];
-        var p1 = view.CornersPx[Math.Min(nx - 1, view.CornersPx.Count - 1)];
-        double objLen = (nx - 1) * sq;
-        double imgLen = Math.Sqrt(Math.Pow(p1.U - p0.U, 2) + Math.Pow(p1.V - p0.V, 2));
-        s = objLen > 1e-9 ? imgLen / objLen : 1;
-        tx = p0.U;
-        ty = p0.V;
-        _ = ny;
+        int n = Math.Min(view.CornersPx.Count, nx * ny);
+        if (n < 2)
+        {
+            s = 1; cth = 1; sth = 0; tx = 0; ty = 0;
+            return;
+        }
+
+        double mx = 0, my = 0, mu = 0, mv = 0;
+        for (int i = 0; i < n; i++)
+        {
+            int ix = i % nx, iy = i / nx;
+            mx += ix * sq; my += iy * sq;
+            mu += view.CornersPx[i].U; mv += view.CornersPx[i].V;
+        }
+        mx /= n; my /= n; mu /= n; mv /= n;
+
+        double sxx = 0, sxy = 0, syx = 0, syy = 0, varObj = 0;
+        for (int i = 0; i < n; i++)
+        {
+            int ix = i % nx, iy = i / nx;
+            double ox = ix * sq - mx, oy = iy * sq - my;
+            double iu = view.CornersPx[i].U - mu, iv = view.CornersPx[i].V - mv;
+            sxx += ox * iu; sxy += ox * iv;
+            syx += oy * iu; syy += oy * iv;
+            varObj += ox * ox + oy * oy;
+        }
+
+        // R from covariance (2D): prefer rotation that maps obj→img
+        double a = sxx + syy;
+        double b = sxy - syx;
+        double norm = Math.Sqrt(a * a + b * b);
+        if (norm < 1e-12 || varObj < 1e-12)
+        {
+            s = 1; cth = 1; sth = 0; tx = mu - mx; ty = mv - my;
+            return;
+        }
+        cth = a / norm;
+        sth = b / norm;
+        s = norm / varObj;
+        tx = mu - s * (cth * mx - sth * my);
+        ty = mv - s * (sth * mx + cth * my);
     }
 
     static DroneChessboardDetectionResult FailDetect(string msg) => new()
