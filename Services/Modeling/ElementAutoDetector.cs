@@ -172,6 +172,11 @@ public static class ElementAutoDetector
             }
 
             var pts = group.SelectMany(g => g.Contour).ToList();
+            // Preserve primary attributes (orientation/kind/etc.) + merge metadata
+            var attrs = new Dictionary<string, string>(a.Attributes, StringComparer.OrdinalIgnoreCase)
+            {
+                ["merged"] = group.Count.ToString()
+            };
             merged.Add(new ObjectLibDetection
             {
                 Category = a.Category,
@@ -180,8 +185,10 @@ public static class ElementAutoDetector
                 ZMin = group.Min(g => g.ZMin),
                 ZMax = group.Max(g => g.ZMax),
                 Confidence = group.Average(g => g.Confidence),
-                Method = $"cluster-merge≤{distMeters:F1}m",
-                Attributes = { ["merged"] = group.Count.ToString() }
+                Method = string.IsNullOrWhiteSpace(a.Method)
+                    ? $"cluster-merge≤{distMeters:F1}m"
+                    : $"{a.Method} + merge≤{distMeters:F1}m",
+                Attributes = attrs
             });
         }
 
