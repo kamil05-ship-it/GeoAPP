@@ -284,7 +284,7 @@ public static class DroneGcpBundle
         return IntersectRays(rays, out lx, out ly, out lz);
     }
 
-    /// <summary>Nadir pinhole: u = cx + f*(X-cx_cam)/Zrel … w układzie kamery ENU z yaw.</summary>
+    /// <summary>Nadir pinhole + PP + Brown–Conrady undistort → ray ENU.</summary>
     public static void BuildRay(
         DroneCameraPose cam, DronePhoto photo, double u, double v,
         out double ox, out double oy, out double oz,
@@ -293,22 +293,15 @@ public static class DroneGcpBundle
         ox = cam.X; oy = cam.Y; oz = cam.Z;
         int w = Math.Max(1, photo.WidthPx);
         int h = Math.Max(1, photo.HeightPx);
-        double fPx = EstimateFocalPx(photo, w);
-        double cx = w * 0.5;
-        double cy = h * 0.5;
-        // Camera frame: x right, y down, z forward (down for nadir)
-        double xCam = (u - cx) / fPx;
-        double yCam = (v - cy) / fPx;
+        DroneCameraOptics.UndistortNorm(photo, u, v, w, h, out double xCam, out double yCam);
         double zCam = 1.0;
 
         // Nadir + yaw: world ENU — camera looks −Z_up ≈ down; map cam→ENU
         double yaw = cam.YawRad;
         double cyaw = Math.Cos(yaw), syaw = Math.Sin(yaw);
-        // For nadir: cam X → East (rotated by yaw), cam Y → South, cam Z → Down
         double dE = cyaw * xCam - syaw * yCam;
         double dN = syaw * xCam + cyaw * yCam;
-        double dU = -zCam; // looking down
-        // Prefer pitch≈-90: blend toward looking down
+        double dU = -zCam;
         double len = Math.Sqrt(dE * dE + dN * dN + dU * dU);
         dx = dE / len; dy = dN / len; dz = dU / len;
     }
@@ -320,29 +313,18 @@ public static class DroneGcpBundle
     {
         u = v = 0;
         double dx = x - cam.X, dy = y - cam.Y, dz = z - cam.Z;
-        // Inverse of BuildRay for nadir
         double yaw = cam.YawRad;
         double cyaw = Math.Cos(yaw), syaw = Math.Sin(yaw);
-        // ENU → cam: looking down
         double xCam = cyaw * dx + syaw * dy;
         double yCam = -syaw * dx + cyaw * dy;
         double zCam = -dz; // down positive in cam Z
         if (zCam < 1e-3) return false;
         int w = Math.Max(1, photo.WidthPx);
         int h = Math.Max(1, photo.HeightPx);
-        double fPx = EstimateFocalPx(photo, w);
-        u = w * 0.5 + fPx * xCam / zCam;
-        v = h * 0.5 + fPx * yCam / zCam;
+        double xn = xCam / zCam;
+        double yn = yCam / zCam;
+        DroneCameraOptics.DistortToImage(photo, xn, yn, w, h, out u, out v);
         return u >= -w && u <= 2 * w && v >= -h && v <= 2 * h;
-    }
-
-    private static double EstimateFocalPx(DronePhoto photo, int widthPx)
-    {
-        if (photo.FocalLength35mm is > 0)
-            return widthPx * (photo.FocalLength35mm.Value / 36.0);
-        if (photo.FocalLengthMm is > 0 && photo.SensorWidthMm is > 0)
-            return widthPx * (photo.FocalLengthMm.Value / photo.SensorWidthMm.Value);
-        return widthPx * 0.9; // ~24mm-equiv guess
     }
 
     private static bool IntersectRays(

@@ -153,10 +153,11 @@ public static class DroneDenseReconstruction
             }
         }
 
-        foreach (var kv in bitmaps) kv.Value.Dispose();
-
         if (denseCount < 50)
+        {
+            foreach (var kv in bitmaps) kv.Value.Dispose();
             return Fail("Dense: za mało punktów po filtrze widoczności.");
+        }
 
         PointCloudProgress.Report(progress, "DSM…", 0.55, "dense");
         var dsm = GridFromCloud(dense, minX, minY, cell, cols, rows, maxZ: true);
@@ -179,7 +180,10 @@ public static class DroneDenseReconstruction
             dtm = MorphologicalGroundFromDsm(dsm);
 
         PointCloudProgress.Report(progress, "Ortofoto…", 0.8, "dense");
-        var ortho = BuildOrtho(dsm, dense, aligned, photos, bitmapsEmpty: true);
+        // Keep bitmaps until after ortho so cells can re-project photos (not just dense RGB).
+        var ortho = BuildOrtho(dsm, dense, aligned, photos, bitmaps);
+        foreach (var kv in bitmaps) kv.Value.Dispose();
+        bitmaps.Clear();
 
         var report = new StringBuilder();
         report.AppendLine("=== Produkty gęste (dense / DSM / DTM / orto) ===");
@@ -187,7 +191,7 @@ public static class DroneDenseReconstruction
         report.AppendLine($"Komórka: {cell:F3} m · siatka {cols}×{rows} (max {settings.MaxGridSide})");
         report.AppendLine($"Dense: {denseCount:N0} pkt · grunt (ASPRS 2): {groundN:N0} ({cls.GroundFraction:P0})");
         report.AppendLine($"DSM: H {dsm.MinH:F2}…{dsm.MaxH:F2} m · DTM: H {dtm.MinH:F2}…{dtm.MaxH:F2} m");
-        report.AppendLine($"Orto: {ortho.Width}×{ortho.Height} px · GSD≈{ortho.PixelSizeX:F3} m");
+        report.AppendLine($"Orto: {ortho.Width}×{ortho.Height} px · GSD≈{ortho.PixelSizeX:F3} m · {ortho.Source}");
         report.AppendLine($"Klasyfikacja: {cls.Summary}");
 
         PointCloudProgress.Report(progress, "Dense OK", 1, "dense");
@@ -410,11 +414,15 @@ public static class DroneDenseReconstruction
         PointCloudBuffer dense,
         IReadOnlyList<DroneCameraPose> cameras,
         IReadOnlyList<DronePhoto> photos,
-        bool bitmapsEmpty)
+        IReadOnlyDictionary<string, SKBitmap> bitmaps)
     {
         int w = dsm.Columns, h = dsm.Rows;
         var rgba = new byte[w * h * 4];
-        // Color from dense RGB hashed into cells
+        var photoById = photos.ToDictionary(p => p.Id);
+        bool anyPhoto = bitmaps.Count > 0;
+        int photoCells = 0;
+
+        // Seed from dense RGB (fallback / blend)
         var rSum = new long[h, w];
         var gSum = new long[h, w];
         var bSum = new long[h, w];
@@ -431,35 +439,73 @@ public static class DroneDenseReconstruction
             bSum[r, c] += dense.B[i];
             nSum[r, c]++;
         }
+
         for (int r = 0; r < h; r++)
         for (int c = 0; c < w; c++)
         {
             int idx = (r * w + c) * 4;
-            if (nSum[r, c] > 0 && dsm.HasValue[r, c])
+            if (!dsm.HasValue[r, c])
+            {
+                rgba[idx + 3] = 0;
+                continue;
+            }
+
+            double x = dsm.OriginX + c * dsm.CellSize;
+            double y = dsm.OriginY + r * dsm.CellSize;
+            double z = dsm.Values[r, c];
+
+            bool colored = false;
+            if (anyPhoto)
+            {
+                // Nearest-camera projection with simple distance weight (true ortho path)
+                double bestDist = double.PositiveInfinity;
+                byte pr = 0, pg = 0, pb = 0;
+                foreach (var cam in cameras)
+                {
+                    if (!photoById.TryGetValue(cam.PhotoId, out var photo)) continue;
+                    if (!bitmaps.TryGetValue(cam.PhotoId, out var bmp)) continue;
+                    if (!DroneGcpBundle.ProjectToImage(cam, photo, x, y, z, out double u, out double v))
+                        continue;
+                    if (u < 0 || v < 0 || u >= photo.WidthPx || v >= photo.HeightPx) continue;
+                    double dist = Math.Sqrt((cam.X - x) * (cam.X - x) + (cam.Y - y) * (cam.Y - y));
+                    if (dist >= bestDist) continue;
+                    bestDist = dist;
+                    int iu = Math.Clamp((int)(u * bmp.Width / Math.Max(1, photo.WidthPx)), 0, bmp.Width - 1);
+                    int iv = Math.Clamp((int)(v * bmp.Height / Math.Max(1, photo.HeightPx)), 0, bmp.Height - 1);
+                    var col = bmp.GetPixel(iu, iv);
+                    pr = col.Red; pg = col.Green; pb = col.Blue;
+                    colored = true;
+                }
+                if (colored)
+                {
+                    rgba[idx] = pr;
+                    rgba[idx + 1] = pg;
+                    rgba[idx + 2] = pb;
+                    rgba[idx + 3] = 255;
+                    photoCells++;
+                }
+            }
+
+            if (!colored && nSum[r, c] > 0)
             {
                 rgba[idx] = (byte)(rSum[r, c] / nSum[r, c]);
                 rgba[idx + 1] = (byte)(gSum[r, c] / nSum[r, c]);
                 rgba[idx + 2] = (byte)(bSum[r, c] / nSum[r, c]);
                 rgba[idx + 3] = 255;
             }
-            else if (dsm.HasValue[r, c])
+            else if (!colored)
             {
-                // Height-tint fallback
                 double t = (dsm.Values[r, c] - dsm.MinH) / Math.Max(1e-6, dsm.MaxH - dsm.MinH);
                 rgba[idx] = (byte)(40 + 180 * t);
                 rgba[idx + 1] = (byte)(80 + 100 * (1 - t));
                 rgba[idx + 2] = (byte)(60 + 80 * t);
                 rgba[idx + 3] = 255;
             }
-            else
-            {
-                rgba[idx + 3] = 0;
-            }
         }
 
-        _ = cameras;
-        _ = photos;
-        _ = bitmapsEmpty;
+        string source = photoCells > 0
+            ? $"photo-ortho ({photoCells} cells) + dense RGB fallback"
+            : "dense-RGB mosaic";
         return new DroneOrthoImage
         {
             Width = w,
@@ -469,7 +515,7 @@ public static class DroneDenseReconstruction
             PixelSizeX = dsm.CellSize,
             PixelSizeY = dsm.CellSize,
             Rgba = rgba,
-            Source = "dense-RGB mosaic"
+            Source = source
         };
     }
 

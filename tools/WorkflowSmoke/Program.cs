@@ -91,4 +91,42 @@ if (!result2.Success)
     throw new Exception(result2.Summary);
 Log(result2.Summary);
 
+// Drony workflow: optional SKIP + demo align/dense
+var droneTpl = WorkflowCatalog.FindByName("Drony: align→dense→QA (opcjonalne GCP)")
+    ?? throw new Exception("Drone workflow missing");
+if (droneTpl.Steps.Count < 5)
+    throw new Exception("Drone workflow too short");
+// Force demo align (no photos on disk in smoke project)
+foreach (var s in droneTpl.Steps)
+{
+    if (s.StepId == WorkflowStepIds.DroneAlignPhotos)
+        s.Parameters["demo"] = "1";
+    if (s.StepId == WorkflowStepIds.DroneDenseProducts)
+        s.Parameters["quality"] = "preview";
+}
+var runner3 = new WorkflowRunner(prj);
+var result3 = await runner3.RunAsync(droneTpl, new Progress<double>(p => Log($"DroneWF {p:P0}")));
+foreach (var line in result3.Logs)
+    Log($"  [DRONE {line.StepId}] {line.Message}");
+if (!result3.Success)
+    throw new Exception(result3.Summary);
+int skips = result3.Logs.Count(l => l.Message.StartsWith("SKIP", StringComparison.OrdinalIgnoreCase));
+Log($"Drone workflow skips (optional): {skips}");
+if (skips < 1)
+    throw new Exception("Expected at least one optional SKIP (no GCP).");
+// Harden: optional failure must not abort
+var soft = new WorkflowTemplate
+{
+    Name = "soft-optional",
+    Steps =
+    [
+        new WorkflowStep { StepId = WorkflowStepIds.DroneApplyGcpBundle, Optional = true },
+        new WorkflowStep { StepId = WorkflowStepIds.ImportPointsCsv }
+    ]
+};
+var resultSoft = await new WorkflowRunner(prj).RunAsync(soft);
+if (!resultSoft.Success)
+    throw new Exception("Optional GCP should soft-skip, not fail workflow");
+Log(resultSoft.Summary);
+
 Log("Workflow smoke PASSED");

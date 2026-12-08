@@ -415,6 +415,66 @@ Log($"Plan: {plan.Summary}");
 if (plan.Waypoints.Count < 4)
     throw new Exception("Flight plan too small.");
 
+// 8b) Planner ← preset (P1 35mm) + corridor + optics round-trip + Relative SfM
+DroneFlightPlanner.ResolveCameraOptics(p1, null, out double swP1, out double flP1, out int iwP1, out int ihP1);
+var planP1 = DroneFlightPlanner.PlanGrid(0, 0, 120, 90, 80,
+    sensorWidthMm: swP1, focalMm: flP1, imageWidthPx: iwP1, imageHeightPx: ihP1, edgePaddingM: 2);
+Log($"Plan P1: {planP1.Summary}");
+if (planP1.GsdCm <= 0 || planP1.GsdCm > 5)
+    throw new Exception($"Unexpected P1 GSD {planP1.GsdCm}");
+if (!planP1.Summary.Contains("sensor", StringComparison.OrdinalIgnoreCase))
+    throw new Exception("Plan summary missing sensor optics.");
+var corridor = DroneFlightPlanner.PlanCorridor(0, 0, 200, 40, 60,
+    sensorWidthMm: swP1, focalMm: flP1, imageWidthPx: iwP1, imageHeightPx: ihP1);
+Log($"Corridor: {corridor.Summary}");
+if (corridor.Waypoints.Count < 4 || !corridor.Name.Contains("korytarz", StringComparison.OrdinalIgnoreCase))
+    throw new Exception("Corridor plan failed.");
+string wpCsv = DroneFlightPlanner.ExportWaypointsCsv(corridor);
+if (!wpCsv.Contains("yaw_rad") || wpCsv.Split('\n').Length < 5)
+    throw new Exception("Waypoint CSV export incomplete.");
+
+var opticsPhoto = new DronePhoto
+{
+    WidthPx = 1000, HeightPx = 750,
+    FocalLengthMm = 8.8, SensorWidthMm = 13.2,
+    PrincipalPointXPx = 502, PrincipalPointYPx = 374,
+    DistortionModel = DroneDistortionModel.BrownConrady,
+    DistortionK1 = -0.12, DistortionK2 = 0.04, DistortionP1 = 0.001, DistortionP2 = -0.0005
+};
+if (!DroneCameraOptics.RoundTripOk(opticsPhoto, 200, 300, tolPx: 1.0))
+    throw new Exception("Brown–Conrady optics round-trip failed.");
+Log("Optics Brown–Conrady round-trip OK");
+
+// Relative SfM: reuse Hybrid patterned JPEGs but strip GNSS → Relative path
+var relPhotos = photos.Take(4).Select(p => new DronePhoto
+{
+    Id = p.Id + "-rel",
+    FileName = p.FileName,
+    FilePath = p.FilePath,
+    WidthPx = p.WidthPx, HeightPx = p.HeightPx,
+    FocalLengthMm = p.FocalLengthMm ?? 8.8,
+    SensorWidthMm = p.SensorWidthMm ?? 13.2,
+    HasExif = true, HasGnss = false,
+    CapturedAt = p.CapturedAt
+}).ToList();
+var relAlign = await PhotogrammetryAligner.AlignAsync(relPhotos);
+Log($"Relative SfM: {relAlign.Method} · aligned={relAlign.AlignedPhotoCount} · sparse={relAlign.SparsePointCount} · pairs={relAlign.MatchedPairCount}");
+if (relAlign.Method.IndexOf("Relative", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("Relative SfM path not exercised (still Hybrid?).");
+if (relAlign.AlignedPhotoCount < 2)
+    throw new Exception("Relative SfM produced too few cameras.");
+
+// RANSAC filter smoke: match patterned pair then filter
+var grayA = await ImageGrayDecoder.LoadDownscaledAsync(relPhotos[0].FilePath, 640);
+var grayB = await ImageGrayDecoder.LoadDownscaledAsync(relPhotos[1].FilePath, 640);
+var fa = OrbLiteFeatures.Extract(grayA);
+var fb = OrbLiteFeatures.Extract(grayB);
+var rawM = OrbLiteFeatures.Match(fa, fb);
+var filtM = OrbLiteFeatures.FilterHomographyRansac(fa, fb, rawM);
+Log($"RANSAC filter: raw={rawM.Count} → inliers={filtM.Count}");
+if (filtM.Count > rawM.Count)
+    throw new Exception("RANSAC produced more matches than input.");
+
 // 9) Multi-epoch compare
 var sessA = DroneFlightSessionStore.FromAlignment("epochA", photosDemo, alignGcp);
 var sessB = DroneFlightSessionStore.FromAlignment("epochB", photosDemo, alignGcp);
@@ -588,13 +648,14 @@ static void WritePatternJpeg(string path, int seed)
     canvas.Clear(new SKColor(35, 42, 50));
     using var paint = new SKPaint { IsAntialias = false };
 
-    double shiftX = (seed % 3) * 12.0;
-    double shiftY = (seed / 3) * 10.0;
-    for (int gy = -8; gy <= 8; gy++)
-    for (int gx = -10; gx <= 10; gx++)
+    // Small parallax shift so consecutive frames still share many Harris corners
+    double shiftX = (seed % 3) * 6.0;
+    double shiftY = (seed / 3) * 5.0;
+    for (int gy = -14; gy <= 14; gy++)
+    for (int gx = -18; gx <= 18; gx++)
     {
-        double wx = gx * 18.0 - shiftX;
-        double wy = gy * 18.0 - shiftY;
+        double wx = gx * 10.0 - shiftX;
+        double wy = gy * 10.0 - shiftY;
         const double z = 80.0;
         const double f = 520.0;
         float u = (float)(w * 0.5 + f * wx / z);
@@ -602,13 +663,13 @@ static void WritePatternJpeg(string path, int seed)
         if (u < 4 || v < 4 || u >= w - 4 || v >= h - 4) continue;
         byte tone = (byte)(70 + ((gx + 20) * 7 + (gy + 20) * 11) % 140);
         paint.Color = new SKColor(tone, (byte)(tone * 0.85), (byte)(tone * 0.65));
-        canvas.DrawCircle(u, v, 5, paint);
+        canvas.DrawCircle(u, v, 4, paint);
         paint.Color = SKColors.White;
-        canvas.DrawCircle(u, v, 2, paint);
+        canvas.DrawCircle(u, v, 1.5f, paint);
     }
 
     using var image = SKImage.FromBitmap(bmp);
-    using var data = image.Encode(SKEncodedImageFormat.Jpeg, 90);
+    using var data = image.Encode(SKEncodedImageFormat.Jpeg, 92);
     using var fs = File.OpenWrite(path);
     data.SaveTo(fs);
 }

@@ -1,3 +1,16 @@
+Nowości w wersji 0.8.4:
+• Drony / fotogrametria (polish 0.8): ortofoto z reprojekcją zdjęć (bitmaps do końca BuildOrtho), nie tylko średnia RGB z dense
+• Align: RANSAC homografii na matchach, pary cross-strip (GNSS k-NN), Brown–Conrady + PP w ray/projekcji; Relative SfM z przesunięciem 2D
+• Lekki refine pose Hybrid (GNSS prior + plane disagreement, clamp ΔXY/Z, anneal) · pair-graph seq/spatial · dense plane+RMS+holefill
+• Dense: photo-consistency Z + DTM morph holefill · QA: GSD robust + Overlap Δ vs plan (80/70)
+• Align: Weak cameras · refine pitch→nadir · plan: soft-turn midpoints (korytarz/siatka)
+• Plan lotu: parametry z presetu/EXIF, korytarz (`PlanCorridor`), soft clamp WP + edge pad; toolkit GSD bez sztywnego 4:3
+• QA: overlap trajektorii (front/side) + GSD spread warning
+• Automatyzacja: kroki Drony + OPTIONAL watcher (MinBytes + debounce/settle/WaitSettled/DryRun)
+• Align ORB: adaptacyjny próg RANSAC (~0.4% przekątnej, notatka w raporcie); soft SKIP photosDir/dense/QA
+• Smoke: refine clamp, soft-turn, minBytes undersize, soft-align SKIP, RANSAC adapt note
+• Wersja 0.8.4
+
 Nowości w wersji 0.8.3:
 • Składanie skanów / rejestracja: trimmed ICP (80% najlepszych korespondencji) + Huber w LS + 3-skalowa piramida przy clutter
 • Odometria: fallback na seed IMU gdy RMSE ICP przekracza gate / skok vs mediana (RejectBadIcpGate)

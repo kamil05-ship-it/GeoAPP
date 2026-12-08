@@ -53,7 +53,7 @@ public static class OrbLiteFeatures
     }
 
     public static List<(int I, int J, int Dist)> Match(
-        FeatureSet a, FeatureSet b, int maxDist = 64, double ratio = 0.85)
+        FeatureSet a, FeatureSet b, int maxDist = 72, double ratio = 0.88)
     {
         int words = a.DescriptorWords;
         var matches = new List<(int, int, int)>();
@@ -82,6 +82,178 @@ public static class OrbLiteFeatures
         }
 
         return matches;
+    }
+
+    /// <summary>
+    /// Filtr geometryczny: RANSAC homografii (nadir≈płaszczyzna) — odcina fałszywe matchy.
+    /// Zwraca inliers; out = liczba iteracji / best inlier count.
+    /// </summary>
+    public static List<(int I, int J, int Dist)> FilterHomographyRansac(
+        FeatureSet a, FeatureSet b,
+        List<(int I, int J, int Dist)> matches,
+        int iterations = 64,
+        double threshPx = 3.0,
+        int minInliers = 8)
+    {
+        if (matches.Count < minInliers)
+            return matches;
+
+        var rng = new Random(matches.Count * 17 + a.Points.Length);
+        int bestCount = 0;
+        bool[]? bestMask = null;
+        double thr2 = threshPx * threshPx;
+
+        for (int it = 0; it < iterations; it++)
+        {
+            // Sample 4 distinct matches
+            int i0 = rng.Next(matches.Count);
+            int i1 = rng.Next(matches.Count);
+            int i2 = rng.Next(matches.Count);
+            int i3 = rng.Next(matches.Count);
+            if (i0 == i1 || i0 == i2 || i0 == i3 || i1 == i2 || i1 == i3 || i2 == i3)
+                continue;
+
+            var m0 = matches[i0]; var m1 = matches[i1];
+            var m2 = matches[i2]; var m3 = matches[i3];
+            if (!TryFitHomography4(
+                    a.Points[m0.I].X, a.Points[m0.I].Y, b.Points[m0.J].X, b.Points[m0.J].Y,
+                    a.Points[m1.I].X, a.Points[m1.I].Y, b.Points[m1.J].X, b.Points[m1.J].Y,
+                    a.Points[m2.I].X, a.Points[m2.I].Y, b.Points[m2.J].X, b.Points[m2.J].Y,
+                    a.Points[m3.I].X, a.Points[m3.I].Y, b.Points[m3.J].X, b.Points[m3.J].Y,
+                    out double[] H))
+                continue;
+
+            var mask = new bool[matches.Count];
+            int count = 0;
+            for (int k = 0; k < matches.Count; k++)
+            {
+                var (ii, jj, _) = matches[k];
+                double x = a.Points[ii].X, y = a.Points[ii].Y;
+                ApplyH(H, x, y, out double xp, out double yp);
+                double dx = xp - b.Points[jj].X;
+                double dy = yp - b.Points[jj].Y;
+                if (dx * dx + dy * dy <= thr2)
+                {
+                    mask[k] = true;
+                    count++;
+                }
+            }
+
+            if (count > bestCount)
+            {
+                bestCount = count;
+                bestMask = mask;
+            }
+        }
+
+        if (bestMask is null || bestCount < minInliers)
+            return matches; // keep all if RANSAC failed (degenerate)
+
+        // Don't over-prune: if inliers << raw, geometry model is likely wrong for this pair
+        if (bestCount < Math.Max(minInliers, matches.Count / 4))
+            return matches;
+
+        var filtered = new List<(int, int, int)>(bestCount);
+        for (int k = 0; k < matches.Count; k++)
+            if (bestMask[k]) filtered.Add(matches[k]);
+        return filtered;
+    }
+
+    private static bool TryFitHomography4(
+        float x1, float y1, float u1, float v1,
+        float x2, float y2, float u2, float v2,
+        float x3, float y3, float u3, float v3,
+        float x4, float y4, float u4, float v4,
+        out double[] H)
+    {
+        // DLT 8×9 → nullspace via Gaussian elimination on 8×8 (h33=1)
+        H = new double[9];
+        double[,] a = new double[8, 9];
+        void Row(int r, float x, float y, float u, float v)
+        {
+            a[r, 0] = -x; a[r, 1] = -y; a[r, 2] = -1;
+            a[r, 3] = 0; a[r, 4] = 0; a[r, 5] = 0;
+            a[r, 6] = u * x; a[r, 7] = u * y; a[r, 8] = u;
+            a[r + 1, 0] = 0; a[r + 1, 1] = 0; a[r + 1, 2] = 0;
+            a[r + 1, 3] = -x; a[r + 1, 4] = -y; a[r + 1, 5] = -1;
+            a[r + 1, 6] = v * x; a[r + 1, 7] = v * y; a[r + 1, 8] = v;
+        }
+        Row(0, x1, y1, u1, v1);
+        Row(2, x2, y2, u2, v2);
+        Row(4, x3, y3, u3, v3);
+        Row(6, x4, y4, u4, v4);
+
+        // Solve Ah=0 with h[8]=1 via least squares on first 8 cols
+        double[,] ata = new double[8, 8];
+        double[] atb = new double[8];
+        for (int i = 0; i < 8; i++)
+        {
+            for (int j = 0; j < 8; j++)
+            {
+                double s = 0;
+                for (int r = 0; r < 8; r++)
+                    s += a[r, i] * a[r, j];
+                ata[i, j] = s;
+            }
+            double sb = 0;
+            for (int r = 0; r < 8; r++)
+                sb += a[r, i] * (-a[r, 8]);
+            atb[i] = sb;
+        }
+
+        if (!Solve8(ata, atb, out double[] h8))
+            return false;
+        for (int i = 0; i < 8; i++) H[i] = h8[i];
+        H[8] = 1;
+        return true;
+    }
+
+    private static bool Solve8(double[,] a, double[] b, out double[] x)
+    {
+        x = new double[8];
+        // Gaussian elimination with partial pivot
+        var m = new double[8, 9];
+        for (int i = 0; i < 8; i++)
+        {
+            for (int j = 0; j < 8; j++) m[i, j] = a[i, j];
+            m[i, 8] = b[i];
+        }
+        for (int col = 0; col < 8; col++)
+        {
+            int piv = col;
+            double best = Math.Abs(m[col, col]);
+            for (int r = col + 1; r < 8; r++)
+            {
+                double v = Math.Abs(m[r, col]);
+                if (v > best) { best = v; piv = r; }
+            }
+            if (best < 1e-12) return false;
+            if (piv != col)
+            {
+                for (int j = 0; j < 9; j++)
+                    (m[col, j], m[piv, j]) = (m[piv, j], m[col, j]);
+            }
+            double diag = m[col, col];
+            for (int j = col; j < 9; j++) m[col, j] /= diag;
+            for (int r = 0; r < 8; r++)
+            {
+                if (r == col) continue;
+                double f = m[r, col];
+                if (Math.Abs(f) < 1e-15) continue;
+                for (int j = col; j < 9; j++)
+                    m[r, j] -= f * m[col, j];
+            }
+        }
+        for (int i = 0; i < 8; i++) x[i] = m[i, 8];
+        return true;
+    }
+
+    private static void ApplyH(double[] H, double x, double y, out double u, out double v)
+    {
+        double w = H[6] * x + H[7] * y + H[8];
+        if (Math.Abs(w) < 1e-12) { u = v = 0; return; }
+        u = (H[0] * x + H[1] * y + H[2]) / w;
+        v = (H[3] * x + H[4] * y + H[5]) / w;
     }
 
     private static List<Keypoint> DetectHarris(byte[] px, int w, int h, int maxFeatures)
