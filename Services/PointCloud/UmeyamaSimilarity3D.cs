@@ -299,6 +299,9 @@ public static class UmeyamaSimilarity3D
                 ? Math.Max(0.05, threshold * 0.9)
                 : residualThresholdMeters;
             xf = FitHuber(working, allowScale, iterations: adaptiveThreshold ? 12 : 8, delta: huberDelta);
+            // C4: Tukey biweight after Huber when adaptive LMedS — hard-rejects gross residuals.
+            if (adaptiveThreshold)
+                xf = FitTukey(working, allowScale, iterations: 6, cutoff: Math.Max(0.08, huberDelta * 1.6));
         }
 
         return new RobustFitResult(xf, inliers, usedIters);
@@ -325,6 +328,36 @@ public static class UmeyamaSimilarity3D
                 double w = r <= delta ? w0 : w0 * (delta / r);
                 weighted[i] = p with { Weight = w };
             }
+            xf = Fit(weighted, allowScale);
+        }
+        return xf;
+    }
+
+    /// <summary>Hillclimb C4: Tukey biweight — w=(1-(r/c)²)² for r&lt;c, else 0.</summary>
+    public static SimilarityTransform3D FitTukey(
+        IReadOnlyList<Pair> pairs,
+        bool allowScale = true,
+        int iterations = 6,
+        double cutoff = 1.0)
+    {
+        var weighted = pairs.Select(p => p).ToList();
+        SimilarityTransform3D xf = Fit(weighted, allowScale);
+        cutoff = Math.Max(1e-3, cutoff);
+        for (int iter = 0; iter < iterations; iter++)
+        {
+            int alive = 0;
+            for (int i = 0; i < weighted.Count; i++)
+            {
+                var p = weighted[i];
+                xf.Apply(p.Sx, p.Sy, p.Sz, out double ox, out double oy, out double oz);
+                double r = Math.Sqrt((ox - p.Tx) * (ox - p.Tx) + (oy - p.Ty) * (oy - p.Ty) + (oz - p.Tz) * (oz - p.Tz));
+                double w0 = Math.Max(1e-12, pairs[i].Weight);
+                double u = r / cutoff;
+                double w = u >= 1.0 ? 1e-9 : w0 * Math.Pow(1.0 - u * u, 2);
+                if (u < 1.0) alive++;
+                weighted[i] = p with { Weight = w };
+            }
+            if (alive < 3) break;
             xf = Fit(weighted, allowScale);
         }
         return xf;
