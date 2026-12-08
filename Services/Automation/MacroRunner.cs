@@ -448,6 +448,13 @@ public sealed class MacroRunner
             return Fail(MacroActionIds.DetectImproveSmoke, "Vegetation kind/height missing on synth cluster.");
         if (roofs.Items.Count == 0 || roofs.Items.All(r => r.Method == "demo"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Roof detect empty on synth pitch.");
+        if (!roofs.Items.Any(r =>
+                r.Attributes.TryGetValue("tiltDeg", out var td)
+                && double.TryParse(td, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var tilt)
+                && tilt is >= 18 and <= 35
+                && r.Attributes.GetValueOrDefault("kind") == "medium-pitch"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Roof tiltDeg/kind missing on synth ~25° pitch.");
         if (ramps.Items.Count == 0 || ramps.Items.All(r => r.Method == "demo"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Ramp detect empty on synth grade.");
         if (!ramps.Items.Any(r =>

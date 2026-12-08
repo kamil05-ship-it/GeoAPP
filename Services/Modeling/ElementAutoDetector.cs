@@ -411,29 +411,41 @@ public static class ElementAutoDetector
             if (dz < 0.25 && tiltFromHoriz > 18) continue; // too flat for claimed tilt
             if (dz > pitchRise * 2.8 + 1.5) continue; // chaotic height (tree/facade mix)
 
+            double pitchPct = Math.Tan(tiltFromHoriz * Math.PI / 180.0) * 100.0;
+            string kind = tiltFromHoriz switch
+            {
+                < 18 => "low-pitch",
+                < 35 => "medium-pitch",
+                < 50 => "steep",
+                _ => "very-steep"
+            };
+
             n++;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
             double conf = Math.Clamp(
-                0.38
+                0.40
                 + (1.0 - Math.Min(1.0, fit.ResidualRms / 0.32)) * 0.32
                 + Math.Min(0.18, area / 80.0)
                 + Math.Min(0.1, Math.Abs(tiltFromHoriz - 30) < 20 ? 0.1 : 0),
-                0.35, 0.94);
+                0.35, 0.95);
             list.Add(new ObjectLibDetection
             {
                 Category = cat,
-                Label = $"{label} #{n} {tiltFromHoriz:F0}°",
+                Label = $"{label} #{n} {tiltFromHoriz.ToString("F0", inv)}° ({kind})",
                 Contour = hull,
                 ZMin = zMin,
                 ZMax = zMax,
                 Confidence = conf,
-                Method = $"roof-v3 tilt={tiltFromHoriz:F0}° rms={fit.ResidualRms:F3} A={area:F0}",
+                Method = $"roof-v3.1 tilt={tiltFromHoriz.ToString("F0", inv)}° {kind}",
                 Attributes =
                 {
-                    ["tiltDeg"] = tiltFromHoriz.ToString("F1"),
-                    ["residualRms"] = fit.ResidualRms.ToString("F3"),
-                    ["areaM2"] = area.ToString("F1"),
-                    ["pointCount"] = c.Count.ToString(),
-                    ["riseM"] = dz.ToString("F2")
+                    ["tiltDeg"] = tiltFromHoriz.ToString("F1", inv),
+                    ["pitchPct"] = pitchPct.ToString("F1", inv),
+                    ["residualRms"] = fit.ResidualRms.ToString("F3", inv),
+                    ["areaM2"] = area.ToString("F1", inv),
+                    ["pointCount"] = c.Count.ToString(inv),
+                    ["riseM"] = dz.ToString("F2", inv),
+                    ["kind"] = kind
                 }
             });
             if (n >= 12) break;
