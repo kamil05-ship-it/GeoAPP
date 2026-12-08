@@ -211,33 +211,74 @@ public static class ElementAutoDetector
         var list = new List<ObjectLibDetection>();
         if (cloud is null || cloud.Count < 50) return DemoPlanes(label, cat, vertical: true);
 
-        var cells = GridCluster(cloud, cell: 2.5, minPts: 28, classFilter: AsprsClassification.Building);
-        bool usedBuilding = cells.Count > 0;
-        if (cells.Count == 0)
-            cells = GridCluster(cloud, cell: 2.5, minPts: 28, classFilter: null);
+        bool usedBuilding = cloud.HasClassification;
+        // Prefer long thin façade strips first (full run for wall-gap), then PCA grid clusters.
+        var cells = new List<List<P3>>();
+        var samples = SamplePoints(cloud, 6000);
+        foreach (var strip in samples.GroupBy(p => (int)Math.Floor(p.X / 0.35))
+                     .Where(g =>
+                     {
+                         var pts = g.ToList();
+                         double dy = pts.Max(p => p.Y) - pts.Min(p => p.Y);
+                         double dx = pts.Max(p => p.X) - pts.Min(p => p.X);
+                         return pts.Count >= 40 && dy >= 2.0 && dx <= 0.5;
+                     })
+                     .Select(g => g.ToList())
+                     .OrderByDescending(g => g.Count)
+                     .Take(12))
+            cells.Add(strip);
+        foreach (var strip in samples.GroupBy(p => (int)Math.Floor(p.Y / 0.35))
+                     .Where(g =>
+                     {
+                         var pts = g.ToList();
+                         double dx = pts.Max(p => p.X) - pts.Min(p => p.X);
+                         double dy = pts.Max(p => p.Y) - pts.Min(p => p.Y);
+                         return pts.Count >= 40 && dx >= 2.0 && dy <= 0.5;
+                     })
+                     .Select(g => g.ToList())
+                     .OrderByDescending(g => g.Count)
+                     .Take(12))
+            cells.Add(strip);
+
+        var grid = GridCluster(cloud, cell: 2.5, minPts: 28, classFilter: AsprsClassification.Building);
+        if (grid.Count == 0)
+            grid = GridCluster(cloud, cell: 2.5, minPts: 28, classFilter: null);
+        cells.AddRange(grid);
+
         int n = 0;
-        foreach (var c in cells.Take(20))
+        var seen = new HashSet<(int, int)>();
+        foreach (var c in cells.Take(40))
         {
-            var fit = FitPlanePca(c);
-            // vertical wall: |Nz| small (normal nearly horizontal)
-            double nzLim = Math.Sin(tiltMaxDeg * Math.PI / 180.0) + 0.28;
-            if (Math.Abs(fit.Nz) > nzLim && Math.Abs(fit.Nz) > 0.5)
-                continue;
-            if (fit.ResidualRms > 0.38) continue;
             double dz = c.Max(p => p.Z) - c.Min(p => p.Z);
             if (dz < 1.2) continue; // wall needs height
             double dx = c.Max(p => p.X) - c.Min(p => p.X);
             double dy = c.Max(p => p.Y) - c.Min(p => p.Y);
-            // reject fat outdoor blobs: thickness along normal shouldn't dominate
             double planarSpan = Math.Max(dx, dy);
             double thickness = Math.Min(dx, dy);
-            if (planarSpan < 1.0 || thickness > planarSpan * 0.65 && dz < planarSpan) continue;
+            if (planarSpan < 1.0) continue;
+            // reject fat outdoor blobs unless clearly a thin strip
+            bool thinStrip = thickness <= 0.45 && planarSpan >= 2.0 && dz >= 1.5;
+            if (!thinStrip && thickness > planarSpan * 0.65 && dz < planarSpan) continue;
+
+            var fit = FitPlanePca(c);
+            double nzLim = Math.Sin(tiltMaxDeg * Math.PI / 180.0) + 0.28;
+            if (!thinStrip)
+            {
+                if (Math.Abs(fit.Nz) > nzLim && Math.Abs(fit.Nz) > 0.5)
+                    continue;
+                if (fit.ResidualRms > 0.38) continue;
+            }
+            else if (fit.ResidualRms > 0.55 && Math.Abs(fit.Nz) > 0.75)
+                continue; // strip but not vertical-ish
+
+            var key = ((int)Math.Floor(c.Average(p => p.X)), (int)Math.Floor(c.Average(p => p.Y)));
+            if (!seen.Add(key)) continue;
 
             n++;
             var hull = ConvexHull(c.Select(p => new MapVertex(p.X, p.Y)).ToList());
             double conf = Math.Clamp(
-                0.3 + (usedBuilding ? 0.08 : 0)
-                + (1.0 - Math.Min(1.0, fit.ResidualRms / 0.38)) * 0.35
+                0.3 + (usedBuilding ? 0.08 : 0) + (thinStrip ? 0.1 : 0)
+                + (1.0 - Math.Min(1.0, fit.ResidualRms / 0.45)) * 0.3
                 + Math.Min(0.2, dz / 5.0) + Math.Min(0.15, c.Count / 180.0),
                 0.3, 0.95);
             list.Add(new ObjectLibDetection
@@ -248,13 +289,16 @@ public static class ElementAutoDetector
                 ZMin = c.Min(p => p.Z),
                 ZMax = c.Max(p => p.Z),
                 Confidence = conf,
-                Method = $"wall-v3 |Nz|={Math.Abs(fit.Nz):F2} rms={fit.ResidualRms:F2} H={dz:F1}",
+                Method = thinStrip
+                    ? $"wall-v3.1 strip H={dz:F1} t={thickness:F2}"
+                    : $"wall-v3 |Nz|={Math.Abs(fit.Nz):F2} rms={fit.ResidualRms:F2} H={dz:F1}",
                 Attributes =
                 {
                     ["pointCount"] = c.Count.ToString(),
                     ["tiltFromHorizDeg"] = (Math.Acos(Math.Clamp(Math.Abs(fit.Nz), 0, 1)) * 180 / Math.PI).ToString("F1"),
                     ["residualRms"] = fit.ResidualRms.ToString("F3"),
                     ["heightM"] = dz.ToString("F2"),
+                    ["thicknessM"] = thickness.ToString("F2"),
                     ["classPref"] = usedBuilding ? "Building" : "all"
                 }
             });
@@ -1211,16 +1255,35 @@ public static class ElementAutoDetector
         {
             if (w.Contour.Count < 2) continue;
             var lin = LinearityXy(w.Contour.Select(v => new P3(v.X, v.Y, 0.5 * (w.ZMin + w.ZMax))).ToList());
-            if (lin.LengthM < 1.5) continue;
-
+            double wallLen = lin.LengthM;
             double dx = lin.DirX, dy = lin.DirY;
+            var origin = lin.A;
+            // Thin façade strips: prefer AABB major axis (Linearity on a flat hull can under-estimate).
+            if (w.Method.Contains("strip", StringComparison.OrdinalIgnoreCase) || wallLen < 1.5)
+            {
+                double minX = w.Contour.Min(v => v.X), maxX = w.Contour.Max(v => v.X);
+                double minY = w.Contour.Min(v => v.Y), maxY = w.Contour.Max(v => v.Y);
+                double spanX = maxX - minX, spanY = maxY - minY;
+                if (Math.Max(spanX, spanY) < 1.5) continue;
+                if (spanY >= spanX)
+                {
+                    dx = 0; dy = 1; wallLen = spanY;
+                    origin = new MapVertex(0.5 * (minX + maxX), minY);
+                }
+                else
+                {
+                    dx = 1; dy = 0; wallLen = spanX;
+                    origin = new MapVertex(minX, 0.5 * (minY + maxY));
+                }
+            }
+            else if (wallLen < 1.5) continue;
+
             double len = Math.Sqrt(dx * dx + dy * dy);
             if (len < 1e-9) continue;
             dx /= len; dy /= len;
             double nx = -dy, ny = dx;
-            var origin = lin.A;
 
-            int bins = Math.Clamp((int)(lin.LengthM / 0.35), 16, 48);
+            int bins = Math.Clamp((int)(wallLen / 0.35), 16, 48);
             var dens = new int[bins];
             // door band (near floor) + window band (elevated) — combine for gap, classify later
             double zDoorLo = w.ZMin + 0.15;
@@ -1233,15 +1296,19 @@ public static class ElementAutoDetector
 
             var densDoor = new int[bins];
             var densWin = new int[bins];
+            // Gap finding uses mid-façade band (avoids sill/header leftovers in partial openings).
+            double zGapLo = w.ZMin + 0.85;
+            double zGapHi = Math.Min(w.ZMax - 0.25, w.ZMin + 2.15);
+            if (zGapHi <= zGapLo + 0.3) { zGapLo = zLo; zGapHi = zHi; }
+            double latMax = w.Method.Contains("strip", StringComparison.OrdinalIgnoreCase) ? 0.85 : 0.55;
             foreach (var p in samples)
             {
-                if (p.Z < zLo || p.Z > zHi) continue;
                 double tx = p.X - origin.X, ty = p.Y - origin.Y;
                 double along = tx * dx + ty * dy;
                 double lat = Math.Abs(tx * nx + ty * ny);
-                if (along < -0.3 || along > lin.LengthM + 0.3 || lat > 0.55) continue;
-                int b = (int)Math.Clamp(along / Math.Max(0.2, lin.LengthM) * bins, 0, bins - 1);
-                dens[b]++;
+                if (along < -0.3 || along > wallLen + 0.3 || lat > latMax) continue;
+                int b = (int)Math.Clamp(along / Math.Max(0.2, wallLen) * bins, 0, bins - 1);
+                if (p.Z >= zGapLo && p.Z <= zGapHi) dens[b]++;
                 if (p.Z >= zDoorLo && p.Z <= zDoorHi) densDoor[b]++;
                 if (p.Z >= zWinLo && p.Z <= zWinHi) densWin[b]++;
             }
@@ -1259,8 +1326,8 @@ public static class ElementAutoDetector
                 int widthBins = j - i;
                 if (widthBins >= 2 && widthBins <= bins * 0.55)
                 {
-                    double t0 = (i / (double)bins) * lin.LengthM;
-                    double t1 = (j / (double)bins) * lin.LengthM;
+                    double t0 = (i / (double)bins) * wallLen;
+                    double t1 = (j / (double)bins) * wallLen;
                     double gapW = t1 - t0;
                     if (gapW >= 0.6 && gapW <= 3.5)
                     {
@@ -1273,8 +1340,9 @@ public static class ElementAutoDetector
                         double doorMean = densDoor.Skip(i).Take(widthBins).Average();
                         double winMean = densWin.Skip(i).Take(widthBins).Average();
                         // door: gap also empty near floor; window: floor band denser than mid
-                        string kind = doorMean <= mean * 0.5 && gapW <= 1.4 ? "door"
-                            : doorMean > mean * 0.55 && winMean <= mean * 0.45 ? "window"
+                        // door: low density also in near-floor band; window: floor denser than mid
+                        string kind = doorMean <= mean * 0.58 && gapW is >= 0.7 and <= 1.55 ? "door"
+                            : doorMean > mean * 0.5 && winMean <= mean * 0.5 && gapW <= 2.2 ? "window"
                             : "opening";
                         double ozLo = kind == "window" ? zWinLo : zDoorLo;
                         double ozHi = kind == "door" ? zDoorHi : zWinHi;

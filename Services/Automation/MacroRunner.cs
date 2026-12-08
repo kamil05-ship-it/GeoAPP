@@ -311,11 +311,11 @@ public sealed class MacroRunner
             synth.AddWorldPoint(x, 5.0 + ElementAutoDetector.StandardTrackGaugeM - 0.02, 100.13, intensity: 200f,
                 classification: AsprsClassification.Rail);
         }
-        // wall + opening gap for Opening v3
+        // wall + full-height door gap for Opening v3.1
         for (double y = 0; y <= 8; y += 0.1)
         for (double z = 100; z <= 103; z += 0.15)
         {
-            if (y >= 3.2 && y <= 4.4 && z >= 100.9 && z <= 102.2) continue; // door gap
+            if (y >= 3.2 && y <= 4.4) continue; // door cutout
             synth.AddWorldPoint(10.0, y, z, intensity: 120f, classification: AsprsClassification.Building);
             synth.AddWorldPoint(10.05, y, z, intensity: 118f, classification: AsprsClassification.Building);
         }
