@@ -21,6 +21,8 @@ Nowości w wersji 0.8.3:
 • Georef adaptive: Tukey biweight po Huber (LMedS path) — C3 checkRMSE↓, D1↓
 • Online LC: SoftProximity r=18 / PoseGraph r=12 (wcześniejszy pull)
 • ALS: fine-voxel ICP catch-up (v≈0.55) przed ground ΔZ — G1 poseErr↓
+• PoseGraphBatch: mid+closing LC + soft-α GlobalRefine + re-close — F2 returnErr↓
+• MLS epoki: fine-voxel polish v0.14 (grodzony RMSE)
 • Neighbor/map polish: fine catch-up + soft-α (nadal opt-in B5)
 • Opcjonalne (off): constant-velocity seed, map pose-polish, soft IMU fallback, planar 4DOF ICP, adaptive damping, horizontalBias ICP
 • Wersja 0.8.3

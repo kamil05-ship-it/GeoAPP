@@ -110,6 +110,19 @@ public static class MlsEpochAligner
                 fine = cand;
         }
 
+        // Fine-voxel catch-up (TLS E3 / ALS G1 analogue) on the current best.
+        if (robustIcp && fine.Rmse < 0.45)
+        {
+            var mid = PointCloudProcessingPipeline.TransformCopyPublic(preAligned, fine);
+            var polish = PointCloudIcp.Align(mid, reference, maxIterations: 12, voxelSize: 0.14, pointToPlane: true, maxSamples: 5000,
+                multiScale: false, trimmed: true, huber: true, normalConsistency: true);
+            if (polish.Rmse <= fine.Rmse * 1.08)
+            {
+                fine = PointCloudProcessingPipeline.ComposePublic(fine, polish);
+                log.Add($"ICP fine polish v0.14: RMSE={polish.Rmse:F4} m");
+            }
+        }
+
         if (symmetricPolish)
         {
             // Symmetric polish: average forward (mov→ref) with inverse of back (ref→mov).
