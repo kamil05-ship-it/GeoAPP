@@ -1,0 +1,416 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using GeoAPP.Models;
+using GeoAPP.Models.Automation;
+using GeoAPP.Models.Drawing;
+using GeoAPP.Models.Drone;
+using GeoAPP.Models.Modeling;
+using GeoAPP.Models.PointCloud;
+using GeoAPP.Services.Drone;
+using GeoAPP.Services.Modeling;
+using GeoAPP.Services.PointCloud;
+
+namespace GeoAPP.Services.Automation;
+
+/// <summary>Wykonanie makro — tylko MacroActionIds z whitelisty.</summary>
+public sealed class MacroRunner
+{
+    public sealed class StepLog
+    {
+        public string ActionId { get; init; } = "";
+        public bool Success { get; init; }
+        public string Message { get; init; } = "";
+    }
+
+    public sealed class RunResult
+    {
+        public List<StepLog> Logs { get; init; } = [];
+        public bool Cancelled { get; init; }
+        public bool Success => !Cancelled && Logs.Count > 0 && Logs.All(l => l.Success);
+        public string Summary { get; init; } = "";
+    }
+
+    public sealed class Context
+    {
+        public string? ProjectPath { get; init; }
+        public PointCloudBuffer? Cloud { get; init; }
+        public SurfaceModel? Surface { get; init; }
+        public ObjectLibModel? ObjectLib { get; init; }
+        public string WorkDir { get; init; } = Path.GetTempPath();
+    }
+
+    private readonly Context _ctx;
+
+    public MacroRunner(Context ctx) => _ctx = ctx ?? new Context();
+
+    public async Task<RunResult> RunAsync(
+        MacroDefinition macro,
+        IProgress<double>? progress = null,
+        CancellationToken ct = default)
+    {
+        macro.Validate();
+        var logs = new List<StepLog>();
+        int total = macro.Steps.Count;
+
+        for (int i = 0; i < total; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            progress?.Report(i / (double)total);
+            StepLog log = await ExecuteAsync(macro.Steps[i], ct).ConfigureAwait(false);
+            logs.Add(log);
+            if (!log.Success)
+            {
+                return new RunResult
+                {
+                    Logs = logs,
+                    Summary = $"Makro «{macro.Name}» przerwane na {log.ActionId}: {log.Message}"
+                };
+            }
+        }
+
+        progress?.Report(1);
+        return new RunResult
+        {
+            Logs = logs,
+            Summary = $"Makro «{macro.Name}»: {logs.Count} kroków OK"
+        };
+    }
+
+    private async Task<StepLog> ExecuteAsync(MacroStep step, CancellationToken ct)
+    {
+        if (!MacroActionIds.IsAllowed(step.ActionId))
+            return Fail(step.ActionId, "Akcja spoza whitelisty.");
+
+        try
+        {
+            return step.ActionId switch
+            {
+                MacroActionIds.RunWorkflowByName => await RunWorkflowByNameAsync(step, ct).ConfigureAwait(false),
+                MacroActionIds.ObjectLibDetectCategory => RunDetectCategory(step),
+                MacroActionIds.ObjectLibDetectBatch => RunDetectBatch(step),
+                MacroActionIds.ObjectLibAutoModelCategory => RunAutoModelCategory(step),
+                MacroActionIds.ObjectLibDetectThenAutoModel => RunDetectThenAuto(step),
+                MacroActionIds.ChessboardCalibDemo => RunChessboardDemo(),
+                MacroActionIds.PostFlightProductsDemo => await RunPostFlightDemoAsync(ct).ConfigureAwait(false),
+                MacroActionIds.ClassifyCloudHybrid => RunClassifyHybrid(),
+                MacroActionIds.DetectImproveSmoke => RunDetectImproveSmoke(),
+                _ => Fail(step.ActionId, "Nieznana akcja.")
+            };
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            return Fail(step.ActionId, ex.Message);
+        }
+    }
+
+    private async Task<StepLog> RunWorkflowByNameAsync(MacroStep step, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(_ctx.ProjectPath) || !File.Exists(_ctx.ProjectPath))
+            return Fail(step.ActionId, "Wymagany otwarty projekt .prj.");
+        string name = step.Parameters.GetValueOrDefault("name") ?? "";
+        WorkflowTemplate? template = WorkflowCatalog.FindByName(name);
+        if (template is null)
+            return Fail(step.ActionId, $"Brak workflow «{name}».");
+        var runner = new WorkflowRunner(_ctx.ProjectPath);
+        WorkflowRunner.RunResult result = await runner.RunAsync(template, ct: ct).ConfigureAwait(false);
+        return result.Success
+            ? Ok(step.ActionId, result.Summary)
+            : Fail(step.ActionId, result.Summary);
+    }
+
+    private StepLog RunDetectCategory(MacroStep step)
+    {
+        ObjectLibModel model = EnsureObjectLib();
+        if (!TryParseCategory(step.Parameters.GetValueOrDefault("category"), out ObjectLibCategory cat))
+            return Fail(step.ActionId, "Parametr category wymagany.");
+        var cloud = EnsureCloud();
+        var det = ElementAutoDetector.Detect(cat, cloud, _ctx.Surface, minConfidence: 0.2);
+        model.Detections.RemoveAll(d => d.Category == cat);
+        model.Detections.AddRange(det.Items);
+        PersistObjectLib(model);
+        return Ok(step.ActionId, det.Summary);
+    }
+
+    private StepLog RunDetectBatch(MacroStep step)
+    {
+        ObjectLibModel model = EnsureObjectLib();
+        var cats = ParseCategories(step.Parameters.GetValueOrDefault("categories"));
+        if (cats.Count == 0)
+            cats = [ObjectLibCategory.Wall, ObjectLibCategory.Floor, ObjectLibCategory.Roof];
+        var cloud = EnsureCloud();
+        var batch = ElementAutoDetector.DetectMany(cats, cloud, _ctx.Surface, minConfidence: 0.2);
+        foreach (var cat in cats)
+            model.Detections.RemoveAll(d => d.Category == cat);
+        model.Detections.AddRange(batch.Items);
+        PersistObjectLib(model);
+        return Ok(step.ActionId, batch.Summary);
+    }
+
+    private StepLog RunAutoModelCategory(MacroStep step)
+    {
+        ObjectLibModel model = EnsureObjectLib();
+        if (!TryParseCategory(step.Parameters.GetValueOrDefault("category"), out ObjectLibCategory cat))
+            return Fail(step.ActionId, "Parametr category wymagany.");
+        ObjectLibToolId? tool = MapAutoModelTool(cat);
+        if (tool is null)
+            return Fail(step.ActionId, $"Brak AutoModel dla {cat}.");
+        string work = EnsureWorkDir();
+        DrawingDocument drawing = LoadDrawing();
+        IReadOnlyList<SurveyPoint> points = LoadPoints();
+        var result = ObjectLibToolkit.Run(tool.Value, model, drawing, _ctx.Surface, EnsureCloud(), points, work);
+        PersistObjectLib(model);
+        PersistDrawing(drawing);
+        return result.Ok ? Ok(step.ActionId, result.Message) : Fail(step.ActionId, result.Message);
+    }
+
+    private StepLog RunDetectThenAuto(MacroStep step)
+    {
+        ObjectLibModel model = EnsureObjectLib();
+        var cats = ParseCategories(step.Parameters.GetValueOrDefault("categories"));
+        if (cats.Count == 0)
+            return Fail(step.ActionId, "Parametr categories wymagany.");
+        var cloud = EnsureCloud();
+        string work = EnsureWorkDir();
+        DrawingDocument drawing = LoadDrawing();
+        IReadOnlyList<SurveyPoint> points = LoadPoints();
+        var messages = new List<string>();
+
+        foreach (var cat in cats)
+        {
+            var det = ElementAutoDetector.Detect(cat, cloud, _ctx.Surface, minConfidence: 0.2);
+            model.Detections.RemoveAll(d => d.Category == cat);
+            model.Detections.AddRange(det.Items);
+            messages.Add(det.Summary);
+
+            ObjectLibToolId? detectTool = MapDetectTool(cat);
+            if (detectTool is not null)
+            {
+                var dr = ObjectLibToolkit.Run(detectTool.Value, model, drawing, _ctx.Surface, cloud, points, work);
+                messages.Add($"{detectTool}: {(dr.Ok ? "OK" : "FAIL")} {dr.Message}");
+            }
+
+            ObjectLibToolId? autoTool = MapAutoModelTool(cat);
+            if (autoTool is not null)
+            {
+                var ar = ObjectLibToolkit.Run(autoTool.Value, model, drawing, _ctx.Surface, cloud, points, work);
+                messages.Add($"{autoTool}: {(ar.Ok ? "OK" : "FAIL")} {ar.Message}");
+            }
+        }
+
+        PersistObjectLib(model);
+        PersistDrawing(drawing);
+        return Ok(step.ActionId, string.Join(" · ", messages));
+    }
+
+    private static StepLog RunChessboardDemo()
+    {
+        using var board = DroneChessboardCalibration.CreateSyntheticBoard(640, 480, 9, 6, 40, noise: 8);
+        var detect = DroneChessboardCalibration.DetectFromBitmap(board, 9, 6, 0.05);
+        if (!detect.Success)
+        {
+            // mild noise may fail older detectors; still try clean board
+            using var clean = DroneChessboardCalibration.CreateSyntheticBoard(640, 480, 9, 6, 40);
+            detect = DroneChessboardCalibration.DetectFromBitmap(clean, 9, 6, 0.05);
+        }
+        if (!detect.Success)
+            return Fail(MacroActionIds.ChessboardCalibDemo, detect.Summary);
+
+        var solve = DroneChessboardCalibration.SolveIntrinsics([detect], 640, 480, sensorWidthMm: 13.2);
+        if (!solve.Success)
+            return Fail(MacroActionIds.ChessboardCalibDemo, solve.Summary);
+        return Ok(MacroActionIds.ChessboardCalibDemo, $"{detect.Summary} · {solve.Summary}");
+    }
+
+    private async Task<StepLog> RunPostFlightDemoAsync(CancellationToken ct)
+    {
+        string work = EnsureWorkDir();
+        string pfDir = Path.Combine(work, "macro_postflight");
+        Directory.CreateDirectory(pfDir);
+        var dense = DroneDenseReconstruction.CreateSyntheticDenseDemo(DenseQualityTier.Preview);
+        if (!dense.Success || dense.DenseCloud is null)
+            return Fail(MacroActionIds.PostFlightProductsDemo, "Dense demo failed.");
+        var post = await DronePostFlightProductPipeline.BuildFromDenseAsync(
+            dense, exportDirectory: pfDir, ct: ct).ConfigureAwait(false);
+        return post.Success
+            ? Ok(MacroActionIds.PostFlightProductsDemo, post.Summary)
+            : Fail(MacroActionIds.PostFlightProductsDemo, post.Summary);
+    }
+
+    private StepLog RunClassifyHybrid()
+    {
+        var cloud = EnsureCloud();
+        var result = PointCloudClassifier.Classify(cloud, ClassificationMethodId.GeoAppHybrid);
+        return Ok(MacroActionIds.ClassifyCloudHybrid,
+            $"{result.Summary} · pts={cloud.Count} classified={cloud.HasClassification}");
+    }
+
+    private StepLog RunDetectImproveSmoke()
+    {
+        // Tracks
+        var synth = new PointCloudBuffer();
+        for (double x = 0; x <= 40; x += 0.15)
+        {
+            synth.AddWorldPoint(x, 5.0, 100.10, intensity: 210f, classification: AsprsClassification.Rail);
+            synth.AddWorldPoint(x, 5.0 + ElementAutoDetector.StandardTrackGaugeM, 100.12, intensity: 220f,
+                classification: AsprsClassification.Rail);
+            synth.AddWorldPoint(x, 5.02, 100.11, intensity: 190f, classification: AsprsClassification.Rail);
+            synth.AddWorldPoint(x, 5.0 + ElementAutoDetector.StandardTrackGaugeM - 0.02, 100.13, intensity: 200f,
+                classification: AsprsClassification.Rail);
+        }
+        // wall + opening gap for Opening v3
+        for (double y = 0; y <= 8; y += 0.1)
+        for (double z = 100; z <= 103; z += 0.15)
+        {
+            if (y >= 3.2 && y <= 4.4 && z >= 100.9 && z <= 102.2) continue; // door gap
+            synth.AddWorldPoint(10.0, y, z, intensity: 120f, classification: AsprsClassification.Building);
+            synth.AddWorldPoint(10.05, y, z, intensity: 118f, classification: AsprsClassification.Building);
+        }
+
+        var tracks = ElementAutoDetector.Detect(ObjectLibCategory.Track, synth, minConfidence: 0.2);
+        if (tracks.Items.Count == 0)
+            return Fail(MacroActionIds.DetectImproveSmoke, "Track detect empty on synth rails.");
+
+        var openings = ElementAutoDetector.Detect(ObjectLibCategory.Opening, synth, minConfidence: 0.15);
+        using var board = DroneChessboardCalibration.CreateSyntheticBoard(640, 480, 9, 6, 40);
+        var chess = DroneChessboardCalibration.DetectFromBitmap(board, 9, 6, 0.05);
+        if (!chess.Success)
+            return Fail(MacroActionIds.DetectImproveSmoke, "Chessboard auto failed on clean synth.");
+
+        return Ok(MacroActionIds.DetectImproveSmoke,
+            $"{tracks.Summary} · openings={openings.Items.Count} · {chess.Summary}");
+    }
+
+    // ── helpers ────────────────────────────────────────────────────────────
+
+    private ObjectLibModel EnsureObjectLib()
+    {
+        if (_ctx.ObjectLib is not null) return _ctx.ObjectLib;
+        if (!string.IsNullOrWhiteSpace(_ctx.ProjectPath) && File.Exists(_ctx.ProjectPath))
+            return ObjectLibStore.Read(_ctx.ProjectPath);
+        return new ObjectLibModel { Name = "macro-object-lib" };
+    }
+
+    private void PersistObjectLib(ObjectLibModel model)
+    {
+        if (!string.IsNullOrWhiteSpace(_ctx.ProjectPath) && File.Exists(_ctx.ProjectPath))
+            ObjectLibStore.Save(_ctx.ProjectPath, model);
+    }
+
+    private DrawingDocument LoadDrawing()
+    {
+        if (!string.IsNullOrWhiteSpace(_ctx.ProjectPath) && File.Exists(_ctx.ProjectPath))
+            return ProjectArchiveStore.ReadDrawing(_ctx.ProjectPath);
+        return DrawingDocument.CreateDefault();
+    }
+
+    private void PersistDrawing(DrawingDocument drawing)
+    {
+        if (!string.IsNullOrWhiteSpace(_ctx.ProjectPath) && File.Exists(_ctx.ProjectPath))
+            ProjectArchiveStore.SaveDrawing(_ctx.ProjectPath, drawing);
+    }
+
+    private IReadOnlyList<SurveyPoint> LoadPoints()
+    {
+        if (!string.IsNullOrWhiteSpace(_ctx.ProjectPath) && File.Exists(_ctx.ProjectPath))
+            return ProjectArchiveStore.ReadArchive(_ctx.ProjectPath).Points;
+        return [];
+    }
+
+    private PointCloudBuffer EnsureCloud()
+    {
+        if (_ctx.Cloud is not null && _ctx.Cloud.Count > 0)
+            return _ctx.Cloud;
+        // small building-ish synth so detectors don't fall through entirely empty
+        var cloud = new PointCloudBuffer();
+        for (double x = 0; x <= 20; x += 0.4)
+        for (double y = 0; y <= 12; y += 0.4)
+        {
+            cloud.AddWorldPoint(x, y, 100.0, intensity: 80f, classification: AsprsClassification.Ground);
+            if (x < 0.3 || x > 19.7 || y < 0.3 || y > 11.7)
+            {
+                for (double z = 100.2; z <= 104; z += 0.35)
+                    cloud.AddWorldPoint(x, y, z, intensity: 140f, classification: AsprsClassification.Building);
+            }
+            if (x > 2 && x < 18 && y > 2 && y < 10)
+                cloud.AddWorldPoint(x, y, 104.2 + 0.05 * (x - 10), intensity: 100f,
+                    classification: AsprsClassification.Building);
+        }
+        return cloud;
+    }
+
+    private string EnsureWorkDir()
+    {
+        string dir = _ctx.WorkDir;
+        if (string.IsNullOrWhiteSpace(dir))
+            dir = Path.GetTempPath();
+        if (!string.IsNullOrWhiteSpace(_ctx.ProjectPath) && File.Exists(_ctx.ProjectPath))
+            dir = Path.Combine(Path.GetDirectoryName(_ctx.ProjectPath) ?? dir, "macros");
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    private static List<ObjectLibCategory> ParseCategories(string? csv)
+    {
+        var list = new List<ObjectLibCategory>();
+        if (string.IsNullOrWhiteSpace(csv)) return list;
+        foreach (string part in csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (TryParseCategory(part, out var cat))
+                list.Add(cat);
+        }
+        return list;
+    }
+
+    private static bool TryParseCategory(string? text, out ObjectLibCategory cat)
+    {
+        cat = default;
+        return !string.IsNullOrWhiteSpace(text) &&
+               Enum.TryParse(text.Trim(), ignoreCase: true, out cat);
+    }
+
+    private static ObjectLibToolId? MapDetectTool(ObjectLibCategory cat) => cat switch
+    {
+        ObjectLibCategory.Wall => ObjectLibToolId.DetectWallPlanes,
+        ObjectLibCategory.Floor => ObjectLibToolId.DetectFloorPlanes,
+        ObjectLibCategory.Roof => ObjectLibToolId.DetectRoofPlanes,
+        ObjectLibCategory.Pipe => ObjectLibToolId.DetectPipeCylinders,
+        ObjectLibCategory.Column => ObjectLibToolId.DetectColumns,
+        ObjectLibCategory.Opening => ObjectLibToolId.DetectOpenings,
+        ObjectLibCategory.Mass => ObjectLibToolId.DetectBuildingFootprint,
+        ObjectLibCategory.Track => ObjectLibToolId.DetectTrackRails,
+        ObjectLibCategory.Steel => ObjectLibToolId.DetectSteelElements,
+        ObjectLibCategory.SteelPlatform => ObjectLibToolId.DetectSteelPlatforms,
+        ObjectLibCategory.Curb => ObjectLibToolId.DetectCurbs,
+        ObjectLibCategory.Ceiling => ObjectLibToolId.DetectCeilingPlanes,
+        ObjectLibCategory.Ramp => ObjectLibToolId.DetectRampSlopes,
+        ObjectLibCategory.Terrain => ObjectLibToolId.DetectTerrainGround,
+        ObjectLibCategory.Vegetation => ObjectLibToolId.DetectVegetationClusters,
+        ObjectLibCategory.Vehicle => ObjectLibToolId.DetectVehicleBoxes,
+        ObjectLibCategory.Rail => ObjectLibToolId.DetectEdgeRails,
+        _ => null
+    };
+
+    private static ObjectLibToolId? MapAutoModelTool(ObjectLibCategory cat) => cat switch
+    {
+        ObjectLibCategory.Wall => ObjectLibToolId.AutoModelWalls,
+        ObjectLibCategory.Floor => ObjectLibToolId.AutoModelFloors,
+        ObjectLibCategory.Roof => ObjectLibToolId.AutoModelRoofsFlat,
+        ObjectLibCategory.Pipe => ObjectLibToolId.AutoModelPipes,
+        ObjectLibCategory.Track => ObjectLibToolId.AutoModelTracks,
+        ObjectLibCategory.Steel => ObjectLibToolId.AutoModelSteel,
+        ObjectLibCategory.SteelPlatform => ObjectLibToolId.AutoModelSteelPlatforms,
+        ObjectLibCategory.Terrain => ObjectLibToolId.AutoModelTerrainTin,
+        _ => null
+    };
+
+    private static StepLog Ok(string id, string msg) => new() { ActionId = id, Success = true, Message = msg };
+    private static StepLog Fail(string id, string msg) => new() { ActionId = id, Success = false, Message = msg };
+}

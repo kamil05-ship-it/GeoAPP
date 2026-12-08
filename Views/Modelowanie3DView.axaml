@@ -421,6 +421,21 @@
                                       MinWidth="240" Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                             <TextBlock Text="{Binding ObjectLibSummary}" Foreground="#C8E6C9" TextWrapping="Wrap" FontSize="11"/>
                             <TextBlock Text="{Binding ObjectLibResult}" Foreground="#A5D6A7" TextWrapping="Wrap" FontSize="11"/>
+                            <TextBlock Text="Makra (detect / automodel)" Foreground="#FFCC80" FontWeight="Bold"/>
+                            <ComboBox ItemsSource="{Binding MacroNames}"
+                                      SelectedItem="{Binding SelectedMacroName}"
+                                      MinWidth="240" Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Button Content="Uruchom makro" Command="{Binding RunMacroCommand}"
+                                        IsEnabled="{Binding !MacroBusy}"/>
+                                <Button Content="Stop" Command="{Binding CancelMacroCommand}"
+                                        IsEnabled="{Binding MacroBusy}"/>
+                            </StackPanel>
+                            <ProgressBar Value="{Binding MacroProgress}" Minimum="0" Maximum="1" Height="6"
+                                         IsVisible="{Binding MacroBusy}"/>
+                            <TextBox Text="{Binding MacroLog}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                                     MinHeight="60" MaxHeight="120" FontFamily="Consolas,Courier New,monospace" FontSize="10"
+                                     Background="#12141A" Foreground="#FFE0B2"/>
                             <TextBlock Text="Przekrój" Foreground="White" FontWeight="Bold"/>
                             <TextBox Text="{Binding SectionText}" IsReadOnly="True" AcceptsReturn="True"
                                      TextWrapping="Wrap" FontFamily="Consolas,Courier New,monospace" FontSize="10"

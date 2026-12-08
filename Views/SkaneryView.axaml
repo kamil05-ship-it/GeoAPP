@@ -286,6 +286,14 @@
                                     </StackPanel>
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunMacroCommand}"
+                                        ToolTip.Tip="Makro Skanery (klasyfikacja Hybrid / smoke detekcji)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▶" FontSize="18" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Makro" FontSize="10" Foreground="#FFCC80" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding LoadSpecialistPackCommand}"
                                         ToolTip.Tip="Wczytaj 7 specjalistów one-class (grunt/pojazd/niska roślinność/drzewa/budynek/chodnik/płot)">
                                     <StackPanel Spacing="2">
@@ -826,6 +834,14 @@
                         <TextBlock Text="{Binding ComputeBackendLabel}" Foreground="#78909C" FontSize="10" TextWrapping="Wrap"
                                    MaxWidth="420"/>
                         <TextBlock Text="{Binding StatusText}" Foreground="Gray" TextWrapping="Wrap" FontSize="11"/>
+                        <TextBlock Text="Makra" Foreground="#FFCC80" FontWeight="Bold" Margin="0,6,0,0"/>
+                        <ComboBox ItemsSource="{Binding MacroNames}" SelectedItem="{Binding SelectedMacroName}"
+                                  MinWidth="220" Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                        <ProgressBar Value="{Binding MacroProgress}" Minimum="0" Maximum="1" Height="6"
+                                     IsVisible="{Binding MacroBusy}"/>
+                        <TextBox Text="{Binding MacroLog}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                                 MinHeight="50" MaxHeight="100" FontFamily="Consolas,Courier New,monospace" FontSize="10"
+                                 Background="#12141A" Foreground="#FFE0B2"/>
                         <TextBlock Text="LPM orbit · Shift/PPM pan · scroll zoom" Foreground="DimGray" FontSize="10"/>
                     </StackPanel>
                     <ListBox ItemsSource="{Binding LogLines}" Background="Transparent" BorderThickness="0"

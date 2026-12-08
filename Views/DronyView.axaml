@@ -416,6 +416,14 @@
                                         <TextBlock Text="Calib file" FontSize="10" Foreground="#FFE082" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunMacroCommand}"
+                                        ToolTip.Tip="Makro Drony (szachownica / produkty — whitelist)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▶" FontSize="18" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Makro" FontSize="10" Foreground="#FFCC80" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                             <TextBlock Grid.Row="1" Text="MS / LiDAR / sensory / cam.calib" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
@@ -596,6 +604,14 @@
                         <TextBlock Text="{Binding PostFlightSummary}" Foreground="#CE93D8" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding CalibPanelSummary}" Foreground="#FFE082" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding DroneToolkitSummary}" Foreground="#80CBC4" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="Makra" Foreground="#FFCC80" FontWeight="Bold"/>
+                        <ComboBox ItemsSource="{Binding MacroNames}" SelectedItem="{Binding SelectedMacroName}"
+                                  MinWidth="220" Background="#1A1F24" Foreground="White" BorderBrush="#333333"/>
+                        <ProgressBar Value="{Binding MacroProgress}" Minimum="0" Maximum="1" Height="6"
+                                     IsVisible="{Binding MacroBusy}"/>
+                        <TextBox Text="{Binding MacroLog}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                                 MinHeight="50" MaxHeight="100" FontFamily="Consolas,Courier New,monospace" FontSize="10"
+                                 Background="#12141A" Foreground="#FFE0B2"/>
                         <TextBlock Text="{Binding MethodHint}" Foreground="#78909C" FontSize="10" TextWrapping="Wrap"/>
                         <TextBox Text="{Binding ReportText}" AcceptsReturn="True" IsReadOnly="True"
                                  Height="220" TextWrapping="Wrap"

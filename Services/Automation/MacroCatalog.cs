@@ -1,0 +1,101 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using GeoAPP.Models.Automation;
+using GeoAPP.Models.Modeling;
+
+namespace GeoAPP.Services.Automation;
+
+/// <summary>Wbudowane makra 1-klik — skróty whitelisty (nie drag-drop edytor).</summary>
+public static class MacroCatalog
+{
+    public static IReadOnlyList<MacroDefinition> BuiltIn { get; } = CreateBuiltIn();
+
+    private static List<MacroDefinition> CreateBuiltIn()
+    {
+        var list = new List<MacroDefinition>
+        {
+            MacroDefinition.From(
+                "Operaty: Raport działek",
+                MacroModule.Operaty,
+                "Uruchamia wbudowany workflow Raport działek (CSV→tabela→PDF).",
+                (MacroActionIds.RunWorkflowByName, Dict("name", "Raport działek"))),
+
+            MacroDefinition.From(
+                "Operaty: Faza2 Analizy/BIM-lite",
+                MacroModule.Operaty,
+                "Workflow: punkty → count-in-polygon → aspect → extrude.",
+                (MacroActionIds.RunWorkflowByName, Dict("name", "Faza2 Analizy/BIM-lite"))),
+
+            MacroDefinition.From(
+                "Modelowanie: Ściany→podłogi→dach (detect+auto)",
+                MacroModule.Modelowanie,
+                "Detekcja + automodel Wall/Floor/Roof z chmury projektu (lub demo).",
+                (MacroActionIds.ObjectLibDetectThenAutoModel, Dict("categories", "Wall,Floor,Roof"))),
+
+            MacroDefinition.From(
+                "Modelowanie: Tory + stal + podesty",
+                MacroModule.Modelowanie,
+                "ObjectLib Track/Steel/SteelPlatform — detect + automodel.",
+                (MacroActionIds.ObjectLibDetectThenAutoModel, Dict("categories", "Track,Steel,SteelPlatform"))),
+
+            MacroDefinition.From(
+                "Modelowanie: BIM batch detect",
+                MacroModule.Modelowanie,
+                "Batch detekcji: Wall, Floor, Roof, Pipe, Column, Opening, Mass, Track.",
+                (MacroActionIds.ObjectLibDetectBatch, Dict(
+                    "categories",
+                    "Wall,Floor,Roof,Pipe,Column,Opening,Mass,Track"))),
+
+            MacroDefinition.From(
+                "Modelowanie: Rury + otwory",
+                MacroModule.Modelowanie,
+                "Detekcja cylindrów (Pipe) i otworów w ścianach (Opening v3).",
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Pipe))),
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Opening)))),
+
+            MacroDefinition.From(
+                "Drony: Szachownica → Zhang-lite",
+                MacroModule.Drony,
+                "Syntetyczna szachownica + auto-detekcja v3 + solve intrinsics.",
+                (MacroActionIds.ChessboardCalibDemo, null)),
+
+            MacroDefinition.From(
+                "Drony: Pakiet produktów post-flight",
+                MacroModule.Drony,
+                "Demo pakietu DSM/DTM/NMPT/TIN/mesh z chmury dense.",
+                (MacroActionIds.PostFlightProductsDemo, null)),
+
+            MacroDefinition.From(
+                "Skanery: Klasyfikacja Hybrid",
+                MacroModule.Skanery,
+                "GeoAppHybrid classify na chmurze projektu / synth smoke.",
+                (MacroActionIds.ClassifyCloudHybrid, null)),
+
+            MacroDefinition.From(
+                "Shared: Smoke detekcji (tory/otwory/szachownica)",
+                MacroModule.Shared,
+                "Szybka regresja ulepszeń DetectTracks / Opening / Chessboard.",
+                (MacroActionIds.DetectImproveSmoke, null))
+        };
+
+        foreach (var m in list)
+            m.Validate();
+        return list;
+    }
+
+    public static IEnumerable<MacroDefinition> ForModule(MacroModule module) =>
+        BuiltIn.Where(m => m.Module == module || m.Module == MacroModule.Shared);
+
+    public static MacroDefinition? FindByName(string name) =>
+        BuiltIn.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    public static MacroDefinition? FindById(string id) =>
+        BuiltIn.FirstOrDefault(m => string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase));
+
+    private static Dictionary<string, string> Dict(string k, string v) =>
+        new(StringComparer.OrdinalIgnoreCase) { [k] = v };
+
+    private static Dictionary<string, string> Dict(string k1, string v1, string k2, string v2) =>
+        new(StringComparer.OrdinalIgnoreCase) { [k1] = v1, [k2] = v2 };
+}

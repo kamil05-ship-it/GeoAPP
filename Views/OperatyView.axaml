@@ -231,6 +231,14 @@
                                         <TextBlock Text="JSON" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunMacroCommand}"
+                                        ToolTip.Tip="Makro Operaty (whitelist akcji)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▶" FontSize="18" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Makro" FontSize="10" Foreground="#FFCC80" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                             <TextBlock Grid.Row="1" Text="Automatyzacja" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
@@ -378,6 +386,14 @@
                         <TextBox Text="{Binding WorkflowLog}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
                                  MinHeight="80" MaxHeight="140" FontFamily="Consolas,Courier New,monospace" FontSize="10"
                                  Background="#12141A" Foreground="#B2DFDB"/>
+
+                        <TextBlock Text="Makra" Foreground="White" FontWeight="Bold" Margin="0,8,0,0"/>
+                        <ComboBox ItemsSource="{Binding MacroNames}" SelectedItem="{Binding SelectedMacroName}" Width="280"/>
+                        <ProgressBar Value="{Binding MacroProgress}" Minimum="0" Maximum="1" Height="6"
+                                     IsVisible="{Binding MacroBusy}"/>
+                        <TextBox Text="{Binding MacroLog}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                                 MinHeight="60" MaxHeight="120" FontFamily="Consolas,Courier New,monospace" FontSize="10"
+                                 Background="#12141A" Foreground="#FFE0B2"/>
 
                         <TextBlock Text="Historia wersji" Foreground="White" FontWeight="Bold" Margin="0,12,0,0"/>
                         <ItemsControl ItemsSource="{Binding VersionLines}">

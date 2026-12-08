@@ -10,7 +10,7 @@ namespace GeoAPP.Services.Modeling;
 
 /// <summary>
 /// Autowykrywanie elementów z chmury / TIN → kandydaci ObjectLibDetection.
-/// Heurystyki geodezyjne v2 (ASPRS + PCA płaszczyzny/cylindry + gauge torów + stal/estrady) — nie ML vendor-lock.
+/// Heurystyki geodezyjne v3 (ASPRS + PCA płaszczyzny/cylindry + gauge torów + wall-gap openings + stal/estrady) — nie ML vendor-lock.
 /// </summary>
 public static class ElementAutoDetector
 {
@@ -55,6 +55,25 @@ public static class ElementAutoDetector
 
         var filtered = items.Where(d => d.Confidence >= minConfidence).ToList();
         return new DetectResult(filtered, $"{category}: {filtered.Count} kandydatów (minConf={minConfidence:F2})");
+    }
+
+    /// <summary>Batch detekcji wielu kategorii (makra / workflow).</summary>
+    public static DetectResult DetectMany(
+        IEnumerable<ObjectLibCategory> categories,
+        PointCloudBuffer? cloud,
+        SurfaceModel? surface = null,
+        double minConfidence = 0.2)
+    {
+        EnsureClassified(cloud);
+        var all = new List<ObjectLibDetection>();
+        var parts = new List<string>();
+        foreach (var cat in categories.Distinct())
+        {
+            var r = Detect(cat, cloud, surface, minConfidence);
+            all.AddRange(r.Items);
+            parts.Add($"{cat}:{r.Items.Count}");
+        }
+        return new DetectResult(all, $"batch {all.Count} [{string.Join(",", parts)}]");
     }
 
     public static List<ObjectLibDetection> DetectBreaklines(SurfaceModel surface, int maxLines = 10)
@@ -268,33 +287,46 @@ public static class ElementAutoDetector
         var list = new List<ObjectLibDetection>();
         if (cloud is null || cloud.Count < 80) return DemoPipes(label, cat);
 
-        var samples = SamplePoints(cloud, 3000);
-        var cells = SpatialCells(samples, 2.5).Where(c => c.Count >= 35).Take(10);
+        var samples = SamplePoints(cloud, 4000);
+        var cells = SpatialCells(samples, 2.2).Where(c => c.Count >= 28).Take(14);
         int n = 0;
         foreach (var c in cells)
         {
             double dx = c.Max(p => p.X) - c.Min(p => p.X);
             double dy = c.Max(p => p.Y) - c.Min(p => p.Y);
             double dz = c.Max(p => p.Z) - c.Min(p => p.Z);
-            // elongated in one axis → pipe candidate
             double major = Math.Max(dx, Math.Max(dy, dz));
+            double mid = Math.Max(Math.Min(dx, dy), Math.Min(Math.Max(dx, dy), dz));
             double minor = Math.Min(dx, Math.Min(dy, dz));
-            if (major < 1.5 || minor > major * 0.45) continue;
+            // elongated tube: long axis dominates; mid≈minor for circular section
+            if (major < 1.2 || minor > major * 0.5) continue;
+            if (mid > 0 && minor / mid < 0.35) continue; // too flat (slab)
+
+            var axis = FitCylinderAxis(c);
+            if (axis.LengthM < 1.0 || axis.RadiusM is < 0.03 or > 0.9) continue;
+            // circularity: residual of radial distances
+            if (axis.RadialRms > axis.RadiusM * 0.45 + 0.08) continue;
+
             n++;
-            var a = new MapVertex(c.Average(p => p.X) - dx * 0.4, c.Average(p => p.Y) - dy * 0.4);
-            var b = new MapVertex(c.Average(p => p.X) + dx * 0.4, c.Average(p => p.Y) + dy * 0.4);
-            double radius = Math.Max(0.05, minor * 0.5);
             list.Add(new ObjectLibDetection
             {
                 Category = cat,
-                Label = $"{label} #{n} ⌀{radius * 2:F2}",
-                Contour = [a, b],
+                Label = $"{label} #{n} ⌀{axis.RadiusM * 2:F2}",
+                Contour = [axis.A, axis.B],
                 ZMin = c.Min(p => p.Z),
                 ZMax = c.Max(p => p.Z),
-                Confidence = Math.Clamp(major / 8.0, 0.3, 0.88),
-                Method = "elongation cylinder-lite",
-                Attributes = { ["radiusM"] = radius.ToString("F3"), ["lengthM"] = major.ToString("F2") }
+                Confidence = Math.Clamp(
+                    0.3 + Math.Min(0.35, major / 10.0) + Math.Min(0.2, 1.0 - axis.RadialRms / Math.Max(0.05, axis.RadiusM)),
+                    0.3, 0.93),
+                Method = $"cylinder-v3 r={axis.RadiusM:F3} rms={axis.RadialRms:F3}",
+                Attributes =
+                {
+                    ["radiusM"] = axis.RadiusM.ToString("F3"),
+                    ["lengthM"] = axis.LengthM.ToString("F2"),
+                    ["radialRms"] = axis.RadialRms.ToString("F3")
+                }
             });
+            if (n >= 12) break;
         }
 
         return list.Count > 0 ? list : DemoPipes(label, cat);
@@ -576,7 +608,83 @@ public static class ElementAutoDetector
             }
         }
 
+        // v3: chain collinear track centerlines into longer runs
+        if (list.Count >= 2)
+            list = ChainCollinearTracks(list);
+
         return list.Count > 0 ? list : DemoTracks();
+    }
+
+    private static List<ObjectLibDetection> ChainCollinearTracks(List<ObjectLibDetection> tracks)
+    {
+        var used = new bool[tracks.Count];
+        var chained = new List<ObjectLibDetection>();
+        for (int i = 0; i < tracks.Count; i++)
+        {
+            if (used[i]) continue;
+            var group = new List<ObjectLibDetection> { tracks[i] };
+            used[i] = true;
+            bool grew;
+            do
+            {
+                grew = false;
+                var a = group[0].Contour[0];
+                var b = group[^1].Contour.Count > 1 ? group[^1].Contour[^1] : group[^1].Contour[0];
+                double gdx = b.X - a.X, gdy = b.Y - a.Y;
+                double gl = Math.Sqrt(gdx * gdx + gdy * gdy);
+                if (gl < 1e-6) break;
+                gdx /= gl; gdy /= gl;
+                for (int j = 0; j < tracks.Count; j++)
+                {
+                    if (used[j] || tracks[j].Category != ObjectLibCategory.Track) continue;
+                    var c = tracks[j].Contour;
+                    if (c.Count < 2) continue;
+                    double dx = c[^1].X - c[0].X, dy = c[^1].Y - c[0].Y;
+                    double cl = Math.Sqrt(dx * dx + dy * dy);
+                    if (cl < 1e-6) continue;
+                    dx /= cl; dy /= cl;
+                    if (Math.Abs(gdx * dx + gdy * dy) < 0.92) continue;
+                    double dEnd = Math.Min(
+                        Math.Min(Dist(b, c[0]), Dist(b, c[^1])),
+                        Math.Min(Dist(a, c[0]), Dist(a, c[^1])));
+                    if (dEnd > 3.5) continue;
+                    used[j] = true;
+                    group.Add(tracks[j]);
+                    grew = true;
+                }
+            } while (grew);
+
+            if (group.Count == 1)
+            {
+                chained.Add(group[0]);
+                continue;
+            }
+
+            var pts = group.SelectMany(g => g.Contour).ToList();
+            var lin = LinearityXy(pts.Select(p => new P3(p.X, p.Y, group.Average(g => 0.5 * (g.ZMin + g.ZMax)))).ToList());
+            chained.Add(new ObjectLibDetection
+            {
+                Category = ObjectLibCategory.Track,
+                Label = $"Track chain×{group.Count} L={lin.LengthM:F1}m",
+                Contour = [lin.A, lin.B],
+                ZMin = group.Min(g => g.ZMin),
+                ZMax = group.Max(g => g.ZMax),
+                Confidence = Math.Clamp(group.Average(g => g.Confidence) + 0.05, 0.45, 0.97),
+                Method = "gauge-pair + collinear-chain-v3",
+                Attributes =
+                {
+                    ["segments"] = group.Count.ToString(),
+                    ["gaugeM"] = group[0].Attributes.GetValueOrDefault("gaugeM", StandardTrackGaugeM.ToString("F3"))
+                }
+            });
+        }
+        return chained;
+    }
+
+    private static double Dist(MapVertex a, MapVertex b)
+    {
+        double dx = a.X - b.X, dy = a.Y - b.Y;
+        return Math.Sqrt(dx * dx + dy * dy);
     }
 
     /// <summary>
@@ -724,31 +832,128 @@ public static class ElementAutoDetector
         return list.Count > 0 ? list : DemoSteelPlatforms();
     }
 
+    /// <summary>
+    /// Otwory v3: profil gęstości wzdłuż ściany — lokalne minima = drzwi/okna (nie stały prostokąt w centroidzie).
+    /// </summary>
     private static List<ObjectLibDetection> DetectOpeningsFromWalls(PointCloudBuffer? cloud)
     {
-        var walls = DetectVerticalPlanes(cloud, "Wall", ObjectLibCategory.Wall, 15);
         var list = new List<ObjectLibDetection>();
+        if (cloud is null || cloud.Count < 80)
+            return list;
+
+        var walls = DetectVerticalPlanes(cloud, "Wall", ObjectLibCategory.Wall, 15);
+        var samples = SamplePoints(cloud, 8000);
         int n = 0;
-        foreach (var w in walls.Take(8))
+
+        foreach (var w in walls.Take(10))
         {
             if (w.Contour.Count < 2) continue;
-            var c = Centroid(w.Contour);
-            n++;
-            list.Add(new ObjectLibDetection
+            var lin = LinearityXy(w.Contour.Select(v => new P3(v.X, v.Y, 0.5 * (w.ZMin + w.ZMax))).ToList());
+            if (lin.LengthM < 1.5) continue;
+
+            double dx = lin.DirX, dy = lin.DirY;
+            double len = Math.Sqrt(dx * dx + dy * dy);
+            if (len < 1e-9) continue;
+            dx /= len; dy /= len;
+            double nx = -dy, ny = dx;
+            var origin = lin.A;
+
+            const int bins = 24;
+            var dens = new int[bins];
+            double zLo = w.ZMin + 0.4;
+            double zHi = Math.Min(w.ZMax - 0.2, w.ZMin + 2.4);
+            if (zHi <= zLo + 0.4) { zLo = w.ZMin; zHi = w.ZMax; }
+
+            foreach (var p in samples)
             {
-                Category = ObjectLibCategory.Opening,
-                Label = $"Opening #{n}",
-                Contour =
-                [
-                    new(c.X - 0.6, c.Y - 0.1), new(c.X + 0.6, c.Y - 0.1),
-                    new(c.X + 0.6, c.Y + 0.1), new(c.X - 0.6, c.Y + 0.1)
-                ],
-                ZMin = w.ZMin + 0.9,
-                ZMax = w.ZMin + 2.1,
-                Confidence = w.Confidence * 0.7,
-                Method = "wall-gap heuristic",
-                Attributes = { ["hostHint"] = w.Id }
-            });
+                if (p.Z < zLo || p.Z > zHi) continue;
+                double tx = p.X - origin.X, ty = p.Y - origin.Y;
+                double along = tx * dx + ty * dy;
+                double lat = Math.Abs(tx * nx + ty * ny);
+                if (along < -0.3 || along > lin.LengthM + 0.3 || lat > 0.55) continue;
+                int b = (int)Math.Clamp(along / Math.Max(0.2, lin.LengthM) * bins, 0, bins - 1);
+                dens[b]++;
+            }
+
+            double mean = dens.Average();
+            if (mean < 2) continue;
+            double thr = mean * 0.42;
+
+            int i = 0;
+            while (i < bins)
+            {
+                if (dens[i] > thr) { i++; continue; }
+                int j = i;
+                while (j < bins && dens[j] <= thr) j++;
+                int widthBins = j - i;
+                if (widthBins >= 2 && widthBins <= bins * 0.55)
+                {
+                    double t0 = (i / (double)bins) * lin.LengthM;
+                    double t1 = (j / (double)bins) * lin.LengthM;
+                    double gapW = t1 - t0;
+                    if (gapW >= 0.6 && gapW <= 3.5)
+                    {
+                        double mid = 0.5 * (t0 + t1);
+                        double cx = origin.X + dx * mid;
+                        double cy = origin.Y + dy * mid;
+                        double half = gapW * 0.5;
+                        n++;
+                        double gapMean = dens.Skip(i).Take(widthBins).Average();
+                        double conf = Math.Clamp(
+                            0.35 + (1.0 - gapMean / Math.Max(1.0, mean)) * 0.4 + w.Confidence * 0.2,
+                            0.3, 0.9);
+                        list.Add(new ObjectLibDetection
+                        {
+                            Category = ObjectLibCategory.Opening,
+                            Label = $"Opening #{n} w={gapW:F1}m",
+                            Contour =
+                            [
+                                new(cx - dx * half - nx * 0.15, cy - dy * half - ny * 0.15),
+                                new(cx + dx * half - nx * 0.15, cy + dy * half - ny * 0.15),
+                                new(cx + dx * half + nx * 0.15, cy + dy * half + ny * 0.15),
+                                new(cx - dx * half + nx * 0.15, cy - dy * half + ny * 0.15)
+                            ],
+                            ZMin = zLo,
+                            ZMax = zHi,
+                            Confidence = conf,
+                            Method = "wall-gap density-v3",
+                            Attributes =
+                            {
+                                ["hostHint"] = w.Id,
+                                ["widthM"] = gapW.ToString("F2"),
+                                ["densityRatio"] = (gapMean / Math.Max(1.0, mean)).ToString("F2")
+                            }
+                        });
+                        if (n >= 16) return list;
+                    }
+                }
+                i = Math.Max(j, i + 1);
+            }
+        }
+
+        if (list.Count == 0)
+        {
+            foreach (var w in walls.Take(4))
+            {
+                if (w.Contour.Count < 2) continue;
+                var c = Centroid(w.Contour);
+                n++;
+                list.Add(new ObjectLibDetection
+                {
+                    Category = ObjectLibCategory.Opening,
+                    Label = $"Opening #{n}",
+                    Contour =
+                    [
+                        new(c.X - 0.6, c.Y - 0.1), new(c.X + 0.6, c.Y - 0.1),
+                        new(c.X + 0.6, c.Y + 0.1), new(c.X - 0.6, c.Y + 0.1)
+                    ],
+                    ZMin = w.ZMin + 0.9,
+                    ZMax = w.ZMin + 2.1,
+                    Confidence = w.Confidence * 0.55,
+                    Method = "wall-gap fallback-centroid",
+                    Attributes = { ["hostHint"] = w.Id }
+                });
+            }
         }
 
         return list;
@@ -1026,6 +1231,58 @@ public static class ElementAutoDetector
     private readonly record struct P3I(double X, double Y, double Z, float I);
     private readonly record struct PlaneFit(double Nx, double Ny, double Nz, double ResidualRms);
     private readonly record struct LineFit(MapVertex A, MapVertex B, double DirX, double DirY, double LengthM, double WidthM, double Linearity);
+    private readonly record struct CylinderFit(MapVertex A, MapVertex B, double LengthM, double RadiusM, double RadialRms);
+
+    /// <summary>PCA axis + median radial distance (cylinder-lite v3).</summary>
+    private static CylinderFit FitCylinderAxis(List<P3> pts)
+    {
+        if (pts.Count < 8)
+            return new CylinderFit(new(0, 0), new(1, 0), 0, 0, 999);
+
+        var lin = LinearityXy(pts);
+        // Prefer 3D elongation: if vertical tube, rebuild axis from Z
+        double dx = pts.Max(p => p.X) - pts.Min(p => p.X);
+        double dy = pts.Max(p => p.Y) - pts.Min(p => p.Y);
+        double dz = pts.Max(p => p.Z) - pts.Min(p => p.Z);
+        MapVertex a = lin.A, b = lin.B;
+        double length = lin.LengthM;
+        double ax = lin.DirX, ay = lin.DirY, az = 0;
+        if (dz >= Math.Max(dx, dy) * 1.15)
+        {
+            double cx = pts.Average(p => p.X), cy = pts.Average(p => p.Y);
+            a = new MapVertex(cx, cy);
+            b = new MapVertex(cx, cy);
+            length = dz;
+            ax = 0; ay = 0; az = 1;
+        }
+        else
+        {
+            double alen = Math.Sqrt(ax * ax + ay * ay);
+            if (alen > 1e-9) { ax /= alen; ay /= alen; }
+            az = 0;
+        }
+
+        var radii = new List<double>(pts.Count);
+        double cx0 = pts.Average(p => p.X), cy0 = pts.Average(p => p.Y), cz0 = pts.Average(p => p.Z);
+        foreach (var p in pts)
+        {
+            double vx = p.X - cx0, vy = p.Y - cy0, vz = p.Z - cz0;
+            // component perpendicular to axis
+            double t = vx * ax + vy * ay + vz * az;
+            double px = vx - t * ax, py = vy - t * ay, pz = vz - t * az;
+            radii.Add(Math.Sqrt(px * px + py * py + pz * pz));
+        }
+        radii.Sort();
+        double radius = Median(radii);
+        double rss = 0;
+        foreach (double r in radii)
+        {
+            double d = r - radius;
+            rss += d * d;
+        }
+        double rms = Math.Sqrt(rss / Math.Max(1, radii.Count));
+        return new CylinderFit(a, b, length, Math.Max(0.02, radius), rms);
+    }
 
     private static List<List<P3>> GridCluster(PointCloudBuffer cloud, double cell, int minPts, byte? classFilter)
     {

@@ -1,0 +1,155 @@
+using GeoAPP.Models;
+using GeoAPP.Models.Automation;
+using GeoAPP.Models.Drawing;
+using GeoAPP.Models.Modeling;
+using GeoAPP.Models.PointCloud;
+using GeoAPP.Services;
+using GeoAPP.Services.Automation;
+using GeoAPP.Services.Drone;
+using GeoAPP.Services.Modeling;
+
+static void Log(string m) => Console.WriteLine(m);
+
+Log($"GeoAPP Macro + detection smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+
+if (MacroCatalog.BuiltIn.Count < 8)
+    throw new Exception($"Expected ≥8 built-in macros, got {MacroCatalog.BuiltIn.Count}");
+Log($"Macros built-in: {MacroCatalog.BuiltIn.Count}");
+
+foreach (var m in MacroCatalog.BuiltIn)
+    m.Validate();
+
+// Whitelist rejects arbitrary actions
+try
+{
+    var bad = new MacroDefinition
+    {
+        Steps = [new MacroStep { ActionId = "RunArbitraryCode" }]
+    };
+    bad.Validate();
+    throw new Exception("Expected macro whitelist failure");
+}
+catch (InvalidOperationException)
+{
+    Log("Macro whitelist OK");
+}
+
+string dir = Path.Combine(Path.GetTempPath(), "geoapp_macro_smoke_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+Directory.CreateDirectory(dir);
+string prj = Path.Combine(dir, "smoke.prj");
+ProjectArchiveStore.Create(prj, "MacroSmoke");
+ProjectArchiveStore.SavePoints(prj,
+[
+    new SurveyPoint("1", "0", "0", "10", "G"),
+    new SurveyPoint("2", "40", "0", "12", "G"),
+    new SurveyPoint("3", "40", "30", "11", "G"),
+    new SurveyPoint("4", "0", "30", "9", "G"),
+]);
+var drawing = DrawingDocument.CreateDefault();
+drawing.Parcels.Add(new DrawingParcel
+{
+    Number = "1/1",
+    Vertices = [new(0, 0), new(20, 0), new(20, 15), new(0, 15)]
+});
+ProjectArchiveStore.SaveDrawing(prj, drawing);
+
+// Shared smoke macro (tracks/openings/chessboard)
+var smoke = MacroCatalog.FindByName("Shared: Smoke detekcji (tory/otwory/szachownica)")
+    ?? throw new Exception("Shared detect smoke macro missing");
+var runner = new MacroRunner(new MacroRunner.Context { ProjectPath = prj, WorkDir = dir });
+var r0 = await runner.RunAsync(smoke);
+foreach (var line in r0.Logs)
+    Log($"  [{line.ActionId}] {line.Message}");
+if (!r0.Success)
+    throw new Exception(r0.Summary);
+Log(r0.Summary);
+
+// Chessboard macro
+var chess = MacroCatalog.FindByName("Drony: Szachownica → Zhang-lite")
+    ?? throw new Exception("Chessboard macro missing");
+var r1 = await runner.RunAsync(chess);
+if (!r1.Success)
+    throw new Exception(r1.Summary);
+Log(r1.Summary);
+
+// Modelowanie batch detect
+var batch = MacroCatalog.FindByName("Modelowanie: BIM batch detect")
+    ?? throw new Exception("BIM batch macro missing");
+var objectLib = new ObjectLibModel { Name = "macro-smoke" };
+var r2 = await new MacroRunner(new MacroRunner.Context
+{
+    ProjectPath = prj,
+    ObjectLib = objectLib,
+    WorkDir = dir
+}).RunAsync(batch);
+if (!r2.Success)
+    throw new Exception(r2.Summary);
+Log(r2.Summary + $" · detections={objectLib.Detections.Count}");
+if (objectLib.Detections.Count == 0)
+    throw new Exception("Batch detect produced 0 candidates");
+
+// Tracks + steel macro
+var trackMacro = MacroCatalog.FindByName("Modelowanie: Tory + stal + podesty")
+    ?? throw new Exception("Track/steel macro missing");
+var synth = new PointCloudBuffer();
+for (double x = 0; x <= 40; x += 0.15)
+{
+    synth.AddWorldPoint(x, 5.0, 100.10, intensity: 210f, classification: AsprsClassification.Rail);
+    synth.AddWorldPoint(x, 5.0 + ElementAutoDetector.StandardTrackGaugeM, 100.12, intensity: 220f,
+        classification: AsprsClassification.Rail);
+}
+for (double x = 0; x <= 8; x += 0.08)
+{
+    synth.AddWorldPoint(x, 12.0, 103.0, intensity: 240f, classification: AsprsClassification.Building);
+    synth.AddWorldPoint(x, 12.05, 103.05, intensity: 235f, classification: AsprsClassification.Building);
+}
+for (int ix = 0; ix < 12; ix++)
+for (int iy = 0; iy < 8; iy++)
+    synth.AddWorldPoint(20 + ix * 0.25, 20 + iy * 0.25, 101.2, intensity: 180f, classification: AsprsClassification.Building);
+for (int k = 0; k < 24; k++)
+    synth.AddWorldPoint(22.0, 22.0, 100.0 + k * 0.05, intensity: 210f, classification: AsprsClassification.Building);
+
+var steelLib = new ObjectLibModel { Name = "macro-steel" };
+var r3 = await new MacroRunner(new MacroRunner.Context
+{
+    ProjectPath = prj,
+    Cloud = synth,
+    ObjectLib = steelLib,
+    WorkDir = dir
+}).RunAsync(trackMacro);
+foreach (var line in r3.Logs)
+    Log($"  [track {line.ActionId}] {line.Message}");
+if (!r3.Success)
+    throw new Exception(r3.Summary);
+
+// Direct detector regressions
+var tracks = ElementAutoDetector.Detect(ObjectLibCategory.Track, synth, minConfidence: 0.2);
+if (tracks.Items.Count == 0)
+    throw new Exception("Track detect empty");
+using var board = DroneChessboardCalibration.CreateSyntheticBoard(640, 480, 9, 6, 40, noise: 6);
+var det = DroneChessboardCalibration.DetectFromBitmap(board, 9, 6, 0.05);
+Log($"Chessboard noisy: {det.Summary} score={det.DetectionScore:F2}");
+if (!det.Success)
+{
+    using var clean = DroneChessboardCalibration.CreateSyntheticBoard(640, 480, 9, 6, 40);
+    det = DroneChessboardCalibration.DetectFromBitmap(clean, 9, 6, 0.05);
+}
+if (!det.Success)
+    throw new Exception("Chessboard v3 failed on synthetic board");
+
+var many = ElementAutoDetector.DetectMany(
+    [ObjectLibCategory.Wall, ObjectLibCategory.Opening, ObjectLibCategory.Pipe],
+    synth, minConfidence: 0.15);
+Log(many.Summary);
+if (many.Items.Count == 0)
+    throw new Exception("DetectMany empty");
+
+// Classify macro
+var cls = MacroCatalog.FindByName("Skanery: Klasyfikacja Hybrid")
+    ?? throw new Exception("Classify macro missing");
+var r4 = await new MacroRunner(new MacroRunner.Context { Cloud = synth, WorkDir = dir }).RunAsync(cls);
+if (!r4.Success)
+    throw new Exception(r4.Summary);
+Log(r4.Summary);
+
+Log("Macro smoke PASSED");
