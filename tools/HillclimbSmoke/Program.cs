@@ -206,6 +206,11 @@ bool g1Win = g1.PoseErrorMeters < g0.PoseErrorMeters - 1e-4
              || g1.IcpRmse < g0.IcpRmse - 1e-4;
 R($"G1 delta poseErr={(g1.PoseErrorMeters - g0.PoseErrorMeters):+0.0000} m ICP {(g1.IcpRmse - g0.IcpRmse):+0.0000} => {(g1Win ? "KEEP" : "NO-GAIN")}");
 if (!g1Win) fails++;
+var g2 = HillclimbBenchmarks.RunAlsStripIcp("G2 +groundΔZ polish (on G1)", robust: true, groundZPolish: true);
+R(g2.Summary);
+bool g2Win = g2.PoseErrorMeters < g1.PoseErrorMeters - 1e-4;
+R($"G2 delta poseErr={(g2.PoseErrorMeters - g1.PoseErrorMeters):+0.0000} m => {(g2Win ? "KEEP" : "NO-GAIN")}");
+if (!g2Win) fails++;
 
 // ───────── H) MLS epoch align — plain vs robust+symmetric ─────────
 R("\n=== H) MLS epoch alignment (known rigid offset + clutter) ===");
@@ -279,7 +284,7 @@ R(string.Create(CultureInfo.InvariantCulture,
 R(string.Create(CultureInfo.InvariantCulture,
     $"F0 returnErr={f0.ReturnErrorMeters:F4} → F1={f1.ReturnErrorMeters:F4} → F2={f2.ReturnErrorMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
-    $"G0 ALS poseErr={g0.PoseErrorMeters:F4} → G1={g1.PoseErrorMeters:F4}"));
+    $"G0 ALS poseErr={g0.PoseErrorMeters:F4} → G1={g1.PoseErrorMeters:F4} → G2={g2.PoseErrorMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
     $"H0 epoch poseErr={h0.CentroidErrorMeters:F4} → H1={h1.CentroidErrorMeters:F4}"));
 
@@ -305,6 +310,7 @@ if (fails > 0)
              || f2.ReturnErrorMeters < f0.ReturnErrorMeters - 1e-3
              || f2.PoseRmseMeters < f0.PoseRmseMeters - 1e-3)
         || g1.PoseErrorMeters >= g0.PoseErrorMeters
+        || g2.PoseErrorMeters > g1.PoseErrorMeters + 0.05
         || b3n.PoseRmseMeters > b3.PoseRmseMeters + 0.15
         || !(h1.CentroidErrorMeters < h0.CentroidErrorMeters - 1e-4
              || h1.IcpRmse < h0.IcpRmse - 1e-4))

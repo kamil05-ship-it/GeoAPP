@@ -258,6 +258,17 @@ public static class PointCloudProcessingPipeline
             var moved = TransformCopy(strips[i], pre);
             var refine = PointCloudIcp.Align(moved, strips[i - 1], maxIterations: 12, voxelSize: 1.0, pointToPlane: true, maxSamples: 3000,
                 multiScale: true, trimmed: true, huber: true);
+            // Ground ΔZ polish: re-estimate vertical on low-Z overlap after ICP (rejects canopy pull).
+            var afterIcp = TransformCopy(moved, refine);
+            afterIcp.RecalculateBounds();
+            strips[i - 1].RecalculateBounds();
+            double dzGround = EstimateGroundVerticalOffset(strips[i - 1], afterIcp);
+            if (Math.Abs(dzGround) > 0.02)
+            {
+                dzGround = Math.Clamp(dzGround, -1.25, 1.25);
+                refine = Compose(refine, new PointCloudIcp.RigidTransform { Tz = dzGround });
+                log.Add($"ALS pas {i}: ground ΔZ polish {dzGround:+0.00;-0.00} m");
+            }
             poses[i] = Compose(Compose(poses[i - 1], pre), refine);
             trajectory.Add(poses[i].ToPose(i, $"als_{i}"));
             rmseSum += refine.Rmse;
@@ -424,6 +435,45 @@ public static class PointCloudProcessingPipeline
         za.Sort();
         zb.Sort();
         return za[za.Count / 2] - zb[zb.Count / 2];
+    }
+
+    /// <summary>
+    /// Mediana ΔZ tylko na dolnych ~35% punktów (grunt) w overlapie XY — mniej wrażliwe na canopy.
+    /// </summary>
+    public static double EstimateGroundVerticalOffset(PointCloudBuffer reference, PointCloudBuffer moving)
+    {
+        var br = reference.Bounds;
+        var bm = moving.Bounds;
+        if (!br.Intersects(bm)) return 0;
+
+        var zrAll = new List<float>(2048);
+        var zmAll = new List<float>(2048);
+        int stepR = Math.Max(1, reference.Count / 6000);
+        int stepM = Math.Max(1, moving.Count / 6000);
+        for (int i = 0; i < reference.Count; i += stepR)
+        {
+            double x = reference.OriginX + reference.X[i], y = reference.OriginY + reference.Y[i];
+            if (x >= bm.MinX && x <= bm.MaxX && y >= bm.MinY && y <= bm.MaxY)
+                zrAll.Add(reference.Z[i]);
+        }
+        for (int i = 0; i < moving.Count; i += stepM)
+        {
+            double x = moving.OriginX + moving.X[i], y = moving.OriginY + moving.Y[i];
+            if (x >= br.MinX && x <= br.MaxX && y >= br.MinY && y <= br.MaxY)
+                zmAll.Add(moving.Z[i]);
+        }
+        if (zrAll.Count < 20 || zmAll.Count < 20) return 0;
+        zrAll.Sort();
+        zmAll.Sort();
+        float zCutR = zrAll[(int)(zrAll.Count * 0.35)];
+        float zCutM = zmAll[(int)(zmAll.Count * 0.35)];
+
+        var zr = new List<float>(zrAll.Count / 2);
+        var zm = new List<float>(zmAll.Count / 2);
+        foreach (var z in zrAll) if (z <= zCutR) zr.Add(z);
+        foreach (var z in zmAll) if (z <= zCutM) zm.Add(z);
+        if (zr.Count < 10 || zm.Count < 10) return 0;
+        return zr[zr.Count / 2] - zm[zm.Count / 2];
     }
 
     private static void TryLoopClosure(

@@ -727,8 +727,8 @@ public static class HillclimbBenchmarks
         return (sx * inv, sy * inv, sz * inv);
     }
 
-    /// <summary>ALS-like strip pair: vertical offset + clutter; plain vs robust ICP.</summary>
-    public static PairwiseIcpRoundResult RunAlsStripIcp(string label, bool robust, int seed = 31)
+    /// <summary>ALS-like strip pair: vertical offset + clutter; plain vs robust ICP (+ optional ground ΔZ polish).</summary>
+    public static PairwiseIcpRoundResult RunAlsStripIcp(string label, bool robust, bool groundZPolish = false, int seed = 31)
     {
         var rng = new Random(seed);
         double dzGt = 0.85;
@@ -771,6 +771,19 @@ public static class HillclimbBenchmarks
             trimmed: robust,
             huber: robust);
         var est = PointCloudProcessingPipeline.ComposePublic(seedT, refine);
+        if (groundZPolish)
+        {
+            var after = PointCloudProcessingPipeline.TransformCopyPublic(stripB, est);
+            after.RecalculateBounds();
+            stripA.RecalculateBounds();
+            double dzG = PointCloudProcessingPipeline.EstimateGroundVerticalOffset(stripA, after);
+            // Clamp polish — canopy bias can overshoot; keep a modest vertical nudge.
+            if (Math.Abs(dzG) > 0.02)
+            {
+                dzG = Math.Clamp(dzG, -1.25, 1.25);
+                est = PointCloudProcessingPipeline.ComposePublic(est, new PointCloudIcp.RigidTransform { Tz = dzG });
+            }
+        }
         double dxe = est.Tx - truth.Tx, dye = est.Ty - truth.Ty, dze = est.Tz - truth.Tz;
         double poseErr = Math.Sqrt(dxe * dxe + dye * dye + dze * dze);
         return new PairwiseIcpRoundResult
