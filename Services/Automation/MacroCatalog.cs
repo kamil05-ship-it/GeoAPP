@@ -55,10 +55,23 @@ public static class MacroCatalog
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Opening)))),
 
             MacroDefinition.From(
+                "Modelowanie: Słupy + krawężniki",
+                MacroModule.Modelowanie,
+                "Detekcja Column (v3 kołowość) + Curb.",
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Column))),
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Curb)))),
+
+            MacroDefinition.From(
                 "Drony: Szachownica → Zhang-lite",
                 MacroModule.Drony,
                 "Syntetyczna szachownica + auto-detekcja v3 + solve intrinsics.",
                 (MacroActionIds.ChessboardCalibDemo, null)),
+
+            MacroDefinition.From(
+                "Shared: Eksport katalogu makr JSON",
+                MacroModule.Shared,
+                "Zapis MacroCatalog.BuiltIn do macros-catalog.json (dokumentacja / batch).",
+                (MacroActionIds.ExportMacroCatalogJson, null)),
 
             MacroDefinition.From(
                 "Drony: Pakiet produktów post-flight",

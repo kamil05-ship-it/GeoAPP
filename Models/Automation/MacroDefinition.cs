@@ -27,6 +27,7 @@ public static class MacroActionIds
     public const string PostFlightProductsDemo = "PostFlightProductsDemo";
     public const string ClassifyCloudHybrid = "ClassifyCloudHybrid";
     public const string DetectImproveSmoke = "DetectImproveSmoke";
+    public const string ExportMacroCatalogJson = "ExportMacroCatalogJson";
 
     public static readonly HashSet<string> Whitelist = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -38,7 +39,8 @@ public static class MacroActionIds
         ChessboardCalibDemo,
         PostFlightProductsDemo,
         ClassifyCloudHybrid,
-        DetectImproveSmoke
+        DetectImproveSmoke,
+        ExportMacroCatalogJson
     };
 
     public static bool IsAllowed(string id) =>

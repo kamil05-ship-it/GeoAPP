@@ -391,27 +391,37 @@ public static class ElementAutoDetector
         return list;
     }
 
+    /// <summary>Słupy v3: wysoki wąski klaster + kołowość XY (RMS radialny).</summary>
     private static List<ObjectLibDetection> DetectColumns(PointCloudBuffer? cloud)
     {
         var list = new List<ObjectLibDetection>();
         if (cloud is null || cloud.Count < 50) return DemoColumns();
 
-        var samples = SamplePoints(cloud, 4000);
-        var cells = SpatialCells(samples, 1.2).Where(c => c.Count >= 20).Take(20);
+        var samples = SamplePoints(cloud, 5000);
+        var cells = SpatialCells(samples, 1.0).Where(c => c.Count >= 16).Take(28);
         int n = 0;
         foreach (var c in cells)
         {
             double dx = c.Max(p => p.X) - c.Min(p => p.X);
             double dy = c.Max(p => p.Y) - c.Min(p => p.Y);
             double dz = c.Max(p => p.Z) - c.Min(p => p.Z);
-            if (dz < 1.5 || dx > 1.8 || dy > 1.8) continue;
-            n++;
+            if (dz < 1.4 || dx > 1.6 || dy > 1.6) continue;
+            if (dz < Math.Max(dx, dy) * 1.8) continue;
+
             double cx = c.Average(p => p.X), cy = c.Average(p => p.Y);
-            double r = Math.Max(0.15, Math.Max(dx, dy) * 0.5);
+            var radii = c.Select(p => Math.Sqrt((p.X - cx) * (p.X - cx) + (p.Y - cy) * (p.Y - cy))).OrderBy(r => r).ToList();
+            double rMed = Median(radii);
+            if (rMed is < 0.08 or > 0.85) continue;
+            double rss = radii.Sum(r => (r - rMed) * (r - rMed));
+            double radialRms = Math.Sqrt(rss / Math.Max(1, radii.Count));
+            if (radialRms > rMed * 0.55 + 0.08) continue;
+
+            n++;
+            double r = Math.Max(0.12, rMed);
             list.Add(new ObjectLibDetection
             {
                 Category = ObjectLibCategory.Column,
-                Label = $"Column #{n}",
+                Label = $"Column #{n} ⌀{r * 2:F2}",
                 Contour =
                 [
                     new(cx - r, cy - r), new(cx + r, cy - r),
@@ -419,9 +429,18 @@ public static class ElementAutoDetector
                 ],
                 ZMin = c.Min(p => p.Z),
                 ZMax = c.Max(p => p.Z),
-                Confidence = Math.Clamp(dz / 4.0, 0.3, 0.9),
-                Method = "compact vertical cluster"
+                Confidence = Math.Clamp(
+                    0.35 + Math.Min(0.35, dz / 6.0) + Math.Min(0.2, 1.0 - radialRms / Math.Max(0.05, rMed)),
+                    0.35, 0.94),
+                Method = $"column-v3 r={r:F3} rms={radialRms:F3}",
+                Attributes =
+                {
+                    ["radiusM"] = r.ToString("F3"),
+                    ["heightM"] = dz.ToString("F2"),
+                    ["radialRms"] = radialRms.ToString("F3")
+                }
             });
+            if (n >= 16) break;
         }
 
         return list.Count > 0 ? list : DemoColumns();

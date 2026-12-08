@@ -12,8 +12,8 @@ static void Log(string m) => Console.WriteLine(m);
 
 Log($"GeoAPP Macro + detection smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
-if (MacroCatalog.BuiltIn.Count < 8)
-    throw new Exception($"Expected ≥8 built-in macros, got {MacroCatalog.BuiltIn.Count}");
+if (MacroCatalog.BuiltIn.Count < 10)
+    throw new Exception($"Expected ≥10 built-in macros, got {MacroCatalog.BuiltIn.Count}");
 Log($"Macros built-in: {MacroCatalog.BuiltIn.Count}");
 
 foreach (var m in MacroCatalog.BuiltIn)
@@ -151,5 +151,19 @@ var r4 = await new MacroRunner(new MacroRunner.Context { Cloud = synth, WorkDir 
 if (!r4.Success)
     throw new Exception(r4.Summary);
 Log(r4.Summary);
+
+var exportMacro = MacroCatalog.FindByName("Shared: Eksport katalogu makr JSON")
+    ?? throw new Exception("Export macro catalog missing");
+var r5 = await runner.RunAsync(exportMacro);
+if (!r5.Success)
+    throw new Exception(r5.Summary);
+string catalogPath = Path.Combine(dir, "macros", "macros-catalog.json");
+if (!File.Exists(catalogPath))
+{
+    // workDir may be macros under project
+    catalogPath = Directory.GetFiles(dir, "macros-catalog.json", SearchOption.AllDirectories).FirstOrDefault()
+                  ?? throw new Exception("macros-catalog.json missing");
+}
+Log($"Catalog JSON: {catalogPath} ({new FileInfo(catalogPath).Length} B)");
 
 Log("Macro smoke PASSED");

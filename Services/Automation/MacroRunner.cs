@@ -98,6 +98,7 @@ public sealed class MacroRunner
                 MacroActionIds.PostFlightProductsDemo => await RunPostFlightDemoAsync(ct).ConfigureAwait(false),
                 MacroActionIds.ClassifyCloudHybrid => RunClassifyHybrid(),
                 MacroActionIds.DetectImproveSmoke => RunDetectImproveSmoke(),
+                MacroActionIds.ExportMacroCatalogJson => RunExportMacroCatalogJson(),
                 _ => Fail(step.ActionId, "Nieznana akcja.")
             };
         }
@@ -250,6 +251,26 @@ public sealed class MacroRunner
         var result = PointCloudClassifier.Classify(cloud, ClassificationMethodId.GeoAppHybrid);
         return Ok(MacroActionIds.ClassifyCloudHybrid,
             $"{result.Summary} · pts={cloud.Count} classified={cloud.HasClassification}");
+    }
+
+    private StepLog RunExportMacroCatalogJson()
+    {
+        string work = EnsureWorkDir();
+        string path = Path.Combine(work, "macros-catalog.json");
+        var payload = MacroCatalog.BuiltIn.Select(m => new
+        {
+            m.Id,
+            m.Name,
+            m.Description,
+            Module = m.Module.ToString(),
+            Steps = m.Steps.Select(s => new { s.ActionId, s.Parameters }).ToList()
+        }).ToList();
+        string json = System.Text.Json.JsonSerializer.Serialize(payload, new System.Text.Json.JsonSerializerOptions
+        {
+            WriteIndented = true
+        });
+        File.WriteAllText(path, json);
+        return Ok(MacroActionIds.ExportMacroCatalogJson, $"Zapisano {payload.Count} makr → {path}");
     }
 
     private StepLog RunDetectImproveSmoke()

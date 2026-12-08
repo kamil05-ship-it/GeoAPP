@@ -1,7 +1,7 @@
 Nowości w wersji 0.8.5:
 • Makra 1-klik (whitelist MacroActionIds): katalog w Operaty / Modelowanie / Drony / Skanery + Shared smoke
-• MacroRunner: ObjectLib detect/automodel, batch BIM, szachownica→Zhang-lite, post-flight, classify Hybrid, workflow-by-name
-• Detekcja ObjectLib v3: otwory wall-gap (profil gęstości), cylindry PCA+radial RMS, łańcuch torów collinear, DetectMany
+• MacroRunner: ObjectLib detect/automodel, batch BIM, szachownica→Zhang-lite, post-flight, classify Hybrid, export JSON katalogu
+• Detekcja ObjectLib v3: otwory wall-gap, cylindry PCA+radial RMS, słupy kołowość, łańcuch torów, DetectMany
 • Szachownica v3: saddle checker response + hist pitch X/Y + NMS + sub-pixel + drobny θ; DetectionScore=matched
 • UI: combo + Run Makro w panelach bocznych / ribbon; tools/MacroSmoke
 • Wersja 0.8.5 (serial: 0.8.3=scan #163, 0.8.4=drone photo)
