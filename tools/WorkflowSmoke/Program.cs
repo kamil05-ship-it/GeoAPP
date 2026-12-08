@@ -164,7 +164,15 @@ using (var watcher = new WorkflowFolderWatcher())
         throw new Exception("Watcher template missing photosDir");
     if (built.Description.IndexOf("settle", StringComparison.OrdinalIgnoreCase) < 0)
         throw new Exception("Watcher template description missing settle note");
+
+    // WaitSettledAsync should return quickly for already-stable stubs
+    watcher.ClearPending();
+    WorkflowFolderWatcher.EnqueueExisting(watcher, watchDir);
+    var waited = await watcher.WaitSettledAsync(2, TimeSpan.FromSeconds(2));
+    Log($"Watcher WaitSettledAsync: {waited.Count}");
+    if (waited.Count < 2)
+        throw new Exception("WaitSettledAsync undershot");
 }
-Log("Watcher OPTIONAL smoke OK (debounce+settle)");
+Log("Watcher OPTIONAL smoke OK (debounce+settle+wait)");
 
 Log("Workflow smoke PASSED");

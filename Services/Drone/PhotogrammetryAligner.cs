@@ -281,9 +281,12 @@ public static class PhotogrammetryAligner
 
         PointCloudProgress.Report(progress, "Matching + RANSAC + triangulacja…", 0.6, "match");
         var pairSet = BuildHybridPairIndices(cameras, maxSequential: 2, maxSpatialNeighbors: 3);
+        int seqPairsTried = 0, spatialPairsTried = 0, seqOk = 0, spatialOk = 0;
         foreach (var (i, j) in pairSet)
         {
             ct.ThrowIfCancellationRequested();
+            bool sequential = j - i <= 2 && j > i;
+            if (sequential) seqPairsTried++; else spatialPairsTried++;
             if (features[i] is null || features[j] is null) continue;
             if (!cameras[i].Aligned || !cameras[j].Aligned) continue;
 
@@ -305,6 +308,7 @@ public static class PhotogrammetryAligner
             else
             {
                 matchedPairs++;
+                if (sequential) seqOk++; else spatialOk++;
                 matchCounts[i] += inliers;
                 matchCounts[j] += inliers;
                 cameras[i].MatchCount = matchCounts[i];
@@ -315,6 +319,8 @@ public static class PhotogrammetryAligner
                 residualCount++;
             }
         }
+        string pairGraphNote =
+            $"Pary graf: seq {seqOk}/{seqPairsTried} · spatial/cross-strip {spatialOk}/{spatialPairsTried} · kandydatów={pairSet.Count}";
 
         // If no image features (metadata-only), seed sparse from GNSS grid before refine
         if (decoded == 0 || sparse.Count < cameras.Count + 10)
@@ -350,6 +356,7 @@ public static class PhotogrammetryAligner
             "★ Hybrid GNSS + ORB-lite features",
             ordered.Count, aligned, matchedPairs, rejectedPairs,
             sparse.Count, meanResidual, coverage, rejectedLabels, decoded);
+        report += pairGraphNote + Environment.NewLine;
         if (!string.IsNullOrWhiteSpace(refineNote))
             report += refineNote + Environment.NewLine;
 
@@ -541,10 +548,15 @@ public static class PhotogrammetryAligner
             .GroupBy(p => p.Id)
             .ToDictionary(g => g.Key, g => g.First());
 
+        // Snapshot GNSS Z before any edits (prior tuple is XY+yaw only)
+        var priorZ = new double[cameras.Count];
+        for (int i = 0; i < cameras.Count; i++)
+            priorZ[i] = cameras[i].Z;
+
         const double priorW = 0.82;
-        const double maxDeltaXyM = 2.5;   // hard clamp vs GNSS prior
-        const double stepDamp = 0.45;    // per-iter feature step scale
-        const double maxYawRad = 0.12;   // ~7°
+        const double maxDeltaXyM = 2.5;
+        const double stepDamp = 0.45;
+        const double maxYawRad = 0.12;
 
         double meanShift = 0;
         int shiftN = 0;
@@ -553,7 +565,7 @@ public static class PhotogrammetryAligner
 
         for (int iter = 0; iter < iterations; iter++)
         {
-            double iterDamp = stepDamp * (1.0 - 0.12 * iter); // anneal
+            double iterDamp = stepDamp * (1.0 - 0.12 * iter);
             foreach (int i in alignedIdx)
             {
                 var cam = cameras[i];
@@ -575,11 +587,13 @@ public static class PhotogrammetryAligner
                 int pullN = 0;
                 double sinAcc = 0, cosAcc = 0;
                 int yawN = 0;
+                var nearZ = new List<double>(32);
 
                 foreach (var p in sparse)
                 {
                     double dx = p.X - cam.X, dy = p.Y - cam.Y;
                     if (dx * dx + dy * dy > rad2) continue;
+                    nearZ.Add(p.Z);
                     if (!DroneGcpBundle.ProjectToImage(cam, photo, p.X, p.Y, p.Z, out double u, out double v))
                         continue;
                     if (u < 0 || v < 0 || u >= photo.WidthPx || v >= photo.HeightPx) continue;
@@ -601,34 +615,41 @@ public static class PhotogrammetryAligner
                 }
 
                 var (px, py, pyaw) = prior[i];
+                double fx = cam.X, fy = cam.Y;
                 if (pullN >= 3)
                 {
                     double meanPull = Math.Sqrt(
                         (pullX / pullN) * (pullX / pullN) + (pullY / pullN) * (pullY / pullN));
                     if (iter == 0) { pullBefore += meanPull; pullSamples++; }
-
-                    double fx = cam.X + iterDamp * (pullX / pullN);
-                    double fy = cam.Y + iterDamp * (pullY / pullN);
-                    double nx = priorW * px + (1 - priorW) * fx;
-                    double ny = priorW * py + (1 - priorW) * fy;
-                    // Hard clamp to GNSS prior ball
-                    double ddx = nx - px, ddy = ny - py;
-                    double dist = Math.Sqrt(ddx * ddx + ddy * ddy);
-                    if (dist > maxDeltaXyM && dist > 1e-9)
-                    {
-                        nx = px + ddx * (maxDeltaXyM / dist);
-                        ny = py + ddy * (maxDeltaXyM / dist);
-                    }
-                    meanShift += Math.Sqrt((nx - cam.X) * (nx - cam.X) + (ny - cam.Y) * (ny - cam.Y));
-                    shiftN++;
-                    cam.X = nx;
-                    cam.Y = ny;
-
+                    fx = cam.X + iterDamp * (pullX / pullN);
+                    fy = cam.Y + iterDamp * (pullY / pullN);
                     if (iter == iterations - 1)
-                    {
-                        // re-measure residual at final pose (approx from last pull)
                         pullAfter += meanPull * (1.0 - iterDamp * 0.5);
-                    }
+                }
+                // Always blend toward GNSS prior + hard clamp (even without feature pulls)
+                double nx = priorW * px + (1 - priorW) * fx;
+                double ny = priorW * py + (1 - priorW) * fy;
+                double ddx = nx - px, ddy = ny - py;
+                double dist = Math.Sqrt(ddx * ddx + ddy * ddy);
+                if (dist > maxDeltaXyM && dist > 1e-9)
+                {
+                    nx = px + ddx * (maxDeltaXyM / dist);
+                    ny = py + ddy * (maxDeltaXyM / dist);
+                }
+                meanShift += Math.Sqrt((nx - cam.X) * (nx - cam.X) + (ny - cam.Y) * (ny - cam.Y));
+                shiftN++;
+                cam.X = nx;
+                cam.Y = ny;
+
+                // Soft Z: stay near GNSS prior; mild nudge from median ground + AGL
+                if (nearZ.Count >= 5)
+                {
+                    nearZ.Sort();
+                    double medGround = nearZ[nearZ.Count / 2];
+                    double agl = Math.Clamp(priorZ[i] - medGround, 10, 250);
+                    double zFeat = medGround + agl;
+                    double nz = 0.88 * priorZ[i] + 0.12 * zFeat;
+                    cam.Z = Math.Clamp(nz, priorZ[i] - 3.0, priorZ[i] + 3.0);
                 }
 
                 double pathYaw = Math.Atan2(cameras[bestJ].Y - cam.Y, cameras[bestJ].X - cam.X);
@@ -645,7 +666,23 @@ public static class PhotogrammetryAligner
         double pb = pullSamples > 0 ? pullBefore / pullSamples : 0;
         double pa = pullSamples > 0 ? pullAfter / pullSamples : 0;
         return $"Refine: {iterations} iter · |ΔXY|̄={avg:F3} m · priorW={priorW:F2} · " +
-               $"clamp={maxDeltaXyM:F1} m · pull {pb:F3}→{pa:F3} m · kamery={alignedIdx.Count}";
+               $"clamp={maxDeltaXyM:F1} m · Z±3 m · pull {pb:F3}→{pa:F3} m · kamery={alignedIdx.Count}";
+    }
+
+    /// <summary>
+    /// Smoke/helper: apply refine to already-posed cameras (mutates list).
+    /// Optional <paramref name="gnssPrior"/> = true GNSS; when null, snapshots current pose.
+    /// </summary>
+    public static string RefinePosesForSmoke(
+        List<DroneCameraPose> cameras,
+        List<DronePhoto> photos,
+        List<DroneSparsePoint> sparse,
+        int iterations = 4,
+        IReadOnlyList<(double X, double Y, double Yaw)>? gnssPrior = null)
+    {
+        var prior = gnssPrior?.ToList()
+                    ?? cameras.Select(c => (c.X, c.Y, c.YawRad)).ToList();
+        return RefineHybridPoses(cameras, photos, sparse, prior, iterations);
     }
 
     /// <summary>

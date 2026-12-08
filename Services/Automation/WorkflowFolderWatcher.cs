@@ -66,6 +66,26 @@ public sealed class WorkflowFolderWatcher : IDisposable
 
     public bool TryDequeue(out string path) => _pending.TryDequeue(out path!);
 
+    /// <summary>Spin until ≥ minFiles settled or timeout (OPTIONAL schedule helper).</summary>
+    public async System.Threading.Tasks.Task<List<string>> WaitSettledAsync(
+        int minFiles,
+        TimeSpan timeout,
+        System.Threading.CancellationToken ct = default)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        while (sw.Elapsed < timeout)
+        {
+            ct.ThrowIfCancellationRequested();
+            var ready = DequeueSettled(Math.Max(minFiles * 2, 16));
+            if (ready.Count >= minFiles)
+                return ready;
+            foreach (string f in ready)
+                _pending.Enqueue(f);
+            await System.Threading.Tasks.Task.Delay(100, ct).ConfigureAwait(false);
+        }
+        return DequeueSettled(minFiles * 2);
+    }
+
     public void ClearPending()
     {
         while (_pending.TryDequeue(out _)) { }

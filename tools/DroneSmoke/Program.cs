@@ -321,7 +321,44 @@ if (align.ReportText.IndexOf("Refine:", StringComparison.OrdinalIgnoreCase) < 0)
     throw new Exception("Hybrid report missing GNSS-prior Refine note.");
 if (align.ReportText.IndexOf("clamp=", StringComparison.OrdinalIgnoreCase) < 0)
     throw new Exception("Refine note missing GNSS clamp.");
-Log("Hybrid refine note present (clamp + prior)");
+if (align.ReportText.IndexOf("Pary graf:", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("Hybrid report missing pair-graph stats.");
+Log("Hybrid refine note present (clamp + prior + pair graph)");
+
+// Synthetic refine clamp: offset from true GNSS prior → refine must stay within clamp ball
+{
+    var refineDemo = PhotogrammetryAligner.CreateSyntheticDemo();
+    var refinePhotos = PhotogrammetryAligner.CreateSyntheticDemoPhotos();
+    for (int i = 0; i < Math.Min(refinePhotos.Count, refineDemo.Cameras.Count); i++)
+    {
+        refinePhotos[i].Id = refineDemo.Cameras[i].PhotoId;
+        refinePhotos[i].FileName = refineDemo.Cameras[i].FileName;
+        refinePhotos[i].WidthPx = 4000;
+        refinePhotos[i].HeightPx = 3000;
+        refinePhotos[i].FocalLengthMm = 8.8;
+        refinePhotos[i].SensorWidthMm = 13.2;
+    }
+    var gnssPrior = refineDemo.Cameras.Select(c => (c.X, c.Y, c.YawRad)).ToList();
+    var cams = refineDemo.Cameras.Select(c => new DroneCameraPose
+    {
+        PhotoId = c.PhotoId, FileName = c.FileName,
+        X = c.X + 5.0, Y = c.Y - 4.0, Z = c.Z,
+        YawRad = c.YawRad, PitchRad = c.PitchRad, Aligned = true,
+        MatchCount = c.MatchCount
+    }).ToList();
+    string note = PhotogrammetryAligner.RefinePosesForSmoke(
+        cams, refinePhotos, refineDemo.SparsePoints.ToList(), 5, gnssPrior);
+    Log($"Synthetic refine: {note}");
+    double maxDist = 0;
+    for (int i = 0; i < cams.Count; i++)
+    {
+        double dx = cams[i].X - gnssPrior[i].X, dy = cams[i].Y - gnssPrior[i].Y;
+        maxDist = Math.Max(maxDist, Math.Sqrt(dx * dx + dy * dy));
+    }
+    Log($"Synthetic refine max |ΔXY| vs prior: {maxDist:F3} m");
+    if (maxDist > 2.5 + 1e-6)
+        throw new Exception($"Refine clamp failed: maxDist={maxDist}");
+}
 
 // 4b) Trajectory clean markers + thumbnail PNG
 var trajMarkers = DroneTrajectoryCleanBuilder.Build(photos, align.Cameras);
