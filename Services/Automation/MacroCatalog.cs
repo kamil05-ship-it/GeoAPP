@@ -95,6 +95,14 @@ public static class MacroCatalog
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Space)))),
 
             MacroDefinition.From(
+                "Modelowanie: Podłogi + sufity",
+                MacroModule.Modelowanie,
+                "Floor + Ceiling horiz-plane-v3 (Ground/Building class pref).",
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Floor))),
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Ceiling))),
+                (MacroActionIds.ObjectLibMergeClose, Dict("meters", "2.0"))),
+
+            MacroDefinition.From(
                 "Modelowanie: Teren + rampy + krawężniki",
                 MacroModule.Modelowanie,
                 "Terrain + Ramp-v3 + Curb linear-v3.",

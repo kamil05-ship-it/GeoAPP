@@ -422,8 +422,8 @@ public sealed class MacroRunner
         int doors = openings.Items.Count(o => o.Attributes.GetValueOrDefault("kind") == "door");
         int windows = openings.Items.Count(o => o.Attributes.GetValueOrDefault("kind") == "window");
         int pipesH = pipes.Items.Count(p => p.Attributes.GetValueOrDefault("orientation") == "horizontal");
-        if (doors == 0 && !openings.Items.Any(o => o.Method.Contains("wall-gap-v3", StringComparison.OrdinalIgnoreCase)))
-            return Fail(MacroActionIds.DetectImproveSmoke, "Opening wall-gap dens path empty on synth door.");
+        if (doors == 0)
+            return Fail(MacroActionIds.DetectImproveSmoke, "Door kind missing on synth full-height opening.");
         return Ok(MacroActionIds.DetectImproveSmoke,
             $"{tracks.Summary} · walls={walls.Items.Count} openings={openings.Items.Count}" +
             $"(door={doors}/win={windows}) cols={columns.Items.Count} curbs={curbs.Items.Count} " +
