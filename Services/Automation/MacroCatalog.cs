@@ -71,6 +71,14 @@ public static class MacroCatalog
                 (MacroActionIds.ObjectLibMergeClose, Dict("meters", "2.0"))),
 
             MacroDefinition.From(
+                "Modelowanie: Pojazdy + roślinność",
+                MacroModule.Modelowanie,
+                "ASPRS Vehicle/Vegetation detect v3 (box / wysokość).",
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Vehicle))),
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Vegetation))),
+                (MacroActionIds.ObjectLibMergeClose, Dict("meters", "1.2"))),
+
+            MacroDefinition.From(
                 "Analizy: Faza2 BIM-lite (via workflow)",
                 MacroModule.Analizy,
                 "Uruchamia workflow Faza2 Analizy/BIM-lite z whitelisty.",

@@ -1107,6 +1107,9 @@ public static class ElementAutoDetector
         return list;
     }
 
+    /// <summary>
+    /// Klasy ASPRS v3: clustering + filtry rozmiaru (pojazd: box 1.5–7 m / H≤2.8; roślinność: H≥0.4).
+    /// </summary>
     private static List<ObjectLibDetection> DetectByClass(
         PointCloudBuffer? cloud, byte cls, string label, ObjectLibCategory cat, byte? fallbackClass = null)
     {
@@ -1135,24 +1138,56 @@ public static class ElementAutoDetector
             return list;
         }
 
-        var cells = SpatialCells(pts.Select(p => (p.X, p.Y, p.Z)).ToList(), 4.0).Where(c => c.Count >= 12).Take(10);
-        // SpatialCells expects tuple list — overload below
+        double cell = cat == ObjectLibCategory.Vehicle ? 2.5 : 4.0;
+        int minPts = cat == ObjectLibCategory.Vehicle ? 10 : 12;
         int n = 0;
-        foreach (var group in pts.GroupBy(p => ((int)(p.X / 4), (int)(p.Y / 4))).Take(10))
+        foreach (var group in pts.GroupBy(p => ((int)Math.Floor(p.X / cell), (int)Math.Floor(p.Y / cell))).Take(16))
         {
             var g = group.ToList();
-            if (g.Count < 12) continue;
+            if (g.Count < minPts) continue;
+            double minX = g.Min(p => p.X), maxX = g.Max(p => p.X);
+            double minY = g.Min(p => p.Y), maxY = g.Max(p => p.Y);
+            double zMin = g.Min(p => p.Z), zMax = g.Max(p => p.Z);
+            double w = maxX - minX, l = maxY - minY, h = zMax - zMin;
+            double major = Math.Max(w, l), minor = Math.Min(w, l);
+
+            if (cat == ObjectLibCategory.Vehicle)
+            {
+                // car/van-ish footprint; reject tiny noise and building slabs
+                if (major < 1.4 || major > 7.5 || minor < 0.8 || minor > 3.2) continue;
+                if (h < 0.6 || h > 2.9) continue;
+                if (major / Math.Max(0.1, minor) > 5.5) continue; // wall strip
+            }
+            else if (cat == ObjectLibCategory.Vegetation)
+            {
+                if (h < 0.35 || major < 0.6) continue;
+                if (major > 40) continue;
+            }
+
             n++;
+            double conf = cat == ObjectLibCategory.Vehicle
+                ? Math.Clamp(0.4 + Math.Min(0.25, g.Count / 60.0) + Math.Min(0.2, h / 2.5), 0.4, 0.9)
+                : Math.Clamp(0.3 + Math.Min(0.35, g.Count / 80.0) + Math.Min(0.2, h / 8.0), 0.3, 0.88);
             list.Add(new ObjectLibDetection
             {
                 Category = cat,
                 Label = $"{label} #{n}",
                 Contour = ConvexHull(g.Select(p => new MapVertex(p.X, p.Y)).ToList()),
-                ZMin = g.Min(p => p.Z),
-                ZMax = g.Max(p => p.Z),
-                Confidence = Math.Clamp(g.Count / 80.0, 0.3, 0.85),
-                Method = $"ASPRS class={cls}"
+                ZMin = zMin,
+                ZMax = zMax,
+                Confidence = conf,
+                Method = cat == ObjectLibCategory.Vehicle
+                    ? $"vehicle-v3 {major:F1}×{minor:F1}×{h:F1}"
+                    : $"veg-v3 H={h:F1} class={cls}",
+                Attributes =
+                {
+                    ["pointCount"] = g.Count.ToString(),
+                    ["lengthM"] = major.ToString("F2"),
+                    ["widthM"] = minor.ToString("F2"),
+                    ["heightM"] = h.ToString("F2")
+                }
             });
+            if (n >= 12) break;
         }
 
         return list.Count > 0 ? list : list;

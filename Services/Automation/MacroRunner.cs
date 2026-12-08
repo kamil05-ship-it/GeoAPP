@@ -326,6 +326,16 @@ public sealed class MacroRunner
         for (double x = 12; x <= 18; x += 0.25)
         for (double y = 12; y <= 18; y += 0.25)
             synth.AddWorldPoint(x, y, 100.02, intensity: 70f, classification: AsprsClassification.Ground);
+        // vehicle blob
+        for (double x = 25; x <= 29.2; x += 0.15)
+        for (double y = 8; y <= 10.0; y += 0.15)
+        for (double z = 100.05; z <= 101.4; z += 0.2)
+            synth.AddWorldPoint(x, y, z, intensity: 180f, classification: AsprsClassification.Vehicle);
+        // vegetation cluster
+        for (double x = 30; x <= 32; x += 0.2)
+        for (double y = 14; y <= 16; y += 0.2)
+        for (double z = 100.1; z <= 103.5; z += 0.25)
+            synth.AddWorldPoint(x, y, z, intensity: 40f, classification: AsprsClassification.HighVegetation);
 
         var tracks = ElementAutoDetector.Detect(ObjectLibCategory.Track, synth, minConfidence: 0.2);
         if (tracks.Items.Count == 0)
@@ -336,14 +346,19 @@ public sealed class MacroRunner
         var columns = ElementAutoDetector.Detect(ObjectLibCategory.Column, synth, minConfidence: 0.2);
         var curbs = ElementAutoDetector.Detect(ObjectLibCategory.Curb, synth, minConfidence: 0.2);
         var floors = ElementAutoDetector.Detect(ObjectLibCategory.Floor, synth, minConfidence: 0.2);
+        var vehicles = ElementAutoDetector.Detect(ObjectLibCategory.Vehicle, synth, minConfidence: 0.2);
+        var veg = ElementAutoDetector.Detect(ObjectLibCategory.Vegetation, synth, minConfidence: 0.2);
         using var board = DroneChessboardCalibration.CreateSyntheticBoard(640, 480, 9, 6, 40);
         var chess = DroneChessboardCalibration.DetectFromBitmap(board, 9, 6, 0.05);
         if (!chess.Success)
             return Fail(MacroActionIds.DetectImproveSmoke, "Chessboard auto failed on clean synth.");
+        if (vehicles.Items.Count == 0)
+            return Fail(MacroActionIds.DetectImproveSmoke, "Vehicle detect empty on synth car.");
 
         return Ok(MacroActionIds.DetectImproveSmoke,
             $"{tracks.Summary} · walls={walls.Items.Count} openings={openings.Items.Count} " +
-            $"cols={columns.Items.Count} curbs={curbs.Items.Count} floors={floors.Items.Count} · {chess.Summary}");
+            $"cols={columns.Items.Count} curbs={curbs.Items.Count} floors={floors.Items.Count} " +
+            $"veh={vehicles.Items.Count} veg={veg.Items.Count} · {chess.Summary}");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────
