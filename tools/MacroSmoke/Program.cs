@@ -195,7 +195,8 @@ foreach (var name in new[]
              "Modelowanie: Pojazdy + roślinność",
              "Modelowanie: Dach + sufit + przestrzenie",
              "Modelowanie: Teren + rampy + krawężniki",
-             "Modelowanie: Bryły budynków (Mass)"
+             "Modelowanie: Bryły budynków (Mass)",
+             "Modelowanie: Szyny + tory (gauge)"
          })
 {
     var m = MacroCatalog.FindByName(name) ?? throw new Exception($"Macro missing: {name}");

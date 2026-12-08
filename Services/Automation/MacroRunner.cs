@@ -441,6 +441,18 @@ public sealed class MacroRunner
             return Fail(MacroActionIds.DetectImproveSmoke, "Ceiling detect empty on synth room soffit.");
         if (!ceilings.Items.Any(c => c.Attributes.GetValueOrDefault("plane") == "ceiling"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Ceiling plane attr missing on synth soffit.");
+        if (!walls.Items.Any(w =>
+                w.Method != "demo"
+                && w.Attributes.GetValueOrDefault("kind") == "strip"
+                && w.Attributes.TryGetValue("heightM", out var wh)
+                && double.TryParse(wh, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var wallH)
+                && wallH >= 2.5
+                && w.Attributes.TryGetValue("thicknessM", out var wt)
+                && double.TryParse(wt, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var wallT)
+                && wallT <= 0.5))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Wall strip height/thickness missing on synth façade.");
         if (vehicles.Items.Count == 0)
             return Fail(MacroActionIds.DetectImproveSmoke, "Vehicle detect empty on synth car.");
         if (!vehicles.Items.Any(v =>

@@ -275,30 +275,34 @@ public static class ElementAutoDetector
             if (!seen.Add(key)) continue;
 
             n++;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
             var hull = ConvexHull(c.Select(p => new MapVertex(p.X, p.Y)).ToList());
+            string kind = thinStrip ? "strip" : "plane";
             double conf = Math.Clamp(
-                0.3 + (usedBuilding ? 0.08 : 0) + (thinStrip ? 0.1 : 0)
+                0.32 + (usedBuilding ? 0.08 : 0) + (thinStrip ? 0.1 : 0)
                 + (1.0 - Math.Min(1.0, fit.ResidualRms / 0.45)) * 0.3
                 + Math.Min(0.2, dz / 5.0) + Math.Min(0.15, c.Count / 180.0),
                 0.3, 0.95);
             list.Add(new ObjectLibDetection
             {
                 Category = cat,
-                Label = $"{label} #{n}",
+                Label = $"{label} #{n} ({kind})",
                 Contour = hull.Count >= 2 ? hull : RectAround(c),
                 ZMin = c.Min(p => p.Z),
                 ZMax = c.Max(p => p.Z),
                 Confidence = conf,
                 Method = thinStrip
-                    ? $"wall-v3.1 strip H={dz:F1} t={thickness:F2}"
-                    : $"wall-v3 |Nz|={Math.Abs(fit.Nz):F2} rms={fit.ResidualRms:F2} H={dz:F1}",
+                    ? $"wall-v3.2 strip H={dz.ToString("F1", inv)} t={thickness.ToString("F2", inv)}"
+                    : $"wall-v3.2 plane H={dz.ToString("F1", inv)}",
                 Attributes =
                 {
-                    ["pointCount"] = c.Count.ToString(),
-                    ["tiltFromHorizDeg"] = (Math.Acos(Math.Clamp(Math.Abs(fit.Nz), 0, 1)) * 180 / Math.PI).ToString("F1"),
-                    ["residualRms"] = fit.ResidualRms.ToString("F3"),
-                    ["heightM"] = dz.ToString("F2"),
-                    ["thicknessM"] = thickness.ToString("F2"),
+                    ["pointCount"] = c.Count.ToString(inv),
+                    ["tiltFromHorizDeg"] = (Math.Acos(Math.Clamp(Math.Abs(fit.Nz), 0, 1)) * 180 / Math.PI).ToString("F1", inv),
+                    ["residualRms"] = fit.ResidualRms.ToString("F3", inv),
+                    ["heightM"] = dz.ToString("F2", inv),
+                    ["thicknessM"] = thickness.ToString("F2", inv),
+                    ["lengthM"] = planarSpan.ToString("F2", inv),
+                    ["kind"] = kind,
                     ["classPref"] = usedBuilding ? "Building" : "all"
                 }
             });
