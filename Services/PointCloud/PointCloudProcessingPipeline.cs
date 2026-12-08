@@ -292,7 +292,7 @@ public static class PointCloudProcessingPipeline
             var midPose = Compose(pre, refine);
             var movedFine = TransformCopy(strips[i], midPose);
             var fine = PointCloudIcp.Align(movedFine, strips[i - 1], maxIterations: 10, voxelSize: 0.55, pointToPlane: true, maxSamples: 3500,
-                multiScale: false, trimmed: true, huber: true);
+                multiScale: false, trimmed: true, huber: true, normalConsistency: true);
             if (fine.Rmse <= refine.Rmse * 1.10)
             {
                 refine = Compose(refine, fine);

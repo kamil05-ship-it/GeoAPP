@@ -894,7 +894,8 @@ public static class HillclimbBenchmarks
                 multiScale: false,
                 trimmed: true,
                 huber: true,
-                horizontalBias: horizontalBias);
+                horizontalBias: horizontalBias,
+                normalConsistency: true);
             if (fine.Rmse <= refine.Rmse * 1.10)
             {
                 est = PointCloudProcessingPipeline.ComposePublic(est, fine);
