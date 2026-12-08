@@ -303,7 +303,9 @@ public static class PointCloudIcp
             double rmse = Math.Sqrt(keptSse / kept);
             lastRmse = rmse;
             // Adaptive correspondence gate: tighten around current RMSE.
-            double adapt = Math.Max(voxelSize * 1.5, rmse * 3.0);
+            // When trimmed/huber (clutter), use a tighter multiplier so outliers don't re-enter.
+            double adaptMul = (trimmed || huber) ? 2.5 : 3.0;
+            double adapt = Math.Max(voxelSize * 1.5, rmse * adaptMul);
             maxDist2 = adapt * adapt;
 
             // Huber delta on point-to-plane residual (meters).
