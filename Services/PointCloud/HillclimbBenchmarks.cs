@@ -603,4 +603,60 @@ public static class HillclimbBenchmarks
             Summary = $"{label}: returnErr={retErr:F4} m, poseRMSE={poseRmse:F4} m, frames={result.FramesUsed}"
         };
     }
+
+    /// <summary>ALS-like strip pair: vertical offset + clutter; plain vs robust ICP.</summary>
+    public static PairwiseIcpRoundResult RunAlsStripIcp(string label, bool robust, int seed = 31)
+    {
+        var rng = new Random(seed);
+        double dzGt = 0.85;
+        double dyGt = 0.35;
+        var truth = PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 0, dyGt, dzGt);
+
+        var stripA = new PointCloudBuffer { Name = "als_A", ScannerKind = ScannerKind.Als };
+        var stripB = new PointCloudBuffer { Name = "als_B", ScannerKind = ScannerKind.Als };
+        for (int i = 0; i < 8_000; i++)
+        {
+            double x = rng.NextDouble() * 80;
+            double y = (rng.NextDouble() - 0.5) * 25;
+            double z = (rng.NextDouble() < 0.7 ? rng.NextDouble() * 0.4 : 1 + rng.NextDouble() * 8);
+            if (rng.NextDouble() < 0.06) z += rng.NextDouble() * 5; // clutter
+            stripA.AddLocalPoint((float)x, (float)y, (float)z, 70 + (float)rng.NextDouble() * 100);
+
+            double bx = x + (rng.NextDouble() - 0.5) * 0.05;
+            double by = y - dyGt;
+            double bz = z - dzGt;
+            if (rng.NextDouble() < 0.08)
+            {
+                by += (rng.NextDouble() - 0.5) * 2.5;
+                bz += (rng.NextDouble() - 0.5) * 2.0;
+            }
+            stripB.AddLocalPoint((float)bx, (float)by, (float)bz, 65 + (float)rng.NextDouble() * 110);
+        }
+        stripA.Trim();
+        stripB.Trim();
+
+        // Coarse ΔZ seed (ALS-style) with noise
+        var seedT = new PointCloudIcp.RigidTransform { Tz = dzGt + (rng.NextDouble() - 0.5) * 0.25, Ty = dyGt * 0.3 };
+        var moved = PointCloudProcessingPipeline.TransformCopyPublic(stripB, seedT);
+        var refine = PointCloudIcp.Align(
+            moved, stripA,
+            maxIterations: 16,
+            voxelSize: 1.0,
+            pointToPlane: true,
+            maxSamples: 4000,
+            multiScale: robust,
+            trimmed: robust,
+            huber: robust);
+        var est = PointCloudProcessingPipeline.ComposePublic(seedT, refine);
+        double dxe = est.Tx - truth.Tx, dye = est.Ty - truth.Ty, dze = est.Tz - truth.Tz;
+        double poseErr = Math.Sqrt(dxe * dxe + dye * dye + dze * dze);
+        return new PairwiseIcpRoundResult
+        {
+            Label = label,
+            PoseErrorMeters = poseErr,
+            YawErrorDeg = Math.Abs(est.Yaw) * 180 / Math.PI,
+            IcpRmse = refine.Rmse,
+            Summary = $"{label}: poseErr={poseErr:F4} m, ΔZerr={dze:F4} m, ICP={refine.Rmse:F4} m"
+        };
+    }
 }

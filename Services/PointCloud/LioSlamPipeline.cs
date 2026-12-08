@@ -600,21 +600,30 @@ public static class LioSlamPipeline
     private static void BatchSmooth(List<PointCloudIcp.RigidTransform> poses, List<string> log)
     {
         if (poses.Count < 3) return;
-        // lekki Laplace na translacjach (zachowaj końce)
+        // lekki Laplace na translacjach + yaw (zachowaj końce)
         var smoothed = poses.ToArray();
-        for (int pass = 0; pass < 2; pass++)
+        for (int pass = 0; pass < 3; pass++)
         {
             for (int i = 1; i < poses.Count - 1; i++)
             {
                 var p = poses[i];
                 var a = smoothed[i - 1];
                 var b = smoothed[i + 1];
+                // unwrap-ish yaw blend via shortest-arc average of neighbors
+                double yawA = a.Yaw, yawB = b.Yaw;
+                double dy = yawB - yawA;
+                while (dy > Math.PI) dy -= 2 * Math.PI;
+                while (dy < -Math.PI) dy += 2 * Math.PI;
+                double yawNeigh = yawA + 0.5 * dy;
+                double dyP = yawNeigh - p.Yaw;
+                while (dyP > Math.PI) dyP -= 2 * Math.PI;
+                while (dyP < -Math.PI) dyP += 2 * Math.PI;
                 poses[i] = new PointCloudIcp.RigidTransform
                 {
                     Tx = p.Tx * 0.5 + (a.Tx + b.Tx) * 0.25,
                     Ty = p.Ty * 0.5 + (a.Ty + b.Ty) * 0.25,
                     Tz = p.Tz * 0.5 + (a.Tz + b.Tz) * 0.25,
-                    Yaw = p.Yaw,
+                    Yaw = p.Yaw + 0.35 * dyP,
                     Pitch = p.Pitch,
                     Roll = p.Roll,
                     Rmse = p.Rmse,
@@ -623,6 +632,6 @@ public static class LioSlamPipeline
             }
             smoothed = poses.ToArray();
         }
-        log.Add("Batch smooth: Laplace translacji (2 przebiegi).");
+        log.Add("Batch smooth: Laplace translacji+yaw (3 przebiegi).");
     }
 }

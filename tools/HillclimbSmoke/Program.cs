@@ -165,6 +165,17 @@ bool e1Win = e1.PoseErrorMeters < e0.PoseErrorMeters - 1e-4
 R($"E1 delta poseErr={(e1.PoseErrorMeters - e0.PoseErrorMeters):+0.0000} m yaw {(e1.YawErrorDeg - e0.YawErrorDeg):+0.000}° => {(e1Win ? "KEEP" : "NO-GAIN")}");
 if (!e1Win) fails++;
 
+// ───────── G) ALS strip ICP — plain vs robust ─────────
+R("\n=== G) ALS strip matching (ΔZ + clutter) ===");
+var g0 = HillclimbBenchmarks.RunAlsStripIcp("G0 plain ICP", robust: false);
+R(g0.Summary);
+var g1 = HillclimbBenchmarks.RunAlsStripIcp("G1 +ms+trim+huber", robust: true);
+R(g1.Summary);
+bool g1Win = g1.PoseErrorMeters < g0.PoseErrorMeters - 1e-4
+             || g1.IcpRmse < g0.IcpRmse - 1e-4;
+R($"G1 delta poseErr={(g1.PoseErrorMeters - g0.PoseErrorMeters):+0.0000} m ICP {(g1.IcpRmse - g0.IcpRmse):+0.0000} => {(g1Win ? "KEEP" : "NO-GAIN")}");
+if (!g1Win) fails++;
+
 // ───────── D) GPS trajectory Similarity — robust vs plain ─────────
 R("\n=== D) GPS→trajectory Similarity (noisy GPS spikes) ===");
 var (gpsLocal, gpsTrack, gpsOpts, _) = GpsTrajectoryAligner.CreateSyntheticDemo(48, 6.0);
@@ -220,6 +231,8 @@ R(string.Create(CultureInfo.InvariantCulture,
     $"E0 TLS poseErr={e0.PoseErrorMeters:F4} → E1={e1.PoseErrorMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
     $"F0 returnErr={f0.ReturnErrorMeters:F4} → F1={f1.ReturnErrorMeters:F4} → F2={f2.ReturnErrorMeters:F4}"));
+R(string.Create(CultureInfo.InvariantCulture,
+    $"G0 ALS poseErr={g0.PoseErrorMeters:F4} → G1={g1.PoseErrorMeters:F4}"));
 
 string outDir = Path.Combine(Path.GetTempPath(), "geoapp_hillclimb");
 Directory.CreateDirectory(outDir);
@@ -241,7 +254,8 @@ if (fails > 0)
         || !(f1.ReturnErrorMeters < f0.ReturnErrorMeters - 1e-3
              || f1.PoseRmseMeters < f0.PoseRmseMeters - 1e-3
              || f2.ReturnErrorMeters < f0.ReturnErrorMeters - 1e-3
-             || f2.PoseRmseMeters < f0.PoseRmseMeters - 1e-3))
+             || f2.PoseRmseMeters < f0.PoseRmseMeters - 1e-3)
+        || g1.PoseErrorMeters >= g0.PoseErrorMeters)
     {
         Log("HILLCLIMB_SMOKE_FAIL: required gains missing");
         return 1;
