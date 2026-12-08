@@ -372,6 +372,8 @@ public sealed class MacroRunner
         var roofs = ElementAutoDetector.Detect(ObjectLibCategory.Roof, synth, minConfidence: 0.2);
         var ramps = ElementAutoDetector.Detect(ObjectLibCategory.Ramp, synth, minConfidence: 0.2);
         var spaces = ElementAutoDetector.Detect(ObjectLibCategory.Space, synth, minConfidence: 0.2);
+        var terrain = ElementAutoDetector.Detect(ObjectLibCategory.Terrain, synth, minConfidence: 0.2);
+        var rails = ElementAutoDetector.Detect(ObjectLibCategory.Rail, synth, minConfidence: 0.2);
         using var board = DroneChessboardCalibration.CreateSyntheticBoard(640, 480, 9, 6, 40);
         var chess = DroneChessboardCalibration.DetectFromBitmap(board, 9, 6, 0.05);
         if (!chess.Success)
@@ -382,12 +384,17 @@ public sealed class MacroRunner
             return Fail(MacroActionIds.DetectImproveSmoke, "Roof detect empty on synth pitch.");
         if (ramps.Items.Count == 0 || ramps.Items.All(r => r.Method == "demo"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Ramp detect empty on synth grade.");
+        if (rails.Items.Count == 0 || rails.Items.All(r => r.Method == "demo"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Rail detect empty on synth rails.");
+        if (terrain.Items.Count == 0 || terrain.Items.All(r => r.Method == "demo"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Terrain detect empty on synth ground.");
 
         return Ok(MacroActionIds.DetectImproveSmoke,
             $"{tracks.Summary} · walls={walls.Items.Count} openings={openings.Items.Count} " +
             $"cols={columns.Items.Count} curbs={curbs.Items.Count} floors={floors.Items.Count} " +
             $"veh={vehicles.Items.Count} veg={veg.Items.Count} roof={roofs.Items.Count} " +
-            $"ramp={ramps.Items.Count} space={spaces.Items.Count} · {chess.Summary}");
+            $"ramp={ramps.Items.Count} space={spaces.Items.Count} rail={rails.Items.Count} " +
+            $"terrain={terrain.Items.Count} · {chess.Summary}");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

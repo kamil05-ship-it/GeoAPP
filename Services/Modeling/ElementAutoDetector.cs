@@ -43,7 +43,7 @@ public static class ElementAutoDetector
             ObjectLibCategory.Space => DetectSpaces(cloud),
             ObjectLibCategory.Vegetation => DetectByClass(cloud, AsprsClassification.MediumVegetation, "Veg", ObjectLibCategory.Vegetation),
             ObjectLibCategory.Vehicle => DetectByClass(cloud, AsprsClassification.Vehicle, "Vehicle", ObjectLibCategory.Vehicle),
-            ObjectLibCategory.Rail => DetectLinearEdges(cloud, "Rail", ObjectLibCategory.Rail, maxLen: 40),
+            ObjectLibCategory.Rail => DetectRails(cloud),
             ObjectLibCategory.Ramp => DetectRamps(cloud, surface),
             ObjectLibCategory.Track => DetectTracks(cloud),
             ObjectLibCategory.Steel => DetectSteelElements(cloud),
@@ -391,45 +391,88 @@ public static class ElementAutoDetector
         return list.Count > 0 ? list : DemoPipes(label, cat);
     }
 
+    /// <summary>
+    /// Terrain-v3: płatki gruntu (prefer ASPRS Ground) z PCA-płaskością + opcjonalne breaklines TIN.
+    /// </summary>
     private static List<ObjectLibDetection> DetectGround(PointCloudBuffer? cloud, SurfaceModel? surface)
     {
         var list = new List<ObjectLibDetection>();
         if (cloud is not null && cloud.Count > 0)
         {
             EnsureClassified(cloud);
-            var ground = SamplePoints(cloud, 5000)
-                .Where((_, i) => true)
-                .Where(p =>
-                {
-                    // use classification when available
-                    return true;
-                })
-                .ToList();
-
-            var classified = new List<(double X, double Y, double Z)>();
-            int n = Math.Min(cloud.Count, 8000);
-            int step = Math.Max(1, cloud.Count / n);
-            for (int i = 0; i < cloud.Count; i += step)
+            var cells = GridCluster(cloud, cell: 5.0, minPts: 20, classFilter: AsprsClassification.Ground);
+            bool usedGroundClass = cells.Count > 0;
+            if (cells.Count == 0)
             {
-                byte cls = cloud.HasClassification ? cloud.Classification[i] : AsprsClassification.Unclassified;
-                if (cls == AsprsClassification.Ground || cls == AsprsClassification.Unclassified || cls == 0)
-                    classified.Add((cloud.X[i], cloud.Y[i], cloud.Z[i]));
+                // fall back: low-Z unclassified / road / sidewalk
+                var pts = new List<P3>();
+                int step = Math.Max(1, cloud.Count / 8000);
+                for (int i = 0; i < cloud.Count; i += step)
+                {
+                    byte cls = cloud.HasClassification ? cloud.Classification[i] : AsprsClassification.Unclassified;
+                    if (cls is AsprsClassification.Ground or AsprsClassification.Unclassified or AsprsClassification.Created
+                        or AsprsClassification.RoadSurface or AsprsClassification.Sidewalk)
+                        pts.Add(new P3(cloud.X[i], cloud.Y[i], cloud.Z[i]));
+                }
+                if (pts.Count >= 20)
+                    cells = SpatialCells(pts, 5.0).Where(c => c.Count >= 18).OrderByDescending(c => c.Count).ToList();
             }
 
-            if (classified.Count >= 20)
+            int n = 0;
+            foreach (var c in cells.Take(16))
             {
-                var hull = ConvexHull(classified.Select(p => new MapVertex(p.X, p.Y)).ToList());
+                var fit = FitPlanePca(c);
+                double tiltFromHoriz = Math.Acos(Math.Clamp(Math.Abs(fit.Nz), 0, 1)) * 180.0 / Math.PI;
+                if (tiltFromHoriz > 18 || fit.ResidualRms > 0.28) continue;
+                var hull = ConvexHull(c.Select(p => new MapVertex(p.X, p.Y)).ToList());
+                double area = PolygonArea(hull);
+                if (area < 8.0) continue;
+
+                n++;
                 list.Add(new ObjectLibDetection
                 {
                     Category = ObjectLibCategory.Terrain,
-                    Label = "Terrain ground",
+                    Label = $"Terrain #{n}",
                     Contour = hull,
-                    ZMin = classified.Min(p => p.Z),
-                    ZMax = classified.Max(p => p.Z),
-                    Confidence = 0.75,
-                    Method = "ASPRS ground / unclassified",
-                    Attributes = { ["pointCount"] = classified.Count.ToString() }
+                    ZMin = c.Min(p => p.Z),
+                    ZMax = c.Max(p => p.Z),
+                    Confidence = Math.Clamp(
+                        0.45
+                        + (usedGroundClass ? 0.15 : 0)
+                        + (1.0 - Math.Min(1.0, fit.ResidualRms / 0.28)) * 0.25
+                        + Math.Min(0.12, area / 400.0),
+                        0.4, 0.92),
+                    Method = $"terrain-v3 tilt={tiltFromHoriz:F1}° rms={fit.ResidualRms:F3}",
+                    Attributes =
+                    {
+                        ["tiltDeg"] = tiltFromHoriz.ToString("F1"),
+                        ["residualRms"] = fit.ResidualRms.ToString("F3"),
+                        ["areaM2"] = area.ToString("F1"),
+                        ["pointCount"] = c.Count.ToString(),
+                        ["classPref"] = usedGroundClass ? "Ground" : "mixed-low"
+                    }
                 });
+                if (n >= 10) break;
+            }
+
+            // also emit a global ground hull when we have many patches
+            if (list.Count >= 3)
+            {
+                var allHullPts = list.SelectMany(d => d.Contour).ToList();
+                if (allHullPts.Count >= 3)
+                {
+                    list.Insert(0, new ObjectLibDetection
+                    {
+                        Category = ObjectLibCategory.Terrain,
+                        Label = "Terrain union",
+                        Contour = ConvexHull(allHullPts),
+                        ZMin = list.Min(d => d.ZMin),
+                        ZMax = list.Max(d => d.ZMax),
+                        Confidence = Math.Clamp(0.55 + list.Count * 0.03, 0.55, 0.85),
+                        Method = "terrain-v3 union",
+                        Attributes = { ["patchCount"] = n.ToString() }
+                    });
+                }
             }
         }
 
@@ -443,7 +486,10 @@ public static class ElementAutoDetector
                 Category = ObjectLibCategory.Terrain,
                 Label = "Terrain demo",
                 Contour = [new(0, 0), new(40, 0), new(40, 30), new(0, 30)],
-                ZMin = 100, ZMax = 102, Confidence = 0.4, Method = "demo"
+                ZMin = 100,
+                ZMax = 102,
+                Confidence = 0.4,
+                Method = "demo"
             });
         }
 
@@ -577,6 +623,92 @@ public static class ElementAutoDetector
                 ZMin = 100, ZMax = 100.25, Confidence = 0.4, Method = "demo"
             }
         };
+    }
+
+    /// <summary>
+    /// Rail-v3: preferencja klasy ASPRS Rail, wąski profil, wysoka linearność; bez gauge pairing (→ Track).
+    /// </summary>
+    private static List<ObjectLibDetection> DetectRails(PointCloudBuffer? cloud)
+    {
+        var list = new List<ObjectLibDetection>();
+        if (cloud is null || cloud.Count < 40)
+        {
+            list.Add(new ObjectLibDetection
+            {
+                Category = ObjectLibCategory.Rail,
+                Label = "Rail demo",
+                Contour = [new(0, 0), new(20, 0.05)],
+                ZMin = 100,
+                ZMax = 100.18,
+                Confidence = 0.4,
+                Method = "demo"
+            });
+            return list;
+        }
+
+        EnsureClassified(cloud);
+        var railPts = new List<P3>();
+        int step = Math.Max(1, cloud.Count / 8000);
+        for (int i = 0; i < cloud.Count; i += step)
+        {
+            byte cls = cloud.HasClassification ? cloud.Classification[i] : AsprsClassification.Unclassified;
+            if (cls == AsprsClassification.Rail)
+                railPts.Add(new P3(cloud.X[i], cloud.Y[i], cloud.Z[i]));
+        }
+
+        bool usedRailClass = railPts.Count >= 24;
+        var source = usedRailClass ? railPts : SamplePoints(cloud, 4500);
+        // near-ground band for non-classified fallback
+        if (!usedRailClass)
+        {
+            double zLo = Percentile(source.Select(p => p.Z).OrderBy(z => z).ToList(), 0.1);
+            source = source.Where(p => p.Z >= zLo - 0.05 && p.Z <= zLo + 0.45).ToList();
+        }
+
+        var cells = SpatialCells(source, 4.0).Where(c => c.Count >= (usedRailClass ? 12 : 22)).Take(20);
+        int n = 0;
+        foreach (var c in cells)
+        {
+            var lin = LinearityXy(c);
+            if (lin.LengthM < 2.0 || lin.LengthM > 80) continue;
+            if (lin.Linearity < (usedRailClass ? 0.58 : 0.68)) continue;
+            if (lin.WidthM > (usedRailClass ? 0.55 : 0.35)) continue;
+            double dz = c.Max(p => p.Z) - c.Min(p => p.Z);
+            if (dz > 0.55) continue;
+
+            n++;
+            list.Add(new ObjectLibDetection
+            {
+                Category = ObjectLibCategory.Rail,
+                Label = $"Rail #{n}",
+                Contour = [lin.A, lin.B],
+                ZMin = c.Min(p => p.Z),
+                ZMax = c.Max(p => p.Z),
+                Confidence = Math.Clamp(
+                    0.4 + lin.Linearity * 0.35 + (usedRailClass ? 0.12 : 0) + Math.Min(0.1, lin.LengthM / 40.0),
+                    0.4, 0.93),
+                Method = $"rail-v3 L={lin.LengthM:F1}m lin={lin.Linearity:F2}",
+                Attributes =
+                {
+                    ["lengthM"] = lin.LengthM.ToString("F2"),
+                    ["widthM"] = lin.WidthM.ToString("F2"),
+                    ["linearity"] = lin.Linearity.ToString("F3"),
+                    ["classPref"] = usedRailClass ? "Rail" : "near-ground"
+                }
+            });
+            if (n >= 12) break;
+        }
+
+        if (list.Count >= 2)
+            list = MergeClose(list, distMeters: 1.8);
+
+        if (list.Count == 0)
+        {
+            // fall back to generic linear edge detector
+            return DetectLinearEdges(cloud, "Rail", ObjectLibCategory.Rail, maxLen: 40);
+        }
+
+        return list;
     }
 
     /// <summary>

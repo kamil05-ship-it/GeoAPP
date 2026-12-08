@@ -95,6 +95,14 @@ public static class MacroCatalog
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Curb)))),
 
             MacroDefinition.From(
+                "Modelowanie: Szyny + tory (gauge)",
+                MacroModule.Modelowanie,
+                "Rail-v3 + Track (rozstaw) + merge.",
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Rail))),
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Track))),
+                (MacroActionIds.ObjectLibMergeClose, Dict("meters", "1.0"))),
+
+            MacroDefinition.From(
                 "Analizy: Faza2 BIM-lite (via workflow)",
                 MacroModule.Analizy,
                 "Uruchamia workflow Faza2 Analizy/BIM-lite z whitelisty.",
