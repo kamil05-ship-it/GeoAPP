@@ -336,6 +336,27 @@ public sealed class MacroRunner
         for (double y = 14; y <= 16; y += 0.2)
         for (double z = 100.1; z <= 103.5; z += 0.25)
             synth.AddWorldPoint(x, y, z, intensity: 40f, classification: AsprsClassification.HighVegetation);
+        // pitched roof plane (~25°) building class
+        for (double x = 40; x <= 48; x += 0.3)
+        for (double y = 20; y <= 26; y += 0.3)
+        {
+            double z = 105.0 + (x - 40) * Math.Tan(25.0 * Math.PI / 180.0);
+            synth.AddWorldPoint(x, y, z, intensity: 140f, classification: AsprsClassification.Building);
+        }
+        // ramp strip ~8% grade along X
+        for (double x = 50; x <= 62; x += 0.25)
+        for (double y = 4; y <= 6.5; y += 0.25)
+        {
+            double z = 100.0 + (x - 50) * 0.08;
+            synth.AddWorldPoint(x, y, z, intensity: 110f, classification: AsprsClassification.Ground);
+        }
+        // room volume for Space (floor + ceiling above same footprint)
+        for (double x = 70; x <= 76; x += 0.3)
+        for (double y = 10; y <= 14; y += 0.3)
+        {
+            synth.AddWorldPoint(x, y, 100.0, intensity: 75f, classification: AsprsClassification.Ground);
+            synth.AddWorldPoint(x, y, 102.8, intensity: 85f, classification: AsprsClassification.Building);
+        }
 
         var tracks = ElementAutoDetector.Detect(ObjectLibCategory.Track, synth, minConfidence: 0.2);
         if (tracks.Items.Count == 0)
@@ -348,17 +369,25 @@ public sealed class MacroRunner
         var floors = ElementAutoDetector.Detect(ObjectLibCategory.Floor, synth, minConfidence: 0.2);
         var vehicles = ElementAutoDetector.Detect(ObjectLibCategory.Vehicle, synth, minConfidence: 0.2);
         var veg = ElementAutoDetector.Detect(ObjectLibCategory.Vegetation, synth, minConfidence: 0.2);
+        var roofs = ElementAutoDetector.Detect(ObjectLibCategory.Roof, synth, minConfidence: 0.2);
+        var ramps = ElementAutoDetector.Detect(ObjectLibCategory.Ramp, synth, minConfidence: 0.2);
+        var spaces = ElementAutoDetector.Detect(ObjectLibCategory.Space, synth, minConfidence: 0.2);
         using var board = DroneChessboardCalibration.CreateSyntheticBoard(640, 480, 9, 6, 40);
         var chess = DroneChessboardCalibration.DetectFromBitmap(board, 9, 6, 0.05);
         if (!chess.Success)
             return Fail(MacroActionIds.DetectImproveSmoke, "Chessboard auto failed on clean synth.");
         if (vehicles.Items.Count == 0)
             return Fail(MacroActionIds.DetectImproveSmoke, "Vehicle detect empty on synth car.");
+        if (roofs.Items.Count == 0 || roofs.Items.All(r => r.Method == "demo"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Roof detect empty on synth pitch.");
+        if (ramps.Items.Count == 0 || ramps.Items.All(r => r.Method == "demo"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Ramp detect empty on synth grade.");
 
         return Ok(MacroActionIds.DetectImproveSmoke,
             $"{tracks.Summary} · walls={walls.Items.Count} openings={openings.Items.Count} " +
             $"cols={columns.Items.Count} curbs={curbs.Items.Count} floors={floors.Items.Count} " +
-            $"veh={vehicles.Items.Count} veg={veg.Items.Count} · {chess.Summary}");
+            $"veh={vehicles.Items.Count} veg={veg.Items.Count} roof={roofs.Items.Count} " +
+            $"ramp={ramps.Items.Count} space={spaces.Items.Count} · {chess.Summary}");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

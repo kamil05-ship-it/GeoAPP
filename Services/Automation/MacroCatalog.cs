@@ -79,6 +79,22 @@ public static class MacroCatalog
                 (MacroActionIds.ObjectLibMergeClose, Dict("meters", "1.2"))),
 
             MacroDefinition.From(
+                "Modelowanie: Dach + sufit + przestrzenie",
+                MacroModule.Modelowanie,
+                "Roof-v3 + Ceiling + Space-v3 (clear height).",
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Roof))),
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Ceiling))),
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Space)))),
+
+            MacroDefinition.From(
+                "Modelowanie: Teren + rampy + krawężniki",
+                MacroModule.Modelowanie,
+                "Terrain + Ramp-v3 + Curb linear-v3.",
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Terrain))),
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Ramp))),
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Curb)))),
+
+            MacroDefinition.From(
                 "Analizy: Faza2 BIM-lite (via workflow)",
                 MacroModule.Analizy,
                 "Uruchamia workflow Faza2 Analizy/BIM-lite z whitelisty.",

@@ -12,8 +12,8 @@ static void Log(string m) => Console.WriteLine(m);
 
 Log($"GeoAPP Macro + detection smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
 
-if (MacroCatalog.BuiltIn.Count < 14)
-    throw new Exception($"Expected ≥14 built-in macros, got {MacroCatalog.BuiltIn.Count}");
+if (MacroCatalog.BuiltIn.Count < 16)
+    throw new Exception($"Expected ≥16 built-in macros, got {MacroCatalog.BuiltIn.Count}");
 Log($"Macros built-in: {MacroCatalog.BuiltIn.Count}");
 
 foreach (var m in MacroCatalog.BuiltIn)

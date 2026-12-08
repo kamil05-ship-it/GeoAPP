@@ -40,6 +40,7 @@ public static class ElementAutoDetector
             ObjectLibCategory.Curb => DetectLinearEdges(cloud, "Curb", ObjectLibCategory.Curb, maxLen: 25),
             ObjectLibCategory.Opening => DetectOpeningsFromWalls(cloud),
             ObjectLibCategory.Mass => DetectBuildingFootprints(cloud),
+            ObjectLibCategory.Space => DetectSpaces(cloud),
             ObjectLibCategory.Vegetation => DetectByClass(cloud, AsprsClassification.MediumVegetation, "Veg", ObjectLibCategory.Vegetation),
             ObjectLibCategory.Vehicle => DetectByClass(cloud, AsprsClassification.Vehicle, "Vehicle", ObjectLibCategory.Vehicle),
             ObjectLibCategory.Rail => DetectLinearEdges(cloud, "Rail", ObjectLibCategory.Rail, maxLen: 40),
@@ -282,34 +283,61 @@ public static class ElementAutoDetector
         var list = new List<ObjectLibDetection>();
         if (cloud is null || cloud.Count < 50) return DemoPlanes(label, cat, vertical: false);
 
-        var cells = GridCluster(cloud, cell: 3.5, minPts: 35, classFilter: null);
+        // Prefer Building-class cells; fall back to all points (roof-v3).
+        var cells = GridCluster(cloud, cell: 3.0, minPts: 28, classFilter: AsprsClassification.Building);
+        if (cells.Count == 0)
+            cells = GridCluster(cloud, cell: 3.0, minPts: 32, classFilter: null);
+
         int n = 0;
-        foreach (var c in cells.Take(16))
+        foreach (var c in cells.Take(20))
         {
             var fit = FitPlanePca(c);
-            // roof: normal tilt from horizontal 12°–55°
+            // roof: normal tilt from horizontal 10°–60°
             double tiltFromHoriz = Math.Acos(Math.Clamp(Math.Abs(fit.Nz), 0, 1)) * 180.0 / Math.PI;
-            if (tiltFromHoriz < 12 || tiltFromHoriz > 55) continue;
-            if (fit.ResidualRms > 0.35) continue;
+            if (tiltFromHoriz < 10 || tiltFromHoriz > 60) continue;
+            if (fit.ResidualRms > 0.32) continue;
+
+            var hull = ConvexHull(c.Select(p => new MapVertex(p.X, p.Y)).ToList());
+            double area = PolygonArea(hull);
+            if (area < 2.0 || area > 2500) continue;
+
+            double zMin = c.Min(p => p.Z), zMax = c.Max(p => p.Z);
+            double dz = zMax - zMin;
+            // pitched roof should show measurable rise across footprint
+            double pitchRise = Math.Tan(tiltFromHoriz * Math.PI / 180.0) * Math.Sqrt(area);
+            if (dz < 0.25 && tiltFromHoriz > 18) continue; // too flat for claimed tilt
+            if (dz > pitchRise * 2.8 + 1.5) continue; // chaotic height (tree/facade mix)
+
             n++;
+            double conf = Math.Clamp(
+                0.38
+                + (1.0 - Math.Min(1.0, fit.ResidualRms / 0.32)) * 0.32
+                + Math.Min(0.18, area / 80.0)
+                + Math.Min(0.1, Math.Abs(tiltFromHoriz - 30) < 20 ? 0.1 : 0),
+                0.35, 0.94);
             list.Add(new ObjectLibDetection
             {
                 Category = cat,
-                Label = $"{label} #{n}",
-                Contour = ConvexHull(c.Select(p => new MapVertex(p.X, p.Y)).ToList()),
-                ZMin = c.Min(p => p.Z),
-                ZMax = c.Max(p => p.Z),
-                Confidence = Math.Clamp(0.35 + (1.0 - fit.ResidualRms) * 0.45 + c.Count / 200.0, 0.3, 0.93),
-                Method = $"PCA roof tilt={tiltFromHoriz:F0}° rms={fit.ResidualRms:F2}",
+                Label = $"{label} #{n} {tiltFromHoriz:F0}°",
+                Contour = hull,
+                ZMin = zMin,
+                ZMax = zMax,
+                Confidence = conf,
+                Method = $"roof-v3 tilt={tiltFromHoriz:F0}° rms={fit.ResidualRms:F3} A={area:F0}",
                 Attributes =
                 {
                     ["tiltDeg"] = tiltFromHoriz.ToString("F1"),
                     ["residualRms"] = fit.ResidualRms.ToString("F3"),
-                    ["pointCount"] = c.Count.ToString()
+                    ["areaM2"] = area.ToString("F1"),
+                    ["pointCount"] = c.Count.ToString(),
+                    ["riseM"] = dz.ToString("F2")
                 }
             });
+            if (n >= 12) break;
         }
 
+        if (list.Count > 1)
+            list = MergeClose(list, distMeters: 2.5);
         return list.Count > 0 ? list : DemoPlanes(label, cat, vertical: false);
     }
 
@@ -1193,14 +1221,65 @@ public static class ElementAutoDetector
         return list.Count > 0 ? list : list;
     }
 
+    /// <summary>
+    /// Ramp-v3: chmura — komórki z nachyleniem 3–18% wzdłuż osi PCA; TIN — trójkąty w paśmie spadku.
+    /// </summary>
     private static List<ObjectLibDetection> DetectRamps(PointCloudBuffer? cloud, SurfaceModel? surface)
     {
         var list = new List<ObjectLibDetection>();
-        if (surface is not null && surface.Triangles.Count > 0)
+
+        if (cloud is not null && cloud.Count >= 40)
         {
-            // triangles with gentle slope 3–15%
+            var cells = GridCluster(cloud, cell: 2.8, minPts: 22, classFilter: null);
             int n = 0;
-            foreach (var t in surface.Triangles.Take(200))
+            foreach (var c in cells.Take(24))
+            {
+                var fit = FitPlanePca(c);
+                double tiltFromHoriz = Math.Acos(Math.Clamp(Math.Abs(fit.Nz), 0, 1)) * 180.0 / Math.PI;
+                // 3%≈1.7°, 18%≈10.2° — keep a bit wider for noisy clouds
+                if (tiltFromHoriz < 1.5 || tiltFromHoriz > 14) continue;
+                if (fit.ResidualRms > 0.18) continue;
+
+                var lin = LinearityXy(c);
+                if (lin.LengthM < 2.5 || lin.WidthM > 6.0) continue;
+                if (lin.Linearity < 0.45) continue;
+
+                double grade = Math.Tan(tiltFromHoriz * Math.PI / 180.0);
+                if (grade < 0.03 || grade > 0.20) continue;
+
+                var hull = ConvexHull(c.Select(p => new MapVertex(p.X, p.Y)).ToList());
+                double area = PolygonArea(hull);
+                if (area < 3.0 || area > 400) continue;
+
+                n++;
+                list.Add(new ObjectLibDetection
+                {
+                    Category = ObjectLibCategory.Ramp,
+                    Label = $"Ramp #{n} {grade * 100:F0}%",
+                    Contour = hull,
+                    ZMin = c.Min(p => p.Z),
+                    ZMax = c.Max(p => p.Z),
+                    Confidence = Math.Clamp(
+                        0.4 + lin.Linearity * 0.25 + Math.Min(0.2, lin.LengthM / 20.0),
+                        0.4, 0.9),
+                    Method = $"ramp-v3 grade={grade * 100:F0}% tilt={tiltFromHoriz:F1}°",
+                    Attributes =
+                    {
+                        ["gradePct"] = (grade * 100).ToString("F1"),
+                        ["tiltDeg"] = tiltFromHoriz.ToString("F1"),
+                        ["lengthM"] = lin.LengthM.ToString("F2"),
+                        ["widthM"] = lin.WidthM.ToString("F2"),
+                        ["residualRms"] = fit.ResidualRms.ToString("F3")
+                    }
+                });
+                if (n >= 10) break;
+            }
+        }
+
+        if (list.Count == 0 && surface is not null && surface.Triangles.Count > 0)
+        {
+            int n = 0;
+            foreach (var t in surface.Triangles.Take(400))
             {
                 if (t.A < 0 || t.B < 0 || t.C < 0) continue;
                 if (t.A >= surface.Vertices.Count || t.B >= surface.Vertices.Count || t.C >= surface.Vertices.Count) continue;
@@ -1210,37 +1289,127 @@ public static class ElementAutoDetector
                 double minZ = Math.Min(va.Z, Math.Min(vb.Z, vc.Z));
                 double maxZ = Math.Max(va.Z, Math.Max(vb.Z, vc.Z));
                 double span = Math.Max(
-                    Math.Sqrt((va.X - vb.X)*(va.X - vb.X)+(va.Y - vb.Y)*(va.Y - vb.Y)),
-                    Math.Max(Math.Sqrt((vb.X - vc.X)*(vb.X - vc.X)+(vb.Y - vc.Y)*(vb.Y - vc.Y)), Math.Sqrt((vc.X - va.X)*(vc.X - va.X)+(vc.Y - va.Y)*(vc.Y - va.Y))));
-                if (span < 1) continue;
+                    Math.Sqrt((va.X - vb.X) * (va.X - vb.X) + (va.Y - vb.Y) * (va.Y - vb.Y)),
+                    Math.Max(
+                        Math.Sqrt((vb.X - vc.X) * (vb.X - vc.X) + (vb.Y - vc.Y) * (vb.Y - vc.Y)),
+                        Math.Sqrt((vc.X - va.X) * (vc.X - va.X) + (vc.Y - va.Y) * (vc.Y - va.Y))));
+                if (span < 1.2) continue;
                 double grade = (maxZ - minZ) / span;
                 if (grade < 0.03 || grade > 0.18) continue;
                 n++;
-                if (n > 8) break;
                 list.Add(new ObjectLibDetection
                 {
                     Category = ObjectLibCategory.Ramp,
-                    Label = $"Ramp #{n} {grade * 100:F0}%",
+                    Label = $"Ramp TIN #{n} {grade * 100:F0}%",
                     Contour = [new(va.X, va.Y), new(vb.X, vb.Y), new(vc.X, vc.Y)],
-                    ZMin = minZ, ZMax = maxZ,
-                    Confidence = 0.5,
-                    Method = "TIN grade band"
+                    ZMin = minZ,
+                    ZMax = maxZ,
+                    Confidence = Math.Clamp(0.42 + Math.Min(0.25, span / 12.0), 0.4, 0.75),
+                    Method = "ramp-tin grade band",
+                    Attributes = { ["gradePct"] = (grade * 100).ToString("F1"), ["spanM"] = span.ToString("F2") }
                 });
+                if (n >= 8) break;
             }
         }
 
-        if (list.Count == 0 && cloud is not null)
+        if (list.Count == 0)
         {
             list.Add(new ObjectLibDetection
             {
                 Category = ObjectLibCategory.Ramp,
                 Label = "Ramp demo",
                 Contour = [new(0, 0), new(10, 0), new(10, 3), new(0, 3)],
-                ZMin = 100, ZMax = 101.2, Confidence = 0.4, Method = "demo"
+                ZMin = 100,
+                ZMax = 101.2,
+                Confidence = 0.4,
+                Method = "demo"
             });
         }
 
         return list;
+    }
+
+    /// <summary>
+    /// Space-v3: poziome płaty (podłoga) z wolną wysokością ≥2 m w chmurze nad konturem.
+    /// </summary>
+    private static List<ObjectLibDetection> DetectSpaces(PointCloudBuffer? cloud)
+    {
+        var list = new List<ObjectLibDetection>();
+        if (cloud is null || cloud.Count < 60)
+        {
+            list.Add(new ObjectLibDetection
+            {
+                Category = ObjectLibCategory.Space,
+                Label = "Space demo",
+                Contour = [new(0, 0), new(6, 0), new(6, 4), new(0, 4)],
+                ZMin = 100,
+                ZMax = 102.7,
+                Confidence = 0.4,
+                Method = "demo"
+            });
+            return list;
+        }
+
+        var floors = DetectHorizontalPlanes(cloud, "Floor", ObjectLibCategory.Floor, zBand: 0.35, preferLow: true)
+            .Where(d => d.Method is not null && !d.Method.Equals("demo", StringComparison.OrdinalIgnoreCase))
+            .Take(10)
+            .ToList();
+        if (floors.Count == 0)
+            floors = DetectHorizontalPlanes(cloud, "Floor", ObjectLibCategory.Floor, zBand: 0.5, preferLow: true).Take(6).ToList();
+
+        var samples = SamplePoints(cloud, 5000);
+        int n = 0;
+        foreach (var floor in floors)
+        {
+            if (floor.Contour.Count < 3) continue;
+            double area = PolygonArea(floor.Contour);
+            if (area < 4.0) continue;
+
+            double cx = floor.Contour.Average(v => v.X);
+            double cy = floor.Contour.Average(v => v.Y);
+            double r2 = Math.Max(4.0, area / Math.PI);
+            var above = samples.Where(p =>
+            {
+                double dx = p.X - cx, dy = p.Y - cy;
+                return dx * dx + dy * dy <= r2 * 1.2 && p.Z > floor.ZMax + 0.4;
+            }).ToList();
+            if (above.Count < 8) continue;
+            double clearH = above.Max(p => p.Z) - floor.ZMax;
+            if (clearH < 2.0 || clearH > 12) continue;
+
+            n++;
+            list.Add(new ObjectLibDetection
+            {
+                Category = ObjectLibCategory.Space,
+                Label = $"Space #{n} H={clearH:F1}",
+                Contour = floor.Contour,
+                ZMin = floor.ZMin,
+                ZMax = floor.ZMax + clearH,
+                Confidence = Math.Clamp(0.4 + Math.Min(0.25, area / 60.0) + Math.Min(0.15, clearH / 8.0), 0.4, 0.88),
+                Method = $"space-v3 clearH={clearH:F1}",
+                Attributes =
+                {
+                    ["clearHeightM"] = clearH.ToString("F2"),
+                    ["floorAreaM2"] = area.ToString("F1"),
+                    ["pointCountAbove"] = above.Count.ToString()
+                }
+            });
+            if (n >= 8) break;
+        }
+
+        return list.Count > 0 ? list : new List<ObjectLibDetection>
+        {
+            new ObjectLibDetection
+            {
+                Category = ObjectLibCategory.Space,
+                Label = "Space demo",
+                Contour = [new(0, 0), new(6, 0), new(6, 4), new(0, 4)],
+                ZMin = 100,
+                ZMax = 102.7,
+                Confidence = 0.4,
+                Method = "demo"
+            }
+        };
     }
 
     private static List<ObjectLibDetection> DemoPlanes(string label, ObjectLibCategory cat, bool vertical) =>
