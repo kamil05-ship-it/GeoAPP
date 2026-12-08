@@ -1463,7 +1463,11 @@ public static class ElementAutoDetector
         double cell = cat == ObjectLibCategory.Vehicle ? 2.5 : 4.0;
         int minPts = cat == ObjectLibCategory.Vehicle ? 10 : 12;
         int n = 0;
-        foreach (var group in pts.GroupBy(p => ((int)Math.Floor(p.X / cell), (int)Math.Floor(p.Y / cell))).Take(16))
+        // densest cells first (GroupBy order is otherwise undefined)
+        foreach (var group in pts
+            .GroupBy(p => ((int)Math.Floor(p.X / cell), (int)Math.Floor(p.Y / cell)))
+            .OrderByDescending(g => g.Count())
+            .Take(20))
         {
             var g = group.ToList();
             if (g.Count < minPts) continue;
