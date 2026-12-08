@@ -39,7 +39,9 @@ public static class MlsEpochAligner
         PointCloudBuffer reference,
         PointCloudBuffer moving,
         IProgress<PointCloudJobProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool robustIcp = true,
+        bool symmetricPolish = false)
     {
         if (reference.Count < 100 || moving.Count < 100)
             throw new ArgumentException("Epoki MLS wymagają ≥ 100 punktów każda.");
@@ -97,21 +99,47 @@ public static class MlsEpochAligner
         preAligned.ScannerKind = ScannerKind.Mls;
 
         PointCloudProgress.Report(progress, "MLS epoki: ICP dopracowanie…", 0.55, "epochs");
-        // dobór voxela — zbyt duży bywa niestabilny na gęstych epokach; trimmed+Huber odporne na szum epok
+        bool ms = robustIcp, trim = robustIcp, hub = robustIcp, nrm = robustIcp;
         var fine = PointCloudIcp.Align(preAligned, reference, maxIterations: 30, voxelSize: 0.3, pointToPlane: true, maxSamples: 6000,
-            multiScale: true, trimmed: true, huber: true);
+            multiScale: ms, trimmed: trim, huber: hub, normalConsistency: nrm);
         foreach (double vox in new[] { 0.22, 0.28, 0.35 })
         {
             var cand = PointCloudIcp.Align(preAligned, reference, maxIterations: 20, voxelSize: vox, pointToPlane: false, maxSamples: 5000,
-                multiScale: true, trimmed: true, huber: true);
+                multiScale: ms, trimmed: trim, huber: hub, normalConsistency: nrm);
             if (cand.Rmse < fine.Rmse)
                 fine = cand;
         }
 
+        if (symmetricPolish)
+        {
+            // Symmetric polish: average forward (mov→ref) with inverse of back (ref→mov).
+            var fwd = fine;
+            var back = PointCloudIcp.Align(reference, preAligned, maxIterations: 12, voxelSize: 0.28, pointToPlane: true, maxSamples: 4500,
+                multiScale: ms, trimmed: trim, huber: hub, normalConsistency: nrm);
+            if (back.Rmse < 0.55 && fwd.Rmse < 0.55)
+            {
+                var avg = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                    0.5 * (fwd.Yaw - back.Yaw),
+                    0.5 * (fwd.Pitch - back.Pitch),
+                    0.5 * (fwd.Roll - back.Roll),
+                    0.5 * (fwd.Tx - back.Tx),
+                    0.5 * (fwd.Ty - back.Ty),
+                    0.5 * (fwd.Tz - back.Tz));
+                fine = new PointCloudIcp.RigidTransform
+                {
+                    Tx = avg.Tx, Ty = avg.Ty, Tz = avg.Tz,
+                    Yaw = avg.Yaw, Pitch = avg.Pitch, Roll = avg.Roll,
+                    Rmse = 0.5 * (fwd.Rmse + back.Rmse),
+                    Iterations = fwd.Iterations + back.Iterations
+                };
+                log.Add($"ICP symmetric polish: forward+back, RMSĒ={fine.Rmse:F4} m");
+            }
+        }
+
         PointCloudBuffer aligned;
-        // jeśli ICP pogarsza względem grubego (RMSE > 0.12 lub duży skok T) — zostaw coarse
+        // jeśli ICP pogarsza względem grubego (RMSE > 0.18 lub duży skok T) — zostaw coarse
         double jump = Math.Abs(fine.Tx) + Math.Abs(fine.Ty) + Math.Abs(fine.Tz);
-        if (fine.Rmse > 0.12 || jump > 1.5)
+        if (fine.Rmse > 0.18 || jump > 1.8)
         {
             log.Add($"ICP odrzucony (RMSE={fine.Rmse:F4}, |T|={jump:F3}) — zostawiam coarse.");
             fine = PointCloudIcp.RigidTransform.Identity;

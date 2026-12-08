@@ -190,6 +190,22 @@ bool g1Win = g1.PoseErrorMeters < g0.PoseErrorMeters - 1e-4
 R($"G1 delta poseErr={(g1.PoseErrorMeters - g0.PoseErrorMeters):+0.0000} m ICP {(g1.IcpRmse - g0.IcpRmse):+0.0000} => {(g1Win ? "KEEP" : "NO-GAIN")}");
 if (!g1Win) fails++;
 
+// ───────── H) MLS epoch align — plain vs robust+symmetric ─────────
+R("\n=== H) MLS epoch alignment (known rigid offset + clutter) ===");
+var h0 = HillclimbBenchmarks.RunMlsEpochAlign("H0 plain ICP fine", robustFine: false, symmetricPolish: false);
+R(h0.Summary);
+var h1 = HillclimbBenchmarks.RunMlsEpochAlign("H1 +robust (ms+trim+huber+nrm)", robustFine: true, symmetricPolish: false);
+R(h1.Summary);
+bool h1Win = h1.CentroidErrorMeters < h0.CentroidErrorMeters - 1e-4
+             || h1.IcpRmse < h0.IcpRmse - 1e-4;
+R($"H1 delta poseErr={(h1.CentroidErrorMeters - h0.CentroidErrorMeters):+0.0000} m ICP {(h1.IcpRmse - h0.IcpRmse):+0.0000} => {(h1Win ? "KEEP" : "NO-GAIN")}");
+if (!h1Win) fails++;
+// H1s: symmetric polish probe — informational; can raise yaw but often worsens |T|.
+var h1s = HillclimbBenchmarks.RunMlsEpochAlign("H1s +symmetric (probe)", robustFine: true, symmetricPolish: true);
+R(h1s.Summary);
+bool h1sWin = h1s.CentroidErrorMeters < h1.CentroidErrorMeters - 1e-4;
+R($"H1s delta poseErr={(h1s.CentroidErrorMeters - h1.CentroidErrorMeters):+0.0000} m => {(h1sWin ? "KEEP" : "SKIP (opt-in off by default)")}");
+
 // ───────── D) GPS trajectory Similarity — robust vs plain ─────────
 R("\n=== D) GPS→trajectory Similarity (noisy GPS spikes) ===");
 var (gpsLocal, gpsTrack, gpsOpts, _) = GpsTrajectoryAligner.CreateSyntheticDemo(48, 6.0);
@@ -247,6 +263,8 @@ R(string.Create(CultureInfo.InvariantCulture,
     $"F0 returnErr={f0.ReturnErrorMeters:F4} → F1={f1.ReturnErrorMeters:F4} → F2={f2.ReturnErrorMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
     $"G0 ALS poseErr={g0.PoseErrorMeters:F4} → G1={g1.PoseErrorMeters:F4}"));
+R(string.Create(CultureInfo.InvariantCulture,
+    $"H0 epoch poseErr={h0.CentroidErrorMeters:F4} → H1={h1.CentroidErrorMeters:F4}"));
 
 string outDir = Path.Combine(Path.GetTempPath(), "geoapp_hillclimb");
 Directory.CreateDirectory(outDir);
@@ -270,7 +288,9 @@ if (fails > 0)
              || f2.ReturnErrorMeters < f0.ReturnErrorMeters - 1e-3
              || f2.PoseRmseMeters < f0.PoseRmseMeters - 1e-3)
         || g1.PoseErrorMeters >= g0.PoseErrorMeters
-        || b3n.PoseRmseMeters > b3.PoseRmseMeters + 0.15)
+        || b3n.PoseRmseMeters > b3.PoseRmseMeters + 0.15
+        || !(h1.CentroidErrorMeters < h0.CentroidErrorMeters - 1e-4
+             || h1.IcpRmse < h0.IcpRmse - 1e-4))
     {
         Log("HILLCLIMB_SMOKE_FAIL: required gains missing");
         return 1;

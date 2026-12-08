@@ -58,6 +58,15 @@ public static class HillclimbBenchmarks
         public string Summary { get; init; } = "";
     }
 
+    public sealed class EpochAlignRoundResult
+    {
+        public required string Label { get; init; }
+        public double CentroidErrorMeters { get; init; }
+        public double IcpRmse { get; init; }
+        public bool IcpAccepted { get; init; }
+        public string Summary { get; init; } = "";
+    }
+
     /// <summary>
     /// Hard imbalanced MLS-like scene: overlapping HAG/intensity between veg↔vehicle↔facade,
     /// 8% label noise, rare vehicle class — room for RF levers.
@@ -603,6 +612,119 @@ public static class HillclimbBenchmarks
             Frames = result.FramesUsed,
             Summary = $"{label}: returnErr={retErr:F4} m, poseRMSE={poseRmse:F4} m, frames={result.FramesUsed}"
         };
+    }
+
+    /// <summary>
+    /// Two MLS epochs with known residual after a noisy coarse seed.
+    /// H0 = plain ICP; H1 = robust multi-scale + trimmed + Huber + normals (+ optional symmetric polish).
+    /// Pose error is remaining |T̂ − T*| after fine ICP (meters).
+    /// </summary>
+    public static EpochAlignRoundResult RunMlsEpochAlign(
+        string label, bool robustFine, bool symmetricPolish = false, int seed = 41)
+    {
+        var rng = new Random(seed);
+        // Remaining residual after imperfect coarse (what fine ICP must recover).
+        double yawRes = 3.5 * Math.PI / 180.0;
+        double txRes = 0.55, tyRes = -0.40, tzRes = 0.22;
+        var residualTruth = PointCloudIcp.RigidTransform.FromYawPitchRoll(yawRes, 0, 0, txRes, tyRes, tzRes);
+
+        var reference = new PointCloudBuffer { Name = "epoch_ref", ScannerKind = ScannerKind.Mls };
+        var preAligned = new PointCloudBuffer { Name = "epoch_pre", ScannerKind = ScannerKind.Mls };
+        for (int i = 0; i < 10_000; i++)
+        {
+            // Corridor + facades (elongated but with clutter) — harder than pure centroid match.
+            double x = rng.NextDouble() * 40 - 5;
+            double y = (rng.NextDouble() - 0.5) * 8;
+            double z = rng.NextDouble() < 0.55
+                ? rng.NextDouble() * 0.12
+                : (rng.NextDouble() < 0.5 ? 0.3 + rng.NextDouble() * 4.5 : rng.NextDouble() * 2.5);
+            if (rng.NextDouble() < 0.12) // side clutter / moving objects
+            {
+                x += (rng.NextDouble() - 0.5) * 6;
+                y += (rng.NextDouble() - 0.5) * 5;
+                z += rng.NextDouble() * 2;
+            }
+            reference.AddWorldPoint(x, y, z, 80 + (float)rng.NextDouble() * 90);
+
+            residualTruth.Apply(x, y, z, out double mx, out double my, out double mz);
+            if (rng.NextDouble() < 0.10)
+            {
+                mx += (rng.NextDouble() - 0.5) * 2.5;
+                my += (rng.NextDouble() - 0.5) * 2.5;
+                mz += rng.NextDouble() * 1.2;
+            }
+            preAligned.AddWorldPoint(mx, my, mz, 75 + (float)rng.NextDouble() * 100);
+        }
+        reference.Trim(); reference.RecalculateBounds();
+        preAligned.Trim(); preAligned.RecalculateBounds();
+
+        bool ms = robustFine, trim = robustFine, hub = robustFine, nrm = robustFine;
+        var fine = PointCloudIcp.Align(preAligned, reference, maxIterations: 28, voxelSize: 0.35, pointToPlane: true, maxSamples: 5500,
+            multiScale: ms, trimmed: trim, huber: hub, normalConsistency: nrm);
+        foreach (double vox in new[] { 0.25, 0.40 })
+        {
+            var cand = PointCloudIcp.Align(preAligned, reference, maxIterations: 18, voxelSize: vox, pointToPlane: false, maxSamples: 4500,
+                multiScale: ms, trimmed: trim, huber: hub, normalConsistency: nrm);
+            if (cand.Rmse < fine.Rmse)
+                fine = cand;
+        }
+
+        if (symmetricPolish)
+        {
+            var fwd = fine;
+            var back = PointCloudIcp.Align(reference, preAligned, maxIterations: 12, voxelSize: 0.30, pointToPlane: true, maxSamples: 4000,
+                multiScale: ms, trimmed: trim, huber: hub, normalConsistency: nrm);
+            if (back.Rmse < 0.8 && fwd.Rmse < 0.8)
+            {
+                fine = new PointCloudIcp.RigidTransform
+                {
+                    Tx = 0.5 * (fwd.Tx - back.Tx),
+                    Ty = 0.5 * (fwd.Ty - back.Ty),
+                    Tz = 0.5 * (fwd.Tz - back.Tz),
+                    Yaw = 0.5 * (fwd.Yaw - back.Yaw),
+                    Pitch = 0.5 * (fwd.Pitch - back.Pitch),
+                    Roll = 0.5 * (fwd.Roll - back.Roll),
+                    Rmse = 0.5 * (fwd.Rmse + back.Rmse),
+                    Iterations = fwd.Iterations + back.Iterations
+                };
+            }
+        }
+
+        // Estimated fine should ≈ inverse of residualTruth (mov→ref).
+        double cy = Math.Cos(-residualTruth.Yaw), sy = Math.Sin(-residualTruth.Yaw);
+        double itx = -(cy * residualTruth.Tx - sy * residualTruth.Ty);
+        double ity = -(sy * residualTruth.Tx + cy * residualTruth.Ty);
+        double itz = -residualTruth.Tz;
+        double dx = fine.Tx - itx, dy = fine.Ty - ity, dz = fine.Tz - itz;
+        double poseErr = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        double yawErrDeg = Math.Abs(fine.Yaw - (-residualTruth.Yaw)) * 180 / Math.PI;
+        if (yawErrDeg > 180) yawErrDeg = 360 - yawErrDeg;
+
+        return new EpochAlignRoundResult
+        {
+            Label = label,
+            CentroidErrorMeters = poseErr,
+            IcpRmse = fine.Rmse,
+            IcpAccepted = fine.Rmse > 0 && fine.Iterations > 0,
+            Summary = $"{label}: poseErr={poseErr:F4} m, yawErr={yawErrDeg:F2}°, ICP={fine.Rmse:F4} m"
+        };
+    }
+
+    private static List<(double x, double y, double z)> SampleEpoch(PointCloudBuffer cloud, int n)
+    {
+        var list = new List<(double, double, double)>(n);
+        int step = Math.Max(1, cloud.Count / n);
+        for (int i = 0; i < cloud.Count && list.Count < n; i += step)
+            list.Add((cloud.OriginX + cloud.X[i], cloud.OriginY + cloud.Y[i], cloud.OriginZ + cloud.Z[i]));
+        return list;
+    }
+
+    private static (double x, double y, double z) Centroid3(List<(double x, double y, double z)> pts)
+    {
+        double sx = 0, sy = 0, sz = 0;
+        foreach (var p in pts) { sx += p.x; sy += p.y; sz += p.z; }
+        double inv = 1.0 / Math.Max(1, pts.Count);
+        return (sx * inv, sy * inv, sz * inv);
     }
 
     /// <summary>ALS-like strip pair: vertical offset + clutter; plain vs robust ICP.</summary>

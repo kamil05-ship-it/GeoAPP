@@ -8,7 +8,9 @@ Nowości w wersji 0.8.3:
 • ICP: odrzut korespondencji o niskim |n·n′| (NormalConsistencyIcp, domyślnie on w odometrii)
 • Loop closure: world-frame robust ICP validate + soft-pull; SoftProximity second pass
 • Pose-graph BatchSmooth: Laplace też na yaw (3 przebiegi)
+• MLS epoki: domyślnie robust ICP (ms+trim+Huber+normals); symmetric polish tylko opt-in
 • MLS/TLS/ALS/LIO: multi-scale + trimmed + Huber w ścieżkach rejestracji
+• HillclimbSmoke H1: epoch fine KEEP (poseErr↓ / ICP↓); H1s symmetric = SKIP
 • Opcjonalne: constant-velocity seed + map pose-polish (wyłączone domyślnie; probe B4/B5)
 • Wersja 0.8.3
 
