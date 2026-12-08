@@ -22,7 +22,8 @@ public static class DroneChessboardCalibration
         int innerCornersX = 9,
         int innerCornersY = 6,
         int squarePx = 40,
-        double noise = 0)
+        double noise = 0,
+        double rotationDeg = 0)
     {
         var bmp = new SKBitmap(widthPx, heightPx);
         using var canvas = new SKCanvas(bmp);
@@ -34,6 +35,13 @@ public static class DroneChessboardCalibration
         int oy = (heightPx - boardH) / 2;
         var rng = new Random(42);
         using var paint = new SKPaint { IsAntialias = false };
+
+        if (Math.Abs(rotationDeg) > 1e-6)
+        {
+            canvas.Translate(widthPx * 0.5f, heightPx * 0.5f);
+            canvas.RotateDegrees((float)rotationDeg);
+            canvas.Translate(-widthPx * 0.5f, -heightPx * 0.5f);
+        }
 
         for (int by = 0; by < innerCornersY + 1; by++)
         for (int bx = 0; bx < innerCornersX + 1; bx++)
@@ -198,6 +206,32 @@ public static class DroneChessboardCalibration
             : pitchX;
         double pitch = 0.5 * (pitchX + pitchY);
 
+        // Under board rotation, axis-aligned dx/dy samples thin out — fall back to NN distances.
+        if (dxSamples.Count < 8 || dySamples.Count < 8 || Math.Abs(pitchX - pitchY) > pitch * 0.25)
+        {
+            var nn = new List<double>();
+            int limNn = Math.Min(80, light.Count);
+            for (int i = 0; i < limNn; i++)
+            {
+                double best = double.MaxValue;
+                for (int j = 0; j < limNn; j++)
+                {
+                    if (i == j) continue;
+                    double ddx = light[i].X - light[j].X, ddy = light[i].Y - light[j].Y;
+                    double d = Math.Sqrt(ddx * ddx + ddy * ddy);
+                    if (d >= 12 && d < Math.Min(width, height) * 0.35 && d < best)
+                        best = d;
+                }
+                if (best < double.MaxValue) nn.Add(best);
+            }
+            if (nn.Count >= 8)
+            {
+                double nnPitch = HistPeak(nn, 12, Math.Min(width, height) / 3.0, 48);
+                // blend toward NN when axes disagree / sparse
+                pitch = 0.35 * pitch + 0.65 * nnPitch;
+            }
+        }
+
         var top = Nms(raw, sep: Math.Max(12, pitch * 0.55), maxKeep: 200);
         if (top.Count < need / 2)
             top = light;
@@ -210,7 +244,9 @@ public static class DroneChessboardCalibration
             -4 * Math.PI / 180, 4 * Math.PI / 180,
             -6 * Math.PI / 180, 6 * Math.PI / 180,
             -8 * Math.PI / 180, 8 * Math.PI / 180,
-            -12 * Math.PI / 180, 12 * Math.PI / 180
+            -10 * Math.PI / 180, 10 * Math.PI / 180,
+            -12 * Math.PI / 180, 12 * Math.PI / 180,
+            -15 * Math.PI / 180, 15 * Math.PI / 180
         ];
         // Also try slight pitch scale tweaks (±3%) when θ≈0 under-matches
         double[] pitchScales = [1.0, 0.97, 1.03];
@@ -232,37 +268,54 @@ public static class DroneChessboardCalibration
                     continue; // scale search only at θ≈0
                 double usePitch = pitch * pScale;
                 double cth = Math.Cos(theta), sth = Math.Sin(theta);
-                double ox = cx - ((innerCornersX - 1) * usePitch * 0.5) * cth + ((innerCornersY - 1) * usePitch * 0.5) * sth;
-                double oy = cy - ((innerCornersX - 1) * usePitch * 0.5) * sth - ((innerCornersY - 1) * usePitch * 0.5) * cth;
-                var accepted = new List<(double U, double V)>(need);
-                var used = new bool[top.Count];
+                // two-pass: seed from top centroid, then refine from matched points
+                double seedCx = cx, seedCy = cy;
+                List<(double U, double V)> accepted = [];
                 int matched = 0;
-
-                for (int iy = 0; iy < innerCornersY; iy++)
-                for (int ix = 0; ix < innerCornersX; ix++)
+                for (int pass = 0; pass < 2; pass++)
                 {
-                    double tx = ox + ix * usePitch * cth - iy * usePitch * sth;
-                    double ty = oy + ix * usePitch * sth + iy * usePitch * cth;
-                    int bestIdx = -1;
-                    double bestD = usePitch * 0.45;
-                    for (int i = 0; i < top.Count; i++)
+                    double ox = seedCx - ((innerCornersX - 1) * usePitch * 0.5) * cth + ((innerCornersY - 1) * usePitch * 0.5) * sth;
+                    double oy = seedCy - ((innerCornersX - 1) * usePitch * 0.5) * sth - ((innerCornersY - 1) * usePitch * 0.5) * cth;
+                    accepted = new List<(double U, double V)>(need);
+                    var used = new bool[top.Count];
+                    matched = 0;
+                    double matchRad = usePitch * (pass == 0 ? 0.48 : 0.42);
+                    var matchedPts = new List<(double X, double Y)>();
+
+                    for (int iy = 0; iy < innerCornersY; iy++)
+                    for (int ix = 0; ix < innerCornersX; ix++)
                     {
-                        if (used[i]) continue;
-                        double dx = top[i].X - tx;
-                        double dy = top[i].Y - ty;
-                        double d = Math.Sqrt(dx * dx + dy * dy);
-                        if (d < bestD) { bestD = d; bestIdx = i; }
+                        double tx = ox + ix * usePitch * cth - iy * usePitch * sth;
+                        double ty = oy + ix * usePitch * sth + iy * usePitch * cth;
+                        int bestIdx = -1;
+                        double bestD = matchRad;
+                        for (int i = 0; i < top.Count; i++)
+                        {
+                            if (used[i]) continue;
+                            double ddx = top[i].X - tx;
+                            double ddy = top[i].Y - ty;
+                            double d = Math.Sqrt(ddx * ddx + ddy * ddy);
+                            if (d < bestD) { bestD = d; bestIdx = i; }
+                        }
+                        if (bestIdx < 0)
+                        {
+                            accepted.Add((tx, ty));
+                        }
+                        else
+                        {
+                            used[bestIdx] = true;
+                            matched++;
+                            accepted.Add((top[bestIdx].X, top[bestIdx].Y));
+                            matchedPts.Add((top[bestIdx].X, top[bestIdx].Y));
+                        }
                     }
-                    if (bestIdx < 0)
+
+                    if (matchedPts.Count >= need / 3)
                     {
-                        accepted.Add((tx, ty));
+                        seedCx = matchedPts.Average(p => p.X);
+                        seedCy = matchedPts.Average(p => p.Y);
                     }
-                    else
-                    {
-                        used[bestIdx] = true;
-                        matched++;
-                        accepted.Add((top[bestIdx].X, top[bestIdx].Y));
-                    }
+                    else break;
                 }
 
                 if (matched > bestMatched)
