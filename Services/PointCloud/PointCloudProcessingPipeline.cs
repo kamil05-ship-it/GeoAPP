@@ -258,7 +258,16 @@ public static class PointCloudProcessingPipeline
             var moved = TransformCopy(strips[i], pre);
             var refine = PointCloudIcp.Align(moved, strips[i - 1], maxIterations: 12, voxelSize: 1.0, pointToPlane: true, maxSamples: 3000,
                 multiScale: true, trimmed: true, huber: true);
-            // Ground ΔZ polish: re-estimate vertical on low-Z overlap after ICP (rejects canopy pull).
+            // Fine-voxel catch-up then ground ΔZ polish (Hillclimb G2 path).
+            var midPose = Compose(pre, refine);
+            var movedFine = TransformCopy(strips[i], midPose);
+            var fine = PointCloudIcp.Align(movedFine, strips[i - 1], maxIterations: 10, voxelSize: 0.55, pointToPlane: true, maxSamples: 3500,
+                multiScale: false, trimmed: true, huber: true);
+            if (fine.Rmse <= refine.Rmse * 1.10)
+            {
+                refine = Compose(refine, fine);
+                log.Add($"ALS pas {i}: fine polish RMSE={fine.Rmse:F3} m");
+            }
             var afterIcp = TransformCopy(moved, refine);
             afterIcp.RecalculateBounds();
             strips[i - 1].RecalculateBounds();

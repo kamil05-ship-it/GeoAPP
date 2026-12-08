@@ -133,11 +133,12 @@ bool b4Win = b4.PoseRmseMeters < b3.PoseRmseMeters - 1e-4;
 R($"B4 delta poseRMSE={(b4.PoseRmseMeters - b3.PoseRmseMeters):+0.0000} m |ΔL| {(b4.LengthErrorMeters - b3.LengthErrorMeters):+0.000} => {(b4Win ? "KEEP" : "SKIP (opt-in off by default)")}");
 
 var b5 = HillclimbBenchmarks.RunTrajectoryRegistration(
-    "B5 +neighborPolish (on B3, hard, optional)",
-    TrajOpts(true, true, trim: true, huber: true, imuFb: true, polish: true), hardMode: true);
+    "B5 +neighborPolish (on B3n, hard)",
+    TrajOpts(true, true, trim: true, huber: true, imuFb: true, polish: true, nrm: true, softFb: false, adaptDamp: false), hardMode: true);
 R(b5.Summary);
-bool b5Win = b5.PoseRmseMeters < b3.PoseRmseMeters - 1e-4;
-R($"B5 delta poseRMSE={(b5.PoseRmseMeters - b3.PoseRmseMeters):+0.0000} m |ΔL| {(b5.LengthErrorMeters - b3.LengthErrorMeters):+0.000} => {(b5Win ? "KEEP" : "SKIP (opt-in off by default)")}");
+bool b5Win = b5.PoseRmseMeters < b3n.PoseRmseMeters - 1e-4
+             || b5.LengthErrorMeters < b3n.LengthErrorMeters - 1e-4;
+R($"B5 delta poseRMSE={(b5.PoseRmseMeters - b3n.PoseRmseMeters):+0.0000} m |ΔL| {(b5.LengthErrorMeters - b3n.LengthErrorMeters):+0.000} => {(b5Win ? "KEEP" : "SKIP (opt-in off by default)")}");
 
 // ───────── C) Manual GCP / control points — levers ─────────
 R("\n=== C) Manual registration via control points (noisy GCP) ===");

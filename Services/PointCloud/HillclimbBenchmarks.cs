@@ -848,6 +848,26 @@ public static class HillclimbBenchmarks
             huber: robust,
             horizontalBias: horizontalBias);
         var est = PointCloudProcessingPipeline.ComposePublic(seedT, refine);
+        if (robust)
+        {
+            // Fine-voxel catch-up (ALS analogue of TLS E3) before optional ground ΔZ.
+            var movedFine = PointCloudProcessingPipeline.TransformCopyPublic(stripB, est);
+            var fine = PointCloudIcp.Align(
+                movedFine, stripA,
+                maxIterations: 12,
+                voxelSize: 0.55,
+                pointToPlane: true,
+                maxSamples: 4500,
+                multiScale: false,
+                trimmed: true,
+                huber: true,
+                horizontalBias: horizontalBias);
+            if (fine.Rmse <= refine.Rmse * 1.10)
+            {
+                est = PointCloudProcessingPipeline.ComposePublic(est, fine);
+                refine = fine;
+            }
+        }
         if (groundZPolish)
         {
             var after = PointCloudProcessingPipeline.TransformCopyPublic(stripB, est);

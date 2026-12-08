@@ -496,18 +496,44 @@ public static class ContinuousScanAssembler
             var corr = PointCloudIcp.Align(
                 moved, map!,
                 maxIterations: 14,
-                voxelSize: 0.30,
+                voxelSize: 0.28,
                 pointToPlane: true,
                 maxSamples: 4000,
                 multiScale: true,
-                trimmed: options.TrimmedIcp || true,
-                huber: options.HuberIcp || true);
+                trimmed: true,
+                huber: true,
+                normalConsistency: options.NormalConsistencyIcp);
+            // Fine catch-up (same idea as TLS E3).
+            if (corr.Rmse < 0.55)
+            {
+                var mid = PointCloudProcessingPipeline.ComposePublic(poses[i], corr);
+                var moved2 = PointCloudProcessingPipeline.TransformCopyPublic(windows[i], mid);
+                var fine = PointCloudIcp.Align(
+                    moved2, map!,
+                    maxIterations: 10,
+                    voxelSize: 0.16,
+                    pointToPlane: true,
+                    maxSamples: 4500,
+                    multiScale: false,
+                    trimmed: true,
+                    huber: true,
+                    normalConsistency: options.NormalConsistencyIcp);
+                if (fine.Rmse <= corr.Rmse * 1.08)
+                    corr = PointCloudProcessingPipeline.ComposePublic(corr, fine);
+            }
             double jump = Math.Abs(corr.Tx) + Math.Abs(corr.Ty) + Math.Abs(corr.Tz)
                           + 2.5 * (Math.Abs(corr.Yaw) + Math.Abs(corr.Pitch) + Math.Abs(corr.Roll));
-            // Accept modest corrections that improve scan-to-map residual.
-            if (corr.Rmse <= 0.65 && jump <= 1.25)
+            // Soft-accept modest corrections; scale by confidence from RMSE.
+            if (corr.Rmse <= 0.55 && jump <= 1.10)
             {
-                poses[i] = PointCloudProcessingPipeline.ComposePublic(poses[i], corr);
+                double alpha = Math.Clamp(0.85 - 0.7 * corr.Rmse, 0.30, 0.75);
+                var soft = new PointCloudIcp.RigidTransform
+                {
+                    Tx = corr.Tx * alpha, Ty = corr.Ty * alpha, Tz = corr.Tz * alpha,
+                    Yaw = corr.Yaw * alpha, Pitch = corr.Pitch * alpha, Roll = corr.Roll * alpha,
+                    Rmse = corr.Rmse, Iterations = corr.Iterations
+                };
+                poses[i] = PointCloudProcessingPipeline.ComposePublic(poses[i], soft);
                 trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_np");
                 applied++;
             }
