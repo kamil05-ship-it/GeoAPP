@@ -11,7 +11,7 @@ Nowości w wersji 0.8.3:
 • MLS epoki: domyślnie robust ICP (ms+trim+Huber+normals); symmetric polish tylko opt-in
 • MLS/TLS/ALS/LIO: multi-scale + trimmed + Huber w ścieżkach rejestracji
 • HillclimbSmoke H1: epoch fine KEEP (poseErr↓ / ICP↓); H1s symmetric = SKIP
-• Opcjonalne: constant-velocity seed + map pose-polish (wyłączone domyślnie; probe B4/B5)
+• Opcjonalne (off): constant-velocity seed, map pose-polish, soft IMU fallback, planar 4DOF ICP
 • Wersja 0.8.3
 
 Nowości w wersji 0.8.2:

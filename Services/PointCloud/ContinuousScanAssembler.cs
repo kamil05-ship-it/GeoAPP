@@ -45,8 +45,18 @@ public static class ContinuousScanAssembler
         public bool HuberIcp { get; set; } = true;
         /// <summary>Odrzut korespondencji o niskiej zgodności normalnych (dot).</summary>
         public bool NormalConsistencyIcp { get; set; } = true;
+        /// <summary>
+        /// 4-DOF ICP (Tx,Ty,Tz,Yaw) — zamraża pitch/roll (MLS / pojazdy naziemne).
+        /// Opt-in: na hard corridor fixture pogarsza poseRMSE vs 6-DOF (B3p SKIP).
+        /// </summary>
+        public bool PlanarMotionIcp { get; set; }
         /// <summary>Gdy ICP RMSE &gt; gate — użyj tylko seed IMU (bez refine).</summary>
         public bool FallBackImuOnBadIcp { get; set; } = true;
+        /// <summary>
+        /// Soft IMU fallback: zamiast zeroować refine, skaluj T proporcjonalnie do overflow RMSE/gate
+        /// (zachowaj część ICP gdy ledwo przekroczono gate). Opt-in — na hard fixture brak KEEP vs B3n.
+        /// </summary>
+        public bool SoftImuFallback { get; set; }
         /// <summary>
         /// Opcjonalnie: stała prędkość — blend seed IMU z poprzednią deltą gdy IMU się rozjeżdża.
         /// Domyślnie wyłączone (na hard fixture nie poprawia poseRMSE względem B3).
@@ -352,7 +362,8 @@ public static class ContinuousScanAssembler
                     multiScale: options.MultiScaleIcp,
                     trimmed: options.TrimmedIcp,
                     huber: options.HuberIcp,
-                    normalConsistency: options.NormalConsistencyIcp);
+                    normalConsistency: options.NormalConsistencyIcp,
+                    planarMotion: options.PlanarMotionIcp);
 
                 bool reject = false;
                 if (options.FallBackImuOnBadIcp)
@@ -369,8 +380,31 @@ public static class ContinuousScanAssembler
                 if (reject)
                 {
                     imuFallback++;
-                    refine = PointCloudIcp.RigidTransform.Identity;
-                    log.Add($"ICP fallback→IMU @ okno {i}: RMSE przekroczył gate={options.RejectBadIcpGate:F2} m.");
+                    double gateUsed = Math.Max(0.15, options.RejectBadIcpGate);
+                    if (options.SoftImuFallback && refine.Rmse > 1e-9)
+                    {
+                        // keep ∈ (0, ~0.55]: barely over gate → retain partial ICP; gross fail → ~0.
+                        double over = refine.Rmse / gateUsed;
+                        double keep = Math.Clamp(1.15 / Math.Max(over, 1e-6), 0.0, 0.55);
+                        refine = new PointCloudIcp.RigidTransform
+                        {
+                            Tx = refine.Tx * keep,
+                            Ty = refine.Ty * keep,
+                            Tz = refine.Tz * keep,
+                            Yaw = refine.Yaw * keep,
+                            Pitch = refine.Pitch * keep,
+                            Roll = refine.Roll * keep,
+                            Rmse = refine.Rmse,
+                            Iterations = refine.Iterations
+                        };
+                        refine = LioSlamPipeline.DampMotion(refine, profile.MotionDamping);
+                        log.Add($"ICP soft-fallback→IMU @ okno {i}: keep={keep:F2}, RMSE={refine.Rmse:F3} (gate={gateUsed:F2}).");
+                    }
+                    else
+                    {
+                        refine = PointCloudIcp.RigidTransform.Identity;
+                        log.Add($"ICP fallback→IMU @ okno {i}: RMSE przekroczył gate={options.RejectBadIcpGate:F2} m.");
+                    }
                 }
                 else
                 {

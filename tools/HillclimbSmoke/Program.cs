@@ -46,7 +46,8 @@ if (!a2Win) fails++;
 R("\n=== B) Automatic scan registration along trajectory ===");
 ContinuousScanAssembler.AssembleOptions TrajOpts(
     bool ms, bool denser, bool trim = false, bool huber = false, bool imuFb = false,
-    bool cv = false, bool polish = false, bool nrm = false) => new()
+    bool cv = false, bool polish = false, bool nrm = false, bool softFb = true,
+    bool planar = false) => new()
 {
     Lio = LioMethodId.GeoAppHybrid,
     Slam = SlamMethodId.None,
@@ -58,10 +59,12 @@ ContinuousScanAssembler.AssembleOptions TrajOpts(
     TrimmedIcp = trim,
     HuberIcp = huber,
     FallBackImuOnBadIcp = imuFb,
+    SoftImuFallback = softFb,
     ConstantVelocitySeed = cv,
     ConstantVelocityBlend = 0.35,
     NeighborPosePolish = polish,
-    NormalConsistencyIcp = nrm
+    NormalConsistencyIcp = nrm,
+    PlanarMotionIcp = planar
 };
 
 var b0 = HillclimbBenchmarks.RunTrajectoryRegistration("B0 baseline (ms=0 denser=0)", TrajOpts(false, false));
@@ -81,10 +84,10 @@ if (!b2Win) fails++;
 // B3: trimmed + Huber ICP + IMU fallback on hard fixture (vs B2-style opts without robust ICP)
 R("\n=== B3) Hard trajectory: trimmed+Huber ICP + IMU fallback ===");
 var b2Hard = HillclimbBenchmarks.RunTrajectoryRegistration(
-    "B2h hard baseline (ms+denser, no trim/huber/fb)", TrajOpts(true, true), hardMode: true);
+    "B2h hard baseline (ms+denser, no trim/huber/fb)", TrajOpts(true, true, softFb: false), hardMode: true);
 R(b2Hard.Summary);
 var b3 = HillclimbBenchmarks.RunTrajectoryRegistration(
-    "B3 +trim+huber+imuFb (hard)", TrajOpts(true, true, trim: true, huber: true, imuFb: true), hardMode: true);
+    "B3 +trim+huber+imuFb (hard)", TrajOpts(true, true, trim: true, huber: true, imuFb: true, softFb: false), hardMode: true);
 R(b3.Summary);
 bool b3Win = b3.PoseRmseMeters < b2Hard.PoseRmseMeters - 1e-4
              || b3.LengthErrorMeters < b2Hard.LengthErrorMeters - 1e-4
@@ -93,12 +96,26 @@ R($"B3 delta poseRMSE={(b3.PoseRmseMeters - b2Hard.PoseRmseMeters):+0.0000} m |�
 if (!b3Win) fails++;
 
 var b3n = HillclimbBenchmarks.RunTrajectoryRegistration(
-    "B3n +normalConsistency (on B3, hard)", TrajOpts(true, true, trim: true, huber: true, imuFb: true, nrm: true), hardMode: true);
+    "B3n +normalConsistency (on B3, hard)", TrajOpts(true, true, trim: true, huber: true, imuFb: true, nrm: true, softFb: false), hardMode: true);
 R(b3n.Summary);
 bool b3nWin = b3n.PoseRmseMeters < b3.PoseRmseMeters - 1e-4
               || b3n.LengthErrorMeters < b3.LengthErrorMeters - 1e-4;
 R($"B3n delta poseRMSE={(b3n.PoseRmseMeters - b3.PoseRmseMeters):+0.0000} m |ΔL| {(b3n.LengthErrorMeters - b3.LengthErrorMeters):+0.000} => {(b3nWin ? "KEEP" : "NO-GAIN")}");
 if (!b3nWin) fails++;
+
+var b3s = HillclimbBenchmarks.RunTrajectoryRegistration(
+    "B3s +softImuFallback (on B3n, hard, probe)", TrajOpts(true, true, trim: true, huber: true, imuFb: true, nrm: true, softFb: true), hardMode: true);
+R(b3s.Summary);
+bool b3sWin = b3s.PoseRmseMeters < b3n.PoseRmseMeters - 1e-4
+              || b3s.LengthErrorMeters < b3n.LengthErrorMeters - 1e-4;
+R($"B3s delta poseRMSE={(b3s.PoseRmseMeters - b3n.PoseRmseMeters):+0.0000} m |ΔL| {(b3s.LengthErrorMeters - b3n.LengthErrorMeters):+0.000} => {(b3sWin ? "KEEP" : "SKIP (no rejects on this seed)")}");
+
+var b3p = HillclimbBenchmarks.RunTrajectoryRegistration(
+    "B3p +planarMotion 4DOF (on B3n, hard, probe)", TrajOpts(true, true, trim: true, huber: true, imuFb: true, nrm: true, softFb: false, planar: true), hardMode: true);
+R(b3p.Summary);
+bool b3pWin = b3p.PoseRmseMeters < b3n.PoseRmseMeters - 1e-4
+              || b3p.LengthErrorMeters < b3n.LengthErrorMeters - 1e-4;
+R($"B3p delta poseRMSE={(b3p.PoseRmseMeters - b3n.PoseRmseMeters):+0.0000} m |ΔL| {(b3p.LengthErrorMeters - b3n.LengthErrorMeters):+0.000} => {(b3pWin ? "KEEP" : "SKIP (opt-in off by default)")}");
 
 // B4 optional probe (const-vel) — informational; not required for smoke OK.
 var b4 = HillclimbBenchmarks.RunTrajectoryRegistration(
@@ -250,7 +267,7 @@ R(string.Create(CultureInfo.InvariantCulture,
 R(string.Create(CultureInfo.InvariantCulture,
     $"B0 poseRMSE={b0.PoseRmseMeters:F4} → B1={b1.PoseRmseMeters:F4} → B2={b2.PoseRmseMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
-    $"B2h(hard)={b2Hard.PoseRmseMeters:F4} → B3={b3.PoseRmseMeters:F4} → B3n={b3n.PoseRmseMeters:F4} → B5={b5.PoseRmseMeters:F4} (B4opt={b4.PoseRmseMeters:F4})"));
+    $"B2h(hard)={b2Hard.PoseRmseMeters:F4} → B3={b3.PoseRmseMeters:F4} → B3n={b3n.PoseRmseMeters:F4} → B3p={b3p.PoseRmseMeters:F4} → B3s={b3s.PoseRmseMeters:F4} → B5={b5.PoseRmseMeters:F4} (B4opt={b4.PoseRmseMeters:F4})"));
 R(string.Create(CultureInfo.InvariantCulture,
     $"C0 checkRMSE={c0.CheckRmseMeters:F4} → C1={c1.CheckRmseMeters:F4} → C2={c2.CheckRmseMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,

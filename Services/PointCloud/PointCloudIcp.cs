@@ -79,7 +79,8 @@ public static class PointCloudIcp
         bool multiScale = false,
         bool trimmed = false,
         bool huber = false,
-        bool normalConsistency = false)
+        bool normalConsistency = false,
+        bool planarMotion = false)
     {
         // Hillclimb B1: coarse→fine. B3 (trimmed/huber): coarse→mid→fine for cluttered scenes.
         if (multiScale && voxelSize > 0.05)
@@ -94,7 +95,8 @@ public static class PointCloudIcp
                     seed: RigidTransform.Identity,
                     trimmed: trimmed,
                     huber: huber,
-                    normalConsistency: normalConsistency);
+                    normalConsistency: normalConsistency,
+                    planarMotion: planarMotion);
                 var mid = AlignCore(source, target,
                     maxIterations: Math.Max(6, maxIterations / 2),
                     voxelSize: voxelSize * 1.7,
@@ -103,7 +105,8 @@ public static class PointCloudIcp
                     seed: coarse3,
                     trimmed: trimmed,
                     huber: huber,
-                    normalConsistency: normalConsistency);
+                    normalConsistency: normalConsistency,
+                    planarMotion: planarMotion);
                 return AlignCore(source, target,
                     maxIterations: maxIterations,
                     voxelSize: voxelSize,
@@ -112,7 +115,8 @@ public static class PointCloudIcp
                     seed: mid,
                     trimmed: trimmed,
                     huber: huber,
-                    normalConsistency: normalConsistency);
+                    normalConsistency: normalConsistency,
+                    planarMotion: planarMotion);
             }
 
             var coarse = AlignCore(source, target,
@@ -123,7 +127,8 @@ public static class PointCloudIcp
                 seed: RigidTransform.Identity,
                 trimmed: false,
                 huber: false,
-                normalConsistency: false);
+                normalConsistency: false,
+                planarMotion: planarMotion);
             return AlignCore(source, target,
                 maxIterations: maxIterations,
                 voxelSize: voxelSize,
@@ -132,11 +137,12 @@ public static class PointCloudIcp
                 seed: coarse,
                 trimmed: false,
                 huber: false,
-                normalConsistency: false);
+                normalConsistency: false,
+                planarMotion: planarMotion);
         }
 
         return AlignCore(source, target, maxIterations, voxelSize, pointToPlane, maxSamples,
-            RigidTransform.Identity, trimmed, huber, normalConsistency);
+            RigidTransform.Identity, trimmed, huber, normalConsistency, planarMotion);
     }
 
     private static RigidTransform AlignCore(
@@ -149,7 +155,8 @@ public static class PointCloudIcp
         RigidTransform seed,
         bool trimmed = false,
         bool huber = false,
-        bool normalConsistency = false)
+        bool normalConsistency = false,
+        bool planarMotion = false)
     {
         var src = VoxelDownsample(source, voxelSize, maxSamples);
         var dst = VoxelDownsample(target, voxelSize, maxSamples * 2);
@@ -302,72 +309,138 @@ public static class PointCloudIcp
             // Huber delta on point-to-plane residual (meters).
             double huberDelta = Math.Max(voxelSize * 0.35, rmse * 1.5);
 
-            // małe kąty: 6-DOF LS
-            var a = new double[6, 6];
-            var b = new double[6];
-            for (int i = 0; i < keep.Length; i++)
+            // małe kąty: 6-DOF LS, or 4-DOF planar (Tx,Ty,Tz,Yaw) for MLS ground vehicles
+            if (planarMotion)
             {
-                if (keep[i] == 0) continue;
-                if (pointToPlane)
+                var a4 = new double[4, 4];
+                var b4 = new double[4];
+                for (int i = 0; i < keep.Length; i++)
                 {
-                    double rx = nxA[i], ry = nyA[i], rz = nzA[i];
-                    double residual = (dxA[i] - sxA[i]) * rx + (dyA[i] - syA[i]) * ry + (dzA[i] - szA[i]) * rz;
-                    double w = 1.0;
-                    if (huber)
+                    if (keep[i] == 0) continue;
+                    if (pointToPlane)
                     {
-                        double ar = Math.Abs(residual);
-                        w = ar <= huberDelta ? 1.0 : huberDelta / ar;
+                        double rx = nxA[i], ry = nyA[i], rz = nzA[i];
+                        double residual = (dxA[i] - sxA[i]) * rx + (dyA[i] - syA[i]) * ry + (dzA[i] - szA[i]) * rz;
+                        double w = 1.0;
+                        if (huber)
+                        {
+                            double ar = Math.Abs(residual);
+                            w = ar <= huberDelta ? 1.0 : huberDelta / ar;
+                        }
+                        double j0 = rx, j1 = ry, j2 = rz;
+                        double j3 = ry * sxA[i] - rx * syA[i]; // yaw
+                        AccumulateWeighted4(a4, b4, j0, j1, j2, j3, residual, w);
                     }
-                    double j0 = rx, j1 = ry, j2 = rz;
-                    double j3 = ry * sxA[i] - rx * syA[i];
-                    double j4 = rz * sxA[i] - rx * szA[i];
-                    double j5 = rz * syA[i] - ry * szA[i];
-                    AccumulateWeighted(a, b, j0, j1, j2, j3, j4, j5, residual, w);
+                    else
+                    {
+                        double rx = dxA[i] - sxA[i], ry = dyA[i] - syA[i], rz = dzA[i] - szA[i];
+                        double w = 1.0;
+                        if (huber)
+                        {
+                            double ar = Math.Sqrt(rx * rx + ry * ry + rz * rz);
+                            w = ar <= huberDelta ? 1.0 : huberDelta / Math.Max(ar, 1e-12);
+                        }
+                        // point-to-point planar: Tx,Ty,Tz + yaw cross terms in XY
+                        AccumulateWeighted4(a4, b4, 1, 0, 0, -syA[i], rx, w);
+                        AccumulateWeighted4(a4, b4, 0, 1, 0, sxA[i], ry, w);
+                        AccumulateWeighted4(a4, b4, 0, 0, 1, 0, rz, w);
+                    }
                 }
-                else
+                for (int k = 0; k < 4; k++) a4[k, k] += 1e-6;
+                double[] sol4;
+                try { sol4 = DenseLinearAlgebra.SolveSymmetricPositiveDefinite(a4, b4); }
+                catch { break; }
+                tx += sol4[0]; ty += sol4[1]; tz += sol4[2]; yaw += sol4[3];
+                pitch = seed.Pitch; roll = seed.Roll;
+                if (Math.Abs(sol4[0]) + Math.Abs(sol4[1]) + Math.Abs(sol4[2]) < 1e-4 &&
+                    Math.Abs(sol4[3]) < 1e-5)
+                    break;
+            }
+            else
+            {
+                var a = new double[6, 6];
+                var b = new double[6];
+                for (int i = 0; i < keep.Length; i++)
                 {
-                    double rx = dxA[i] - sxA[i], ry = dyA[i] - syA[i], rz = dzA[i] - szA[i];
-                    double w = 1.0;
-                    if (huber)
+                    if (keep[i] == 0) continue;
+                    if (pointToPlane)
                     {
-                        double ar = Math.Sqrt(rx * rx + ry * ry + rz * rz);
-                        w = ar <= huberDelta ? 1.0 : huberDelta / Math.Max(ar, 1e-12);
+                        double rx = nxA[i], ry = nyA[i], rz = nzA[i];
+                        double residual = (dxA[i] - sxA[i]) * rx + (dyA[i] - syA[i]) * ry + (dzA[i] - szA[i]) * rz;
+                        double w = 1.0;
+                        if (huber)
+                        {
+                            double ar = Math.Abs(residual);
+                            w = ar <= huberDelta ? 1.0 : huberDelta / ar;
+                        }
+                        double j0 = rx, j1 = ry, j2 = rz;
+                        double j3 = ry * sxA[i] - rx * syA[i];
+                        double j4 = rz * sxA[i] - rx * szA[i];
+                        double j5 = rz * syA[i] - ry * szA[i];
+                        AccumulateWeighted(a, b, j0, j1, j2, j3, j4, j5, residual, w);
                     }
-                    AddPointToPointWeighted(a, b, sxA[i], syA[i], szA[i], rx, ry, rz, w);
+                    else
+                    {
+                        double rx = dxA[i] - sxA[i], ry = dyA[i] - syA[i], rz = dzA[i] - szA[i];
+                        double w = 1.0;
+                        if (huber)
+                        {
+                            double ar = Math.Sqrt(rx * rx + ry * ry + rz * rz);
+                            w = ar <= huberDelta ? 1.0 : huberDelta / Math.Max(ar, 1e-12);
+                        }
+                        AddPointToPointWeighted(a, b, sxA[i], syA[i], szA[i], rx, ry, rz, w);
+                    }
                 }
+
+                for (int k = 0; k < 6; k++) a[k, k] += 1e-6;
+
+                double[] sol;
+                try
+                {
+                    sol = DenseLinearAlgebra.SolveSymmetricPositiveDefinite(a, b);
+                }
+                catch
+                {
+                    break;
+                }
+
+                tx += sol[0];
+                ty += sol[1];
+                tz += sol[2];
+                yaw += sol[3];
+                pitch += sol[4];
+                roll += sol[5];
+
+                if (Math.Abs(sol[0]) + Math.Abs(sol[1]) + Math.Abs(sol[2]) < 1e-4 &&
+                    Math.Abs(sol[3]) + Math.Abs(sol[4]) + Math.Abs(sol[5]) < 1e-5)
+                    break;
             }
-
-            // damping
-            for (int k = 0; k < 6; k++) a[k, k] += 1e-6;
-
-            double[] sol;
-            try
-            {
-                sol = DenseLinearAlgebra.SolveSymmetricPositiveDefinite(a, b);
-            }
-            catch
-            {
-                break;
-            }
-
-            tx += sol[0];
-            ty += sol[1];
-            tz += sol[2];
-            yaw += sol[3];
-            pitch += sol[4];
-            roll += sol[5];
-
-            if (Math.Abs(sol[0]) + Math.Abs(sol[1]) + Math.Abs(sol[2]) < 1e-4 &&
-                Math.Abs(sol[3]) + Math.Abs(sol[4]) + Math.Abs(sol[5]) < 1e-5)
-                break;
         }
 
         return new RigidTransform
         {
-            Tx = tx, Ty = ty, Tz = tz, Yaw = yaw, Pitch = pitch, Roll = roll,
+            Tx = tx, Ty = ty, Tz = tz, Yaw = yaw,
+            Pitch = planarMotion ? seed.Pitch : pitch,
+            Roll = planarMotion ? seed.Roll : roll,
             Rmse = double.IsFinite(lastRmse) ? lastRmse : 0,
             Iterations = iters
         };
+    }
+
+    private static void AccumulateWeighted4(
+        double[,] a, double[] b,
+        double j0, double j1, double j2, double j3,
+        double residual, double w)
+    {
+        double w0 = w * j0, w1 = w * j1, w2 = w * j2, w3 = w * j3;
+        a[0, 0] += w0 * j0; a[0, 1] += w0 * j1; a[0, 2] += w0 * j2; a[0, 3] += w0 * j3;
+        a[1, 0] += w1 * j0; a[1, 1] += w1 * j1; a[1, 2] += w1 * j2; a[1, 3] += w1 * j3;
+        a[2, 0] += w2 * j0; a[2, 1] += w2 * j1; a[2, 2] += w2 * j2; a[2, 3] += w2 * j3;
+        a[3, 0] += w3 * j0; a[3, 1] += w3 * j1; a[3, 2] += w3 * j2; a[3, 3] += w3 * j3;
+        b[0] -= w * residual * j0;
+        b[1] -= w * residual * j1;
+        b[2] -= w * residual * j2;
+        b[3] -= w * residual * j3;
     }
 
     public static PointCloudBuffer VoxelDownsample(PointCloudBuffer cloud, double voxel, int maxPoints)
