@@ -419,12 +419,16 @@ public sealed class MacroRunner
                                   && p.Attributes.GetValueOrDefault("orientation") is "horizontal" or "vertical"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Pipe detect missing orientation attribute.");
 
+        int doors = openings.Items.Count(o => o.Attributes.GetValueOrDefault("kind") == "door");
+        int windows = openings.Items.Count(o => o.Attributes.GetValueOrDefault("kind") == "window");
+        int pipesH = pipes.Items.Count(p => p.Attributes.GetValueOrDefault("orientation") == "horizontal");
         return Ok(MacroActionIds.DetectImproveSmoke,
-            $"{tracks.Summary} · walls={walls.Items.Count} openings={openings.Items.Count} " +
-            $"cols={columns.Items.Count} curbs={curbs.Items.Count} floors={floors.Items.Count} " +
-            $"veh={vehicles.Items.Count} veg={veg.Items.Count} roof={roofs.Items.Count} " +
-            $"ramp={ramps.Items.Count} space={spaces.Items.Count} rail={rails.Items.Count} " +
-            $"terrain={terrain.Items.Count} mass={mass.Items.Count} pipe={pipes.Items.Count} · {chess.Summary}");
+            $"{tracks.Summary} · walls={walls.Items.Count} openings={openings.Items.Count}" +
+            $"(door={doors}/win={windows}) cols={columns.Items.Count} curbs={curbs.Items.Count} " +
+            $"floors={floors.Items.Count} veh={vehicles.Items.Count} veg={veg.Items.Count} " +
+            $"roof={roofs.Items.Count} ramp={ramps.Items.Count} space={spaces.Items.Count} " +
+            $"rail={rails.Items.Count} terrain={terrain.Items.Count} mass={mass.Items.Count} " +
+            $"pipe={pipes.Items.Count}(h={pipesH}) · {chess.Summary}");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────
