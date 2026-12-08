@@ -5,6 +5,7 @@ Nowości w wersji 0.8.5:
 • Szachownica v3.1: saddle + hist pitch + NMS + sub-pixel + gęstszy θ (±12°) + skala pitch ±3%; synth rotationDeg
 • GridCluster: oversample klas ASPRS (Building/Ground) + roof preferuje wysokie Z; column-v3.1 Building
 • Breakline-v3: grade≥8% + NMS duplikatów; ForModule sort UI; Zhang multi-view
+• Curb-v3.1: prefer Sidewalk/Road/Ground; MacroSmoke asserts Zhang views=2
 • Makra: BIM batch (+Space/Ramp), MEP lite, Mass, Szyny+tory, Dach+Space, Pojazdy+veg, …; MacroSmoke
 • Wersja 0.8.5 (serial: 0.8.3=scan #163, 0.8.4=drone photo)
 

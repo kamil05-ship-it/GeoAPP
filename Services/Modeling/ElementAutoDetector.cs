@@ -629,7 +629,32 @@ public static class ElementAutoDetector
             return list;
         }
 
-        var samples = SamplePoints(cloud, 4000);
+        EnsureClassified(cloud);
+        List<P3> samples;
+        bool usedUrbanLow = false;
+        if (cat == ObjectLibCategory.Curb && cloud.HasClassification)
+        {
+            // Prefer sidewalk / ground / road near curb interfaces
+            var urban = new List<P3>();
+            int step = Math.Max(1, cloud.Count / 8000);
+            for (int i = 0; i < cloud.Count; i += step)
+            {
+                byte cls = cloud.Classification[i];
+                if (cls is AsprsClassification.Sidewalk or AsprsClassification.Ground
+                    or AsprsClassification.RoadSurface or AsprsClassification.Unclassified)
+                    urban.Add(new P3(cloud.X[i], cloud.Y[i], cloud.Z[i]));
+            }
+            if (urban.Count >= 40)
+            {
+                samples = urban;
+                usedUrbanLow = true;
+            }
+            else
+                samples = SamplePoints(cloud, 4000);
+        }
+        else
+            samples = SamplePoints(cloud, 4000);
+
         // Prefer near-ground band for curbs
         double zLo = Percentile(samples.Select(p => p.Z).OrderBy(z => z).ToList(), 0.08);
         double zHi = zLo + (cat == ObjectLibCategory.Curb ? 0.55 : 1.2);
@@ -658,15 +683,20 @@ public static class ElementAutoDetector
                 ZMin = c.Min(p => p.Z),
                 ZMax = c.Max(p => p.Z),
                 Confidence = Math.Clamp(
-                    0.35 + lin.Linearity * 0.4 + (cat == ObjectLibCategory.Curb ? Math.Min(0.15, dz / 0.3) : 0),
+                    0.35 + lin.Linearity * 0.4
+                    + (cat == ObjectLibCategory.Curb ? Math.Min(0.15, dz / 0.3) : 0)
+                    + (usedUrbanLow ? 0.05 : 0),
                     0.35, 0.92),
-                Method = $"linear-v3 L={lin.LengthM:F1}m lin={lin.Linearity:F2} ΔZ={dz:F2}",
+                Method = cat == ObjectLibCategory.Curb
+                    ? $"curb-v3.1 L={lin.LengthM:F1}m ΔZ={dz:F2}"
+                    : $"linear-v3 L={lin.LengthM:F1}m lin={lin.Linearity:F2} ΔZ={dz:F2}",
                 Attributes =
                 {
                     ["lengthM"] = lin.LengthM.ToString("F2"),
                     ["widthM"] = lin.WidthM.ToString("F2"),
                     ["linearity"] = lin.Linearity.ToString("F3"),
-                    ["dzM"] = dz.ToString("F3")
+                    ["dzM"] = dz.ToString("F3"),
+                    ["classPref"] = usedUrbanLow ? "urban-low" : "near-ground"
                 }
             });
         }

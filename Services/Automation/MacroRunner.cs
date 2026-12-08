@@ -319,11 +319,11 @@ public sealed class MacroRunner
             synth.AddWorldPoint(10.0, y, z, intensity: 120f, classification: AsprsClassification.Building);
             synth.AddWorldPoint(10.05, y, z, intensity: 118f, classification: AsprsClassification.Building);
         }
-        // curb strip
+        // curb strip (road + sidewalk interface)
         for (double x = 0; x <= 20; x += 0.12)
         {
-            synth.AddWorldPoint(x, 0.0, 100.05, intensity: 90f, classification: AsprsClassification.Ground);
-            synth.AddWorldPoint(x, 0.12, 100.22, intensity: 95f, classification: AsprsClassification.Ground);
+            synth.AddWorldPoint(x, 0.0, 100.05, intensity: 90f, classification: AsprsClassification.RoadSurface);
+            synth.AddWorldPoint(x, 0.12, 100.22, intensity: 95f, classification: AsprsClassification.Sidewalk);
         }
         // column
         for (double z = 100; z <= 103.2; z += 0.08)

@@ -71,6 +71,10 @@ var r1 = await runner.RunAsync(chess);
 if (!r1.Success)
     throw new Exception(r1.Summary);
 Log(r1.Summary);
+foreach (var line in r1.Logs)
+    Log($"  [chess {line.ActionId}] {line.Message}");
+if (!r1.Logs.Any(l => l.Success && l.Message.Contains("views=", StringComparison.Ordinal)))
+    throw new Exception("Zhang-lite demo should report multi-view (views=) in step log.");
 
 // Modelowanie batch detect
 var batch = MacroCatalog.FindByName("Modelowanie: BIM batch detect")
