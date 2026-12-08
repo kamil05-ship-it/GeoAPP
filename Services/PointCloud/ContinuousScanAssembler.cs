@@ -52,6 +52,11 @@ public static class ContinuousScanAssembler
         public bool ConstantVelocitySeed { get; set; }
         /// <summary>Waga poprzedniej delty w seedzie (0..1); reszta to IMU.</summary>
         public double ConstantVelocityBlend { get; set; } = 0.35;
+        /// <summary>
+        /// Opcjonalny polish poz względem mapy lokalnej po odometrii (trimmed+Huber).
+        /// Domyślnie wyłączony — na synthetic hard fixture brak KEEP vs B3.
+        /// </summary>
+        public bool NeighborPosePolish { get; set; }
         /// <summary>Gdy true — nie dziel klatek na okna (używane w AssembleFromFrames / hillclimb).</summary>
         public bool SkipWindowSplit { get; set; }
     }
@@ -397,6 +402,9 @@ public static class ContinuousScanAssembler
 
         LioSlamPipeline.ApplySlamPublic(options.Slam, windows, poseList, trajectory, log, progress, ct, options.GpsTrack);
 
+        if (options.NeighborPosePolish && windows.Count >= 3)
+            PolishNeighborPoses(windows, poseList, trajectory, options, log, ct);
+
         for (int i = 0; i < poseList.Count; i++)
             trajectory[i] = poseList[i].ToPose(trajectory[i].Time, trajectory[i].Label);
 
@@ -408,6 +416,54 @@ public static class ContinuousScanAssembler
             Length = TrajectoryLength(trajectory),
             MeanIcpRmse = avgRmse
         };
+    }
+
+    /// <summary>B5: doprecyzowanie poz względem narastającej mapy lokalnej (world-frame ICP).</summary>
+    private static void PolishNeighborPoses(
+        List<PointCloudBuffer> windows,
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        AssembleOptions options,
+        List<string> log,
+        CancellationToken ct)
+    {
+        int applied = 0;
+        PointCloudBuffer? map = null;
+        for (int i = 0; i < windows.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (i == 0)
+            {
+                map = PointCloudProcessingPipeline.MergeLocalMapPublic(
+                    null, windows[0], poses[0], 60_000, 0.35);
+                continue;
+            }
+
+            var moved = PointCloudProcessingPipeline.TransformCopyPublic(windows[i], poses[i]);
+            var corr = PointCloudIcp.Align(
+                moved, map!,
+                maxIterations: 14,
+                voxelSize: 0.30,
+                pointToPlane: true,
+                maxSamples: 4000,
+                multiScale: true,
+                trimmed: options.TrimmedIcp || true,
+                huber: options.HuberIcp || true);
+            double jump = Math.Abs(corr.Tx) + Math.Abs(corr.Ty) + Math.Abs(corr.Tz)
+                          + 2.5 * (Math.Abs(corr.Yaw) + Math.Abs(corr.Pitch) + Math.Abs(corr.Roll));
+            // Accept modest corrections that improve scan-to-map residual.
+            if (corr.Rmse <= 0.65 && jump <= 1.25)
+            {
+                poses[i] = PointCloudProcessingPipeline.ComposePublic(poses[i], corr);
+                trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_np");
+                applied++;
+            }
+
+            map = PointCloudProcessingPipeline.MergeLocalMapPublic(
+                map, windows[i], poses[i], 60_000, 0.35);
+        }
+        if (applied > 0)
+            log.Add($"Neighbor/map pose polish: applied={applied}/{windows.Count - 1}");
     }
 
     /// <summary>Hillclimb B2: każde okno → 2 podokna czasowe; seed IMU dzielony na pół.</summary>
