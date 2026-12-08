@@ -323,7 +323,9 @@ if (align.ReportText.IndexOf("clamp=", StringComparison.OrdinalIgnoreCase) < 0)
     throw new Exception("Refine note missing GNSS clamp.");
 if (align.ReportText.IndexOf("Pary graf:", StringComparison.OrdinalIgnoreCase) < 0)
     throw new Exception("Hybrid report missing pair-graph stats.");
-Log("Hybrid refine note present (clamp + prior + pair graph)");
+if (align.ReportText.IndexOf("Weak cameras:", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("Hybrid report missing weak-camera diagnostic.");
+Log("Hybrid refine note present (clamp + prior + pair graph + weak cams)");
 
 // Synthetic refine clamp: offset from true GNSS prior → refine must stay within clamp ball
 {
@@ -476,11 +478,14 @@ if (planP1.GsdCm <= 0 || planP1.GsdCm > 5)
     throw new Exception($"Unexpected P1 GSD {planP1.GsdCm}");
 if (!planP1.Summary.Contains("sensor", StringComparison.OrdinalIgnoreCase))
     throw new Exception("Plan summary missing sensor optics.");
-var corridor = DroneFlightPlanner.PlanCorridor(0, 0, 200, 40, 60,
+var corridor = DroneFlightPlanner.PlanCorridor(0, 0, 200, 40, 60, // length/width/AGL
     sensorWidthMm: swP1, focalMm: flP1, imageWidthPx: iwP1, imageHeightPx: ihP1);
 Log($"Corridor: {corridor.Summary}");
 if (corridor.Waypoints.Count < 4 || !corridor.Name.Contains("korytarz", StringComparison.OrdinalIgnoreCase))
     throw new Exception("Corridor plan failed.");
+if (corridor.Summary.IndexOf("soft-turn", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("Expected soft-turn midpoints on multi-strip corridor.");
+Log("Corridor soft-turn polish present");
 string wpCsv = DroneFlightPlanner.ExportWaypointsCsv(corridor);
 if (!wpCsv.Contains("yaw_rad") || wpCsv.Split('\n').Length < 5)
     throw new Exception("Waypoint CSV export incomplete.");

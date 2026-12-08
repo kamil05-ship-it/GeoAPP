@@ -359,6 +359,7 @@ public static class PhotogrammetryAligner
         report += pairGraphNote + Environment.NewLine;
         if (!string.IsNullOrWhiteSpace(refineNote))
             report += refineNote + Environment.NewLine;
+        report += DescribeWeakCameras(cameras) + Environment.NewLine;
 
         PointCloudProgress.Report(progress, "Wyrównanie Hybrid gotowe.", 1.0, "align");
         return new DroneAlignmentResult
@@ -966,6 +967,20 @@ public static class PhotogrammetryAligner
                 sb.AppendLine($"  … +{rejectedLabels.Count - 20} więcej");
         }
         return sb.ToString();
+    }
+
+    /// <summary>Flag cameras with few tie matches after Hybrid (diagnostic, does not drop).</summary>
+    private static string DescribeWeakCameras(IReadOnlyList<DroneCameraPose> cameras, int minMatches = 3)
+    {
+        var weak = cameras.Where(c => c.Aligned && c.MatchCount < minMatches)
+            .OrderBy(c => c.MatchCount)
+            .ThenBy(c => c.FileName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (weak.Count == 0)
+            return $"Weak cameras: 0 (MatchCount≥{minMatches})";
+        var sample = string.Join(", ", weak.Take(6).Select(c => $"{c.FileName}({c.MatchCount})"));
+        string more = weak.Count > 6 ? $" …+{weak.Count - 6}" : "";
+        return $"Weak cameras: {weak.Count}/{cameras.Count(c => c.Aligned)} MatchCount<{minMatches} · {sample}{more}";
     }
 
     private static DroneAlignmentResult Fail(string msg) => new()

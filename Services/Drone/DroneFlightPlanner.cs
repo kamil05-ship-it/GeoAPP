@@ -100,6 +100,15 @@ public static class DroneFlightPlanner
             (int)Math.Ceiling(lengthM / stepFront) + 1, 1, SoftWaypointCap);
         int crossCount = Math.Clamp(
             Math.Max(1, (int)Math.Ceiling(corridorWidthM / stepSide) + 1), 1, SoftWaypointCap);
+        // Reserve room for soft U-turn midpoints between strips
+        int softBudget = Math.Max(0, crossCount - 1);
+        while (alongCount * crossCount + softBudget > SoftWaypointCap && alongCount > 1)
+            alongCount--;
+        while (alongCount * crossCount + softBudget > SoftWaypointCap && crossCount > 1)
+        {
+            crossCount--;
+            softBudget = Math.Max(0, crossCount - 1);
+        }
 
         var wps = new List<(double X, double Y, double Z, double YawRad)>();
         for (int c = 0; c < crossCount; c++)
@@ -125,9 +134,14 @@ public static class DroneFlightPlanner
             }
         }
 
+        int beforeSoft = wps.Count;
+        wps = SoftenLawnmowerTurns(wps, stepSide * 0.35, SoftWaypointCap);
+        int softAdded = wps.Count - beforeSoft;
+
         var sb = new StringBuilder();
-        sb.Append($"Korytarz {(alongX ? "X" : "Y")} · {crossCount} pasów × {alongCount} WP · {wps.Count} łącznie · ");
-        sb.Append($"H={altitudeAglM:F0} m · GSD≈{gsdCm:F1} cm · L={lengthM:F0} m · szer={corridorWidthM:F0} m");
+        sb.Append($"Korytarz {(alongX ? "X" : "Y")} · {crossCount} pasów × {alongCount} WP · {wps.Count} łącznie");
+        if (softAdded > 0) sb.Append($" (+{softAdded} soft-turn)");
+        sb.Append($" · H={altitudeAglM:F0} m · GSD≈{gsdCm:F1} cm · L={lengthM:F0} m · szer={corridorWidthM:F0} m");
 
         return new DroneFlightPlan
         {
@@ -225,6 +239,50 @@ public static class DroneFlightPlanner
                 wps.Add((x, y, altitudeAglM, yaw));
             }
         }
-        return wps;
+        return SoftenLawnmowerTurns(wps, stepSide * 0.35, SoftWaypointCap);
+    }
+
+    /// <summary>
+    /// Insert a mid waypoint when consecutive heading change ≥ ~90° (strip reverse),
+    /// capped by SoftWaypointCap.
+    /// </summary>
+    private static List<(double X, double Y, double Z, double YawRad)> SoftenLawnmowerTurns(
+        List<(double X, double Y, double Z, double YawRad)> input,
+        double offsetM,
+        int cap)
+    {
+        if (input.Count < 3) return input;
+        var outList = new List<(double X, double Y, double Z, double YawRad)>(input.Count + 8) { input[0] };
+        for (int i = 1; i < input.Count; i++)
+        {
+            var prev = outList[^1];
+            var cur = input[i];
+            double dYaw = cur.YawRad - prev.YawRad;
+            while (dYaw > Math.PI) dYaw -= 2 * Math.PI;
+            while (dYaw < -Math.PI) dYaw += 2 * Math.PI;
+            if (Math.Abs(dYaw) >= Math.PI * 0.5 - 1e-6 && outList.Count + (input.Count - i) + 1 <= cap)
+            {
+                double mx = 0.5 * (prev.X + cur.X);
+                double my = 0.5 * (prev.Y + cur.Y);
+                // Nudge outward along the cross-track bisector for a soft U-turn
+                double hx = Math.Cos(prev.YawRad), hy = Math.Sin(prev.YawRad);
+                double nx = -hy, ny = hx;
+                double side = Math.Sign((cur.X - prev.X) * nx + (cur.Y - prev.Y) * ny);
+                if (side == 0) side = 1;
+                mx += side * offsetM * nx;
+                my += side * offsetM * ny;
+                double midYaw = Math.Atan2(cur.Y - prev.Y, cur.X - prev.X);
+                outList.Add((mx, my, 0.5 * (prev.Z + cur.Z), midYaw));
+            }
+            outList.Add(cur);
+            if (outList.Count >= cap)
+            {
+                // Append remaining without more soft inserts
+                for (int j = i + 1; j < input.Count && outList.Count < cap; j++)
+                    outList.Add(input[j]);
+                break;
+            }
+        }
+        return outList;
     }
 }
