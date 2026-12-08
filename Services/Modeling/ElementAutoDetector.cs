@@ -919,7 +919,7 @@ public static class ElementAutoDetector
     }
 
     /// <summary>
-    /// Elementy stalowe: wąskie wydłużone klastry (belki/profile), bonus za wysoką intensywność.
+    /// Steel-v3: wąskie wydłużone klastry (belki/profile) + linearność + bonus intensywności MLS.
     /// </summary>
     public static List<ObjectLibDetection> DetectSteelElements(PointCloudBuffer? cloud)
     {
@@ -927,34 +927,38 @@ public static class ElementAutoDetector
         if (cloud is null || cloud.Count < 50) return DemoSteel();
 
         var samples = SamplePointsWithIntensity(cloud, 6000);
-        var cells = SpatialCells(samples.Select(p => new P3(p.X, p.Y, p.Z)).ToList(), 1.8)
-            .Where(c => c.Count >= 16).Take(30);
+        var cells = SpatialCells(samples.Select(p => new P3(p.X, p.Y, p.Z)).ToList(), 1.6)
+            .Where(c => c.Count >= 14).Take(36);
         int n = 0;
         foreach (var c in cells)
         {
-            double dx = c.Max(p => p.X) - c.Min(p => p.X);
-            double dy = c.Max(p => p.Y) - c.Min(p => p.Y);
-            double dz = c.Max(p => p.Z) - c.Min(p => p.Z);
+            double minX = c.Min(p => p.X), maxX = c.Max(p => p.X);
+            double minY = c.Min(p => p.Y), maxY = c.Max(p => p.Y);
+            double minZ = c.Min(p => p.Z), maxZ = c.Max(p => p.Z);
+            double dx = maxX - minX, dy = maxY - minY, dz = maxZ - minZ;
             double major = Math.Max(dx, Math.Max(dy, dz));
             double mid = Math.Max(Math.Min(dx, dy), Math.Min(Math.Max(dx, dy), dz));
             double minor = Math.Min(dx, Math.Min(dy, dz));
             // steel beam / profile: long + thin cross-section
-            if (major < 1.2 || minor > 0.55 || major / Math.Max(0.05, minor) < 4.0) continue;
-            if (mid > major * 0.55 && dz < 1.2) continue; // blob-like
+            if (major < 1.2 || minor > 0.5 || major / Math.Max(0.05, minor) < 4.2) continue;
+            if (mid > major * 0.5 && dz < 1.2) continue; // blob-like
 
             var lin = LinearityXy(c);
-            bool vertical = dz >= Math.Max(dx, dy) * 1.2;
+            bool vertical = dz >= Math.Max(dx, dy) * 1.15;
+            if (!vertical && lin.Linearity < 0.55) continue;
+            if (vertical && major < 1.5) continue;
+
             double meanI = 0;
             int iCount = 0;
             foreach (var s in samples)
             {
-                if (s.X < c.Min(p => p.X) - 0.01 || s.X > c.Max(p => p.X) + 0.01) continue;
-                if (s.Y < c.Min(p => p.Y) - 0.01 || s.Y > c.Max(p => p.Y) + 0.01) continue;
+                if (s.X < minX - 0.01 || s.X > maxX + 0.01) continue;
+                if (s.Y < minY - 0.01 || s.Y > maxY + 0.01) continue;
                 meanI += s.I;
                 iCount++;
             }
             if (iCount > 0) meanI /= iCount;
-            bool bright = meanI >= 180; // reflective steel often bright in MLS
+            bool bright = meanI >= 175; // reflective steel often bright in MLS
 
             n++;
             var contour = vertical
@@ -968,21 +972,27 @@ public static class ElementAutoDetector
                 Category = ObjectLibCategory.Steel,
                 Label = vertical ? $"Steel column #{n}" : $"Steel beam #{n}",
                 Contour = contour,
-                ZMin = c.Min(p => p.Z),
-                ZMax = c.Max(p => p.Z),
-                Confidence = Math.Clamp(0.35 + Math.Min(0.35, major / 12.0) + (bright ? 0.12 : 0) + lin.Linearity * 0.15, 0.35, 0.94),
-                Method = bright ? "thin-elongation + intensity" : "thin-elongation PCA",
+                ZMin = minZ,
+                ZMax = maxZ,
+                Confidence = Math.Clamp(
+                    0.38 + Math.Min(0.32, major / 12.0) + (bright ? 0.12 : 0) + lin.Linearity * 0.18,
+                    0.38, 0.94),
+                Method = $"steel-v3 {(vertical ? "col" : "beam")} L={major:F1} I={meanI:F0}",
                 Attributes =
                 {
                     ["kind"] = vertical ? "column" : "beam",
                     ["lengthM"] = major.ToString("F2"),
                     ["sectionM"] = minor.ToString("F3"),
+                    ["linearity"] = lin.Linearity.ToString("F3"),
                     ["meanIntensity"] = meanI.ToString("F0"),
                     ["material"] = "steel"
                 }
             });
             if (n >= 16) break;
         }
+
+        if (list.Count >= 2)
+            list = MergeClose(list, distMeters: 1.2);
 
         return list.Count > 0 ? list : DemoSteel();
     }
@@ -1190,6 +1200,9 @@ public static class ElementAutoDetector
         return list;
     }
 
+    /// <summary>
+    /// Mass-v3: footprint budynków — preferencja ASPRS Building, ΔH≥1.8 m, area≥12 m², merge.
+    /// </summary>
     private static List<ObjectLibDetection> DetectBuildingFootprints(PointCloudBuffer? cloud)
     {
         var list = new List<ObjectLibDetection>();
@@ -1200,67 +1213,89 @@ public static class ElementAutoDetector
                 Category = ObjectLibCategory.Mass,
                 Label = "Building demo",
                 Contour = [new(0, 0), new(20, 0), new(20, 12), new(0, 12)],
-                ZMin = 100, ZMax = 110, Confidence = 0.45, Method = "demo"
+                ZMin = 100,
+                ZMax = 110,
+                Confidence = 0.45,
+                Method = "demo"
             });
             return list;
         }
 
         EnsureClassified(cloud);
-        var pts = new List<MapVertex>();
-        var zs = new List<double>();
-        int step = Math.Max(1, cloud.Count / 5000);
-        for (int i = 0; i < cloud.Count; i += step)
+        var buildingCells = GridCluster(cloud, cell: 4.5, minPts: 28, classFilter: AsprsClassification.Building);
+        bool usedBuilding = buildingCells.Count > 0;
+        List<List<P3>> cells;
+        if (usedBuilding)
         {
-            byte cls = cloud.HasClassification ? cloud.Classification[i] : AsprsClassification.Building;
-            if (cls == AsprsClassification.Building || cls == AsprsClassification.Unclassified)
-            {
-                pts.Add(new MapVertex(cloud.X[i], cloud.Y[i]));
-                zs.Add(cloud.Z[i]);
-            }
+            cells = buildingCells;
         }
-
-        if (pts.Count < 20)
+        else
         {
-            pts = SamplePoints(cloud, 2000).Select(p => new MapVertex(p.X, p.Y)).ToList();
-            zs = SamplePoints(cloud, 2000).Select(p => p.Z).ToList();
+            // height-above-ground fallback: cells with vertical span
+            var samples = SamplePoints(cloud, 5000);
+            double zGround = Percentile(samples.Select(p => p.Z).OrderBy(z => z).ToList(), 0.12);
+            cells = SpatialCells(samples.Where(p => p.Z >= zGround + 0.8).ToList(), 4.5)
+                .Where(c => c.Count >= 35)
+                .Take(14)
+                .ToList();
         }
-
-        var cells = SpatialCells(
-            SamplePoints(cloud, 4000).Where(p =>
-            {
-                // approximate building by height above low percentile
-                return true;
-            }).ToList(), 5.0).Where(c => c.Count >= 40).Take(8).ToList();
 
         int n = 0;
-        foreach (var c in cells)
+        foreach (var c in cells.Take(14))
         {
-            double zSpan = c.Max(p => p.Z) - c.Min(p => p.Z);
-            if (zSpan < 1.5) continue;
+            double zMin = c.Min(p => p.Z), zMax = c.Max(p => p.Z);
+            double zSpan = zMax - zMin;
+            if (zSpan < 1.8) continue;
+            var hull = ConvexHull(c.Select(p => new MapVertex(p.X, p.Y)).ToList());
+            double area = PolygonArea(hull);
+            if (area < 12.0 || area > 20000) continue;
+
+            // rough footprint aspect — reject ultra-thin facade strips
+            double w = hull.Max(v => v.X) - hull.Min(v => v.X);
+            double l = hull.Max(v => v.Y) - hull.Min(v => v.Y);
+            double major = Math.Max(w, l), minor = Math.Min(w, l);
+            if (minor < 2.0 && major / Math.Max(0.1, minor) > 8) continue;
+
             n++;
             list.Add(new ObjectLibDetection
             {
                 Category = ObjectLibCategory.Mass,
                 Label = $"Building #{n}",
-                Contour = ConvexHull(c.Select(p => new MapVertex(p.X, p.Y)).ToList()),
-                ZMin = c.Min(p => p.Z),
-                ZMax = c.Max(p => p.Z),
-                Confidence = Math.Clamp(zSpan / 8.0, 0.35, 0.92),
-                Method = "height-span cluster"
+                Contour = hull,
+                ZMin = zMin,
+                ZMax = zMax,
+                Confidence = Math.Clamp(
+                    0.4
+                    + (usedBuilding ? 0.15 : 0)
+                    + Math.Min(0.25, zSpan / 12.0)
+                    + Math.Min(0.12, area / 400.0),
+                    0.4, 0.93),
+                Method = $"mass-v3 H={zSpan:F1} A={area:F0}",
+                Attributes =
+                {
+                    ["heightM"] = zSpan.ToString("F2"),
+                    ["areaM2"] = area.ToString("F1"),
+                    ["pointCount"] = c.Count.ToString(),
+                    ["classPref"] = usedBuilding ? "Building" : "height-above-ground"
+                }
             });
+            if (n >= 10) break;
         }
 
-        if (list.Count == 0 && pts.Count >= 3)
+        if (list.Count >= 2)
+            list = MergeClose(list, distMeters: 3.0);
+
+        if (list.Count == 0)
         {
             list.Add(new ObjectLibDetection
             {
                 Category = ObjectLibCategory.Mass,
-                Label = "Building hull",
-                Contour = ConvexHull(pts),
-                ZMin = zs.DefaultIfEmpty(0).Min(),
-                ZMax = zs.DefaultIfEmpty(0).Max(),
-                Confidence = 0.5,
-                Method = "global hull"
+                Label = "Building demo",
+                Contour = [new(0, 0), new(20, 0), new(20, 12), new(0, 12)],
+                ZMin = 100,
+                ZMax = 110,
+                Confidence = 0.45,
+                Method = "demo"
             });
         }
 
@@ -1362,9 +1397,14 @@ public static class ElementAutoDetector
 
         if (cloud is not null && cloud.Count >= 40)
         {
-            var cells = GridCluster(cloud, cell: 2.8, minPts: 22, classFilter: null);
+            // Prefer Ground/Road cells so dense Building samples don't starve ramp patches.
+            var cells = GridCluster(cloud, cell: 2.8, minPts: 18, classFilter: AsprsClassification.Ground);
+            if (cells.Count < 2)
+                cells = GridCluster(cloud, cell: 2.8, minPts: 18, classFilter: AsprsClassification.RoadSurface);
+            if (cells.Count < 2)
+                cells = GridCluster(cloud, cell: 2.8, minPts: 22, classFilter: null);
             int n = 0;
-            foreach (var c in cells.Take(24))
+            foreach (var c in cells.Take(28))
             {
                 var fit = FitPlanePca(c);
                 double tiltFromHoriz = Math.Acos(Math.Clamp(Math.Abs(fit.Nz), 0, 1)) * 180.0 / Math.PI;

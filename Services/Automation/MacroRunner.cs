@@ -343,6 +343,11 @@ public sealed class MacroRunner
             double z = 105.0 + (x - 40) * Math.Tan(25.0 * Math.PI / 180.0);
             synth.AddWorldPoint(x, y, z, intensity: 140f, classification: AsprsClassification.Building);
         }
+        // building mass volume (separate footprint — sparse enough not to starve GridCluster)
+        for (double x = 85; x <= 95; x += 0.55)
+        for (double y = 30; y <= 38; y += 0.55)
+        for (double z = 100.0; z <= 108.0; z += 0.8)
+            synth.AddWorldPoint(x, y, z, intensity: 130f, classification: AsprsClassification.Building);
         // ramp strip ~8% grade along X
         for (double x = 50; x <= 62; x += 0.25)
         for (double y = 4; y <= 6.5; y += 0.25)
@@ -374,6 +379,7 @@ public sealed class MacroRunner
         var spaces = ElementAutoDetector.Detect(ObjectLibCategory.Space, synth, minConfidence: 0.2);
         var terrain = ElementAutoDetector.Detect(ObjectLibCategory.Terrain, synth, minConfidence: 0.2);
         var rails = ElementAutoDetector.Detect(ObjectLibCategory.Rail, synth, minConfidence: 0.2);
+        var mass = ElementAutoDetector.Detect(ObjectLibCategory.Mass, synth, minConfidence: 0.2);
         using var board = DroneChessboardCalibration.CreateSyntheticBoard(640, 480, 9, 6, 40);
         var chess = DroneChessboardCalibration.DetectFromBitmap(board, 9, 6, 0.05);
         if (!chess.Success)
@@ -388,13 +394,15 @@ public sealed class MacroRunner
             return Fail(MacroActionIds.DetectImproveSmoke, "Rail detect empty on synth rails.");
         if (terrain.Items.Count == 0 || terrain.Items.All(r => r.Method == "demo"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Terrain detect empty on synth ground.");
+        if (mass.Items.Count == 0 || mass.Items.All(r => r.Method == "demo"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Mass detect empty on synth building.");
 
         return Ok(MacroActionIds.DetectImproveSmoke,
             $"{tracks.Summary} · walls={walls.Items.Count} openings={openings.Items.Count} " +
             $"cols={columns.Items.Count} curbs={curbs.Items.Count} floors={floors.Items.Count} " +
             $"veh={vehicles.Items.Count} veg={veg.Items.Count} roof={roofs.Items.Count} " +
             $"ramp={ramps.Items.Count} space={spaces.Items.Count} rail={rails.Items.Count} " +
-            $"terrain={terrain.Items.Count} · {chess.Summary}");
+            $"terrain={terrain.Items.Count} mass={mass.Items.Count} · {chess.Summary}");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

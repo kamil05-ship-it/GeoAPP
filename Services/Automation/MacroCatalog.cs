@@ -103,6 +103,13 @@ public static class MacroCatalog
                 (MacroActionIds.ObjectLibMergeClose, Dict("meters", "1.0"))),
 
             MacroDefinition.From(
+                "Modelowanie: Bryły budynków (Mass)",
+                MacroModule.Modelowanie,
+                "Mass-v3 footprint (ASPRS Building / height) + merge.",
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Mass))),
+                (MacroActionIds.ObjectLibMergeClose, Dict("meters", "3.0"))),
+
+            MacroDefinition.From(
                 "Analizy: Faza2 BIM-lite (via workflow)",
                 MacroModule.Analizy,
                 "Uruchamia workflow Faza2 Analizy/BIM-lite z whitelisty.",
