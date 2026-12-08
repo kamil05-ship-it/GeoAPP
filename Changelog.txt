@@ -3,7 +3,7 @@ Nowości w wersji 0.8.5:
 • MacroRunner: ObjectLib detect/automodel, batch BIM, szachownica→Zhang-lite, post-flight, classify Hybrid, export JSON katalogu
 • Detekcja ObjectLib v3: otwory wall-gap, cylindry PCA+radial RMS, słupy kołowość, krawężniki linear-v3, podłogi PCA, łańcuch torów, DetectMany
 • Szachownica v3: saddle checker response + hist pitch X/Y + NMS + sub-pixel + drobny θ; DetectionScore=matched
-• Makra: Ściany+otwory, Analizy Faza2, MergeClose; UI combo + Run; tools/MacroSmoke
+• Makra: Ściany+otwory, Analizy Faza2 (UI Analizy), MergeClose; wall-v3; UI combo + Run; tools/MacroSmoke
 • Wersja 0.8.5 (serial: 0.8.3=scan #163, 0.8.4=drone photo)
 
 Nowości w wersji 0.8.4:

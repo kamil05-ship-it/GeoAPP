@@ -169,26 +169,38 @@ public static class ElementAutoDetector
             PointCloudClassifier.Classify(cloud, ClassificationMethodId.GeoAppHybrid);
     }
 
+    /// <summary>Ściany v3: PCA vertical + min wysokość + odrzut „grubych” blobów.</summary>
     private static List<ObjectLibDetection> DetectVerticalPlanes(
         PointCloudBuffer? cloud, string label, ObjectLibCategory cat, double tiltMaxDeg)
     {
         var list = new List<ObjectLibDetection>();
         if (cloud is null || cloud.Count < 50) return DemoPlanes(label, cat, vertical: true);
 
-        var cells = GridCluster(cloud, cell: 3.0, minPts: 40, classFilter: null);
+        var cells = GridCluster(cloud, cell: 2.5, minPts: 28, classFilter: null);
         int n = 0;
-        foreach (var c in cells.Take(16))
+        foreach (var c in cells.Take(20))
         {
             var fit = FitPlanePca(c);
-            // vertical wall: normal nearly horizontal → |Nz| small
-            if (Math.Abs(fit.Nz) > Math.Sin(tiltMaxDeg * Math.PI / 180.0) + 0.35 && Math.Abs(fit.Nz) > 0.55)
-                continue; // too horizontal
-            if (fit.ResidualRms > 0.45) continue; // poor plane fit
+            // vertical wall: |Nz| small (normal nearly horizontal)
+            double nzLim = Math.Sin(tiltMaxDeg * Math.PI / 180.0) + 0.28;
+            if (Math.Abs(fit.Nz) > nzLim && Math.Abs(fit.Nz) > 0.5)
+                continue;
+            if (fit.ResidualRms > 0.38) continue;
+            double dz = c.Max(p => p.Z) - c.Min(p => p.Z);
+            if (dz < 1.2) continue; // wall needs height
+            double dx = c.Max(p => p.X) - c.Min(p => p.X);
+            double dy = c.Max(p => p.Y) - c.Min(p => p.Y);
+            // reject fat outdoor blobs: thickness along normal shouldn't dominate
+            double planarSpan = Math.Max(dx, dy);
+            double thickness = Math.Min(dx, dy);
+            if (planarSpan < 1.0 || thickness > planarSpan * 0.65 && dz < planarSpan) continue;
+
             n++;
             var hull = ConvexHull(c.Select(p => new MapVertex(p.X, p.Y)).ToList());
             double conf = Math.Clamp(
-                0.25 + (1.0 - Math.Min(1.0, fit.ResidualRms)) * 0.4 + Math.Min(0.35, c.Count / 200.0),
-                0.25, 0.95);
+                0.3 + (1.0 - Math.Min(1.0, fit.ResidualRms / 0.38)) * 0.35
+                + Math.Min(0.2, dz / 5.0) + Math.Min(0.15, c.Count / 180.0),
+                0.3, 0.95);
             list.Add(new ObjectLibDetection
             {
                 Category = cat,
@@ -197,14 +209,16 @@ public static class ElementAutoDetector
                 ZMin = c.Min(p => p.Z),
                 ZMax = c.Max(p => p.Z),
                 Confidence = conf,
-                Method = $"PCA-plane |Nz|={Math.Abs(fit.Nz):F2} rms={fit.ResidualRms:F2}",
+                Method = $"wall-v3 |Nz|={Math.Abs(fit.Nz):F2} rms={fit.ResidualRms:F2} H={dz:F1}",
                 Attributes =
                 {
                     ["pointCount"] = c.Count.ToString(),
                     ["tiltFromHorizDeg"] = (Math.Acos(Math.Clamp(Math.Abs(fit.Nz), 0, 1)) * 180 / Math.PI).ToString("F1"),
-                    ["residualRms"] = fit.ResidualRms.ToString("F3")
+                    ["residualRms"] = fit.ResidualRms.ToString("F3"),
+                    ["heightM"] = dz.ToString("F2")
                 }
             });
+            if (n >= 14) break;
         }
 
         return list.Count > 0 ? list : DemoPlanes(label, cat, vertical: true);

@@ -311,19 +311,39 @@ public sealed class MacroRunner
             synth.AddWorldPoint(10.0, y, z, intensity: 120f, classification: AsprsClassification.Building);
             synth.AddWorldPoint(10.05, y, z, intensity: 118f, classification: AsprsClassification.Building);
         }
+        // curb strip
+        for (double x = 0; x <= 20; x += 0.12)
+        {
+            synth.AddWorldPoint(x, 0.0, 100.05, intensity: 90f, classification: AsprsClassification.Ground);
+            synth.AddWorldPoint(x, 0.12, 100.22, intensity: 95f, classification: AsprsClassification.Ground);
+        }
+        // column
+        for (double z = 100; z <= 103.2; z += 0.08)
+        for (double a = 0; a < Math.PI * 2; a += 0.45)
+            synth.AddWorldPoint(15 + 0.18 * Math.Cos(a), 15 + 0.18 * Math.Sin(a), z, intensity: 160f,
+                classification: AsprsClassification.Building);
+        // floor slab
+        for (double x = 12; x <= 18; x += 0.25)
+        for (double y = 12; y <= 18; y += 0.25)
+            synth.AddWorldPoint(x, y, 100.02, intensity: 70f, classification: AsprsClassification.Ground);
 
         var tracks = ElementAutoDetector.Detect(ObjectLibCategory.Track, synth, minConfidence: 0.2);
         if (tracks.Items.Count == 0)
             return Fail(MacroActionIds.DetectImproveSmoke, "Track detect empty on synth rails.");
 
         var openings = ElementAutoDetector.Detect(ObjectLibCategory.Opening, synth, minConfidence: 0.15);
+        var walls = ElementAutoDetector.Detect(ObjectLibCategory.Wall, synth, minConfidence: 0.2);
+        var columns = ElementAutoDetector.Detect(ObjectLibCategory.Column, synth, minConfidence: 0.2);
+        var curbs = ElementAutoDetector.Detect(ObjectLibCategory.Curb, synth, minConfidence: 0.2);
+        var floors = ElementAutoDetector.Detect(ObjectLibCategory.Floor, synth, minConfidence: 0.2);
         using var board = DroneChessboardCalibration.CreateSyntheticBoard(640, 480, 9, 6, 40);
         var chess = DroneChessboardCalibration.DetectFromBitmap(board, 9, 6, 0.05);
         if (!chess.Success)
             return Fail(MacroActionIds.DetectImproveSmoke, "Chessboard auto failed on clean synth.");
 
         return Ok(MacroActionIds.DetectImproveSmoke,
-            $"{tracks.Summary} · openings={openings.Items.Count} · {chess.Summary}");
+            $"{tracks.Summary} · walls={walls.Items.Count} openings={openings.Items.Count} " +
+            $"cols={columns.Items.Count} curbs={curbs.Items.Count} floors={floors.Items.Count} · {chess.Summary}");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────
