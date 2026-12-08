@@ -412,6 +412,7 @@ public sealed class MacroRunner
         var columns = ElementAutoDetector.Detect(ObjectLibCategory.Column, synth, minConfidence: 0.2);
         var curbs = ElementAutoDetector.Detect(ObjectLibCategory.Curb, synth, minConfidence: 0.2);
         var floors = ElementAutoDetector.Detect(ObjectLibCategory.Floor, synth, minConfidence: 0.2);
+        var ceilings = ElementAutoDetector.Detect(ObjectLibCategory.Ceiling, synth, minConfidence: 0.2);
         var vehicles = ElementAutoDetector.Detect(ObjectLibCategory.Vehicle, synth, minConfidence: 0.2);
         var veg = ElementAutoDetector.Detect(ObjectLibCategory.Vegetation, synth, minConfidence: 0.2);
         var roofs = ElementAutoDetector.Detect(ObjectLibCategory.Roof, synth, minConfidence: 0.2);
@@ -427,6 +428,19 @@ public sealed class MacroRunner
         var chess = DroneChessboardCalibration.DetectFromBitmap(board, 9, 6, 0.05);
         if (!chess.Success)
             return Fail(MacroActionIds.DetectImproveSmoke, "Chessboard auto failed on clean synth.");
+        if (floors.Items.Count == 0 || floors.Items.All(f => f.Method == "demo"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Floor detect empty on synth slab.");
+        if (!floors.Items.Any(f =>
+                f.Attributes.GetValueOrDefault("plane") == "floor"
+                && f.Attributes.TryGetValue("areaM2", out var fa)
+                && double.TryParse(fa, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var fArea)
+                && fArea >= 4.0))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Floor plane/area missing on synth slab.");
+        if (ceilings.Items.Count == 0 || ceilings.Items.All(c => c.Method == "demo"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Ceiling detect empty on synth room soffit.");
+        if (!ceilings.Items.Any(c => c.Attributes.GetValueOrDefault("plane") == "ceiling"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Ceiling plane attr missing on synth soffit.");
         if (vehicles.Items.Count == 0)
             return Fail(MacroActionIds.DetectImproveSmoke, "Vehicle detect empty on synth car.");
         if (!vehicles.Items.Any(v =>
@@ -545,7 +559,7 @@ public sealed class MacroRunner
         return Ok(MacroActionIds.DetectImproveSmoke,
             $"{tracks.Summary} · walls={walls.Items.Count} openings={openings.Items.Count}" +
             $"(door={doors}/win={windows}) cols={columns.Items.Count} curbs={curbs.Items.Count} " +
-            $"floors={floors.Items.Count} veh={vehicles.Items.Count} veg={veg.Items.Count} " +
+            $"floors={floors.Items.Count} ceil={ceilings.Items.Count} veh={vehicles.Items.Count} veg={veg.Items.Count} " +
             $"roof={roofs.Items.Count} ramp={ramps.Items.Count} space={spaces.Items.Count}(room={rooms}) " +
             $"rail={rails.Items.Count} terrain={terrain.Items.Count} mass={mass.Items.Count} " +
             $"pipe={pipes.Items.Count}(h={pipesH}) steel={steel.Items.Count}(beam={steelBeams}) " +

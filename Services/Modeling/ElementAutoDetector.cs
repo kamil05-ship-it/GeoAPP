@@ -352,25 +352,34 @@ public static class ElementAutoDetector
             if (area < 1.0) continue;
 
             n++;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
             string planeTag = preferLow ? "floor" : "ceiling";
+            string size = area switch
+            {
+                < 8 => "patch",
+                < 40 => "room",
+                < 200 => "hall",
+                _ => "plate"
+            };
             list.Add(new ObjectLibDetection
             {
                 Category = cat,
-                Label = $"{label} #{n}",
+                Label = $"{label} #{n} ({size})",
                 Contour = hull,
                 ZMin = c.Min(p => p.Z),
                 ZMax = c.Max(p => p.Z),
                 Confidence = Math.Clamp(
-                    0.35 + (1.0 - Math.Min(1.0, fit.ResidualRms / 0.22)) * 0.35 + Math.Min(0.2, area / 40.0),
-                    0.35, 0.93),
-                Method = $"horiz-plane-v3 {planeTag} tilt={tiltFromHoriz:F1}° rms={fit.ResidualRms:F3}",
+                    0.38 + (1.0 - Math.Min(1.0, fit.ResidualRms / 0.22)) * 0.35 + Math.Min(0.2, area / 40.0),
+                    0.35, 0.94),
+                Method = $"horiz-plane-v3.1 {planeTag} {size} tilt={tiltFromHoriz.ToString("F1", inv)}°",
                 Attributes =
                 {
-                    ["tiltDeg"] = tiltFromHoriz.ToString("F1"),
-                    ["residualRms"] = fit.ResidualRms.ToString("F3"),
-                    ["areaM2"] = area.ToString("F1"),
-                    ["zRef"] = zRef.ToString("F2"),
-                    ["plane"] = planeTag
+                    ["tiltDeg"] = tiltFromHoriz.ToString("F1", inv),
+                    ["residualRms"] = fit.ResidualRms.ToString("F3", inv),
+                    ["areaM2"] = area.ToString("F1", inv),
+                    ["zRef"] = zRef.ToString("F2", inv),
+                    ["plane"] = planeTag,
+                    ["size"] = size
                 }
             });
             if (n >= 12) break;
