@@ -433,6 +433,25 @@ public sealed class MacroRunner
             return Fail(MacroActionIds.DetectImproveSmoke, "Roof detect empty on synth pitch.");
         if (ramps.Items.Count == 0 || ramps.Items.All(r => r.Method == "demo"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Ramp detect empty on synth grade.");
+        if (!ramps.Items.Any(r =>
+                r.Attributes.TryGetValue("gradePct", out var gp)
+                && double.TryParse(gp, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var g)
+                && g is >= 5.0 and <= 12.0
+                && r.Attributes.GetValueOrDefault("access") is "accessible" or "steep" or "gentle"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Ramp gradePct/access missing on synth ~8%.");
+        if (!tracks.Items.Any(t =>
+                t.Attributes.TryGetValue("gaugeM", out var gm)
+                && double.TryParse(gm, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var gauge)
+                && Math.Abs(gauge - ElementAutoDetector.StandardTrackGaugeM) <= 0.05))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Track gaugeM not near standard on synth rails.");
+        if (!curbs.Items.Any(c =>
+                c.Attributes.TryGetValue("dzM", out var dzs)
+                && double.TryParse(dzs, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var dz)
+                && dz is >= 0.05 and <= 0.40))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Curb dzM missing/out of range on synth curb.");
         if (rails.Items.Count == 0 || rails.Items.All(r => r.Method == "demo"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Rail detect empty on synth rails.");
         if (terrain.Items.Count == 0 || terrain.Items.All(r => r.Method == "demo"))

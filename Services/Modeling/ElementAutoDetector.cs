@@ -668,7 +668,7 @@ public static class ElementAutoDetector
     }
 
     /// <summary>
-    /// Krawężniki / linie v3: PCA linearność + niski profil ΔZ + wąski przekrój; merge collinear.
+    /// Krawężniki / linie v3.2: prefer Road+Sidewalk interface, score by linearity×ΔZ (nie gęstość floor).
     /// </summary>
     private static List<ObjectLibDetection> DetectLinearEdges(
         PointCloudBuffer? cloud, string label, ObjectLibCategory cat, double maxLen)
@@ -688,22 +688,34 @@ public static class ElementAutoDetector
         EnsureClassified(cloud);
         List<P3> samples;
         bool usedUrbanLow = false;
+        string classPref = "near-ground";
         if (cat == ObjectLibCategory.Curb && cloud.HasClassification)
         {
-            // Prefer sidewalk / ground / road near curb interfaces
+            // Prefer sidewalk↔road interface; Ground alone is too dense (floors/ramps starve curbs).
+            var curbIface = new List<P3>();
             var urban = new List<P3>();
-            int step = Math.Max(1, cloud.Count / 8000);
+            int step = Math.Max(1, cloud.Count / 12000);
             for (int i = 0; i < cloud.Count; i += step)
             {
                 byte cls = cloud.Classification[i];
+                var p = new P3(cloud.X[i], cloud.Y[i], cloud.Z[i]);
+                if (cls is AsprsClassification.Sidewalk or AsprsClassification.RoadSurface)
+                    curbIface.Add(p);
                 if (cls is AsprsClassification.Sidewalk or AsprsClassification.Ground
                     or AsprsClassification.RoadSurface or AsprsClassification.Unclassified)
-                    urban.Add(new P3(cloud.X[i], cloud.Y[i], cloud.Z[i]));
+                    urban.Add(p);
             }
-            if (urban.Count >= 40)
+            if (curbIface.Count >= 30)
+            {
+                samples = curbIface;
+                usedUrbanLow = true;
+                classPref = "road-sidewalk";
+            }
+            else if (urban.Count >= 40)
             {
                 samples = urban;
                 usedUrbanLow = true;
+                classPref = "urban-low";
             }
             else
                 samples = SamplePoints(cloud, 4000);
@@ -717,15 +729,39 @@ public static class ElementAutoDetector
         var band = samples.Where(p => p.Z >= zLo - 0.05 && p.Z <= zHi).ToList();
         if (band.Count < 40) band = samples;
 
-        var cells = SpatialCells(band, cat == ObjectLibCategory.Curb ? 2.2 : 3.0)
-            .Where(c => c.Count >= (cat == ObjectLibCategory.Curb ? 18 : 25)).Take(18);
+        double cellSize = cat == ObjectLibCategory.Curb ? 2.5 : 3.0;
+        int minPts = cat == ObjectLibCategory.Curb ? 12 : 25;
+        var rawCells = SpatialCells(band, cellSize).Where(c => c.Count >= minPts).ToList();
+
+        // Score curb cells by thin+linear+step profile so floor slabs don't monopolize Take().
+        IEnumerable<List<P3>> cellsEnum = rawCells;
+        if (cat == ObjectLibCategory.Curb)
+        {
+            cellsEnum = rawCells
+                .Select(c =>
+                {
+                    var lin = LinearityXy(c);
+                    double dz = c.Max(p => p.Z) - c.Min(p => p.Z);
+                    double score = lin.Linearity * 2.0
+                                   + Math.Min(1.0, lin.LengthM / 8.0)
+                                   - Math.Min(1.5, lin.WidthM)
+                                   + (dz is >= 0.04 and <= 0.45 ? 1.2 : -0.8);
+                    return (c, score);
+                })
+                .OrderByDescending(t => t.score)
+                .Select(t => t.c)
+                .Take(28);
+        }
+        else
+            cellsEnum = rawCells.Take(18);
+
         int n = 0;
-        foreach (var c in cells)
+        foreach (var c in cellsEnum)
         {
             var lin = LinearityXy(c);
             if (lin.LengthM < 1.5 || lin.LengthM > maxLen + 5) continue;
             double maxWidth = cat == ObjectLibCategory.Curb ? 0.85 : 1.4;
-            double minLin = cat == ObjectLibCategory.Curb ? 0.62 : 0.55;
+            double minLin = cat == ObjectLibCategory.Curb ? 0.58 : 0.55;
             if (lin.Linearity < minLin || lin.WidthM > maxWidth) continue;
             double dz = c.Max(p => p.Z) - c.Min(p => p.Z);
             if (cat == ObjectLibCategory.Curb && (dz < 0.04 || dz > 0.45)) continue;
@@ -739,22 +775,23 @@ public static class ElementAutoDetector
                 ZMin = c.Min(p => p.Z),
                 ZMax = c.Max(p => p.Z),
                 Confidence = Math.Clamp(
-                    0.35 + lin.Linearity * 0.4
+                    0.38 + lin.Linearity * 0.4
                     + (cat == ObjectLibCategory.Curb ? Math.Min(0.15, dz / 0.3) : 0)
-                    + (usedUrbanLow ? 0.05 : 0),
-                    0.35, 0.92),
+                    + (usedUrbanLow ? 0.06 : 0),
+                    0.35, 0.94),
                 Method = cat == ObjectLibCategory.Curb
-                    ? $"curb-v3.1 L={lin.LengthM:F1}m ΔZ={dz:F2}"
+                    ? $"curb-v3.2 L={lin.LengthM.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)}m ΔZ={dz.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)}"
                     : $"linear-v3 L={lin.LengthM:F1}m lin={lin.Linearity:F2} ΔZ={dz:F2}",
                 Attributes =
                 {
-                    ["lengthM"] = lin.LengthM.ToString("F2"),
-                    ["widthM"] = lin.WidthM.ToString("F2"),
-                    ["linearity"] = lin.Linearity.ToString("F3"),
-                    ["dzM"] = dz.ToString("F3"),
-                    ["classPref"] = usedUrbanLow ? "urban-low" : "near-ground"
+                    ["lengthM"] = lin.LengthM.ToString("F2", System.Globalization.CultureInfo.InvariantCulture),
+                    ["widthM"] = lin.WidthM.ToString("F2", System.Globalization.CultureInfo.InvariantCulture),
+                    ["linearity"] = lin.Linearity.ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
+                    ["dzM"] = dz.ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
+                    ["classPref"] = classPref
                 }
             });
+            if (n >= 14) break;
         }
 
         if (list.Count >= 2)
@@ -1634,25 +1671,35 @@ public static class ElementAutoDetector
                 double area = PolygonArea(hull);
                 if (area < 3.0 || area > 400) continue;
 
+                // Accessibility band (approx. ADA 1:12 ≈ 8.33% as upper "accessible")
+                string access = grade switch
+                {
+                    <= 0.050 => "gentle",
+                    <= 0.083 => "accessible",
+                    <= 0.125 => "steep",
+                    _ => "very-steep"
+                };
+
                 n++;
                 list.Add(new ObjectLibDetection
                 {
                     Category = ObjectLibCategory.Ramp,
-                    Label = $"Ramp #{n} {grade * 100:F0}%",
+                    Label = $"Ramp #{n} {grade * 100:F0}% ({access})",
                     Contour = hull,
                     ZMin = c.Min(p => p.Z),
                     ZMax = c.Max(p => p.Z),
                     Confidence = Math.Clamp(
-                        0.4 + lin.Linearity * 0.25 + Math.Min(0.2, lin.LengthM / 20.0),
-                        0.4, 0.9),
-                    Method = $"ramp-v3 grade={grade * 100:F0}% tilt={tiltFromHoriz:F1}°",
+                        0.42 + lin.Linearity * 0.25 + Math.Min(0.2, lin.LengthM / 20.0),
+                        0.4, 0.92),
+                    Method = $"ramp-v3.1 grade={grade * 100:F0}% {access}",
                     Attributes =
                     {
-                        ["gradePct"] = (grade * 100).ToString("F1"),
-                        ["tiltDeg"] = tiltFromHoriz.ToString("F1"),
-                        ["lengthM"] = lin.LengthM.ToString("F2"),
-                        ["widthM"] = lin.WidthM.ToString("F2"),
-                        ["residualRms"] = fit.ResidualRms.ToString("F3")
+                        ["gradePct"] = (grade * 100).ToString("F1", System.Globalization.CultureInfo.InvariantCulture),
+                        ["tiltDeg"] = tiltFromHoriz.ToString("F1", System.Globalization.CultureInfo.InvariantCulture),
+                        ["lengthM"] = lin.LengthM.ToString("F2", System.Globalization.CultureInfo.InvariantCulture),
+                        ["widthM"] = lin.WidthM.ToString("F2", System.Globalization.CultureInfo.InvariantCulture),
+                        ["residualRms"] = fit.ResidualRms.ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
+                        ["access"] = access
                     }
                 });
                 if (n >= 10) break;
