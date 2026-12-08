@@ -73,8 +73,18 @@ if (!r1.Success)
 Log(r1.Summary);
 foreach (var line in r1.Logs)
     Log($"  [chess {line.ActionId}] {line.Message}");
-if (!r1.Logs.Any(l => l.Success && l.Message.Contains("views=", StringComparison.Ordinal)))
+var zhangLog = r1.Logs.FirstOrDefault(l => l.Success && l.Message.Contains("views=", StringComparison.Ordinal));
+if (zhangLog is null)
     throw new Exception("Zhang-lite demo should report multi-view (views=) in step log.");
+// Umeyama residual should be tight on synthetic boards
+var rmsIdx = zhangLog.Message.IndexOf("RMS=", StringComparison.Ordinal);
+if (rmsIdx >= 0)
+{
+    var rmsTok = zhangLog.Message[(rmsIdx + 4)..].Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
+    if (double.TryParse(rmsTok, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out double rms) && rms > 3.0)
+        throw new Exception($"Zhang-lite RMS too high on synth: {rms:F2} px (expect ≤3)");
+}
 
 // Modelowanie batch detect
 var batch = MacroCatalog.FindByName("Modelowanie: BIM batch detect")
