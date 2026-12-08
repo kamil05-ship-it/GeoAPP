@@ -500,16 +500,17 @@ public static class PointCloudProcessingPipeline
             var corr = PointCloudIcp.Align(
                 curWorld, pastWorld,
                 maxIterations: 14, voxelSize: 0.40, pointToPlane: true, maxSamples: 3200,
-                multiScale: true, trimmed: true, huber: true);
+                multiScale: true, trimmed: true, huber: true, normalConsistency: true);
             if (corr.Rmse > 0.50) continue;
 
             double jump = Math.Abs(corr.Tx) + Math.Abs(corr.Ty) + Math.Abs(corr.Tz)
                           + 2.0 * (Math.Abs(corr.Yaw) + Math.Abs(corr.Pitch) + Math.Abs(corr.Roll));
             if (jump > 3.5) continue;
 
-            // Soft-pull XY/Z toward matched past pose + small ICP refine (stable for soft loops).
-            const double pull = 0.40;
-            const double alpha = 0.35;
+            // Soft-pull toward matched past pose: stronger when ICP RMSE is low; also blend yaw.
+            double pull = Math.Clamp(0.55 - 0.35 * corr.Rmse, 0.22, 0.52);
+            double alpha = Math.Clamp(0.42 - 0.25 * corr.Rmse, 0.20, 0.40);
+            double yawPull = pull * 0.45;
             var softIcp = PointCloudIcp.RigidTransform.FromYawPitchRoll(
                 corr.Yaw * alpha, corr.Pitch * alpha, corr.Roll * alpha,
                 corr.Tx * alpha, corr.Ty * alpha, corr.Tz * alpha);
@@ -519,7 +520,7 @@ public static class PointCloudProcessingPipeline
                 Tx = abs.Tx * (1 - pull) + prev.X * pull,
                 Ty = abs.Ty * (1 - pull) + prev.Y * pull,
                 Tz = abs.Tz * (1 - pull) + prev.Z * pull,
-                Yaw = abs.Yaw,
+                Yaw = abs.Yaw * (1 - yawPull) + prev.Yaw * yawPull,
                 Pitch = abs.Pitch,
                 Roll = abs.Roll,
                 Rmse = corr.Rmse,

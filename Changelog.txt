@@ -14,6 +14,7 @@ Nowości w wersji 0.8.3:
 • ALS strip: ground ΔZ polish po ICP (mediana na dolnych 35% Z) — HillclimbSmoke G2
 • ICP: ciaśniejsza adaptive korespondencja przy trimmed/Huber (rmse×2.5) — B3n↓
 • MLS epoki: accept fine ICP tylko gdy poprawia centroid vs coarse (odrzut canopy-pull)
+• Loop soft-pull: adaptive pull/α vs ICP RMSE + yaw blend + normalConsistency — F1 returnErr↓
 • Opcjonalne (off): constant-velocity seed, map pose-polish, soft IMU fallback, planar 4DOF ICP
 • Wersja 0.8.3
 
