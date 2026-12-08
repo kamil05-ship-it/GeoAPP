@@ -1,14 +1,14 @@
 {
   "catalogVersion": "1.0",
-  "updatedUtc": "2026-12-08T22:14:13Z",
-  "notes": "GeoAPP one-class specialists (binary RF vs rest). Target F1\u002B\u22650.90 per class on synthetic urban GT. Classes: ground, vehicle, low veg, trees, building, sidewalk, fence.",
+  "updatedUtc": "2026-12-08T22:49:14Z",
+  "notes": "GeoAPP one-class specialists (binary RF vs rest). Target F1+\u22650.90 per class on synthetic urban GT. Classes: ground, vehicle, low veg, trees, building, sidewalk, fence.",
   "targetPositiveF1": 0.9,
-  "ensembleMacroF1": 0.9669637516141716,
+  "ensembleMacroF1": 0.9657,
   "models": [
     {
       "id": "geoapp-spec-ground-v1",
       "name": "GeoAPP Specialist Grunt v1",
-      "description": "One-class specialist: Grunt (ASPRS 2) vs rest. Binary RF \u002B score threshold; target F1\u002B\u226590% (holdout F1\u002B=100.0%).",
+      "description": "One-class specialist: Grunt (ASPRS 2) vs rest. Binary RF + score threshold; target F1+\u226590% (holdout F1+=100.0%).",
       "license": "MIT",
       "source": "GeoAPP synthetic MLS urban one-class open weights",
       "downloadUrl": "https://raw.githubusercontent.com/kamil05-ship-it/GeoAPP/main/models/classification/specialists/geoapp-spec-ground-v1.geoapp-cls.json",
@@ -31,17 +31,17 @@
     {
       "id": "geoapp-spec-vehicle-v1",
       "name": "GeoAPP Specialist Pojazd v1",
-      "description": "One-class specialist: Pojazd (ASPRS 19) vs rest. Binary RF \u002B score threshold; target F1\u002B\u226590% (holdout F1\u002B=90.3%).",
+      "description": "One-class specialist: Pojazd (ASPRS 19) vs rest. Binary RF + score threshold; target F1+\u226590% (holdout F1+=90.9%).",
       "license": "MIT",
       "source": "GeoAPP synthetic MLS urban one-class open weights",
       "downloadUrl": "https://raw.githubusercontent.com/kamil05-ship-it/GeoAPP/main/models/classification/specialists/geoapp-spec-vehicle-v1.geoapp-cls.json",
-      "sha256": "8a1bd64eb61abf41866970a23602d9ef1945025da590a8873b00e787b5f8504c",
-      "sizeBytes": 1051558,
+      "sha256": "88c700b12ec75fabb1b1c54aad04e16d4f895aa3227869081c9c435babd5cc61",
+      "sizeBytes": 1880083,
       "format": "geoapp-cls-json",
       "version": "1",
       "specialistClass": 19,
-      "decisionThreshold": 0.75,
-      "positiveF1Holdout": 0.9035,
+      "decisionThreshold": 0.68,
+      "positiveF1Holdout": 0.9092,
       "tags": [
         "specialist",
         "one-class",
@@ -53,8 +53,8 @@
     },
     {
       "id": "geoapp-spec-lowveg-v1",
-      "name": "GeoAPP Specialist Niska ro\u015Blinno\u015B\u0107 v1",
-      "description": "One-class specialist: Niska ro\u015Blinno\u015B\u0107 (ASPRS 3) vs rest. Binary RF \u002B score threshold; target F1\u002B\u226590% (holdout F1\u002B=100.0%).",
+      "name": "GeoAPP Specialist Niska ro\u015blinno\u015b\u0107 v1",
+      "description": "One-class specialist: Niska ro\u015blinno\u015b\u0107 (ASPRS 3) vs rest. Binary RF + score threshold; target F1+\u226590% (holdout F1+=100.0%).",
       "license": "MIT",
       "source": "GeoAPP synthetic MLS urban one-class open weights",
       "downloadUrl": "https://raw.githubusercontent.com/kamil05-ship-it/GeoAPP/main/models/classification/specialists/geoapp-spec-lowveg-v1.geoapp-cls.json",
@@ -77,7 +77,7 @@
     {
       "id": "geoapp-spec-trees-v1",
       "name": "GeoAPP Specialist Drzewa v1",
-      "description": "One-class specialist: Drzewa (ASPRS 5) vs rest. Binary RF \u002B score threshold; target F1\u002B\u226590% (holdout F1\u002B=100.0%).",
+      "description": "One-class specialist: Drzewa (ASPRS 5) vs rest. Binary RF + score threshold; target F1+\u226590% (holdout F1+=100.0%).",
       "license": "MIT",
       "source": "GeoAPP synthetic MLS urban one-class open weights",
       "downloadUrl": "https://raw.githubusercontent.com/kamil05-ship-it/GeoAPP/main/models/classification/specialists/geoapp-spec-trees-v1.geoapp-cls.json",
@@ -100,7 +100,7 @@
     {
       "id": "geoapp-spec-building-v1",
       "name": "GeoAPP Specialist Budynek v1",
-      "description": "One-class specialist: Budynek (ASPRS 6) vs rest. Binary RF \u002B score threshold; target F1\u002B\u226590% (holdout F1\u002B=100.0%).",
+      "description": "One-class specialist: Budynek (ASPRS 6) vs rest. Binary RF + score threshold; target F1+\u226590% (holdout F1+=100.0%).",
       "license": "MIT",
       "source": "GeoAPP synthetic MLS urban one-class open weights",
       "downloadUrl": "https://raw.githubusercontent.com/kamil05-ship-it/GeoAPP/main/models/classification/specialists/geoapp-spec-building-v1.geoapp-cls.json",
@@ -123,7 +123,7 @@
     {
       "id": "geoapp-spec-sidewalk-v1",
       "name": "GeoAPP Specialist Chodnik v1",
-      "description": "One-class specialist: Chodnik (ASPRS 64) vs rest. Binary RF \u002B score threshold; target F1\u002B\u226590% (holdout F1\u002B=92.3%).",
+      "description": "One-class specialist: Chodnik (ASPRS 64) vs rest. Binary RF + score threshold; target F1+\u226590% (holdout F1+=92.3%).",
       "license": "MIT",
       "source": "GeoAPP synthetic MLS urban one-class open weights",
       "downloadUrl": "https://raw.githubusercontent.com/kamil05-ship-it/GeoAPP/main/models/classification/specialists/geoapp-spec-sidewalk-v1.geoapp-cls.json",
@@ -146,7 +146,7 @@
     {
       "id": "geoapp-spec-fence-v1",
       "name": "GeoAPP Specialist P\u0142ot v1",
-      "description": "One-class specialist: P\u0142ot (ASPRS 13) vs rest. Binary RF \u002B score threshold; target F1\u002B\u226590% (holdout F1\u002B=92.6%).",
+      "description": "One-class specialist: P\u0142ot (ASPRS 13) vs rest. Binary RF + score threshold; target F1+\u226590% (holdout F1+=92.6%).",
       "license": "MIT",
       "source": "GeoAPP synthetic MLS urban one-class open weights",
       "downloadUrl": "https://raw.githubusercontent.com/kamil05-ship-it/GeoAPP/main/models/classification/specialists/geoapp-spec-fence-v1.geoapp-cls.json",

@@ -931,11 +931,12 @@ public static class PointCloudClassifier
     private static Result ClassifyEigenGeometric(PointCloudBuffer cloud, double cellSize, CancellationToken ct)
     {
         byte[]? existing = Snapshot(cloud);
-        var dem = BuildMinZDem(cloud, Math.Max(1.0, cellSize));
+        // DEM jak Hybrid★ (ciaśniejsza siatka + soften) — lepszy localExtent fasad
+        var dem = BuildMinZDem(cloud, Math.Max(0.5, Math.Min(1.0, cellSize)));
         SoftenDem(dem, iterations: 2);
         var maxDem = BuildMaxZDem(cloud, Math.Max(1.0, cellSize));
         float medI = MedianIntensity(cloud);
-        var eigen = ComputeEigenFeatures(cloud, neighborCell: Math.Max(1.0, cellSize * 0.8), ct);
+        var eigen = ComputeEigenFeatures(cloud, neighborCell: Math.Max(1.0, cellSize * 0.75), ct);
 
         Parallel.For(0, cloud.Count, ComputeResourceBudget.ParallelOptions(ct), i =>
         {
@@ -956,7 +957,9 @@ public static class PointCloudClassifier
             if (TrySampleDem(maxDem, x, y, out double mz))
                 localExtent = Math.Max(0, mz - gz);
 
-            if (lin > 0.78f && plan < 0.15f && scat < 0.12f && hag is > 2.5 and < 40)
+            // Przewody: tylko bardzo cienkie + niski localExtent (nie krawędź fasady / konary)
+            if (lin > 0.88f && plan < 0.08f && scat < 0.06f
+                && hag is > 6 and < 40 && localExtent < 2.5)
                 cloud.Classification[i] = AsprsClassification.WireConductor;
             else
                 cloud.Classification[i] = DecideUrbanClass(hag, inten, medI, plan, lin, scat, localExtent);

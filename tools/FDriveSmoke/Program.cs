@@ -821,6 +821,15 @@ if (args.Any(a => a.Equals("--urban-cls-f1", StringComparison.OrdinalIgnoreCase)
     foreach (byte c in AsprsClassification.UrbanTargetClasses)
         Log($"  F1 {AsprsClassification.NameFor(c)}={evalH.F1.GetValueOrDefault(c):P1}");
 
+    // Eigen* (wire rule tightened — no facade→WireConductor)
+    urbanGt.FillClassification(AsprsClassification.Unclassified);
+    var eigen = PointCloudClassifier.Classify(urbanGt, ClassificationMethodId.EigenGeometric);
+    Log("Eigen: " + eigen.Summary);
+    var evalE = PointCloudClassifier.EvaluateAgainstLabels(urbanGt, gt, AsprsClassification.UrbanTargetClasses);
+    Log("Eigen F1: " + evalE.Summary);
+    foreach (byte c in AsprsClassification.UrbanTargetClasses)
+        Log($"  F1 {AsprsClassification.NameFor(c)}={evalE.F1.GetValueOrDefault(c):P1}");
+
     // RF model on a fresh labeled copy
     var trainCloud = PointCloudClassifier.CreateUrbanLabeledScene(seed: 42);
     // SoftVoting+BalancedBootstrap (hillclimb A) — bez regresji vs baseline ~98.7%
@@ -847,11 +856,14 @@ if (args.Any(a => a.Equals("--urban-cls-f1", StringComparison.OrdinalIgnoreCase)
     Log("Model F1: " + evalM.Summary);
 
     double macroH = AsprsClassification.UrbanTargetClasses.Average(c => evalH.F1.GetValueOrDefault(c));
+    double macroE = AsprsClassification.UrbanTargetClasses.Average(c => evalE.F1.GetValueOrDefault(c));
     double macroM = AsprsClassification.UrbanTargetClasses.Average(c => evalM.F1.GetValueOrDefault(c));
-    Log($"macroF1 hybrid={macroH:P1} model={macroM:P1}");
+    Log($"macroF1 hybrid={macroH:P1} eigen={macroE:P1} model={macroM:P1}");
     // Floors after 0.8.x hillclimb (baseline main ~61% hybrid / ~98.7% RF) — no regression
     if (macroH < 0.70)
         throw new Exception($"Hybrid urban macroF1 regression: {macroH:F3} < 0.70");
+    if (macroE < 0.70)
+        throw new Exception($"Eigen urban macroF1 regression: {macroE:F3} < 0.70");
     if (macroM < 0.95)
         throw new Exception($"RF urban macroF1 regression: {macroM:F3} < 0.95");
 
