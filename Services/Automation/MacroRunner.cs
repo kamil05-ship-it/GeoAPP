@@ -415,6 +415,9 @@ public sealed class MacroRunner
             return Fail(MacroActionIds.DetectImproveSmoke, "Mass detect empty on synth building.");
         if (pipes.Items.Count == 0 || pipes.Items.All(r => r.Method == "demo"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Pipe detect empty on synth cylinder.");
+        if (!pipes.Items.Any(p => p.Method.Contains("cylinder", StringComparison.OrdinalIgnoreCase)
+                                  && p.Attributes.GetValueOrDefault("orientation") is "horizontal" or "vertical"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Pipe detect missing orientation attribute.");
 
         return Ok(MacroActionIds.DetectImproveSmoke,
             $"{tracks.Summary} · walls={walls.Items.Count} openings={openings.Items.Count} " +
