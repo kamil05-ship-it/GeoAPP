@@ -307,12 +307,14 @@ public static class ElementAutoDetector
         if (cloud is null || cloud.Count < 50) return DemoPlanes(label, cat, vertical: false);
 
         // Prefer Building-class cells; fall back to all points (roof-v3).
+        // Elevate high-Z patches first so dense low Mass volumes don't starve pitch planes.
         var cells = GridCluster(cloud, cell: 3.0, minPts: 28, classFilter: AsprsClassification.Building);
         if (cells.Count == 0)
             cells = GridCluster(cloud, cell: 3.0, minPts: 32, classFilter: null);
+        cells = cells.OrderByDescending(c => c.Max(p => p.Z)).ThenByDescending(c => c.Count).ToList();
 
         int n = 0;
-        foreach (var c in cells.Take(20))
+        foreach (var c in cells.Take(36))
         {
             var fit = FitPlanePca(c);
             // roof: normal tilt from horizontal 10°–60°
@@ -410,6 +412,9 @@ public static class ElementAutoDetector
             });
             if (n >= 12) break;
         }
+
+        if (list.Count >= 2)
+            list = MergeClose(list, distMeters: 1.5);
 
         return list.Count > 0 ? list : DemoPipes(label, cat);
     }
@@ -1793,12 +1798,31 @@ public static class ElementAutoDetector
 
     private static List<List<P3>> GridCluster(PointCloudBuffer cloud, double cell, int minPts, byte? classFilter)
     {
-        var map = new Dictionary<(int, int), List<P3>>();
-        int step = Math.Max(1, cloud.Count / 8000);
-        for (int i = 0; i < cloud.Count; i += step)
+        // Class-filtered paths oversample matching points so dense "other" classes
+        // (Mass/Building blobs) don't starve minority patches via a global step.
+        if (classFilter is byte cf && cloud.HasClassification)
         {
-            if (classFilter is byte cf && cloud.HasClassification && cloud.Classification[i] != cf)
-                continue;
+            var pts = new List<P3>(Math.Min(12000, cloud.Count));
+            int step = 1;
+            int matched = 0;
+            // First pass count
+            for (int i = 0; i < cloud.Count; i++)
+                if (cloud.Classification[i] == cf) matched++;
+            if (matched > 12000) step = Math.Max(1, matched / 12000);
+            int seen = 0;
+            for (int i = 0; i < cloud.Count; i++)
+            {
+                if (cloud.Classification[i] != cf) continue;
+                if ((seen++ % step) != 0) continue;
+                pts.Add(new P3(cloud.X[i], cloud.Y[i], cloud.Z[i]));
+            }
+            return SpatialCells(pts, cell).Where(v => v.Count >= minPts).OrderByDescending(v => v.Count).ToList();
+        }
+
+        var map = new Dictionary<(int, int), List<P3>>();
+        int allStep = Math.Max(1, cloud.Count / 8000);
+        for (int i = 0; i < cloud.Count; i += allStep)
+        {
             var key = ((int)Math.Floor(cloud.X[i] / cell), (int)Math.Floor(cloud.Y[i] / cell));
             if (!map.TryGetValue(key, out var list))
                 map[key] = list = new List<P3>();
