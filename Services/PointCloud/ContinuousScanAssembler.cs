@@ -43,6 +43,8 @@ public static class ContinuousScanAssembler
         public bool TrimmedIcp { get; set; } = true;
         /// <summary>Hillclimb B3: Huber wagowanie residuali w LS ICP.</summary>
         public bool HuberIcp { get; set; } = true;
+        /// <summary>Odrzut korespondencji o niskiej zgodności normalnych (dot).</summary>
+        public bool NormalConsistencyIcp { get; set; } = true;
         /// <summary>Gdy ICP RMSE &gt; gate — użyj tylko seed IMU (bez refine).</summary>
         public bool FallBackImuOnBadIcp { get; set; } = true;
         /// <summary>
@@ -349,7 +351,8 @@ public static class ContinuousScanAssembler
                     profile.MaxIterations, profile.VoxelSize, profile.PointToPlane, profile.MaxSamples,
                     multiScale: options.MultiScaleIcp,
                     trimmed: options.TrimmedIcp,
-                    huber: options.HuberIcp);
+                    huber: options.HuberIcp,
+                    normalConsistency: options.NormalConsistencyIcp);
 
                 bool reject = false;
                 if (options.FallBackImuOnBadIcp)

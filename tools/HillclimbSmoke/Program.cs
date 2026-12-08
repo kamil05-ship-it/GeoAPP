@@ -46,7 +46,7 @@ if (!a2Win) fails++;
 R("\n=== B) Automatic scan registration along trajectory ===");
 ContinuousScanAssembler.AssembleOptions TrajOpts(
     bool ms, bool denser, bool trim = false, bool huber = false, bool imuFb = false,
-    bool cv = false, bool polish = false) => new()
+    bool cv = false, bool polish = false, bool nrm = false) => new()
 {
     Lio = LioMethodId.GeoAppHybrid,
     Slam = SlamMethodId.None,
@@ -60,7 +60,8 @@ ContinuousScanAssembler.AssembleOptions TrajOpts(
     FallBackImuOnBadIcp = imuFb,
     ConstantVelocitySeed = cv,
     ConstantVelocityBlend = 0.35,
-    NeighborPosePolish = polish
+    NeighborPosePolish = polish,
+    NormalConsistencyIcp = nrm
 };
 
 var b0 = HillclimbBenchmarks.RunTrajectoryRegistration("B0 baseline (ms=0 denser=0)", TrajOpts(false, false));
@@ -90,6 +91,14 @@ bool b3Win = b3.PoseRmseMeters < b2Hard.PoseRmseMeters - 1e-4
              || b3.MeanIcpRmse < b2Hard.MeanIcpRmse - 1e-4;
 R($"B3 delta poseRMSE={(b3.PoseRmseMeters - b2Hard.PoseRmseMeters):+0.0000} m |ΔL| {(b3.LengthErrorMeters - b2Hard.LengthErrorMeters):+0.000} ICP̄ {(b3.MeanIcpRmse - b2Hard.MeanIcpRmse):+0.0000} => {(b3Win ? "KEEP" : "NO-GAIN")}");
 if (!b3Win) fails++;
+
+var b3n = HillclimbBenchmarks.RunTrajectoryRegistration(
+    "B3n +normalConsistency (on B3, hard)", TrajOpts(true, true, trim: true, huber: true, imuFb: true, nrm: true), hardMode: true);
+R(b3n.Summary);
+bool b3nWin = b3n.PoseRmseMeters < b3.PoseRmseMeters - 1e-4
+              || b3n.LengthErrorMeters < b3.LengthErrorMeters - 1e-4;
+R($"B3n delta poseRMSE={(b3n.PoseRmseMeters - b3.PoseRmseMeters):+0.0000} m |ΔL| {(b3n.LengthErrorMeters - b3.LengthErrorMeters):+0.000} => {(b3nWin ? "KEEP" : "NO-GAIN")}");
+if (!b3nWin) fails++;
 
 // B4 optional probe (const-vel) — informational; not required for smoke OK.
 var b4 = HillclimbBenchmarks.RunTrajectoryRegistration(
@@ -164,6 +173,11 @@ bool e1Win = e1.PoseErrorMeters < e0.PoseErrorMeters - 1e-4
              || e1.YawErrorDeg < e0.YawErrorDeg - 1e-3;
 R($"E1 delta poseErr={(e1.PoseErrorMeters - e0.PoseErrorMeters):+0.0000} m yaw {(e1.YawErrorDeg - e0.YawErrorDeg):+0.000}° => {(e1Win ? "KEEP" : "NO-GAIN")}");
 if (!e1Win) fails++;
+var e2 = HillclimbBenchmarks.RunTlsPairwiseIcp("E2 +normalConsistency (on E1, probe)", robust: true, normalConsistency: true);
+R(e2.Summary);
+bool e2Win = e2.PoseErrorMeters < e1.PoseErrorMeters - 1e-4
+             || e2.YawErrorDeg < e1.YawErrorDeg - 1e-3;
+R($"E2 delta poseErr={(e2.PoseErrorMeters - e1.PoseErrorMeters):+0.0000} m yaw {(e2.YawErrorDeg - e1.YawErrorDeg):+0.000}° => {(e2Win ? "KEEP" : "SKIP (helps MLS traj more than TLS pair)")}");
 
 // ───────── G) ALS strip ICP — plain vs robust ─────────
 R("\n=== G) ALS strip matching (ΔZ + clutter) ===");
@@ -220,7 +234,7 @@ R(string.Create(CultureInfo.InvariantCulture,
 R(string.Create(CultureInfo.InvariantCulture,
     $"B0 poseRMSE={b0.PoseRmseMeters:F4} → B1={b1.PoseRmseMeters:F4} → B2={b2.PoseRmseMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
-    $"B2h(hard)={b2Hard.PoseRmseMeters:F4} → B3={b3.PoseRmseMeters:F4} → B5={b5.PoseRmseMeters:F4} (B4opt={b4.PoseRmseMeters:F4})"));
+    $"B2h(hard)={b2Hard.PoseRmseMeters:F4} → B3={b3.PoseRmseMeters:F4} → B3n={b3n.PoseRmseMeters:F4} → B5={b5.PoseRmseMeters:F4} (B4opt={b4.PoseRmseMeters:F4})"));
 R(string.Create(CultureInfo.InvariantCulture,
     $"C0 checkRMSE={c0.CheckRmseMeters:F4} → C1={c1.CheckRmseMeters:F4} → C2={c2.CheckRmseMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
@@ -228,7 +242,7 @@ R(string.Create(CultureInfo.InvariantCulture,
 R(string.Create(CultureInfo.InvariantCulture,
     $"D0 GPS RMSE={d0.RmseMeters:F4} → D1={d1.RmseMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
-    $"E0 TLS poseErr={e0.PoseErrorMeters:F4} → E1={e1.PoseErrorMeters:F4}"));
+    $"E0 TLS poseErr={e0.PoseErrorMeters:F4} → E1={e1.PoseErrorMeters:F4} → E2={e2.PoseErrorMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
     $"F0 returnErr={f0.ReturnErrorMeters:F4} → F1={f1.ReturnErrorMeters:F4} → F2={f2.ReturnErrorMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
@@ -255,7 +269,8 @@ if (fails > 0)
              || f1.PoseRmseMeters < f0.PoseRmseMeters - 1e-3
              || f2.ReturnErrorMeters < f0.ReturnErrorMeters - 1e-3
              || f2.PoseRmseMeters < f0.PoseRmseMeters - 1e-3)
-        || g1.PoseErrorMeters >= g0.PoseErrorMeters)
+        || g1.PoseErrorMeters >= g0.PoseErrorMeters
+        || b3n.PoseRmseMeters > b3.PoseRmseMeters + 0.15)
     {
         Log("HILLCLIMB_SMOKE_FAIL: required gains missing");
         return 1;

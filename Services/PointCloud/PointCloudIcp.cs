@@ -78,7 +78,8 @@ public static class PointCloudIcp
         int maxSamples = 4000,
         bool multiScale = false,
         bool trimmed = false,
-        bool huber = false)
+        bool huber = false,
+        bool normalConsistency = false)
     {
         // Hillclimb B1: coarse→fine. B3 (trimmed/huber): coarse→mid→fine for cluttered scenes.
         if (multiScale && voxelSize > 0.05)
@@ -92,7 +93,8 @@ public static class PointCloudIcp
                     maxSamples: Math.Max(600, maxSamples / 3),
                     seed: RigidTransform.Identity,
                     trimmed: trimmed,
-                    huber: huber);
+                    huber: huber,
+                    normalConsistency: normalConsistency);
                 var mid = AlignCore(source, target,
                     maxIterations: Math.Max(6, maxIterations / 2),
                     voxelSize: voxelSize * 1.7,
@@ -100,7 +102,8 @@ public static class PointCloudIcp
                     maxSamples: Math.Max(1000, (maxSamples * 2) / 3),
                     seed: coarse3,
                     trimmed: trimmed,
-                    huber: huber);
+                    huber: huber,
+                    normalConsistency: normalConsistency);
                 return AlignCore(source, target,
                     maxIterations: maxIterations,
                     voxelSize: voxelSize,
@@ -108,7 +111,8 @@ public static class PointCloudIcp
                     maxSamples: maxSamples,
                     seed: mid,
                     trimmed: trimmed,
-                    huber: huber);
+                    huber: huber,
+                    normalConsistency: normalConsistency);
             }
 
             var coarse = AlignCore(source, target,
@@ -118,7 +122,8 @@ public static class PointCloudIcp
                 maxSamples: Math.Max(800, maxSamples / 2),
                 seed: RigidTransform.Identity,
                 trimmed: false,
-                huber: false);
+                huber: false,
+                normalConsistency: false);
             return AlignCore(source, target,
                 maxIterations: maxIterations,
                 voxelSize: voxelSize,
@@ -126,11 +131,12 @@ public static class PointCloudIcp
                 maxSamples: maxSamples,
                 seed: coarse,
                 trimmed: false,
-                huber: false);
+                huber: false,
+                normalConsistency: false);
         }
 
         return AlignCore(source, target, maxIterations, voxelSize, pointToPlane, maxSamples,
-            RigidTransform.Identity, trimmed, huber);
+            RigidTransform.Identity, trimmed, huber, normalConsistency);
     }
 
     private static RigidTransform AlignCore(
@@ -142,7 +148,8 @@ public static class PointCloudIcp
         int maxSamples,
         RigidTransform seed,
         bool trimmed = false,
-        bool huber = false)
+        bool huber = false,
+        bool normalConsistency = false)
     {
         var src = VoxelDownsample(source, voxelSize, maxSamples);
         var dst = VoxelDownsample(target, voxelSize, maxSamples * 2);
@@ -163,6 +170,19 @@ public static class PointCloudIcp
             normals[j] = (nx, ny, nz);
         });
 
+        // Optional source normals for normal-consistency rejection (reject edge/clutter mismatches).
+        (double nx, double ny, double nz)[]? srcNormals = null;
+        if (normalConsistency)
+        {
+            var srcGrid = BuildGrid(src, cell);
+            srcNormals = new (double nx, double ny, double nz)[src.Count];
+            Parallel.For(0, src.Count, i =>
+            {
+                EstimateNormal(srcGrid, src, cell, i, out double nx, out double ny, out double nz);
+                srcNormals[i] = (nx, ny, nz);
+            });
+        }
+
         // Slot array zamiast ConcurrentBag — mniej alokacji / kontencji przy Parallel.For.
         var sxA = new double[src.Count];
         var syA = new double[src.Count];
@@ -180,12 +200,17 @@ public static class PointCloudIcp
         double maxDist2 = voxelSize * voxelSize * 25;
         // Trimmed ICP: keep best fraction of correspondences (reject far outliers).
         const double trimKeep = 0.80;
+        const double minNormalDot = 0.2; // ~78° — reject opposite/orthogonal mismatches
         for (int iter = 0; iter < maxIterations; iter++)
         {
             iters = iter + 1;
             Array.Clear(hit, 0, hit.Length);
             Array.Clear(keep, 0, keep.Length);
             double curTx = tx, curTy = ty, curTz = tz, curYaw = yaw, curPitch = pitch, curRoll = roll;
+            // Rotate source normals by current yaw/pitch/roll (small-angle approx via full Euler on basis).
+            double cy = Math.Cos(curYaw), sy = Math.Sin(curYaw);
+            double cp = Math.Cos(curPitch), sp = Math.Sin(curPitch);
+            double cr = Math.Cos(curRoll), sr = Math.Sin(curRoll);
 
             Parallel.For(0, src.Count, i =>
             {
@@ -197,11 +222,29 @@ public static class PointCloudIcp
                     return;
                 if (dist2 > maxDist2) return;
 
+                var n = normals[j];
+                if (normalConsistency && srcNormals is not null)
+                {
+                    var sn = srcNormals[i];
+                    // R * n_src (ZYX yaw-pitch-roll) — same convention as TrajectoryPose
+                    double nx0 = sn.nx, ny0 = sn.ny, nz0 = sn.nz;
+                    double nx1 = cy * nx0 - sy * ny0;
+                    double ny1 = sy * nx0 + cy * ny0;
+                    double nz1 = nz0;
+                    double nx2 = cp * nx1 + sp * nz1;
+                    double ny2 = ny1;
+                    double nz2 = -sp * nx1 + cp * nz1;
+                    double snx = nx2;
+                    double sny = cr * ny2 - sr * nz2;
+                    double snz = sr * ny2 + cr * nz2;
+                    double dot = Math.Abs(snx * n.nx + sny * n.ny + snz * n.nz);
+                    if (dot < minNormalDot) return;
+                }
+
                 sxA[i] = sx; syA[i] = sy; szA[i] = sz;
                 dxA[i] = dst.OriginX + dst.X[j];
                 dyA[i] = dst.OriginY + dst.Y[j];
                 dzA[i] = dst.OriginZ + dst.Z[j];
-                var n = normals[j];
                 nxA[i] = n.nx; nyA[i] = n.ny; nzA[i] = n.nz;
                 d2A[i] = dist2;
                 hit[i] = 1;
