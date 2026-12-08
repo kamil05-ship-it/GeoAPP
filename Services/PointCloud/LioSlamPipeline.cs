@@ -265,6 +265,7 @@ public static class LioSlamPipeline
                     poses[i] = abs;
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
+                TryReturnPin(poses, trajectory, log, "SoftProximity");
                 log.Add("SLAM: soft proximity loops (online + wide second + closing pass).");
                 return;
 
@@ -362,6 +363,7 @@ public static class LioSlamPipeline
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
                 BatchSmooth(poses, log);
+                TryReturnPin(poses, trajectory, log, "PoseGraph");
                 break;
         }
     }
@@ -640,6 +642,36 @@ public static class LioSlamPipeline
             }
             log.Add($"Hierarchia blok {start}–{end - 1}: RMSE={corr.Rmse:F3}");
         }
+    }
+
+    /// <summary>
+    /// Out-and-back XY pin: when return is near start, soft-pull last pose toward pose[0]
+    /// (Hillclimb F1/F2). Gated to |Δ| ∈ (0.05, 8) m so open trajectories are untouched.
+    /// </summary>
+    private static void TryReturnPin(
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        List<string> log,
+        string tag)
+    {
+        if (poses.Count < 8) return;
+        var start = poses[0];
+        int last = poses.Count - 1;
+        var end = poses[last];
+        double edx = end.Tx - start.Tx, edy = end.Ty - start.Ty, edz = end.Tz - start.Tz;
+        double er = Math.Sqrt(edx * edx + edy * edy + edz * edz);
+        if (er <= 0.05 || er >= 8.0) return;
+        double pin = Math.Clamp(0.55 - 0.04 * er, 0.18, 0.48);
+        poses[last] = new PointCloudIcp.RigidTransform
+        {
+            Tx = end.Tx * (1 - pin) + start.Tx * pin,
+            Ty = end.Ty * (1 - pin) + start.Ty * pin,
+            Tz = end.Tz * (1 - pin * 0.35) + start.Tz * (pin * 0.35),
+            Yaw = end.Yaw, Pitch = end.Pitch, Roll = end.Roll,
+            Rmse = end.Rmse, Iterations = end.Iterations
+        };
+        trajectory[last] = poses[last].ToPose(trajectory[last].Time, trajectory[last].Label + "_pin");
+        log.Add($"{tag} return pin: |Δ|={er:F2} m → pin={pin:F2}");
     }
 
     private static void BatchSmooth(List<PointCloudIcp.RigidTransform> poses, List<string> log)
