@@ -225,10 +225,18 @@ public sealed class MacroRunner
         if (!detect.Success)
             return Fail(MacroActionIds.ChessboardCalibDemo, detect.Summary);
 
-        var solve = DroneChessboardCalibration.SolveIntrinsics([detect], 640, 480, sensorWidthMm: 13.2);
+        // second view: mild rotation improves Zhang-lite conditioning
+        using var boardRot = DroneChessboardCalibration.CreateSyntheticBoard(640, 480, 9, 6, 40, noise: 4, rotationDeg: 5);
+        var detectRot = DroneChessboardCalibration.DetectFromBitmap(boardRot, 9, 6, 0.05);
+        var views = new List<DroneChessboardDetectionResult> { detect };
+        if (detectRot.Success)
+            views.Add(detectRot);
+
+        var solve = DroneChessboardCalibration.SolveIntrinsics(views, 640, 480, sensorWidthMm: 13.2);
         if (!solve.Success)
             return Fail(MacroActionIds.ChessboardCalibDemo, solve.Summary);
-        return Ok(MacroActionIds.ChessboardCalibDemo, $"{detect.Summary} · {solve.Summary}");
+        string rotNote = detectRot.Success ? $" · rot5° {detectRot.DetectionScore:F2}" : "";
+        return Ok(MacroActionIds.ChessboardCalibDemo, $"{detect.Summary}{rotNote} · views={views.Count} · {solve.Summary}");
     }
 
     private async Task<StepLog> RunPostFlightDemoAsync(CancellationToken ct)
