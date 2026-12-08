@@ -317,6 +317,9 @@ var align = await PhotogrammetryAligner.AlignAsync(photos);
 Log($"Align: success={align.Success} method={align.Method} sparse={align.SparsePointCount} pairs={align.MatchedPairCount}");
 if (!align.Success || align.AlignedPhotoCount < 2)
     throw new Exception("Hybrid align failed.");
+if (align.ReportText.IndexOf("Refine:", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("Hybrid report missing GNSS-prior Refine note.");
+Log("Hybrid refine note present in report");
 
 // 4b) Trajectory clean markers + thumbnail PNG
 var trajMarkers = DroneTrajectoryCleanBuilder.Build(photos, align.Cameras);
