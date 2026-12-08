@@ -1048,27 +1048,41 @@ public static class ElementAutoDetector
             // stage platforms usually have ≥2 supports; still accept large flat decks
             if (supportLegs < 2 && area < 6) continue;
 
+            var hull = ConvexHull(c.Select(p => new MapVertex(p.X, p.Y)).ToList());
+            double hullArea = PolygonArea(hull);
+            if (hullArea < 1.2) continue;
+
             n++;
             list.Add(new ObjectLibDetection
             {
                 Category = ObjectLibCategory.SteelPlatform,
                 Label = $"Platform #{n} +{elev:F1}m legs={supportLegs}",
-                Contour = [new(minX, minY), new(maxX, minY), new(maxX, maxY), new(minX, maxY)],
+                Contour = hull.Count >= 3 ? hull : [new(minX, minY), new(maxX, minY), new(maxX, maxY), new(minX, maxY)],
                 ZMin = zGround,
                 ZMax = zDeck + 0.08,
-                Confidence = Math.Clamp(0.4 + Math.Min(0.25, supportLegs * 0.06) + Math.Min(0.2, area / 40.0), 0.4, 0.94),
-                Method = "elevated-deck + leg supports",
+                Confidence = Math.Clamp(
+                    0.42
+                    + Math.Min(0.25, supportLegs * 0.06)
+                    + Math.Min(0.18, hullArea / 40.0)
+                    + (1.0 - Math.Min(1.0, fit.ResidualRms / 0.25)) * 0.1,
+                    0.4, 0.94),
+                Method = $"platform-v3 elev={elev:F1} legs={supportLegs} rms={fit.ResidualRms:F3}",
                 Attributes =
                 {
                     ["elevationM"] = elev.ToString("F2"),
                     ["legs"] = supportLegs.ToString(),
-                    ["areaM2"] = area.ToString("F1"),
+                    ["areaM2"] = hullArea.ToString("F1"),
                     ["deckZ"] = zDeck.ToString("F2"),
+                    ["tiltDeg"] = tilt.ToString("F1"),
+                    ["residualRms"] = fit.ResidualRms.ToString("F3"),
                     ["kind"] = "stage-platform"
                 }
             });
             if (n >= 12) break;
         }
+
+        if (list.Count >= 2)
+            list = MergeClose(list, distMeters: 2.0);
 
         return list.Count > 0 ? list : DemoSteelPlatforms();
     }

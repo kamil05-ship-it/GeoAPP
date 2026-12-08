@@ -42,10 +42,18 @@ public static class MacroCatalog
             MacroDefinition.From(
                 "Modelowanie: BIM batch detect",
                 MacroModule.Modelowanie,
-                "Batch detekcji: Wall, Floor, Roof, Pipe, Column, Opening, Mass, Track.",
+                "Batch detekcji: Wall, Floor, Roof, Pipe, Column, Opening, Mass, Track, Space, Ramp.",
                 (MacroActionIds.ObjectLibDetectBatch, Dict(
                     "categories",
-                    "Wall,Floor,Roof,Pipe,Column,Opening,Mass,Track"))),
+                    "Wall,Floor,Roof,Pipe,Column,Opening,Mass,Track,Space,Ramp"))),
+
+            MacroDefinition.From(
+                "Modelowanie: MEP lite (rury+stal+słupy)",
+                MacroModule.Modelowanie,
+                "Pipe cylinder-v3 + Steel-v3 + Column-v3.",
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Pipe))),
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Steel))),
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Column)))),
 
             MacroDefinition.From(
                 "Modelowanie: Rury + otwory",
