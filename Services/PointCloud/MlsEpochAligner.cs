@@ -137,19 +137,30 @@ public static class MlsEpochAligner
         }
 
         PointCloudBuffer aligned;
-        // jeśli ICP pogarsza względem grubego (RMSE > 0.18 lub duży skok T) — zostaw coarse
+        // Reject fine ICP if RMSE/jump look like divergence, or if the candidate
+        // does not improve centroid alignment vs the coarse pre-align (keeps canopy/clutter from pulling).
         double jump = Math.Abs(fine.Tx) + Math.Abs(fine.Ty) + Math.Abs(fine.Tz);
-        if (fine.Rmse > 0.18 || jump > 1.8)
+        double rmseGate = robustIcp ? 0.28 : 0.18;
+        double jumpGate = robustIcp ? 2.0 : 1.8;
+        var candidate = PointCloudProcessingPipeline.TransformCopyPublic(preAligned, fine);
+        candidate.RecalculateBounds();
+        preAligned.RecalculateBounds();
+        reference.RecalculateBounds();
+        double centPre = CentroidDelta(preAligned, reference);
+        double centFine = CentroidDelta(candidate, reference);
+        bool centroidImproved = centFine + 0.005 < centPre;
+        bool gateOk = fine.Rmse <= rmseGate && jump <= jumpGate;
+        if (!(gateOk && centroidImproved))
         {
-            log.Add($"ICP odrzucony (RMSE={fine.Rmse:F4}, |T|={jump:F3}) — zostawiam coarse.");
+            log.Add($"ICP odrzucony (RMSE={fine.Rmse:F4}, |T|={jump:F3}, Δcent={centFine:F3}/{centPre:F3}) — zostawiam coarse.");
             fine = PointCloudIcp.RigidTransform.Identity;
             aligned = preAligned;
             aligned.Name = moving.Name + "_epoch_aligned";
         }
         else
         {
-            log.Add($"ICP: RMSE={fine.Rmse:F4} m, iter={fine.Iterations}");
-            aligned = PointCloudProcessingPipeline.TransformCopyPublic(preAligned, fine);
+            log.Add($"ICP: RMSE={fine.Rmse:F4} m, iter={fine.Iterations}, Δcent {centPre:F3}→{centFine:F3} m");
+            aligned = candidate;
             aligned.Name = moving.Name + "_epoch_aligned";
         }
         aligned.ScannerKind = ScannerKind.Mls;
@@ -236,6 +247,16 @@ public static class MlsEpochAligner
         b.Name = "mls_epoch_B";
         b.ScannerKind = ScannerKind.Mls;
         return (a, b);
+    }
+
+    private static double CentroidDelta(PointCloudBuffer a, PointCloudBuffer b)
+    {
+        var sa = SampleWorld(a, 2000);
+        var sb = SampleWorld(b, 2000);
+        var (ax, ay, az) = Centroid(sa);
+        var (bx, by, bz) = Centroid(sb);
+        double dx = ax - bx, dy = ay - by, dz = az - bz;
+        return Math.Sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     private static List<(double X, double Y, double Z)> SampleWorld(PointCloudBuffer cloud, int max)

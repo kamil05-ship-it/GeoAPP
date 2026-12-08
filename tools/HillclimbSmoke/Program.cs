@@ -228,6 +228,14 @@ R(h1s.Summary);
 bool h1sWin = h1s.CentroidErrorMeters < h1.CentroidErrorMeters - 1e-4;
 R($"H1s delta poseErr={(h1s.CentroidErrorMeters - h1.CentroidErrorMeters):+0.0000} m => {(h1sWin ? "KEEP" : "SKIP (opt-in off by default)")}");
 
+R("\n=== H2) MLS epoch full Align (centroid-aware gate, probe) ===");
+var h2p = HillclimbBenchmarks.RunMlsEpochFullAlign("H2p plain fine", robustFine: false);
+R(h2p.Summary);
+var h2r = HillclimbBenchmarks.RunMlsEpochFullAlign("H2r robust fine", robustFine: true);
+R(h2r.Summary);
+bool h2Win = h2r.CentroidErrorMeters < h2p.CentroidErrorMeters - 1e-4;
+R($"H2 delta centroidErr={(h2r.CentroidErrorMeters - h2p.CentroidErrorMeters):+0.0000} m accepted {h2p.IcpAccepted}->{h2r.IcpAccepted} => {(h2Win ? "KEEP" : "SKIP (gate prefers coarse when fine does not improve centroid)")}");
+
 // ───────── D) GPS trajectory Similarity — robust vs plain ─────────
 R("\n=== D) GPS→trajectory Similarity (noisy GPS spikes) ===");
 var (gpsLocal, gpsTrack, gpsOpts, _) = GpsTrajectoryAligner.CreateSyntheticDemo(48, 6.0);
@@ -286,7 +294,7 @@ R(string.Create(CultureInfo.InvariantCulture,
 R(string.Create(CultureInfo.InvariantCulture,
     $"G0 ALS poseErr={g0.PoseErrorMeters:F4} → G1={g1.PoseErrorMeters:F4} → G2={g2.PoseErrorMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
-    $"H0 epoch poseErr={h0.CentroidErrorMeters:F4} → H1={h1.CentroidErrorMeters:F4}"));
+    $"H0 epoch poseErr={h0.CentroidErrorMeters:F4} → H1={h1.CentroidErrorMeters:F4} | H2p={h2p.CentroidErrorMeters:F4} → H2r={h2r.CentroidErrorMeters:F4}"));
 
 string outDir = Path.Combine(Path.GetTempPath(), "geoapp_hillclimb");
 Directory.CreateDirectory(outDir);

@@ -710,6 +710,61 @@ public static class HillclimbBenchmarks
         };
     }
 
+    /// <summary>
+    /// Full MlsEpochAligner.Align end-to-end: known rigid offset + clutter.
+    /// Compares coarse-prone plain fine vs robust fine with production accept gate.
+    /// </summary>
+    public static EpochAlignRoundResult RunMlsEpochFullAlign(string label, bool robustFine, int seed = 47)
+    {
+        var rng = new Random(seed);
+        double yawGt = 12.0 * Math.PI / 180.0;
+        double txGt = 1.8, tyGt = -1.1, tzGt = 0.35;
+        var truth = PointCloudIcp.RigidTransform.FromYawPitchRoll(yawGt, 0, 0, txGt, tyGt, tzGt);
+
+        var reference = new PointCloudBuffer { Name = "epoch_full_ref", ScannerKind = ScannerKind.Mls };
+        var moving = new PointCloudBuffer { Name = "epoch_full_mov", ScannerKind = ScannerKind.Mls };
+        for (int i = 0; i < 14_000; i++)
+        {
+            // Mildly elongated corridor — coarse PCA ok-ish but not perfect under clutter.
+            double x = rng.NextDouble() * 35;
+            double y = (rng.NextDouble() - 0.5) * 10;
+            double z = rng.NextDouble() < 0.5 ? rng.NextDouble() * 0.1 : 0.4 + rng.NextDouble() * 5;
+            if (rng.NextDouble() < 0.10)
+            {
+                x += (rng.NextDouble() - 0.5) * 5;
+                y += (rng.NextDouble() - 0.5) * 4;
+            }
+            reference.AddWorldPoint(x, y, z, 80 + (float)rng.NextDouble() * 80);
+            truth.Apply(x, y, z, out double mx, out double my, out double mz);
+            if (rng.NextDouble() < 0.09)
+            {
+                mx += (rng.NextDouble() - 0.5) * 2.8;
+                my += (rng.NextDouble() - 0.5) * 2.8;
+                mz += rng.NextDouble() * 1.4;
+            }
+            moving.AddWorldPoint(mx, my, mz, 70 + (float)rng.NextDouble() * 90);
+        }
+        reference.Trim(); reference.RecalculateBounds();
+        moving.Trim(); moving.RecalculateBounds();
+
+        var result = MlsEpochAligner.Align(reference, moving, robustIcp: robustFine, symmetricPolish: false);
+        var aS = SampleEpoch(result.AlignedMovingCloud, 3500);
+        var rS = SampleEpoch(reference, 3500);
+        var (acx, acy, acz) = Centroid3(aS);
+        var (rcx, rcy, rcz) = Centroid3(rS);
+        double dx = acx - rcx, dy = acy - rcy, dz = acz - rcz;
+        double err = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        bool rejected = result.LogLines.Any(l => l.Contains("odrzucony", StringComparison.Ordinal));
+        return new EpochAlignRoundResult
+        {
+            Label = label,
+            CentroidErrorMeters = err,
+            IcpRmse = result.FineIcp.Rmse,
+            IcpAccepted = !rejected,
+            Summary = $"{label}: centroidErr={err:F4} m, ICP={result.FineIcp.Rmse:F4} m, accepted={(!rejected ? 1 : 0)}"
+        };
+    }
+
     private static List<(double x, double y, double z)> SampleEpoch(PointCloudBuffer cloud, int n)
     {
         var list = new List<(double, double, double)>(n);
