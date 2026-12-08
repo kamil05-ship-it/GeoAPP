@@ -12,6 +12,7 @@ Nowości w wersji 0.8.5:
 • Makra: 21 built-ins (BIM/MEP/Mass/Szyny/Dach/Floor+Ceiling/Pojazdy/…); MacroSmoke
 • Space-v3.1: P90 clearHeight + kind (room/tall/hall); steel beam + platform synth asserts
 • Ramp-v3.1 access band; curb-v3.2 Road↔Sidewalk score (nie głodzony przez floor)
+• Mass-v3.1 storeys/size attrs; MacroSmoke Teren+Mass; column radius assert
 • Wersja 0.8.5 (serial: 0.8.3=scan #163, 0.8.4=drone photo)
 
 Nowości w wersji 0.8.4:

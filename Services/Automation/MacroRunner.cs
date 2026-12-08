@@ -458,6 +458,25 @@ public sealed class MacroRunner
             return Fail(MacroActionIds.DetectImproveSmoke, "Terrain detect empty on synth ground.");
         if (mass.Items.Count == 0 || mass.Items.All(r => r.Method == "demo"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Mass detect empty on synth building.");
+        if (!mass.Items.Any(m =>
+                m.Attributes.TryGetValue("heightM", out var hm)
+                && double.TryParse(hm, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var h)
+                && h is >= 5.0 and <= 12.0
+                && m.Attributes.TryGetValue("storeys", out var st)
+                && int.TryParse(st, out var floorsEst) && floorsEst >= 2))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Mass heightM/storeys missing on synth building (~8m).");
+        if (!columns.Items.Any(c =>
+                c.Method != "demo"
+                && c.Attributes.TryGetValue("radiusM", out var rm)
+                && double.TryParse(rm, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var rad)
+                && rad is >= 0.10 and <= 0.45
+                && c.Attributes.TryGetValue("heightM", out var ch)
+                && double.TryParse(ch, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var colH)
+                && colH >= 2.5))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Column radius/height missing on synth column.");
         if (pipes.Items.Count == 0 || pipes.Items.All(r => r.Method == "demo"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Pipe detect empty on synth cylinder.");
         if (!pipes.Items.Any(p => p.Method.Contains("cylinder", StringComparison.OrdinalIgnoreCase)

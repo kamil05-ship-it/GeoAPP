@@ -652,12 +652,12 @@ public static class ElementAutoDetector
                     0.35 + (usedBuilding ? 0.06 : 0)
                     + Math.Min(0.35, dz / 6.0) + Math.Min(0.2, 1.0 - radialRms / Math.Max(0.05, rMed)),
                     0.35, 0.94),
-                Method = $"column-v3.1 r={r:F3} rms={radialRms:F3}",
+                Method = $"column-v3.1 r={r.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)} rms={radialRms.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)}",
                 Attributes =
                 {
-                    ["radiusM"] = r.ToString("F3"),
-                    ["heightM"] = dz.ToString("F2"),
-                    ["radialRms"] = radialRms.ToString("F3"),
+                    ["radiusM"] = r.ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
+                    ["heightM"] = dz.ToString("F2", System.Globalization.CultureInfo.InvariantCulture),
+                    ["radialRms"] = radialRms.ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
                     ["classPref"] = usedBuilding ? "Building" : "all"
                 }
             });
@@ -1500,26 +1500,39 @@ public static class ElementAutoDetector
             double major = Math.Max(w, l), minor = Math.Min(w, l);
             if (minor < 2.0 && major / Math.Max(0.1, minor) > 8) continue;
 
+            // Rough storey count assuming ~3.0 m floor-to-floor (BIM mass metadata).
+            int storeys = Math.Max(1, (int)Math.Round(zSpan / 3.0));
+            string sizeBand = area switch
+            {
+                < 40 => "small",
+                < 250 => "medium",
+                < 1500 => "large",
+                _ => "campus"
+            };
+
             n++;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
             list.Add(new ObjectLibDetection
             {
                 Category = ObjectLibCategory.Mass,
-                Label = $"Building #{n}",
+                Label = $"Building #{n} ~{storeys}F",
                 Contour = hull,
                 ZMin = zMin,
                 ZMax = zMax,
                 Confidence = Math.Clamp(
-                    0.4
+                    0.42
                     + (usedBuilding ? 0.15 : 0)
                     + Math.Min(0.25, zSpan / 12.0)
                     + Math.Min(0.12, area / 400.0),
-                    0.4, 0.93),
-                Method = $"mass-v3 H={zSpan:F1} A={area:F0}",
+                    0.4, 0.94),
+                Method = $"mass-v3.1 H={zSpan.ToString("F1", inv)} A={area.ToString("F0", inv)} {sizeBand}",
                 Attributes =
                 {
-                    ["heightM"] = zSpan.ToString("F2"),
-                    ["areaM2"] = area.ToString("F1"),
-                    ["pointCount"] = c.Count.ToString(),
+                    ["heightM"] = zSpan.ToString("F2", inv),
+                    ["areaM2"] = area.ToString("F1", inv),
+                    ["pointCount"] = c.Count.ToString(inv),
+                    ["storeys"] = storeys.ToString(inv),
+                    ["size"] = sizeBand,
                     ["classPref"] = usedBuilding ? "Building" : "height-above-ground"
                 }
             });
