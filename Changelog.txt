@@ -6,6 +6,7 @@ Nowości w wersji 0.8.5:
 • GridCluster: oversample klas ASPRS (Building/Ground) + roof preferuje wysokie Z; column-v3.1 Building
 • Breakline-v3: grade≥8% + NMS duplikatów; ForModule sort UI; Zhang multi-view
 • Curb-v3.1: prefer Sidewalk/Road/Ground; MacroSmoke asserts Zhang views=2
+• Zhang-lite Umeyama 2D similarity (RMS≈0.6 px na synth multi-view)
 • Makra: BIM batch (+Space/Ramp), MEP lite, Mass, Szyny+tory, Dach+Space, Pojazdy+veg, …; MacroSmoke
 • Wersja 0.8.5 (serial: 0.8.3=scan #163, 0.8.4=drone photo)
 
