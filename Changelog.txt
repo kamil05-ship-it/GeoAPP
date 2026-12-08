@@ -3,6 +3,7 @@ Nowości w wersji 0.8.5:
 • MacroRunner: ObjectLib detect/automodel, batch BIM, szachownica→Zhang-lite, post-flight, classify Hybrid, export JSON katalogu
 • Detekcja ObjectLib v3: wall-gap door/window, cylindry, słupy, curb/floor/ceiling, roof/ramp/space, terrain/rail/mass/steel/platform, pojazdy/veg, tory
 • Szachownica v3.1: saddle + hist pitch + NMS + sub-pixel + gęstszy θ (±12°) + skala pitch ±3%
+• GridCluster: oversample klas ASPRS (Building/Ground) + roof preferuje wysokie Z
 • Makra: BIM batch (+Space/Ramp), MEP lite, Mass, Szyny+tory, Dach+Space, Pojazdy+veg, …; MacroSmoke
 • Wersja 0.8.5 (serial: 0.8.3=scan #163, 0.8.4=drone photo)
 
