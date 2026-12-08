@@ -58,6 +58,11 @@ public static class ContinuousScanAssembler
         /// </summary>
         public bool SoftImuFallback { get; set; }
         /// <summary>
+        /// Gdy ICP RMSE &gt; 1.25× mediana recent — zwiększ MotionDamping (mniej skoków na clutter).
+        /// Opt-in — na hard fixture brak KEEP vs B3n (B3d SKIP).
+        /// </summary>
+        public bool AdaptiveMotionDamping { get; set; }
+        /// <summary>
         /// Opcjonalnie: stała prędkość — blend seed IMU z poprzednią deltą gdy IMU się rozjeżdża.
         /// Domyślnie wyłączone (na hard fixture nie poprawia poseRMSE względem B3).
         /// </summary>
@@ -408,7 +413,17 @@ public static class ContinuousScanAssembler
                 }
                 else
                 {
-                    refine = LioSlamPipeline.DampMotion(refine, profile.MotionDamping);
+                    double damp = profile.MotionDamping;
+                    if (options.AdaptiveMotionDamping && recentRmse.Count >= 3)
+                    {
+                        double med = recentRmse.OrderBy(v => v).ElementAt(recentRmse.Count / 2);
+                        if (refine.Rmse > med * 1.25 && refine.Rmse > 0.20)
+                        {
+                            double over = refine.Rmse / Math.Max(med, 1e-6);
+                            damp = Math.Clamp(damp + 0.12 * Math.Min(over - 1.0, 2.0), 0, 0.55);
+                        }
+                    }
+                    refine = LioSlamPipeline.DampMotion(refine, damp);
                     recentRmse.Add(refine.Rmse);
                     if (recentRmse.Count > 8) recentRmse.RemoveAt(0);
                     rmseSum += refine.Rmse;
@@ -429,7 +444,7 @@ public static class ContinuousScanAssembler
 
             if (i > 6 && LioSlamPipeline.UsesOnlineLoops(options.Slam))
             {
-                double lcRadius = options.Slam == SlamMethodId.SoftProximityLoops ? 15 : 10;
+                double lcRadius = options.Slam == SlamMethodId.SoftProximityLoops ? 18 : 12;
                 PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, windows, ref abs, log, radiusMeters: lcRadius);
                 poseList[^1] = abs;
             }

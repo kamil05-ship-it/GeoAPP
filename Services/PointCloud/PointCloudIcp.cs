@@ -80,7 +80,8 @@ public static class PointCloudIcp
         bool trimmed = false,
         bool huber = false,
         bool normalConsistency = false,
-        bool planarMotion = false)
+        bool planarMotion = false,
+        bool horizontalBias = false)
     {
         // Hillclimb B1: coarse→fine. B3 (trimmed/huber): coarse→mid→fine for cluttered scenes.
         if (multiScale && voxelSize > 0.05)
@@ -96,7 +97,8 @@ public static class PointCloudIcp
                     trimmed: trimmed,
                     huber: huber,
                     normalConsistency: normalConsistency,
-                    planarMotion: planarMotion);
+                    planarMotion: planarMotion,
+                    horizontalBias: horizontalBias);
                 var mid = AlignCore(source, target,
                     maxIterations: Math.Max(6, maxIterations / 2),
                     voxelSize: voxelSize * 1.7,
@@ -106,7 +108,8 @@ public static class PointCloudIcp
                     trimmed: trimmed,
                     huber: huber,
                     normalConsistency: normalConsistency,
-                    planarMotion: planarMotion);
+                    planarMotion: planarMotion,
+                    horizontalBias: horizontalBias);
                 return AlignCore(source, target,
                     maxIterations: maxIterations,
                     voxelSize: voxelSize,
@@ -116,7 +119,8 @@ public static class PointCloudIcp
                     trimmed: trimmed,
                     huber: huber,
                     normalConsistency: normalConsistency,
-                    planarMotion: planarMotion);
+                    planarMotion: planarMotion,
+                    horizontalBias: horizontalBias);
             }
 
             var coarse = AlignCore(source, target,
@@ -128,7 +132,8 @@ public static class PointCloudIcp
                 trimmed: false,
                 huber: false,
                 normalConsistency: false,
-                planarMotion: planarMotion);
+                planarMotion: planarMotion,
+                horizontalBias: horizontalBias);
             return AlignCore(source, target,
                 maxIterations: maxIterations,
                 voxelSize: voxelSize,
@@ -138,11 +143,12 @@ public static class PointCloudIcp
                 trimmed: false,
                 huber: false,
                 normalConsistency: false,
-                planarMotion: planarMotion);
+                planarMotion: planarMotion,
+                horizontalBias: horizontalBias);
         }
 
         return AlignCore(source, target, maxIterations, voxelSize, pointToPlane, maxSamples,
-            RigidTransform.Identity, trimmed, huber, normalConsistency, planarMotion);
+            RigidTransform.Identity, trimmed, huber, normalConsistency, planarMotion, horizontalBias);
     }
 
     private static RigidTransform AlignCore(
@@ -156,7 +162,8 @@ public static class PointCloudIcp
         bool trimmed = false,
         bool huber = false,
         bool normalConsistency = false,
-        bool planarMotion = false)
+        bool planarMotion = false,
+        bool horizontalBias = false)
     {
         var src = VoxelDownsample(source, voxelSize, maxSamples);
         var dst = VoxelDownsample(target, voxelSize, maxSamples * 2);
@@ -329,6 +336,8 @@ public static class PointCloudIcp
                             double ar = Math.Abs(residual);
                             w = ar <= huberDelta ? 1.0 : huberDelta / ar;
                         }
+                        if (horizontalBias)
+                            w *= 0.25 + 0.75 * Math.Abs(rz);
                         double j0 = rx, j1 = ry, j2 = rz;
                         double j3 = ry * sxA[i] - rx * syA[i]; // yaw
                         AccumulateWeighted4(a4, b4, j0, j1, j2, j3, residual, w);
@@ -375,6 +384,8 @@ public static class PointCloudIcp
                             double ar = Math.Abs(residual);
                             w = ar <= huberDelta ? 1.0 : huberDelta / ar;
                         }
+                        if (horizontalBias)
+                            w *= 0.25 + 0.75 * Math.Abs(rz);
                         double j0 = rx, j1 = ry, j2 = rz;
                         double j3 = ry * sxA[i] - rx * syA[i];
                         double j4 = rz * sxA[i] - rx * szA[i];

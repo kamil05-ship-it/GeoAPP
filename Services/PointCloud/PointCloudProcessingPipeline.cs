@@ -440,7 +440,13 @@ public static class PointCloudProcessingPipeline
     /// <summary>
     /// Mediana ΔZ tylko na dolnych ~35% punktów (grunt) w overlapie XY — mniej wrażliwe na canopy.
     /// </summary>
-    public static double EstimateGroundVerticalOffset(PointCloudBuffer reference, PointCloudBuffer moving)
+    public static double EstimateGroundVerticalOffset(PointCloudBuffer reference, PointCloudBuffer moving) =>
+        EstimateGroundAxisOffset(reference, moving, axis: 2);
+
+    /// <summary>
+    /// Mediana offsetu na gruncie: axis 0=X, 1=Y, 2=Z. Grunt = dolne 35% Z w overlapie.
+    /// </summary>
+    public static double EstimateGroundAxisOffset(PointCloudBuffer reference, PointCloudBuffer moving, int axis)
     {
         var br = reference.Bounds;
         var bm = moving.Bounds;
@@ -448,19 +454,31 @@ public static class PointCloudProcessingPipeline
 
         var zrAll = new List<float>(2048);
         var zmAll = new List<float>(2048);
+        var xr = new List<(float x, float y, float z)>(2048);
+        var xm = new List<(float x, float y, float z)>(2048);
         int stepR = Math.Max(1, reference.Count / 6000);
         int stepM = Math.Max(1, moving.Count / 6000);
         for (int i = 0; i < reference.Count; i += stepR)
         {
-            double x = reference.OriginX + reference.X[i], y = reference.OriginY + reference.Y[i];
+            float x = (float)(reference.OriginX + reference.X[i]);
+            float y = (float)(reference.OriginY + reference.Y[i]);
+            float z = reference.Z[i];
             if (x >= bm.MinX && x <= bm.MaxX && y >= bm.MinY && y <= bm.MaxY)
-                zrAll.Add(reference.Z[i]);
+            {
+                zrAll.Add(z);
+                xr.Add((x, y, z));
+            }
         }
         for (int i = 0; i < moving.Count; i += stepM)
         {
-            double x = moving.OriginX + moving.X[i], y = moving.OriginY + moving.Y[i];
+            float x = (float)(moving.OriginX + moving.X[i]);
+            float y = (float)(moving.OriginY + moving.Y[i]);
+            float z = moving.Z[i];
             if (x >= br.MinX && x <= br.MaxX && y >= br.MinY && y <= br.MaxY)
-                zmAll.Add(moving.Z[i]);
+            {
+                zmAll.Add(z);
+                xm.Add((x, y, z));
+            }
         }
         if (zrAll.Count < 20 || zmAll.Count < 20) return 0;
         zrAll.Sort();
@@ -468,12 +486,22 @@ public static class PointCloudProcessingPipeline
         float zCutR = zrAll[(int)(zrAll.Count * 0.35)];
         float zCutM = zmAll[(int)(zmAll.Count * 0.35)];
 
-        var zr = new List<float>(zrAll.Count / 2);
-        var zm = new List<float>(zmAll.Count / 2);
-        foreach (var z in zrAll) if (z <= zCutR) zr.Add(z);
-        foreach (var z in zmAll) if (z <= zCutM) zm.Add(z);
-        if (zr.Count < 10 || zm.Count < 10) return 0;
-        return zr[zr.Count / 2] - zm[zm.Count / 2];
+        var vr = new List<float>(xr.Count / 2);
+        var vm = new List<float>(xm.Count / 2);
+        foreach (var p in xr)
+        {
+            if (p.z > zCutR) continue;
+            vr.Add(axis == 0 ? p.x : axis == 1 ? p.y : p.z);
+        }
+        foreach (var p in xm)
+        {
+            if (p.z > zCutM) continue;
+            vm.Add(axis == 0 ? p.x : axis == 1 ? p.y : p.z);
+        }
+        if (vr.Count < 10 || vm.Count < 10) return 0;
+        vr.Sort();
+        vm.Sort();
+        return vr[vr.Count / 2] - vm[vm.Count / 2];
     }
 
     private static void TryLoopClosure(

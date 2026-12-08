@@ -47,7 +47,7 @@ R("\n=== B) Automatic scan registration along trajectory ===");
 ContinuousScanAssembler.AssembleOptions TrajOpts(
     bool ms, bool denser, bool trim = false, bool huber = false, bool imuFb = false,
     bool cv = false, bool polish = false, bool nrm = false, bool softFb = true,
-    bool planar = false) => new()
+    bool planar = false, bool adaptDamp = false) => new()
 {
     Lio = LioMethodId.GeoAppHybrid,
     Slam = SlamMethodId.None,
@@ -60,6 +60,7 @@ ContinuousScanAssembler.AssembleOptions TrajOpts(
     HuberIcp = huber,
     FallBackImuOnBadIcp = imuFb,
     SoftImuFallback = softFb,
+    AdaptiveMotionDamping = adaptDamp,
     ConstantVelocitySeed = cv,
     ConstantVelocityBlend = 0.35,
     NeighborPosePolish = polish,
@@ -96,15 +97,22 @@ R($"B3 delta poseRMSE={(b3.PoseRmseMeters - b2Hard.PoseRmseMeters):+0.0000} m |�
 if (!b3Win) fails++;
 
 var b3n = HillclimbBenchmarks.RunTrajectoryRegistration(
-    "B3n +normalConsistency (on B3, hard)", TrajOpts(true, true, trim: true, huber: true, imuFb: true, nrm: true, softFb: false), hardMode: true);
+    "B3n +normalConsistency (on B3, hard)", TrajOpts(true, true, trim: true, huber: true, imuFb: true, nrm: true, softFb: false, adaptDamp: false), hardMode: true);
 R(b3n.Summary);
 bool b3nWin = b3n.PoseRmseMeters < b3.PoseRmseMeters - 1e-4
               || b3n.LengthErrorMeters < b3.LengthErrorMeters - 1e-4;
 R($"B3n delta poseRMSE={(b3n.PoseRmseMeters - b3.PoseRmseMeters):+0.0000} m |ΔL| {(b3n.LengthErrorMeters - b3.LengthErrorMeters):+0.000} => {(b3nWin ? "KEEP" : "NO-GAIN")}");
 if (!b3nWin) fails++;
 
+var b3d = HillclimbBenchmarks.RunTrajectoryRegistration(
+    "B3d +adaptiveMotionDamping (on B3n, hard, probe)", TrajOpts(true, true, trim: true, huber: true, imuFb: true, nrm: true, softFb: false, adaptDamp: true), hardMode: true);
+R(b3d.Summary);
+bool b3dWin = b3d.PoseRmseMeters < b3n.PoseRmseMeters - 1e-4
+              || b3d.LengthErrorMeters < b3n.LengthErrorMeters - 1e-4;
+R($"B3d delta poseRMSE={(b3d.PoseRmseMeters - b3n.PoseRmseMeters):+0.0000} m |ΔL| {(b3d.LengthErrorMeters - b3n.LengthErrorMeters):+0.000} => {(b3dWin ? "KEEP" : "SKIP (no RMSE spikes vs median on this seed)")}");
+
 var b3s = HillclimbBenchmarks.RunTrajectoryRegistration(
-    "B3s +softImuFallback (on B3n, hard, probe)", TrajOpts(true, true, trim: true, huber: true, imuFb: true, nrm: true, softFb: true), hardMode: true);
+    "B3s +softImuFallback (on B3n, hard, probe)", TrajOpts(true, true, trim: true, huber: true, imuFb: true, nrm: true, softFb: true, adaptDamp: false), hardMode: true);
 R(b3s.Summary);
 bool b3sWin = b3s.PoseRmseMeters < b3n.PoseRmseMeters - 1e-4
               || b3s.LengthErrorMeters < b3n.LengthErrorMeters - 1e-4;
@@ -218,6 +226,11 @@ R(g2.Summary);
 bool g2Win = g2.PoseErrorMeters < g1.PoseErrorMeters - 1e-4;
 R($"G2 delta poseErr={(g2.PoseErrorMeters - g1.PoseErrorMeters):+0.0000} m => {(g2Win ? "KEEP" : "NO-GAIN")}");
 if (!g2Win) fails++;
+var g3 = HillclimbBenchmarks.RunAlsStripIcp("G3 +horizontalBias (on G1, probe)", robust: true, horizontalBias: true);
+R(g3.Summary);
+bool g3Win = g3.PoseErrorMeters < g1.PoseErrorMeters - 1e-4
+             || g3.IcpRmse < g1.IcpRmse - 1e-4;
+R($"G3 delta poseErr={(g3.PoseErrorMeters - g1.PoseErrorMeters):+0.0000} m ICP {(g3.IcpRmse - g1.IcpRmse):+0.0000} => {(g3Win ? "KEEP" : "SKIP (hurts strip ΔZ on this fixture)")}");
 
 // ───────── H) MLS epoch align — plain vs robust+symmetric ─────────
 R("\n=== H) MLS epoch alignment (known rigid offset + clutter) ===");
@@ -287,7 +300,7 @@ R(string.Create(CultureInfo.InvariantCulture,
 R(string.Create(CultureInfo.InvariantCulture,
     $"B0 poseRMSE={b0.PoseRmseMeters:F4} → B1={b1.PoseRmseMeters:F4} → B2={b2.PoseRmseMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
-    $"B2h(hard)={b2Hard.PoseRmseMeters:F4} → B3={b3.PoseRmseMeters:F4} → B3n={b3n.PoseRmseMeters:F4} → B3p={b3p.PoseRmseMeters:F4} → B3s={b3s.PoseRmseMeters:F4} → B5={b5.PoseRmseMeters:F4} (B4opt={b4.PoseRmseMeters:F4})"));
+    $"B2h(hard)={b2Hard.PoseRmseMeters:F4} → B3={b3.PoseRmseMeters:F4} → B3n={b3n.PoseRmseMeters:F4} → B3d={b3d.PoseRmseMeters:F4} → B3p={b3p.PoseRmseMeters:F4} → B3s={b3s.PoseRmseMeters:F4} → B5={b5.PoseRmseMeters:F4} (B4opt={b4.PoseRmseMeters:F4})"));
 R(string.Create(CultureInfo.InvariantCulture,
     $"C0 checkRMSE={c0.CheckRmseMeters:F4} → C1={c1.CheckRmseMeters:F4} → C2={c2.CheckRmseMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
@@ -299,7 +312,7 @@ R(string.Create(CultureInfo.InvariantCulture,
 R(string.Create(CultureInfo.InvariantCulture,
     $"F0 returnErr={f0.ReturnErrorMeters:F4} → F1={f1.ReturnErrorMeters:F4} → F2={f2.ReturnErrorMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
-    $"G0 ALS poseErr={g0.PoseErrorMeters:F4} → G1={g1.PoseErrorMeters:F4} → G2={g2.PoseErrorMeters:F4}"));
+    $"G0 ALS poseErr={g0.PoseErrorMeters:F4} → G1={g1.PoseErrorMeters:F4} → G2={g2.PoseErrorMeters:F4} (G3opt={g3.PoseErrorMeters:F4})"));
 R(string.Create(CultureInfo.InvariantCulture,
     $"H0 epoch poseErr={h0.CentroidErrorMeters:F4} → H1={h1.CentroidErrorMeters:F4} | H2p={h2p.CentroidErrorMeters:F4} → H2r={h2r.CentroidErrorMeters:F4}"));
 

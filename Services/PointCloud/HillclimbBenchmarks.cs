@@ -802,8 +802,9 @@ public static class HillclimbBenchmarks
         return (sx * inv, sy * inv, sz * inv);
     }
 
-    /// <summary>ALS-like strip pair: vertical offset + clutter; plain vs robust ICP (+ optional ground ΔZ polish).</summary>
-    public static PairwiseIcpRoundResult RunAlsStripIcp(string label, bool robust, bool groundZPolish = false, int seed = 31)
+    /// <summary>ALS-like strip pair: vertical offset + clutter; plain vs robust ICP (+ optional ground ΔZ / horizontal bias).</summary>
+    public static PairwiseIcpRoundResult RunAlsStripIcp(
+        string label, bool robust, bool groundZPolish = false, bool horizontalBias = false, int seed = 31)
     {
         var rng = new Random(seed);
         double dzGt = 0.85;
@@ -844,7 +845,8 @@ public static class HillclimbBenchmarks
             maxSamples: 4000,
             multiScale: robust,
             trimmed: robust,
-            huber: robust);
+            huber: robust,
+            horizontalBias: horizontalBias);
         var est = PointCloudProcessingPipeline.ComposePublic(seedT, refine);
         if (groundZPolish)
         {
@@ -852,7 +854,6 @@ public static class HillclimbBenchmarks
             after.RecalculateBounds();
             stripA.RecalculateBounds();
             double dzG = PointCloudProcessingPipeline.EstimateGroundVerticalOffset(stripA, after);
-            // Clamp polish — canopy bias can overshoot; keep a modest vertical nudge.
             if (Math.Abs(dzG) > 0.02)
             {
                 dzG = Math.Clamp(dzG, -1.25, 1.25);

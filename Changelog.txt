@@ -19,7 +19,8 @@ Nowości w wersji 0.8.3:
 • PoseGraphBatch: szersze LC (r=10) + closing pass przed Laplace — F2 returnErr↓
 • TLS: fine-voxel ICP polish po robust (v≈0.12–0.15) — HillclimbSmoke E3
 • Georef adaptive: Tukey biweight po Huber (LMedS path) — C3 checkRMSE↓, D1↓
-• Opcjonalne (off): constant-velocity seed, map pose-polish, soft IMU fallback, planar 4DOF ICP
+• Online LC: SoftProximity r=18 / PoseGraph r=12 (wcześniejszy pull)
+• Opcjonalne (off): constant-velocity seed, map pose-polish, soft IMU fallback, planar 4DOF ICP, adaptive damping, horizontalBias ICP
 • Wersja 0.8.3
 
 Nowości w wersji 0.8.2:
