@@ -49,6 +49,15 @@ public static class HillclimbBenchmarks
         public string Summary { get; init; } = "";
     }
 
+    public sealed class LoopClosureRoundResult
+    {
+        public required string Label { get; init; }
+        public double ReturnErrorMeters { get; init; }
+        public double PoseRmseMeters { get; init; }
+        public int Frames { get; init; }
+        public string Summary { get; init; } = "";
+    }
+
     /// <summary>
     /// Hard imbalanced MLS-like scene: overlapping HAG/intensity between veg↔vehicle↔facade,
     /// 8% label noise, rare vehicle class — room for RF levers.
@@ -478,6 +487,120 @@ public static class HillclimbBenchmarks
             YawErrorDeg = yawErr,
             IcpRmse = refine.Rmse,
             Summary = $"{label}: poseErr={poseErr:F4} m, yawErr={yawErr:F3}°, ICP={refine.Rmse:F4} m"
+        };
+    }
+
+    /// <summary>
+    /// Out-and-back corridor: drift accumulates; SoftProximityLoops should pull return pose closer to start.
+    /// </summary>
+    public static LoopClosureRoundResult RunLoopClosureRegistration(
+        string label,
+        bool enableLoops,
+        bool usePoseGraph = false,
+        int frames = 16,
+        int seed = 11)
+    {
+        var rng = new Random(seed);
+        var truth = new List<PointCloudIcp.RigidTransform>();
+        var seeds = new List<PointCloudIcp.RigidTransform>();
+        var framesList = new List<PointCloudBuffer>();
+
+        double yaw = 0, x = 0, y = 0, z = 0;
+        int half = frames / 2;
+        for (int f = 0; f < frames; f++)
+        {
+            // Go out then reverse heading back toward origin.
+            double dyaw = f < half ? 0.02 : (f == half ? Math.PI : -0.02);
+            if (f == half) yaw += Math.PI;
+            else yaw += dyaw + (rng.NextDouble() - 0.5) * 0.006;
+            double step = 1.05 + (rng.NextDouble() - 0.5) * 0.06;
+            x += Math.Cos(yaw) * step;
+            y += Math.Sin(yaw) * step;
+            z += (rng.NextDouble() - 0.5) * 0.015;
+            var T = PointCloudIcp.RigidTransform.FromYawPitchRoll(yaw, 0, 0, x, y, z);
+            truth.Add(T);
+
+            if (f == 0)
+            {
+                seeds.Add(PointCloudIcp.RigidTransform.Identity);
+            }
+            else
+            {
+                var prev = truth[f - 1];
+                // Small systematic IMU bias — open-loop return drifts ~1–3 m so world-frame
+                // loop ICP still has partial overlap with the start map.
+                double sx = T.Tx - prev.Tx + 0.012 + (rng.NextDouble() - 0.5) * 0.03;
+                double sy = T.Ty - prev.Ty - 0.008 + (rng.NextDouble() - 0.5) * 0.03;
+                double sz = T.Tz - prev.Tz + (rng.NextDouble() - 0.5) * 0.015;
+                double syaw = T.Yaw - prev.Yaw + (rng.NextDouble() - 0.5) * 0.008;
+                seeds.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(syaw, 0, 0, sx, sy, sz));
+            }
+
+            var cloud = new PointCloudBuffer { Name = $"lc_frame_{f}", ScannerKind = ScannerKind.Mls };
+            cloud.EnableTimeChannel();
+            for (int i = 0; i < 3_500; i++)
+            {
+                double ang = rng.NextDouble() * Math.PI * 2;
+                double rad = 1.2 + rng.NextDouble() * 10;
+                double lx = Math.Cos(ang) * rad;
+                double ly = Math.Sin(ang) * rad;
+                double lz = rng.NextDouble() < 0.4 ? rng.NextDouble() * 0.05 : 0.2 + rng.NextDouble() * 4;
+                double wx = x + Math.Cos(yaw) * lx - Math.Sin(yaw) * ly;
+                double wy = y + Math.Sin(yaw) * lx + Math.Cos(yaw) * ly;
+                double wz = z + lz;
+                double dx = wx - x, dy = wy - y;
+                double ilx = Math.Cos(yaw) * dx + Math.Sin(yaw) * dy;
+                double ily = -Math.Sin(yaw) * dx + Math.Cos(yaw) * dy;
+                cloud.AddLocalPoint((float)ilx, (float)ily, (float)(wz - z),
+                    intensity: 80 + (float)rng.NextDouble() * 100,
+                    time: f + i / 3500.0);
+            }
+            cloud.Trim();
+            framesList.Add(cloud);
+        }
+
+        var opts = new ContinuousScanAssembler.AssembleOptions
+        {
+            Lio = LioMethodId.GeoAppHybrid,
+            Slam = !enableLoops
+                ? SlamMethodId.None
+                : (usePoseGraph ? SlamMethodId.PoseGraphBatch : SlamMethodId.SoftProximityLoops),
+            UseImuPrior = true,
+            SkipWindowSplit = true,
+            MultiScaleIcp = true,
+            RejectBadIcp = false,
+            TrimmedIcp = true,
+            HuberIcp = true,
+            FallBackImuOnBadIcp = true,
+            NeighborPosePolish = false,
+            ConstantVelocitySeed = false
+        };
+        var result = ContinuousScanAssembler.AssembleFromFrames(framesList, seeds, opts);
+
+        // Return error: last pose vs first (should revisit near start in GT).
+        var last = result.Trajectory[^1];
+        var first = result.Trajectory[0];
+        double rdx = last.X - first.X, rdy = last.Y - first.Y, rdz = last.Z - first.Z;
+        double retErr = Math.Sqrt(rdx * rdx + rdy * rdy + rdz * rdz);
+
+        // Also pose RMSE vs truth (same indexing; no denser split).
+        double sum = 0;
+        int n = Math.Min(truth.Count, result.Trajectory.Count);
+        for (int t = 0; t < n; t++)
+        {
+            double dx = result.Trajectory[t].X - truth[t].Tx;
+            double dy = result.Trajectory[t].Y - truth[t].Ty;
+            double dz = result.Trajectory[t].Z - truth[t].Tz;
+            sum += dx * dx + dy * dy + dz * dz;
+        }
+        double poseRmse = Math.Sqrt(sum / Math.Max(1, n));
+        return new LoopClosureRoundResult
+        {
+            Label = label,
+            ReturnErrorMeters = retErr,
+            PoseRmseMeters = poseRmse,
+            Frames = result.FramesUsed,
+            Summary = $"{label}: returnErr={retErr:F4} m, poseRMSE={poseRmse:F4} m, frames={result.FramesUsed}"
         };
     }
 }

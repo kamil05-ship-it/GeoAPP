@@ -442,21 +442,41 @@ public static class PointCloudProcessingPipeline
             var prev = trajectory[j];
             double dx = cur.X - prev.X, dy = cur.Y - prev.Y, dz = cur.Z - prev.Z;
             if (dx * dx + dy * dy + dz * dz > r2) continue;
-            var aligned = PointCloudIcp.Align(chunks[currentIndex], chunks[j], maxIterations: 8, voxelSize: 0.4, maxSamples: 2000);
-            if (aligned.Rmse > 0.35) continue;
+
+            // World-frame ICP: transform both chunks by their poses, then refine current → past.
+            var curWorld = TransformCopy(chunks[currentIndex], abs);
+            var pastWorld = TransformCopy(chunks[j],
+                PointCloudIcp.RigidTransform.FromYawPitchRoll(prev.Yaw, prev.Pitch, prev.Roll, prev.X, prev.Y, prev.Z));
+            var corr = PointCloudIcp.Align(
+                curWorld, pastWorld,
+                maxIterations: 14, voxelSize: 0.40, pointToPlane: true, maxSamples: 3200,
+                multiScale: true, trimmed: true, huber: true);
+            if (corr.Rmse > 0.50) continue;
+
+            double jump = Math.Abs(corr.Tx) + Math.Abs(corr.Ty) + Math.Abs(corr.Tz)
+                          + 2.0 * (Math.Abs(corr.Yaw) + Math.Abs(corr.Pitch) + Math.Abs(corr.Roll));
+            if (jump > 3.5) continue;
+
+            // Soft-pull XY/Z toward matched past pose + small ICP refine (stable for soft loops).
+            const double pull = 0.40;
+            const double alpha = 0.35;
+            var softIcp = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                corr.Yaw * alpha, corr.Pitch * alpha, corr.Roll * alpha,
+                corr.Tx * alpha, corr.Ty * alpha, corr.Tz * alpha);
+            abs = Compose(abs, softIcp);
             abs = new PointCloudIcp.RigidTransform
             {
-                Tx = abs.Tx * 0.7 + prev.X * 0.3,
-                Ty = abs.Ty * 0.7 + prev.Y * 0.3,
-                Tz = abs.Tz * 0.7 + prev.Z * 0.3,
+                Tx = abs.Tx * (1 - pull) + prev.X * pull,
+                Ty = abs.Ty * (1 - pull) + prev.Y * pull,
+                Tz = abs.Tz * (1 - pull) + prev.Z * pull,
                 Yaw = abs.Yaw,
                 Pitch = abs.Pitch,
                 Roll = abs.Roll,
-                Rmse = aligned.Rmse,
-                Iterations = aligned.Iterations
+                Rmse = corr.Rmse,
+                Iterations = corr.Iterations
             };
             trajectory[currentIndex] = abs.ToPose(cur.Time, cur.Label + "_lc");
-            log.Add($"Loop closure: pose {currentIndex} ↔ {j}, RMSE={aligned.Rmse:F3}");
+            log.Add($"Loop closure: pose {currentIndex} ↔ {j}, RMSE={corr.Rmse:F3}, |Δicp|={jump:F3}");
             break;
         }
     }

@@ -390,9 +390,10 @@ public static class ContinuousScanAssembler
                 localMap = PointCloudProcessingPipeline.MergeLocalMapPublic(localMap, chunk, abs, profile.LocalMapMaxPoints, profile.LocalMapVoxel);
             prev = chunk;
 
-            if (i > 8 && LioSlamPipeline.UsesOnlineLoops(options.Slam))
+            if (i > 6 && LioSlamPipeline.UsesOnlineLoops(options.Slam))
             {
-                PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, windows, ref abs, log, radiusMeters: 8);
+                double lcRadius = options.Slam == SlamMethodId.SoftProximityLoops ? 15 : 10;
+                PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, windows, ref abs, log, radiusMeters: lcRadius);
                 poseList[^1] = abs;
             }
         }

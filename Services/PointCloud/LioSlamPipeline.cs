@@ -247,8 +247,14 @@ public static class LioSlamPipeline
                 return;
 
             case SlamMethodId.SoftProximityLoops:
-                // już częściowo online
-                log.Add("SLAM: soft proximity loops (online).");
+                // Online already ran; second pass with wider radius on late poses.
+                for (int i = Math.Max(7, poses.Count / 2); i < poses.Count; i++)
+                {
+                    var abs = poses[i];
+                    PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, chunks, ref abs, log, radiusMeters: 18);
+                    poses[i] = abs;
+                }
+                log.Add("SLAM: soft proximity loops (online + wide second pass).");
                 return;
 
             case SlamMethodId.GlobalIcpRefine:

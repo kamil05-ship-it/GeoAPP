@@ -137,6 +137,23 @@ bool c3Win = c3.CheckRmseMeters < c2Hard.CheckRmseMeters - 1e-4
 R($"C3 delta checkRMSE={(c3.CheckRmseMeters - c2Hard.CheckRmseMeters):+0.0000} fit {(c3.FitRmseMeters - c2Hard.FitRmseMeters):+0.0000} inliers {c3.Inliers} vs {c2Hard.Inliers} => {(c3Win ? "KEEP" : "NO-GAIN")}");
 if (!c3Win) fails++;
 
+// ───────── F) Loop / pose-graph — open-loop vs SoftProximity / PoseGraph ─────────
+R("\n=== F) Loop closure / pose-graph (out-and-back with IMU bias) ===");
+var f0 = HillclimbBenchmarks.RunLoopClosureRegistration("F0 open-loop (Slam=None)", enableLoops: false);
+R(f0.Summary);
+var f1 = HillclimbBenchmarks.RunLoopClosureRegistration("F1 +SoftProximityLoops", enableLoops: true, usePoseGraph: false);
+R(f1.Summary);
+bool f1Win = f1.ReturnErrorMeters < f0.ReturnErrorMeters - 1e-3
+             || f1.PoseRmseMeters < f0.PoseRmseMeters - 1e-3;
+R($"F1 delta returnErr={(f1.ReturnErrorMeters - f0.ReturnErrorMeters):+0.0000} m poseRMSE {(f1.PoseRmseMeters - f0.PoseRmseMeters):+0.0000} => {(f1Win ? "KEEP" : "NO-GAIN")}");
+var f2 = HillclimbBenchmarks.RunLoopClosureRegistration("F2 +PoseGraphBatch", enableLoops: true, usePoseGraph: true);
+R(f2.Summary);
+bool f2Win = f2.ReturnErrorMeters < f0.ReturnErrorMeters - 1e-3
+             || f2.PoseRmseMeters < f0.PoseRmseMeters - 1e-3;
+R($"F2 delta returnErr={(f2.ReturnErrorMeters - f0.ReturnErrorMeters):+0.0000} m poseRMSE {(f2.PoseRmseMeters - f0.PoseRmseMeters):+0.0000} => {(f2Win ? "KEEP" : "NO-GAIN")}");
+bool fWin = f1Win || f2Win;
+if (!fWin) fails++;
+
 // ───────── E) TLS pairwise ICP — plain vs robust ─────────
 R("\n=== E) TLS pairwise ICP (cluttered stations) ===");
 var e0 = HillclimbBenchmarks.RunTlsPairwiseIcp("E0 plain ICP", robust: false);
@@ -201,6 +218,8 @@ R(string.Create(CultureInfo.InvariantCulture,
     $"D0 GPS RMSE={d0.RmseMeters:F4} → D1={d1.RmseMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
     $"E0 TLS poseErr={e0.PoseErrorMeters:F4} → E1={e1.PoseErrorMeters:F4}"));
+R(string.Create(CultureInfo.InvariantCulture,
+    $"F0 returnErr={f0.ReturnErrorMeters:F4} → F1={f1.ReturnErrorMeters:F4} → F2={f2.ReturnErrorMeters:F4}"));
 
 string outDir = Path.Combine(Path.GetTempPath(), "geoapp_hillclimb");
 Directory.CreateDirectory(outDir);
@@ -218,7 +237,11 @@ if (fails > 0)
         || !(c3.CheckRmseMeters < c2Hard.CheckRmseMeters - 1e-4
              || c3.FitRmseMeters < c2Hard.FitRmseMeters - 1e-4)
         || d1.RmseMeters >= d0.RmseMeters
-        || e1.PoseErrorMeters >= e0.PoseErrorMeters)
+        || e1.PoseErrorMeters >= e0.PoseErrorMeters
+        || !(f1.ReturnErrorMeters < f0.ReturnErrorMeters - 1e-3
+             || f1.PoseRmseMeters < f0.PoseRmseMeters - 1e-3
+             || f2.ReturnErrorMeters < f0.ReturnErrorMeters - 1e-3
+             || f2.PoseRmseMeters < f0.PoseRmseMeters - 1e-3))
     {
         Log("HILLCLIMB_SMOKE_FAIL: required gains missing");
         return 1;
