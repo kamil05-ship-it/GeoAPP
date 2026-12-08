@@ -18,7 +18,15 @@ var catalogModels = new List<object>();
 foreach (var (id, name, fill) in specs)
 {
     var cloud = new PointCloudBuffer { Name = id };
-    var rng = new Random(id.GetHashCode(StringComparison.Ordinal));
+    // Stały seed per id (nie GetHashCode — niedeterministyczny między procesami .NET)
+    int fillSeed = id switch
+    {
+        "geoapp-als-hag-v1" => 101,
+        "geoapp-mls-urban-v1" => 202,
+        "geoapp-mls-urban-v2" => 303,
+        _ => 404
+    };
+    var rng = new Random(fillSeed);
     fill(cloud, rng);
     var train = ClassificationModelTrainer.TrainFromLabeledCloud(
         cloud,
@@ -30,6 +38,9 @@ foreach (var (id, name, fill) in specs)
             MaxDepth = id.Contains("urban-v2") ? 8 : 6,
             UseGeometricFeatures = true,
             StratifyByClass = true,
+            BalancedBootstrap = id.Contains("urban-v2"),
+            SoftVoting = id.Contains("urban-v2"),
+            UseEntropySplit = id.Contains("urban-v2"),
             Seed = 7
         });
     string path = Path.Combine(outDir, id + ".geoapp-cls.json");

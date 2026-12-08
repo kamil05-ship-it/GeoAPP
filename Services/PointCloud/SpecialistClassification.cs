@@ -138,13 +138,16 @@ public static class SpecialistClassification
         SpecialistEval? best = null;
 
         // Strong default first (usually ≥0.90 on synthetic urban) — then escalate.
+        // Extra levers for minority classes (vehicle/sidewalk) near F1≈0.90 margin.
         (int depth, int trees, int minLeaf)[] levers =
         [
             (8, 64, 8),
             (10, 64, 6),
             (10, 96, 6),
             (12, 96, 4),
+            (12, 128, 4),
             (14, 128, 4),
+            (14, 160, 3),
         ];
 
         foreach (var (depth, treeCount, minLeaf) in levers)
@@ -597,12 +600,17 @@ public static class SpecialistClassification
             cloud.AddWorldPoint(x, y, z, intensity: inten);
             cloud.Classification[cloud.Count - 1] = cls;
         }
-        for (int i = 0; i < 2000; i++)
+        // Więcej minority samples — vehicle/sidewalk trzymały się blisko F1=0.90
+        for (int i = 0; i < 3200; i++)
             Add(25, 16, 6, 2, 0.4, 1.8, 100, 160, AsprsClassification.Vehicle);
-        for (int i = 0; i < 1200; i++)
+        for (int i = 0; i < 900; i++)
+            Add(40, 16.5, 5, 1.6, 0.35, 1.7, 90, 150, AsprsClassification.Vehicle);
+        for (int i = 0; i < 1400; i++)
             Add(10, 26, 40, 0.2, 0.5, 1.8, 80, 120, AsprsClassification.Fence);
-        for (int i = 0; i < 2500; i++)
+        for (int i = 0; i < 3200; i++)
             Add(0, 12, 80, 2, 0.02, 0.2, 120, 160, AsprsClassification.Sidewalk);
+        for (int i = 0; i < 800; i++)
+            Add(0, 22, 80, 2, 0.02, 0.18, 125, 155, AsprsClassification.Sidewalk);
     }
 
     // ── local helpers (mirror trainer) ──────────────────────────────────────

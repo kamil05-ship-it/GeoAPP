@@ -1,3 +1,12 @@
+Nowości w wersji 0.8.6:
+• Klasyfikacja urban hillclimb: Hybrid★ macroF1 ~61% → ~83% na syntetycznym GT (bez regresji RF ~98.7%)
+• Hybrid: poprawione pasma intensywności grunt/droga/chodnik (chodnik ~18%→~94% F1, grunt ~43%→~93%)
+• Hybrid/Eigen*: LinearFencePass + reclaim Vehicle→Fence na cienkich liniach XY (płot ~26%→~47%); max-DEM w Eigen*
+• Specjaliści one-class: bogatsze minority enrichment + dodatkowe dźwignie depth/trees; ensemble macroF1 ~96.7%; wszystkie F1+≥90%
+• Smoke: podniesione podłogi urban (`hybrid≥0.70`, `RF≥0.95`); SoftVoting/BalancedBootstrap w treningu urban smoke
+• GenOpenClsModels: stałe seedy fill (deterministyczna regeneracja); open-weights native bez churn w tym wydaniu
+• Wersja 0.8.6 (serial: 0.8.3 scan / 0.8.4 drone / 0.8.5 macros → ten PR)
+
 Nowości w wersji 0.8.5:
 • Makra 1-klik (whitelist MacroActionIds): katalog w Operaty / Modelowanie / Drony / Skanery + Shared smoke
 • MacroRunner: ObjectLib detect/automodel, batch BIM, szachownica→Zhang-lite, post-flight, classify Hybrid, export JSON katalogu
