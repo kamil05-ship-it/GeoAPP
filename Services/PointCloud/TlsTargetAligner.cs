@@ -136,6 +136,15 @@ public static class TlsTargetAligner
                 {
                     poses[i] = ComposeSimilarity(poses[i], FromRigid(polish));
                     log.Add($"TLS {i}: ICP polish RMSE={polish.Rmse:F4} m");
+                    // Fine-voxel catch-up (Hillclimb E3).
+                    var moved2 = TransformStation(stations[i], poses[i]);
+                    var fine = PointCloudIcp.Align(moved2, stations[0], maxIterations: 10, voxelSize: 0.12, maxSamples: 4000,
+                        multiScale: false, trimmed: true, huber: true);
+                    if (fine.Rmse <= polish.Rmse * 1.08)
+                    {
+                        poses[i] = ComposeSimilarity(poses[i], FromRigid(fine));
+                        log.Add($"TLS {i}: fine polish RMSE={fine.Rmse:F4} m");
+                    }
                 }
             }
             // przebuduj world

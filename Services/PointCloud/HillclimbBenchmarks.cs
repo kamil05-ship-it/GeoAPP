@@ -424,7 +424,8 @@ public static class HillclimbBenchmarks
     /// <summary>
     /// TLS-like pairwise: two overlapping rooms with known relative pose + clutter outliers.
     /// </summary>
-    public static PairwiseIcpRoundResult RunTlsPairwiseIcp(string label, bool robust, bool normalConsistency = false, int seed = 21)
+    public static PairwiseIcpRoundResult RunTlsPairwiseIcp(
+        string label, bool robust, bool normalConsistency = false, bool finePolish = false, int seed = 21)
     {
         var rng = new Random(seed);
         // Ground-truth relative motion of station B w.r.t A
@@ -486,6 +487,25 @@ public static class HillclimbBenchmarks
             huber: robust,
             normalConsistency: normalConsistency);
         var est = PointCloudProcessingPipeline.ComposePublic(seedT, refine);
+        if (finePolish)
+        {
+            var moved2 = PointCloudProcessingPipeline.TransformCopyPublic(stationBLocal, est);
+            var polish = PointCloudIcp.Align(
+                moved2, stationA,
+                maxIterations: 14,
+                voxelSize: 0.15,
+                pointToPlane: true,
+                maxSamples: 5000,
+                multiScale: false,
+                trimmed: robust,
+                huber: robust,
+                normalConsistency: normalConsistency);
+            if (polish.Rmse <= refine.Rmse * 1.08 + 1e-9)
+            {
+                est = PointCloudProcessingPipeline.ComposePublic(est, polish);
+                refine = polish;
+            }
+        }
 
         double dxe = est.Tx - truth.Tx, dye = est.Ty - truth.Ty, dze = est.Tz - truth.Tz;
         double poseErr = Math.Sqrt(dxe * dxe + dye * dye + dze * dze);

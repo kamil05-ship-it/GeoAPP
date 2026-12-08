@@ -195,6 +195,13 @@ R(e2.Summary);
 bool e2Win = e2.PoseErrorMeters < e1.PoseErrorMeters - 1e-4
              || e2.YawErrorDeg < e1.YawErrorDeg - 1e-3;
 R($"E2 delta poseErr={(e2.PoseErrorMeters - e1.PoseErrorMeters):+0.0000} m yaw {(e2.YawErrorDeg - e1.YawErrorDeg):+0.000}° => {(e2Win ? "KEEP" : "SKIP (helps MLS traj more than TLS pair)")}");
+var e3 = HillclimbBenchmarks.RunTlsPairwiseIcp("E3 +fineVoxel polish (on E1)", robust: true, finePolish: true);
+R(e3.Summary);
+bool e3Win = e3.PoseErrorMeters < e1.PoseErrorMeters - 1e-4
+             || e3.YawErrorDeg < e1.YawErrorDeg - 1e-3
+             || e3.IcpRmse < e1.IcpRmse - 1e-4;
+R($"E3 delta poseErr={(e3.PoseErrorMeters - e1.PoseErrorMeters):+0.0000} m yaw {(e3.YawErrorDeg - e1.YawErrorDeg):+0.000}° ICP {(e3.IcpRmse - e1.IcpRmse):+0.0000} => {(e3Win ? "KEEP" : "NO-GAIN")}");
+if (!e3Win) fails++;
 
 // ───────── G) ALS strip ICP — plain vs robust ─────────
 R("\n=== G) ALS strip matching (ΔZ + clutter) ===");
@@ -288,7 +295,7 @@ R(string.Create(CultureInfo.InvariantCulture,
 R(string.Create(CultureInfo.InvariantCulture,
     $"D0 GPS RMSE={d0.RmseMeters:F4} → D1={d1.RmseMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
-    $"E0 TLS poseErr={e0.PoseErrorMeters:F4} → E1={e1.PoseErrorMeters:F4} → E2={e2.PoseErrorMeters:F4}"));
+    $"E0 TLS poseErr={e0.PoseErrorMeters:F4} → E1={e1.PoseErrorMeters:F4} → E2={e2.PoseErrorMeters:F4} → E3={e3.PoseErrorMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
     $"F0 returnErr={f0.ReturnErrorMeters:F4} → F1={f1.ReturnErrorMeters:F4} → F2={f2.ReturnErrorMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
@@ -313,6 +320,7 @@ if (fails > 0)
              || c3.FitRmseMeters < c2Hard.FitRmseMeters - 1e-4)
         || d1.RmseMeters >= d0.RmseMeters
         || e1.PoseErrorMeters >= e0.PoseErrorMeters
+        || e3.PoseErrorMeters > e1.PoseErrorMeters + 0.05
         || !(f1.ReturnErrorMeters < f0.ReturnErrorMeters - 1e-3
              || f1.PoseRmseMeters < f0.PoseRmseMeters - 1e-3
              || f2.ReturnErrorMeters < f0.ReturnErrorMeters - 1e-3
