@@ -99,6 +99,7 @@ public sealed class MacroRunner
                 MacroActionIds.ClassifyCloudHybrid => RunClassifyHybrid(),
                 MacroActionIds.DetectImproveSmoke => RunDetectImproveSmoke(),
                 MacroActionIds.ExportMacroCatalogJson => RunExportMacroCatalogJson(),
+                MacroActionIds.ObjectLibMergeClose => RunMergeClose(step),
                 _ => Fail(step.ActionId, "Nieznana akcja.")
             };
         }
@@ -251,6 +252,22 @@ public sealed class MacroRunner
         var result = PointCloudClassifier.Classify(cloud, ClassificationMethodId.GeoAppHybrid);
         return Ok(MacroActionIds.ClassifyCloudHybrid,
             $"{result.Summary} · pts={cloud.Count} classified={cloud.HasClassification}");
+    }
+
+    private StepLog RunMergeClose(MacroStep step)
+    {
+        ObjectLibModel model = EnsureObjectLib();
+        double meters = 2.0;
+        if (step.Parameters.TryGetValue("meters", out string? m) &&
+            double.TryParse(m.Replace(',', '.'), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double v))
+            meters = v;
+        int before = model.Detections.Count;
+        var merged = ElementAutoDetector.MergeClose(model.Detections, meters);
+        model.Detections.Clear();
+        model.Detections.AddRange(merged);
+        PersistObjectLib(model);
+        return Ok(step.ActionId, $"MergeClose ≤{meters:F1}m: {before} → {merged.Count}");
     }
 
     private StepLog RunExportMacroCatalogJson()

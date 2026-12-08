@@ -28,6 +28,7 @@ public static class MacroActionIds
     public const string ClassifyCloudHybrid = "ClassifyCloudHybrid";
     public const string DetectImproveSmoke = "DetectImproveSmoke";
     public const string ExportMacroCatalogJson = "ExportMacroCatalogJson";
+    public const string ObjectLibMergeClose = "ObjectLibMergeClose";
 
     public static readonly HashSet<string> Whitelist = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -40,7 +41,8 @@ public static class MacroActionIds
         PostFlightProductsDemo,
         ClassifyCloudHybrid,
         DetectImproveSmoke,
-        ExportMacroCatalogJson
+        ExportMacroCatalogJson,
+        ObjectLibMergeClose
     };
 
     public static bool IsAllowed(string id) =>

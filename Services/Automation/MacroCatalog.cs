@@ -57,9 +57,24 @@ public static class MacroCatalog
             MacroDefinition.From(
                 "Modelowanie: Słupy + krawężniki",
                 MacroModule.Modelowanie,
-                "Detekcja Column (v3 kołowość) + Curb.",
+                "Detekcja Column (v3 kołowość) + Curb (linear-v3) + merge bliskich.",
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Column))),
-                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Curb)))),
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Curb))),
+                (MacroActionIds.ObjectLibMergeClose, Dict("meters", "1.5"))),
+
+            MacroDefinition.From(
+                "Modelowanie: Ściany + otwory",
+                MacroModule.Modelowanie,
+                "Detect Wall + Opening (wall-gap) + merge ≤2 m.",
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Wall))),
+                (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Opening))),
+                (MacroActionIds.ObjectLibMergeClose, Dict("meters", "2.0"))),
+
+            MacroDefinition.From(
+                "Analizy: Faza2 BIM-lite (via workflow)",
+                MacroModule.Analizy,
+                "Uruchamia workflow Faza2 Analizy/BIM-lite z whitelisty.",
+                (MacroActionIds.RunWorkflowByName, Dict("name", "Faza2 Analizy/BIM-lite"))),
 
             MacroDefinition.From(
                 "Drony: Szachownica → Zhang-lite",

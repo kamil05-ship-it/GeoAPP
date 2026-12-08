@@ -210,13 +210,14 @@ public static class ElementAutoDetector
         return list.Count > 0 ? list : DemoPlanes(label, cat, vertical: true);
     }
 
+    /// <summary>Podłogi/sufity v3: Z-band + PCA płaszczyzna (|Nz|≈1, niski RMS).</summary>
     private static List<ObjectLibDetection> DetectHorizontalPlanes(
         PointCloudBuffer? cloud, string label, ObjectLibCategory cat, double zBand, bool preferLow)
     {
         var list = new List<ObjectLibDetection>();
         if (cloud is null || cloud.Count < 50) return DemoPlanes(label, cat, vertical: false);
 
-        var samples = SamplePoints(cloud, max: 4000);
+        var samples = SamplePoints(cloud, max: 5000);
         if (samples.Count == 0) return DemoPlanes(label, cat, vertical: false);
 
         double zRef = preferLow
@@ -226,10 +227,16 @@ public static class ElementAutoDetector
         var band = samples.Where(p => Math.Abs(p.Z - zRef) <= zBand).ToList();
         if (band.Count < 30) return DemoPlanes(label, cat, vertical: false);
 
-        var cells = SpatialCells(band, 4.0).Where(c => c.Count >= 25).Take(12).ToList();
+        var cells = SpatialCells(band, 3.5).Where(c => c.Count >= 22).Take(14).ToList();
         int n = 0;
         foreach (var c in cells)
         {
+            var fit = FitPlanePca(c);
+            double tiltFromHoriz = Math.Acos(Math.Clamp(Math.Abs(fit.Nz), 0, 1)) * 180.0 / Math.PI;
+            if (tiltFromHoriz > 12 || fit.ResidualRms > 0.22) continue;
+            double area = PolygonArea(ConvexHull(c.Select(p => new MapVertex(p.X, p.Y)).ToList()));
+            if (area < 1.0) continue;
+
             n++;
             list.Add(new ObjectLibDetection
             {
@@ -238,9 +245,19 @@ public static class ElementAutoDetector
                 Contour = ConvexHull(c.Select(p => new MapVertex(p.X, p.Y)).ToList()),
                 ZMin = c.Min(p => p.Z),
                 ZMax = c.Max(p => p.Z),
-                Confidence = Math.Clamp(c.Count / 100.0, 0.3, 0.9),
-                Method = $"Z-band@{zRef:F2}±{zBand:F2}"
+                Confidence = Math.Clamp(
+                    0.35 + (1.0 - Math.Min(1.0, fit.ResidualRms / 0.22)) * 0.35 + Math.Min(0.2, area / 40.0),
+                    0.35, 0.93),
+                Method = $"horiz-plane-v3 tilt={tiltFromHoriz:F1}° rms={fit.ResidualRms:F3}",
+                Attributes =
+                {
+                    ["tiltDeg"] = tiltFromHoriz.ToString("F1"),
+                    ["residualRms"] = fit.ResidualRms.ToString("F3"),
+                    ["areaM2"] = area.ToString("F1"),
+                    ["zRef"] = zRef.ToString("F2")
+                }
             });
+            if (n >= 12) break;
         }
 
         return list.Count > 0 ? list : DemoPlanes(label, cat, vertical: false);
@@ -446,6 +463,9 @@ public static class ElementAutoDetector
         return list.Count > 0 ? list : DemoColumns();
     }
 
+    /// <summary>
+    /// Krawężniki / linie v3: PCA linearność + niski profil ΔZ + wąski przekrój; merge collinear.
+    /// </summary>
     private static List<ObjectLibDetection> DetectLinearEdges(
         PointCloudBuffer? cloud, string label, ObjectLibCategory cat, double maxLen)
     {
@@ -461,14 +481,26 @@ public static class ElementAutoDetector
             return list;
         }
 
-        var samples = SamplePoints(cloud, 2500);
-        var cells = SpatialCells(samples, 3.0).Where(c => c.Count >= 25).Take(12);
+        var samples = SamplePoints(cloud, 4000);
+        // Prefer near-ground band for curbs
+        double zLo = Percentile(samples.Select(p => p.Z).OrderBy(z => z).ToList(), 0.08);
+        double zHi = zLo + (cat == ObjectLibCategory.Curb ? 0.55 : 1.2);
+        var band = samples.Where(p => p.Z >= zLo - 0.05 && p.Z <= zHi).ToList();
+        if (band.Count < 40) band = samples;
+
+        var cells = SpatialCells(band, cat == ObjectLibCategory.Curb ? 2.2 : 3.0)
+            .Where(c => c.Count >= (cat == ObjectLibCategory.Curb ? 18 : 25)).Take(18);
         int n = 0;
         foreach (var c in cells)
         {
             var lin = LinearityXy(c);
-            if (lin.LengthM < 2 || lin.LengthM > maxLen + 5) continue;
-            if (lin.Linearity < 0.55 || lin.WidthM > 1.4) continue;
+            if (lin.LengthM < 1.5 || lin.LengthM > maxLen + 5) continue;
+            double maxWidth = cat == ObjectLibCategory.Curb ? 0.85 : 1.4;
+            double minLin = cat == ObjectLibCategory.Curb ? 0.62 : 0.55;
+            if (lin.Linearity < minLin || lin.WidthM > maxWidth) continue;
+            double dz = c.Max(p => p.Z) - c.Min(p => p.Z);
+            if (cat == ObjectLibCategory.Curb && (dz < 0.04 || dz > 0.45)) continue;
+
             n++;
             list.Add(new ObjectLibDetection
             {
@@ -477,16 +509,22 @@ public static class ElementAutoDetector
                 Contour = [lin.A, lin.B],
                 ZMin = c.Min(p => p.Z),
                 ZMax = c.Max(p => p.Z),
-                Confidence = Math.Clamp(0.35 + lin.Linearity * 0.45, 0.35, 0.9),
-                Method = $"PCA-linear L={lin.LengthM:F1}m lin={lin.Linearity:F2}",
+                Confidence = Math.Clamp(
+                    0.35 + lin.Linearity * 0.4 + (cat == ObjectLibCategory.Curb ? Math.Min(0.15, dz / 0.3) : 0),
+                    0.35, 0.92),
+                Method = $"linear-v3 L={lin.LengthM:F1}m lin={lin.Linearity:F2} ΔZ={dz:F2}",
                 Attributes =
                 {
                     ["lengthM"] = lin.LengthM.ToString("F2"),
                     ["widthM"] = lin.WidthM.ToString("F2"),
-                    ["linearity"] = lin.Linearity.ToString("F3")
+                    ["linearity"] = lin.Linearity.ToString("F3"),
+                    ["dzM"] = dz.ToString("F3")
                 }
             });
         }
+
+        if (list.Count >= 2)
+            list = MergeClose(list, distMeters: cat == ObjectLibCategory.Curb ? 1.5 : 2.5);
 
         return list.Count > 0 ? list : new List<ObjectLibDetection>
         {
