@@ -661,17 +661,22 @@ public static class LioSlamPipeline
         double edx = end.Tx - start.Tx, edy = end.Ty - start.Ty, edz = end.Tz - start.Tz;
         double er = Math.Sqrt(edx * edx + edy * edy + edz * edz);
         if (er <= 0.05 || er >= 8.0) return;
-        double pin = Math.Clamp(0.55 - 0.04 * er, 0.18, 0.48);
+        double pin = Math.Clamp(0.58 - 0.035 * er, 0.22, 0.55);
+        double yawPin = pin * 0.40;
+        double dyaw = start.Yaw - end.Yaw;
+        while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
+        while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
         poses[last] = new PointCloudIcp.RigidTransform
         {
             Tx = end.Tx * (1 - pin) + start.Tx * pin,
             Ty = end.Ty * (1 - pin) + start.Ty * pin,
             Tz = end.Tz * (1 - pin * 0.35) + start.Tz * (pin * 0.35),
-            Yaw = end.Yaw, Pitch = end.Pitch, Roll = end.Roll,
+            Yaw = end.Yaw + yawPin * dyaw,
+            Pitch = end.Pitch, Roll = end.Roll,
             Rmse = end.Rmse, Iterations = end.Iterations
         };
         trajectory[last] = poses[last].ToPose(trajectory[last].Time, trajectory[last].Label + "_pin");
-        log.Add($"{tag} return pin: |Δ|={er:F2} m → pin={pin:F2}");
+        log.Add($"{tag} return pin: |Δ|={er:F2} m → pin={pin:F2} yawPin={yawPin:F2}");
     }
 
     private static void BatchSmooth(List<PointCloudIcp.RigidTransform> poses, List<string> log)

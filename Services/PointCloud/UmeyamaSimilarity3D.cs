@@ -301,7 +301,11 @@ public static class UmeyamaSimilarity3D
             xf = FitHuber(working, allowScale, iterations: adaptiveThreshold ? 12 : 8, delta: huberDelta);
             // C4: Tukey biweight after Huber when adaptive LMedS — hard-rejects gross residuals.
             if (adaptiveThreshold)
-                xf = FitTukey(working, allowScale, iterations: 6, cutoff: Math.Max(0.08, huberDelta * 1.6));
+            {
+                xf = FitTukey(working, allowScale, iterations: 8, cutoff: Math.Max(0.06, huberDelta * 1.45));
+                // Second Tukey pass with slightly tighter cutoff on survivors.
+                xf = FitTukey(working, allowScale, iterations: 4, cutoff: Math.Max(0.05, huberDelta * 1.25));
+            }
         }
 
         return new RobustFitResult(xf, inliers, usedIters);
