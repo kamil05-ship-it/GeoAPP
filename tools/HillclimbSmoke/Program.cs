@@ -232,6 +232,10 @@ R(g3.Summary);
 bool g3Win = g3.PoseErrorMeters < g1.PoseErrorMeters - 1e-4
              || g3.IcpRmse < g1.IcpRmse - 1e-4;
 R($"G3 delta poseErr={(g3.PoseErrorMeters - g1.PoseErrorMeters):+0.0000} m ICP {(g3.IcpRmse - g1.IcpRmse):+0.0000} => {(g3Win ? "KEEP" : "SKIP (hurts strip ΔZ on this fixture)")}");
+var g4 = HillclimbBenchmarks.RunAlsStripIcp("G4 +groundΔXY (on G2)", robust: true, groundZPolish: true, groundXyPolish: true);
+R(g4.Summary);
+bool g4Win = g4.PoseErrorMeters < g2.PoseErrorMeters - 1e-4;
+R($"G4 delta poseErr={(g4.PoseErrorMeters - g2.PoseErrorMeters):+0.0000} m => {(g4Win ? "KEEP" : "SKIP")}");
 
 // ───────── H) MLS epoch align — plain vs robust+symmetric ─────────
 R("\n=== H) MLS epoch alignment (known rigid offset + clutter) ===");
@@ -313,7 +317,7 @@ R(string.Create(CultureInfo.InvariantCulture,
 R(string.Create(CultureInfo.InvariantCulture,
     $"F0 returnErr={f0.ReturnErrorMeters:F4} → F1={f1.ReturnErrorMeters:F4} → F2={f2.ReturnErrorMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
-    $"G0 ALS poseErr={g0.PoseErrorMeters:F4} → G1={g1.PoseErrorMeters:F4} → G2={g2.PoseErrorMeters:F4} (G3opt={g3.PoseErrorMeters:F4})"));
+    $"G0 ALS poseErr={g0.PoseErrorMeters:F4} → G1={g1.PoseErrorMeters:F4} → G2={g2.PoseErrorMeters:F4} (G3opt={g3.PoseErrorMeters:F4}, G4xy={g4.PoseErrorMeters:F4})"));
 R(string.Create(CultureInfo.InvariantCulture,
     $"H0 epoch poseErr={h0.CentroidErrorMeters:F4} → H1={h1.CentroidErrorMeters:F4} | H2p={h2p.CentroidErrorMeters:F4} → H2r={h2r.CentroidErrorMeters:F4}"));
 

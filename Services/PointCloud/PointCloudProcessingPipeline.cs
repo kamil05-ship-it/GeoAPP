@@ -172,6 +172,28 @@ public static class PointCloudProcessingPipeline
                 composed = Compose(composed, toAnchor);
             }
 
+            // Fine + ultra polish vs previous station (Hillclimb E3/E4).
+            if (toPrev.Rmse < 0.45)
+            {
+                var movedFine = TransformCopy(stations[i], composed);
+                var prevCloud = TransformCopy(stations[i - 1], poses[i - 1]);
+                var fine = PointCloudIcp.Align(movedFine, prevCloud, maxIterations: 12, voxelSize: 0.15,
+                    multiScale: false, trimmed: true, huber: true);
+                if (fine.Rmse <= toPrev.Rmse * 1.08)
+                {
+                    composed = Compose(composed, fine);
+                    log.Add($"TLS {i}: fine polish RMSE={fine.Rmse:F3} m");
+                    var movedUltra = TransformCopy(stations[i], composed);
+                    var ultra = PointCloudIcp.Align(movedUltra, prevCloud, maxIterations: 8, voxelSize: 0.10,
+                        multiScale: false, trimmed: true, huber: true, normalConsistency: true);
+                    if (ultra.Rmse <= fine.Rmse * 1.05)
+                    {
+                        composed = Compose(composed, ultra);
+                        log.Add($"TLS {i}: ultra polish RMSE={ultra.Rmse:F3} m");
+                    }
+                }
+            }
+
             poses[i] = composed;
             trajectory.Add(composed.ToPose(i, $"tls_{i}"));
             rmseSum += toPrev.Rmse;

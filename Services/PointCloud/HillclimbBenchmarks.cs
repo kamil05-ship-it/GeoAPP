@@ -505,6 +505,23 @@ public static class HillclimbBenchmarks
                 est = PointCloudProcessingPipeline.ComposePublic(est, polish);
                 refine = polish;
             }
+            // Ultra-fine catch-up (E4 probe / production when gated).
+            var moved3 = PointCloudProcessingPipeline.TransformCopyPublic(stationBLocal, est);
+            var ultra = PointCloudIcp.Align(
+                moved3, stationA,
+                maxIterations: 10,
+                voxelSize: 0.10,
+                pointToPlane: true,
+                maxSamples: 5500,
+                multiScale: false,
+                trimmed: robust,
+                huber: robust,
+                normalConsistency: true);
+            if (ultra.Rmse <= refine.Rmse * 1.05 + 1e-9)
+            {
+                est = PointCloudProcessingPipeline.ComposePublic(est, ultra);
+                refine = ultra;
+            }
         }
 
         double dxe = est.Tx - truth.Tx, dye = est.Ty - truth.Ty, dze = est.Tz - truth.Tz;
@@ -804,7 +821,7 @@ public static class HillclimbBenchmarks
 
     /// <summary>ALS-like strip pair: vertical offset + clutter; plain vs robust ICP (+ optional ground ΔZ / horizontal bias).</summary>
     public static PairwiseIcpRoundResult RunAlsStripIcp(
-        string label, bool robust, bool groundZPolish = false, bool horizontalBias = false, int seed = 31)
+        string label, bool robust, bool groundZPolish = false, bool horizontalBias = false, bool groundXyPolish = false, int seed = 31)
     {
         var rng = new Random(seed);
         double dzGt = 0.85;
@@ -868,16 +885,30 @@ public static class HillclimbBenchmarks
                 refine = fine;
             }
         }
-        if (groundZPolish)
+        if (groundZPolish || groundXyPolish)
         {
             var after = PointCloudProcessingPipeline.TransformCopyPublic(stripB, est);
             after.RecalculateBounds();
             stripA.RecalculateBounds();
-            double dzG = PointCloudProcessingPipeline.EstimateGroundVerticalOffset(stripA, after);
-            if (Math.Abs(dzG) > 0.02)
+            if (groundZPolish)
             {
-                dzG = Math.Clamp(dzG, -1.25, 1.25);
-                est = PointCloudProcessingPipeline.ComposePublic(est, new PointCloudIcp.RigidTransform { Tz = dzG });
+                double dzG = PointCloudProcessingPipeline.EstimateGroundVerticalOffset(stripA, after);
+                if (Math.Abs(dzG) > 0.02)
+                {
+                    dzG = Math.Clamp(dzG, -1.25, 1.25);
+                    est = PointCloudProcessingPipeline.ComposePublic(est, new PointCloudIcp.RigidTransform { Tz = dzG });
+                    after = PointCloudProcessingPipeline.TransformCopyPublic(stripB, est);
+                    after.RecalculateBounds();
+                }
+            }
+            if (groundXyPolish)
+            {
+                double dxG = PointCloudProcessingPipeline.EstimateGroundAxisOffset(stripA, after, axis: 0);
+                double dyG = PointCloudProcessingPipeline.EstimateGroundAxisOffset(stripA, after, axis: 1);
+                dxG = Math.Abs(dxG) > 0.02 ? Math.Clamp(dxG, -1.5, 1.5) : 0;
+                dyG = Math.Abs(dyG) > 0.02 ? Math.Clamp(dyG, -1.5, 1.5) : 0;
+                if (dxG != 0 || dyG != 0)
+                    est = PointCloudProcessingPipeline.ComposePublic(est, new PointCloudIcp.RigidTransform { Tx = dxG, Ty = dyG });
             }
         }
         double dxe = est.Tx - truth.Tx, dye = est.Ty - truth.Ty, dze = est.Tz - truth.Tz;
