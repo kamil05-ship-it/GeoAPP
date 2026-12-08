@@ -1,7 +1,7 @@
 Nowości w wersji 0.8.6:
-• Klasyfikacja urban hillclimb: Hybrid★ macroF1 ~61% → ~90% na syntetycznym GT (bez regresji RF ~98.7%)
+• Klasyfikacja urban hillclimb: Hybrid★ macroF1 ~61% → ~92% na syntetycznym GT (bez regresji RF ~98.7%)
 • Hybrid: poprawione pasma intensywności grunt/droga/chodnik (chodnik ~18%→~94% F1, grunt ~43%→~93%)
-• Hybrid/Eigen*: LinearFencePass (cienkie XY, bez mylenia gęstego płotu z autem) + reclaim Vehicle→Fence; płot ~26%→~88%; max-DEM w Eigen*
+• Hybrid/Eigen*: LinearFencePass (cienkie XY; Vehicle→Fence tylko extremeThin/ziarno) + reclaim; płot ~26%→~95%; max-DEM w Eigen*
 • Fasada vs płot: `thinFenceNearFacade` — nie kradnij ogrodzenia przy wysokim localExtent sąsiada
 • Specjaliści one-class: bogatsze minority enrichment + dodatkowe dźwignie depth/trees; ensemble macroF1 ~96.7%; wszystkie F1+≥90%
 • Smoke: podniesione podłogi urban (`hybrid≥0.70`, `RF≥0.95`); SoftVoting/BalancedBootstrap w treningu urban smoke
