@@ -45,7 +45,7 @@ if (!a2Win) fails++;
 // ───────── B) Auto trajectory registration — levers ─────────
 R("\n=== B) Automatic scan registration along trajectory ===");
 ContinuousScanAssembler.AssembleOptions TrajOpts(
-    bool ms, bool denser, bool trim = false, bool huber = false, bool imuFb = false) => new()
+    bool ms, bool denser, bool trim = false, bool huber = false, bool imuFb = false, bool cv = false) => new()
 {
     Lio = LioMethodId.GeoAppHybrid,
     Slam = SlamMethodId.None,
@@ -56,7 +56,9 @@ ContinuousScanAssembler.AssembleOptions TrajOpts(
     RejectBadIcpGate = 0.85,
     TrimmedIcp = trim,
     HuberIcp = huber,
-    FallBackImuOnBadIcp = imuFb
+    FallBackImuOnBadIcp = imuFb,
+    ConstantVelocitySeed = cv,
+    ConstantVelocityBlend = 0.35
 };
 
 var b0 = HillclimbBenchmarks.RunTrajectoryRegistration("B0 baseline (ms=0 denser=0)", TrajOpts(false, false));
@@ -86,6 +88,13 @@ bool b3Win = b3.PoseRmseMeters < b2Hard.PoseRmseMeters - 1e-4
              || b3.MeanIcpRmse < b2Hard.MeanIcpRmse - 1e-4;
 R($"B3 delta poseRMSE={(b3.PoseRmseMeters - b2Hard.PoseRmseMeters):+0.0000} m |ΔL| {(b3.LengthErrorMeters - b2Hard.LengthErrorMeters):+0.000} ICP̄ {(b3.MeanIcpRmse - b2Hard.MeanIcpRmse):+0.0000} => {(b3Win ? "KEEP" : "NO-GAIN")}");
 if (!b3Win) fails++;
+
+// B4 optional probe (const-vel) — informational; not required for smoke OK.
+var b4 = HillclimbBenchmarks.RunTrajectoryRegistration(
+    "B4 +constVelSeed (on B3, hard, optional)", TrajOpts(true, true, trim: true, huber: true, imuFb: true, cv: true), hardMode: true);
+R(b4.Summary);
+bool b4Win = b4.PoseRmseMeters < b3.PoseRmseMeters - 1e-4;
+R($"B4 delta poseRMSE={(b4.PoseRmseMeters - b3.PoseRmseMeters):+0.0000} m |ΔL| {(b4.LengthErrorMeters - b3.LengthErrorMeters):+0.000} => {(b4Win ? "KEEP" : "SKIP (opt-in off by default)")}");
 
 // ───────── C) Manual GCP / control points — levers ─────────
 R("\n=== C) Manual registration via control points (noisy GCP) ===");
@@ -119,17 +128,57 @@ bool c3Win = c3.CheckRmseMeters < c2Hard.CheckRmseMeters - 1e-4
 R($"C3 delta checkRMSE={(c3.CheckRmseMeters - c2Hard.CheckRmseMeters):+0.0000} fit {(c3.FitRmseMeters - c2Hard.FitRmseMeters):+0.0000} inliers {c3.Inliers} vs {c2Hard.Inliers} => {(c3Win ? "KEEP" : "NO-GAIN")}");
 if (!c3Win) fails++;
 
+// ───────── D) GPS trajectory Similarity — robust vs plain ─────────
+R("\n=== D) GPS→trajectory Similarity (noisy GPS spikes) ===");
+var (gpsLocal, gpsTrack, gpsOpts, _) = GpsTrajectoryAligner.CreateSyntheticDemo(48, 6.0);
+// Inject 3 gross lat/lon spikes into GPS track.
+var noisyGps = gpsTrack.ToList();
+for (int gi = 0; gi < 3; gi++)
+{
+    int ix = 8 + gi * 11;
+    if (ix >= noisyGps.Count) break;
+    var s = noisyGps[ix];
+    noisyGps[ix] = new GpsTrackSample
+    {
+        TimeSeconds = s.TimeSeconds,
+        LatitudeDeg = s.LatitudeDeg + (gi % 2 == 0 ? 0.00035 : -0.00028),
+        LongitudeDeg = s.LongitudeDeg + (gi % 2 == 0 ? -0.00030 : 0.00032),
+        AltitudeM = s.AltitudeM + 12,
+        Utc = s.Utc,
+        Source = s.Source + "/spike"
+    };
+}
+var d0 = GpsTrajectoryAligner.Align(gpsLocal, noisyGps, new GpsTrajectoryAligner.Options
+{
+    AutoTimeOffset = true,
+    Mode = GpsTrajectoryAligner.AlignMode.Similarity,
+    RobustSimilarity = false
+});
+R($"D0 plain Umeyama: RMSE={d0.RmseMeters:F4} m pairs={d0.PairCount}");
+var d1 = GpsTrajectoryAligner.Align(gpsLocal, noisyGps, new GpsTrajectoryAligner.Options
+{
+    AutoTimeOffset = true,
+    Mode = GpsTrajectoryAligner.AlignMode.Similarity,
+    RobustSimilarity = true
+});
+R($"D1 +robustSimilarity: RMSE={d1.RmseMeters:F4} m pairs={d1.PairCount}");
+bool d1Win = d1.RmseMeters < d0.RmseMeters - 1e-4;
+R($"D1 delta RMSE={(d1.RmseMeters - d0.RmseMeters):+0.0000} m => {(d1Win ? "KEEP" : "NO-GAIN")}");
+if (!d1Win) fails++;
+
 R("\n=== SUMMARY ===");
 R(string.Create(CultureInfo.InvariantCulture,
     $"A0 macroF1={a0.MacroF1:F4} → A1={a1.MacroF1:F4} → A2={a2.MacroF1:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
     $"B0 poseRMSE={b0.PoseRmseMeters:F4} → B1={b1.PoseRmseMeters:F4} → B2={b2.PoseRmseMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
-    $"B2h(hard)={b2Hard.PoseRmseMeters:F4} → B3={b3.PoseRmseMeters:F4}"));
+    $"B2h(hard)={b2Hard.PoseRmseMeters:F4} → B3={b3.PoseRmseMeters:F4} → B4={b4.PoseRmseMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
     $"C0 checkRMSE={c0.CheckRmseMeters:F4} → C1={c1.CheckRmseMeters:F4} → C2={c2.CheckRmseMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
     $"C2h(hard)={c2Hard.CheckRmseMeters:F4} → C3={c3.CheckRmseMeters:F4}"));
+R(string.Create(CultureInfo.InvariantCulture,
+    $"D0 GPS RMSE={d0.RmseMeters:F4} → D1={d1.RmseMeters:F4}"));
 
 string outDir = Path.Combine(Path.GetTempPath(), "geoapp_hillclimb");
 Directory.CreateDirectory(outDir);
@@ -145,7 +194,8 @@ if (fails > 0)
         || a2.MacroF1 + 1e-6 < a0.MacroF1
         || b3.PoseRmseMeters >= b2Hard.PoseRmseMeters
         || !(c3.CheckRmseMeters < c2Hard.CheckRmseMeters - 1e-4
-             || c3.FitRmseMeters < c2Hard.FitRmseMeters - 1e-4))
+             || c3.FitRmseMeters < c2Hard.FitRmseMeters - 1e-4)
+        || d1.RmseMeters >= d0.RmseMeters)
     {
         Log("HILLCLIMB_SMOKE_FAIL: required gains missing");
         return 1;

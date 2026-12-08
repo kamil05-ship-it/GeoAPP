@@ -45,6 +45,13 @@ public static class ContinuousScanAssembler
         public bool HuberIcp { get; set; } = true;
         /// <summary>Gdy ICP RMSE &gt; gate — użyj tylko seed IMU (bez refine).</summary>
         public bool FallBackImuOnBadIcp { get; set; } = true;
+        /// <summary>
+        /// Opcjonalnie: stała prędkość — blend seed IMU z poprzednią deltą gdy IMU się rozjeżdża.
+        /// Domyślnie wyłączone (na hard fixture nie poprawia poseRMSE względem B3).
+        /// </summary>
+        public bool ConstantVelocitySeed { get; set; }
+        /// <summary>Waga poprzedniej delty w seedzie (0..1); reszta to IMU.</summary>
+        public double ConstantVelocityBlend { get; set; } = 0.35;
         /// <summary>Gdy true — nie dziel klatek na okna (używane w AssembleFromFrames / hillclimb).</summary>
         public bool SkipWindowSplit { get; set; }
     }
@@ -288,6 +295,7 @@ public static class ContinuousScanAssembler
         int rmseN = 0;
         int imuFallback = 0;
         var recentRmse = new List<double>(8);
+        PointCloudIcp.RigidTransform prevDelta = PointCloudIcp.RigidTransform.Identity;
 
         for (int i = 0; i < windows.Count; i++)
         {
@@ -304,6 +312,29 @@ public static class ContinuousScanAssembler
             else
             {
                 var seed = windowSeeds[i];
+                // Constant-velocity only when IMU seed disagrees with last accepted delta (spike).
+                // Blind blend hurts poseRMSE on already-good seeds — gate on disagreement.
+                if (options.ConstantVelocitySeed && i >= 2)
+                {
+                    double dTx = seed.Tx - prevDelta.Tx;
+                    double dTy = seed.Ty - prevDelta.Ty;
+                    double dTz = seed.Tz - prevDelta.Tz;
+                    double dYaw = seed.Yaw - prevDelta.Yaw;
+                    double disagree = Math.Sqrt(dTx * dTx + dTy * dTy + dTz * dTz) + 4.0 * Math.Abs(dYaw);
+                    if (disagree > 0.28)
+                    {
+                        double cv = Math.Clamp(
+                            options.ConstantVelocityBlend + 0.25 * Math.Min(disagree, 1.5),
+                            0.2, 0.75);
+                        seed = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                            seed.Yaw * (1 - cv) + prevDelta.Yaw * cv,
+                            seed.Pitch * (1 - cv) + prevDelta.Pitch * cv,
+                            seed.Roll * (1 - cv) + prevDelta.Roll * cv,
+                            seed.Tx * (1 - cv) + prevDelta.Tx * cv,
+                            seed.Ty * (1 - cv) + prevDelta.Ty * cv,
+                            seed.Tz * (1 - cv) + prevDelta.Tz * cv);
+                    }
+                }
                 var seeded = PointCloudProcessingPipeline.TransformCopyPublic(chunk, seed);
                 PointCloudBuffer refCloud = profile.ScanToMap && localMap is not null
                     ? localMap
@@ -343,6 +374,7 @@ public static class ContinuousScanAssembler
                 }
 
                 delta = PointCloudProcessingPipeline.ComposePublic(seed, refine);
+                prevDelta = delta;
             }
 
             abs = PointCloudProcessingPipeline.ComposePublic(abs, delta);

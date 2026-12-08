@@ -35,6 +35,8 @@ public static class GpsTrajectoryAligner
         /// <summary>Zakres przeszukiwania auto Δt [s] wokół zgrubnego dopasowania.</summary>
         public double AutoSearchHalfRangeSeconds { get; init; } = 120;
         public double AutoSearchStepSeconds { get; init; } = 0.5;
+        /// <summary>Similarity: RANSAC+Huber+LMedS na parach czasowych (odrzut skoków GPS).</summary>
+        public bool RobustSimilarity { get; init; } = true;
     }
 
     public sealed class Result
@@ -194,7 +196,23 @@ public static class GpsTrajectoryAligner
         CancellationToken ct,
         List<string> log)
     {
-        var xf = UmeyamaSimilarity3D.Fit(pairs, allowScale: options.AllowScale);
+        SimilarityTransform3D xf;
+        if (options.RobustSimilarity && pairs.Count >= 4)
+        {
+            var fit = UmeyamaSimilarity3D.FitRobust(
+                pairs,
+                allowScale: options.AllowScale,
+                useRansac: true,
+                useHuber: true,
+                residualThresholdMeters: 2.5,
+                adaptiveThreshold: true);
+            xf = fit.Transform;
+            log.Add($"Robust GPS Umeyama: inliers={fit.InlierCount}/{pairs.Count}, ransacIters={fit.RansacIterations}");
+        }
+        else
+        {
+            xf = UmeyamaSimilarity3D.Fit(pairs, allowScale: options.AllowScale);
+        }
         log.Add(xf.Summary);
 
         var aligned = new List<TrajectoryPose>(local.Count);

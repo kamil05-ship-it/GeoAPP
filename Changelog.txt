@@ -2,9 +2,11 @@ Nowości w wersji 0.8.3:
 • Składanie skanów / rejestracja: trimmed ICP (80% najlepszych korespondencji) + Huber w LS + 3-skalowa piramida przy clutter
 • Odometria: fallback na seed IMU gdy RMSE ICP przekracza gate / skok vs mediana (RejectBadIcpGate)
 • Georef GCP: adaptive LMedS + MAD — dociąganie progu RANSAC po konsensusie (odporność na średnie outliery)
+• GPS→trajektoria Similarity: domyślnie robust Umeyama (RANSAC+Huber+LMedS) na parach czasowych
 • Normals ICP: inverse iteration (najmniejszy wektor własny cov) — stabilniejszy point-to-plane
-• HillclimbSmoke B3/C3: mierzalne zyski na twardych fixture (traj poseRMSE ~9.9→4.3 m; GCP checkRMSE ~0.28→0.22 m)
+• HillclimbSmoke B3/C3/D1: traj poseRMSE ~9.9→4.3 m; GCP checkRMSE ~0.28→0.22 m; GPS spike RMSE ~9.0→0.09 m
 • MLS epoki / TLS polish / LIO EstimateDelta: domyślnie multi-scale + trimmed + Huber
+• Opcjonalny constant-velocity seed (wyłączony domyślnie; probe B4 w smoke)
 • Wersja 0.8.3
 
 Nowości w wersji 0.8.2:
