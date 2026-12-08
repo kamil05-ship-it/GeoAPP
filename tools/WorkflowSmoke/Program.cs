@@ -3,6 +3,7 @@ using GeoAPP.Models.Automation;
 using GeoAPP.Models.Drawing;
 using GeoAPP.Services;
 using GeoAPP.Services.Automation;
+using System.Linq;
 
 static void Log(string m) => Console.WriteLine(m);
 
@@ -128,5 +129,23 @@ var resultSoft = await new WorkflowRunner(prj).RunAsync(soft);
 if (!resultSoft.Success)
     throw new Exception("Optional GCP should soft-skip, not fail workflow");
 Log(resultSoft.Summary);
+
+// OPTIONAL folder watcher: enqueue existing images, build template (no auto-run)
+string watchDir = Path.Combine(dir, "watch_in");
+Directory.CreateDirectory(watchDir);
+File.WriteAllBytes(Path.Combine(watchDir, "a.jpg"), [0xFF, 0xD8, 0xFF, 0xD9]); // minimal JPEG stub
+File.WriteAllBytes(Path.Combine(watchDir, "b.jpg"), [0xFF, 0xD8, 0xFF, 0xD9]);
+using (var watcher = new WorkflowFolderWatcher())
+{
+    int n = WorkflowFolderWatcher.EnqueueExisting(watcher, watchDir);
+    Log($"Watcher enqueue existing: {n}");
+    if (n < 2) throw new Exception("Watcher enqueue failed");
+    var built = watcher.TryBuildDroneTemplate(minFiles: 2)
+        ?? throw new Exception("Watcher failed to build drone template");
+    Log($"Watcher template: {built.Name} · steps={built.Steps.Count}");
+    if (!built.Steps.Any(s => s.Parameters.ContainsKey("photosDir")))
+        throw new Exception("Watcher template missing photosDir");
+}
+Log("Watcher OPTIONAL smoke OK");
 
 Log("Workflow smoke PASSED");

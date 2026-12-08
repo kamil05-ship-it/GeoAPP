@@ -66,7 +66,7 @@ public static class DroneDenseReconstruction
 
         // IDW height surface from sparse (DSM seed)
         PointCloudProgress.Report(progress, $"Dense MVS-lite {cols}×{rows}…", 0.15, "dense");
-        var seed = BuildIdwSurface(sparse, minX, minY, cell, cols, rows);
+        var seed = BuildLocalPlaneSurface(sparse, minX, minY, cell, cols, rows);
 
         // Load photo bitmaps for coloring (optional — demo may have empty paths)
         var bitmaps = new Dictionary<string, SKBitmap>(StringComparer.OrdinalIgnoreCase);
@@ -241,14 +241,17 @@ public static class DroneDenseReconstruction
         return Build(align.Cameras, sparse, photos, cellSizeMeters: 1.0, quality: quality);
     }
 
-    private static HeightGrid BuildIdwSurface(
+    /// <summary>
+    /// Seed DSM: IDW + lokalna płaszczyzna (3+ sąsiadów) + hipoteza mediany — blend.
+    /// Lepsze na krawędziach budynków niż czyste IDW.
+    /// </summary>
+    private static HeightGrid BuildLocalPlaneSurface(
         IReadOnlyList<DroneSparsePoint> sparse,
         double minX, double minY, double cell, int cols, int rows)
     {
         var values = new double[rows, cols];
         var has = new bool[rows, cols];
         double minH = double.PositiveInfinity, maxH = double.NegativeInfinity;
-        // Spatial hash for neighbors
         var buckets = new Dictionary<(int, int), List<DroneSparsePoint>>();
         double inv = 1.0 / Math.Max(cell * 3, 1e-6);
         foreach (var p in sparse)
@@ -264,6 +267,7 @@ public static class DroneDenseReconstruction
             list.Add(p);
         }
 
+        var neighBuf = new List<(double X, double Y, double Z, double D2)>(64);
         for (int r = 0; r < rows; r++)
         for (int c = 0; c < cols; c++)
         {
@@ -271,8 +275,8 @@ public static class DroneDenseReconstruction
             double y = minY + r * cell;
             int bx = (int)Math.Floor(x * inv);
             int by = (int)Math.Floor(y * inv);
+            neighBuf.Clear();
             double wSum = 0, zSum = 0;
-            int n = 0;
             for (int dy = -2; dy <= 2; dy++)
             for (int dx = -2; dx <= 2; dx++)
             {
@@ -283,11 +287,56 @@ public static class DroneDenseReconstruction
                     double w = 1.0 / (d2 + 1e-3);
                     wSum += w;
                     zSum += w * p.Z;
-                    n++;
+                    neighBuf.Add((p.X, p.Y, p.Z, d2));
                 }
             }
-            if (n < 2 || wSum <= 0) continue;
-            double z = zSum / wSum;
+            if (neighBuf.Count < 2 || wSum <= 0) continue;
+
+            double zIdw = zSum / wSum;
+            double zMed;
+            {
+                neighBuf.Sort((a, b) => a.D2.CompareTo(b.D2));
+                int k = Math.Min(9, neighBuf.Count);
+                var zs = new double[k];
+                for (int i = 0; i < k; i++) zs[i] = neighBuf[i].Z;
+                Array.Sort(zs);
+                zMed = zs[k / 2];
+            }
+
+            double zPlane = zIdw;
+            if (neighBuf.Count >= 5)
+            {
+                // Fit z = ax + by + c on nearest 8 via normal equations
+                int k = Math.Min(8, neighBuf.Count);
+                double sxx = 0, syy = 0, sxy = 0, sx = 0, sy = 0, sz = 0, sxz = 0, syz = 0;
+                for (int i = 0; i < k; i++)
+                {
+                    double px = neighBuf[i].X - x, py = neighBuf[i].Y - y, pz = neighBuf[i].Z;
+                    sxx += px * px; syy += py * py; sxy += px * py;
+                    sx += px; sy += py; sz += pz;
+                    sxz += px * pz; syz += py * pz;
+                }
+                // Solve for a,b with c = meanZ (centered): [sxx sxy; sxy syy][a;b]=[sxz;syz]
+                double det = sxx * syy - sxy * sxy;
+                if (Math.Abs(det) > 1e-8)
+                {
+                    double a = (syy * sxz - sxy * syz) / det;
+                    double b = (sxx * syz - sxy * sxz) / det;
+                    double c0 = sz / k; // at local origin (x,y) after centering → mean z
+                    // residual check: reject steep/noisy planes
+                    double maxSlope = Math.Sqrt(a * a + b * b);
+                    if (maxSlope < 2.5) // ~68° — still allow roofs
+                        zPlane = c0; // at (x,y) offset 0
+                }
+            }
+
+            // Multi-hypothesis blend: prefer plane near median; IDW otherwise
+            double z;
+            if (Math.Abs(zPlane - zMed) < Math.Abs(zIdw - zMed) * 1.25)
+                z = 0.55 * zPlane + 0.30 * zMed + 0.15 * zIdw;
+            else
+                z = 0.55 * zMed + 0.45 * zIdw;
+
             values[r, c] = z;
             has[r, c] = true;
             if (z < minH) minH = z;
@@ -300,7 +349,7 @@ public static class DroneDenseReconstruction
             Columns = cols, Rows = rows,
             Values = values, HasValue = has,
             MinH = minH, MaxH = maxH,
-            Source = "sparse-IDW"
+            Source = "sparse-plane+IDW+median"
         };
     }
 

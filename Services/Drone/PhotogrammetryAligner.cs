@@ -316,7 +316,22 @@ public static class PhotogrammetryAligner
             }
         }
 
-        // Camera markers
+        // If no image features (metadata-only), seed sparse from GNSS grid before refine
+        if (decoded == 0 || sparse.Count < cameras.Count + 10)
+        {
+            PointCloudProgress.Report(progress, "Brak cech z plików — sparse z footprintów GNSS…", 0.8, "align");
+            SeedSparseFromGnssFootprints(cameras, ordered, sparse);
+        }
+
+        // Light pose refine: GNSS prior + sparse plane agreement (yaw/XY), few GN-like iters
+        PointCloudProgress.Report(progress, "Lekki refine pose (GNSS prior)…", 0.88, "refine");
+        var gnssPrior = cameras.Select(c => (c.X, c.Y, c.YawRad)).ToList();
+        // Copy sparse without mutating markers yet
+        var refineSparse = sparse.Where(p => p.TrackLength >= 2).ToList();
+        if (refineSparse.Count < 8) refineSparse = sparse.ToList();
+        string refineNote = RefineHybridPoses(cameras, ordered, refineSparse, gnssPrior, iterations: 5);
+
+        // Camera markers (after refine so markers match final poses)
         foreach (var cam in cameras.Where(c => c.Aligned))
         {
             sparse.Add(new DroneSparsePoint
@@ -324,13 +339,6 @@ public static class PhotogrammetryAligner
                 X = cam.X, Y = cam.Y, Z = cam.Z,
                 R = 255, G = 90, B = 40, TrackLength = 1
             });
-        }
-
-        // If no image features (metadata-only), seed sparse from GNSS grid
-        if (decoded == 0 || sparse.Count < cameras.Count + 10)
-        {
-            PointCloudProgress.Report(progress, "Brak cech z plików — sparse z footprintów GNSS…", 0.85, "align");
-            SeedSparseFromGnssFootprints(cameras, ordered, sparse);
         }
 
         int aligned = cameras.Count(c => c.Aligned);
@@ -342,6 +350,8 @@ public static class PhotogrammetryAligner
             "★ Hybrid GNSS + ORB-lite features",
             ordered.Count, aligned, matchedPairs, rejectedPairs,
             sparse.Count, meanResidual, coverage, rejectedLabels, decoded);
+        if (!string.IsNullOrWhiteSpace(refineNote))
+            report += refineNote + Environment.NewLine;
 
         PointCloudProgress.Report(progress, "Wyrównanie Hybrid gotowe.", 1.0, "align");
         return new DroneAlignmentResult
@@ -508,6 +518,104 @@ public static class PhotogrammetryAligner
             SparseCloud = cloud,
             RejectedPairLabels = rejectedLabels
         };
+    }
+
+    /// <summary>
+    /// Lekki refine: dla każdej kamery szacuj yaw z wektora do sąsiada + lokalnych sparse,
+    /// XY = blend GNSS prior ↔ centroid disagreement na płaszczyźnie gruntu.
+    /// </summary>
+    private static string RefineHybridPoses(
+        List<DroneCameraPose> cameras,
+        List<DronePhoto> photos,
+        List<DroneSparsePoint> sparse,
+        List<(double X, double Y, double Yaw)> prior,
+        int iterations)
+    {
+        var alignedIdx = new List<int>();
+        for (int i = 0; i < cameras.Count; i++)
+            if (cameras[i].Aligned) alignedIdx.Add(i);
+        if (alignedIdx.Count < 2 || sparse.Count < 8)
+            return "Refine: pominięty (za mało kamer/sparse).";
+
+        double meanShift = 0;
+        int shiftN = 0;
+        for (int iter = 0; iter < iterations; iter++)
+        {
+            foreach (int i in alignedIdx)
+            {
+                var cam = cameras[i];
+                // Neighbor for heading: nearest other aligned cam
+                int bestJ = -1;
+                double bestD = double.PositiveInfinity;
+                foreach (int j in alignedIdx)
+                {
+                    if (j == i) continue;
+                    double d = (cameras[j].X - cam.X) * (cameras[j].X - cam.X)
+                               + (cameras[j].Y - cam.Y) * (cameras[j].Y - cam.Y);
+                    if (d < bestD) { bestD = d; bestJ = j; }
+                }
+                if (bestJ < 0) continue;
+
+                // Sparse near this camera (within ~footprint)
+                double rad = Math.Max(12.0, Math.Sqrt(bestD) * 1.5);
+                double rad2 = rad * rad;
+                double pullX = 0, pullY = 0;
+                int pullN = 0;
+                double yawAcc = 0;
+                int yawN = 0;
+                var photo = photos.FirstOrDefault(ph => ph.Id == cam.PhotoId);
+                if (photo is null) continue;
+                foreach (var p in sparse)
+                {
+                    double dx = p.X - cam.X, dy = p.Y - cam.Y;
+                    if (dx * dx + dy * dy > rad2) continue;
+                    if (!DroneGcpBundle.ProjectToImage(cam, photo, p.X, p.Y, p.Z, out double u, out double v))
+                        continue;
+                    if (u < 0 || v < 0 || u >= photo.WidthPx || v >= photo.HeightPx) continue;
+
+                    // Back-project pixel to ground at p.Z; disagreement → XY pull
+                    DroneGcpBundle.BuildRay(cam, photo, u, v,
+                        out _, out _, out _, out double rdx, out double rdy, out double rdz);
+                    if (Math.Abs(rdz) < 1e-9) continue;
+                    double t = (p.Z - cam.Z) / rdz;
+                    if (t < 0.05) continue;
+                    double gx = cam.X + t * rdx;
+                    double gy = cam.Y + t * rdy;
+                    pullX += p.X - gx;
+                    pullY += p.Y - gy;
+                    pullN++;
+                    yawAcc += Math.Atan2(dy, dx);
+                    yawN++;
+                }
+
+                var (px, py, pyaw) = prior[i];
+                const double priorW = 0.75;
+                if (pullN >= 3)
+                {
+                    double fx = cam.X + 0.35 * (pullX / pullN);
+                    double fy = cam.Y + 0.35 * (pullY / pullN);
+                    double nx = priorW * px + (1 - priorW) * fx;
+                    double ny = priorW * py + (1 - priorW) * fy;
+                    meanShift += Math.Sqrt((nx - cam.X) * (nx - cam.X) + (ny - cam.Y) * (ny - cam.Y));
+                    shiftN++;
+                    cam.X = nx;
+                    cam.Y = ny;
+                }
+
+                // Yaw: blend path-to-neighbor with sparse bearing
+                double pathYaw = Math.Atan2(cameras[bestJ].Y - cam.Y, cameras[bestJ].X - cam.X);
+                double featYaw = yawN >= 3 ? yawAcc / yawN : pathYaw;
+                double blended = priorW * pyaw + 0.15 * pathYaw + 0.10 * featYaw;
+                // unwrap toward prior
+                double dYaw = blended - pyaw;
+                while (dYaw > Math.PI) dYaw -= 2 * Math.PI;
+                while (dYaw < -Math.PI) dYaw += 2 * Math.PI;
+                cam.YawRad = pyaw + Math.Clamp(dYaw, -0.15, 0.15);
+            }
+        }
+
+        double avg = shiftN > 0 ? meanShift / shiftN : 0;
+        return $"Refine: {iterations} iter · średni |ΔXY|={avg:F3} m · priorW=0.75 · kamery={alignedIdx.Count}";
     }
 
     /// <summary>

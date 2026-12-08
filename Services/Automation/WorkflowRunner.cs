@@ -334,6 +334,36 @@ public sealed class WorkflowRunner
         bool useDemo = step.Parameters.TryGetValue("demo", out string? d) &&
                        d.Equals("1", StringComparison.OrdinalIgnoreCase);
 
+        if (step.Parameters.TryGetValue("photosDir", out string? photosDir) &&
+            !string.IsNullOrWhiteSpace(photosDir) && Directory.Exists(photosDir))
+        {
+            var paths = Directory.EnumerateFiles(photosDir)
+                .Where(f =>
+                {
+                    string e = Path.GetExtension(f);
+                    return e.Equals(".jpg", StringComparison.OrdinalIgnoreCase)
+                           || e.Equals(".jpeg", StringComparison.OrdinalIgnoreCase)
+                           || e.Equals(".tif", StringComparison.OrdinalIgnoreCase)
+                           || e.Equals(".tiff", StringComparison.OrdinalIgnoreCase)
+                           || e.Equals(".png", StringComparison.OrdinalIgnoreCase);
+                })
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                .Take(500)
+                .ToList();
+            if (paths.Count >= 2)
+            {
+                var imported = await DronePhotoImporter.ImportAsync(paths, ct: _ct).ConfigureAwait(false);
+                var alignDir = await PhotogrammetryAligner.AlignAsync(imported, ct: _ct).ConfigureAwait(false);
+                if (!alignDir.Success)
+                    return Fail(WorkflowStepIds.DroneAlignPhotos, alignDir.ReportText);
+                session = DroneFlightSessionStore.FromAlignment(
+                    "workflow-" + Path.GetFileName(photosDir), imported, alignDir);
+                DroneFlightSessionStore.Save(_projectPath, session);
+                return Ok(WorkflowStepIds.DroneAlignPhotos,
+                    $"{alignDir.Method}: {alignDir.AlignedPhotoCount}/{alignDir.PhotoCount} · dir={photosDir}");
+            }
+        }
+
         if ((session is null || session.Photos.Count < 2) && useDemo)
         {
             var demo = PhotogrammetryAligner.CreateSyntheticDemo();
@@ -346,7 +376,7 @@ public sealed class WorkflowRunner
 
         if (session is null || session.Photos.Count < 2)
             return Fail(WorkflowStepIds.DroneAlignPhotos,
-                "Brak sesji drone-flight.json (≥2 zdjęcia). Param demo=1 dla smoke.");
+                "Brak sesji drone-flight.json (≥2 zdjęcia). Param demo=1 lub photosDir=…");
 
         var active = session.Photos.Where(p => !p.Rejected).ToList();
         var align = await PhotogrammetryAligner.AlignAsync(active, ct: _ct).ConfigureAwait(false);
