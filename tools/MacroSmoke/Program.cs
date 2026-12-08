@@ -189,6 +189,23 @@ if (!rMep.Success)
     throw new Exception(rMep.Summary);
 Log(rMep.Summary);
 
+foreach (var name in new[]
+         {
+             "Modelowanie: Podłogi + sufity",
+             "Modelowanie: Pojazdy + roślinność",
+             "Modelowanie: Dach + sufit + przestrzenie"
+         })
+{
+    var m = MacroCatalog.FindByName(name) ?? throw new Exception($"Macro missing: {name}");
+    var rr = await new MacroRunner(new MacroRunner.Context
+    {
+        Cloud = synth, ObjectLib = new ObjectLibModel { Name = "macro-" + m.Id[..8] }, WorkDir = dir
+    }).RunAsync(m);
+    if (!rr.Success)
+        throw new Exception($"{name}: {rr.Summary}");
+    Log(rr.Summary);
+}
+
 // Classify macro
 var cls = MacroCatalog.FindByName("Skanery: Klasyfikacja Hybrid")
     ?? throw new Exception("Classify macro missing");
