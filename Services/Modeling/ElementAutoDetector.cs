@@ -77,12 +77,12 @@ public static class ElementAutoDetector
         return new DetectResult(all, $"batch {all.Count} [{string.Join(",", parts)}]");
     }
 
+    /// <summary>Breakline-v3: TIN edges with steep grade; NMS near-duplicates; min length.</summary>
     public static List<ObjectLibDetection> DetectBreaklines(SurfaceModel surface, int maxLines = 10)
     {
         var list = new List<ObjectLibDetection>();
         if (surface.Triangles.Count == 0 || surface.Vertices.Count < 4) return list;
 
-        // Edge slope discontinuity: sample triangle edges with large |ΔZ|
         var edges = new List<(MapVertex A, MapVertex B, double Dz, double Len)>();
         foreach (var t in surface.Triangles)
         {
@@ -93,22 +93,49 @@ public static class ElementAutoDetector
             AddEdge(edges, surface.Vertices[t.C], surface.Vertices[t.A]);
         }
 
-        foreach (var e in edges.OrderByDescending(x => x.Dz / Math.Max(0.01, x.Len)).Take(maxLines))
+        var ranked = edges
+            .Where(e => e.Len >= 0.8)
+            .Select(e => (e.A, e.B, e.Dz, e.Len, Grade: e.Dz / Math.Max(0.01, e.Len)))
+            .Where(e => e.Grade >= 0.08) // ≥8% slope discontinuity
+            .OrderByDescending(e => e.Grade)
+            .ToList();
+
+        var kept = new List<(MapVertex A, MapVertex B, double Dz, double Len, double Grade)>();
+        foreach (var e in ranked)
         {
+            bool nearDup = kept.Any(k =>
+            {
+                double midAx = 0.5 * (e.A.X + e.B.X), midAy = 0.5 * (e.A.Y + e.B.Y);
+                double midKx = 0.5 * (k.A.X + k.B.X), midKy = 0.5 * (k.A.Y + k.B.Y);
+                double d = Math.Sqrt((midAx - midKx) * (midAx - midKx) + (midAy - midKy) * (midAy - midKy));
+                return d < 1.2;
+            });
+            if (nearDup) continue;
+            kept.Add(e);
+            if (kept.Count >= maxLines) break;
+        }
+
+        int n = 0;
+        foreach (var e in kept)
+        {
+            n++;
+            double zA = LookupZ(surface, e.A), zB = LookupZ(surface, e.B);
             list.Add(new ObjectLibDetection
             {
                 Category = ObjectLibCategory.Terrain,
-                Label = $"Breakline ΔZ={e.Dz:F2}",
+                Label = $"Breakline #{n} ΔZ={e.Dz:F2}",
                 Contour = [e.A, e.B],
-                ZMin = Math.Min(e.A.Y == e.B.Y ? 0 : 0, 0), // placeholder overwritten below
-                ZMax = 0,
-                Confidence = Math.Clamp(e.Dz / 2.0, 0.25, 0.95),
-                Method = "TIN slope discontinuity"
+                ZMin = Math.Min(zA, zB),
+                ZMax = Math.Max(zA, zB),
+                Confidence = Math.Clamp(0.3 + Math.Min(0.5, e.Grade) + Math.Min(0.15, e.Len / 20.0), 0.3, 0.95),
+                Method = $"breakline-v3 grade={e.Grade * 100:F0}%",
+                Attributes =
+                {
+                    ["dz"] = e.Dz.ToString("F3"),
+                    ["lengthM"] = e.Len.ToString("F2"),
+                    ["gradePct"] = (e.Grade * 100).ToString("F1")
+                }
             });
-            // Fix Z from vertices — Contour is XY only; stash in attributes
-            list[^1].Attributes["dz"] = e.Dz.ToString("F3");
-            list[^1].ZMin = Math.Min(LookupZ(surface, e.A), LookupZ(surface, e.B));
-            list[^1].ZMax = Math.Max(LookupZ(surface, e.A), LookupZ(surface, e.B));
         }
 
         return list;
