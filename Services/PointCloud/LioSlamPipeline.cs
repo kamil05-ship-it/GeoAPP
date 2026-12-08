@@ -331,8 +331,18 @@ public static class LioSlamPipeline
                 {
                     ct.ThrowIfCancellationRequested();
                     var abs = poses[i];
-                    PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, chunks, ref abs, log, radiusMeters: 6);
+                    PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, chunks, ref abs, log, radiusMeters: 10);
                     poses[i] = abs;
+                    trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
+                }
+                // Closing pass (same idea as SoftProximity) before Laplace smooth.
+                int pgClose = Math.Max(6, poses.Count - 5);
+                for (int i = pgClose; i < poses.Count; i++)
+                {
+                    var abs = poses[i];
+                    PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, chunks, ref abs, log, radiusMeters: 20);
+                    poses[i] = abs;
+                    trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
                 GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false);
                 BatchSmooth(poses, log);
