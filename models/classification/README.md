@@ -27,7 +27,7 @@ Każdy model = ekspert **jednej** klasy (binary: klasa vs rest) z progiem soft-s
 
 API: `SpecialistClassification.ClassifyOne` / `ClassifyEnsemble` · UI: metoda „Specjaliści one-class” · smoke: `FDriveSmoke --specialist-cls-f1`.
 
-Inference in-process (ensemble drzew). Hybrid★ urban (reguły + fence reclaim) mierzony w `FDriveSmoke --urban-cls-f1` — hillclimb 0.8.5: macroF1 ≈83% na synth GT.
+Inference in-process (ensemble drzew). Hybrid★ urban (reguły + fence reclaim) mierzony w `FDriveSmoke --urban-cls-f1` — hillclimb 0.8.6: macroF1 ≈83% na synth GT.
 
 ## Publiczne huby OSS
 

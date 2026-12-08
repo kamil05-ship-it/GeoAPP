@@ -541,7 +541,7 @@ public static class RemoteClassificationModelService
     {
       "catalogVersion": "2.3",
       "updatedUtc": "2026-12-08T22:15:00Z",
-      "notes": "GeoAPP + publiczne huby OSS (Hugging Face). Native .geoapp-cls.json + ONNX/torch z bridge (nie port 1:1). Urban v2 + one-class specialists (F1+≥90%, hillclimb 0.8.5).",
+      "notes": "GeoAPP + publiczne huby OSS (Hugging Face). Native .geoapp-cls.json + ONNX/torch z bridge (nie port 1:1). Urban v2 + one-class specialists (F1+≥90%, hillclimb 0.8.6).",
       "models": [
         {
           "id": "geoapp-als-hag-v1",
