@@ -131,7 +131,8 @@ public static class UmeyamaSimilarity3D
     public readonly record struct RobustFitResult(SimilarityTransform3D Transform, int InlierCount, int RansacIterations);
 
     /// <summary>
-    /// Hillclimb C1/C2: opcjonalny RANSAC (odrzut outlierów) + Huber IRLS na inlierach.
+    /// Hillclimb C1/C2/C3: opcjonalny RANSAC (odrzut outlierów) + Huber IRLS na inlierach.
+    /// C3: adaptiveThreshold — próg z MAD residuali po wstępnym fit (zamiast stałego).
     /// </summary>
     public static RobustFitResult FitRobust(
         IReadOnlyList<Pair> pairs,
@@ -140,7 +141,8 @@ public static class UmeyamaSimilarity3D
         bool useHuber = true,
         double residualThresholdMeters = 0.75,
         int ransacIterations = 48,
-        int? seed = 42)
+        int? seed = 42,
+        bool adaptiveThreshold = false)
     {
         if (pairs.Count < 3)
             throw new ArgumentException("Helmert / Umeyama 3D wymaga co najmniej 3 par punktów.");
@@ -149,12 +151,19 @@ public static class UmeyamaSimilarity3D
         int inliers = pairs.Count;
         int usedIters = 0;
 
+        double threshold = Math.Max(1e-3, residualThresholdMeters);
+
         if (useRansac && pairs.Count >= 4)
         {
             var rng = new Random(seed ?? 42);
             double bestScore = double.NegativeInfinity;
             List<Pair>? bestInliers = null;
-            int maxIters = Math.Clamp(ransacIterations, 8, 256);
+            SimilarityTransform3D? bestCand = null;
+            int maxIters = Math.Clamp(ransacIterations, 8, 512);
+            if (adaptiveThreshold)
+                maxIters = Math.Min(512, Math.Max(maxIters, pairs.Count * 16));
+
+            // Pass 1: consensus. Adaptive → LMedS score (min median residual); else MSAC count.
             for (int iter = 0; iter < maxIters; iter++)
             {
                 usedIters = iter + 1;
@@ -166,19 +175,82 @@ public static class UmeyamaSimilarity3D
                 catch { continue; }
 
                 var kept = new List<Pair>();
-                foreach (var p in pairs)
+                var allD = new double[pairs.Count];
+                double inlierSse = 0;
+                for (int pi = 0; pi < pairs.Count; pi++)
                 {
+                    var p = pairs[pi];
                     cand.Apply(p.Sx, p.Sy, p.Sz, out double ox, out double oy, out double oz);
-                    double d = Math.Sqrt((ox - p.Tx) * (ox - p.Tx) + (oy - p.Ty) * (oy - p.Ty) + (oz - p.Tz) * (oz - p.Tz));
-                    if (d <= residualThresholdMeters)
+                    double d2 = (ox - p.Tx) * (ox - p.Tx) + (oy - p.Ty) * (oy - p.Ty) + (oz - p.Tz) * (oz - p.Tz);
+                    double d = Math.Sqrt(d2);
+                    allD[pi] = d;
+                    if (d <= threshold)
+                    {
                         kept.Add(p);
+                        inlierSse += d2;
+                    }
                 }
                 if (kept.Count < 3) continue;
-                double score = kept.Count - 0.01 * cand.Rmse;
+
+                double score;
+                if (adaptiveThreshold)
+                {
+                    // LMedS: minimize median residual (majority inliers).
+                    var sorted = (double[])allD.Clone();
+                    Array.Sort(sorted);
+                    int h = Math.Max(2, (pairs.Count + 1) / 2);
+                    double med = sorted[Math.Min(h - 1, sorted.Length - 1)];
+                    score = -med; // higher is better
+                }
+                else
+                {
+                    double inlierRmse = Math.Sqrt(inlierSse / kept.Count);
+                    score = kept.Count - 0.15 * inlierRmse;
+                }
+
                 if (score > bestScore)
                 {
                     bestScore = score;
                     bestInliers = kept;
+                    bestCand = cand;
+                }
+            }
+
+            // Pass 2 (C3): LMedS-style scale from sorted residuals of best model → tight re-filter.
+            if (adaptiveThreshold && bestCand is { } consensus)
+            {
+                var allRes = new double[pairs.Count];
+                for (int i = 0; i < pairs.Count; i++)
+                {
+                    var p = pairs[i];
+                    consensus.Apply(p.Sx, p.Sy, p.Sz, out double ox, out double oy, out double oz);
+                    allRes[i] = Math.Sqrt((ox - p.Tx) * (ox - p.Tx) + (oy - p.Ty) * (oy - p.Ty) + (oz - p.Tz) * (oz - p.Tz));
+                }
+                Array.Sort(allRes);
+                // Assume ≥50% inliers: residual at h-quantile ≈ noise scale.
+                int h = Math.Max(2, (pairs.Count + 1) / 2);
+                double medScale = allRes[Math.Min(h - 1, allRes.Length - 1)];
+                // Lower-half MAD for robustness when contamination ≈ 50%.
+                int halfN = Math.Max(2, h);
+                double loc = allRes[halfN / 2];
+                double madAcc = 0;
+                for (int i = 0; i < halfN; i++)
+                    madAcc += Math.Abs(allRes[i] - loc);
+                double mad = Math.Max(1e-6, madAcc / halfN);
+                double tight = Math.Clamp(Math.Max(2.5 * mad, 2.2 * medScale), 0.04, threshold);
+
+                var refined = new List<Pair>();
+                foreach (var p in pairs)
+                {
+                    consensus.Apply(p.Sx, p.Sy, p.Sz, out double ox, out double oy, out double oz);
+                    double d = Math.Sqrt((ox - p.Tx) * (ox - p.Tx) + (oy - p.Ty) * (oy - p.Ty) + (oz - p.Tz) * (oz - p.Tz));
+                    if (d <= tight)
+                        refined.Add(p);
+                }
+                if (refined.Count >= 3)
+                {
+                    bestInliers = refined;
+                    threshold = tight;
                 }
             }
 
@@ -188,10 +260,46 @@ public static class UmeyamaSimilarity3D
                 inliers = bestInliers.Count;
             }
         }
+        else if (adaptiveThreshold && pairs.Count >= 4)
+        {
+            // No RANSAC: LMedS-ish soft-reject before Huber.
+            try
+            {
+                var pre = Fit(pairs, allowScale);
+                var res = new double[pairs.Count];
+                for (int i = 0; i < pairs.Count; i++)
+                {
+                    var p = pairs[i];
+                    pre.Apply(p.Sx, p.Sy, p.Sz, out double ox, out double oy, out double oz);
+                    res[i] = Math.Sqrt((ox - p.Tx) * (ox - p.Tx) + (oy - p.Ty) * (oy - p.Ty) + (oz - p.Tz) * (oz - p.Tz));
+                }
+                var sorted = res.OrderBy(v => v).ToArray();
+                int h = Math.Max(2, (pairs.Count + 1) / 2);
+                double medScale = sorted[Math.Min(h - 1, sorted.Length - 1)];
+                threshold = Math.Clamp(2.2 * medScale, 0.04, residualThresholdMeters);
+                var kept = new List<Pair>();
+                for (int i = 0; i < pairs.Count; i++)
+                {
+                    if (res[i] <= threshold)
+                        kept.Add(pairs[i]);
+                }
+                if (kept.Count >= 3)
+                {
+                    working = kept;
+                    inliers = kept.Count;
+                }
+            }
+            catch { /* keep all */ }
+        }
 
         SimilarityTransform3D xf = Fit(working, allowScale);
         if (useHuber && working.Count >= 3)
-            xf = FitHuber(working, allowScale, iterations: 8, delta: residualThresholdMeters);
+        {
+            double huberDelta = adaptiveThreshold
+                ? Math.Max(0.05, threshold * 0.9)
+                : residualThresholdMeters;
+            xf = FitHuber(working, allowScale, iterations: adaptiveThreshold ? 12 : 8, delta: huberDelta);
+        }
 
         return new RobustFitResult(xf, inliers, usedIters);
     }

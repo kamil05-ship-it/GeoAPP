@@ -5,7 +5,7 @@ using GeoAPP.Services.PointCloud;
 
 static void Log(string m) => Console.WriteLine(m);
 
-Log($"GeoAPP HillclimbSmoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} (machine UTC; report Europe/Warsaw)");
+Log($"GeoAPP HillclimbSmoke — {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss}Z (report Europe/Warsaw)");
 var report = new StringBuilder();
 void R(string m) { Log(m); report.AppendLine(m); }
 
@@ -42,20 +42,24 @@ bool a2Win = a2.MacroF1 > a1.MacroF1 + 1e-4 || a2.VehicleF1 > a1.VehicleF1 + 1e-
 R($"A2 delta macroF1={(a2.MacroF1 - a1.MacroF1):+0.0000} vehicleF1={(a2.VehicleF1 - a1.VehicleF1):+0.0000} => {(a2Win ? "KEEP" : "NO-GAIN")}");
 if (!a2Win) fails++;
 
-// ───────── B) Auto trajectory registration — two levers ─────────
+// ───────── B) Auto trajectory registration — levers ─────────
 R("\n=== B) Automatic scan registration along trajectory ===");
-ContinuousScanAssembler.AssembleOptions TrajOpts(bool ms, bool reject) => new()
+ContinuousScanAssembler.AssembleOptions TrajOpts(
+    bool ms, bool denser, bool trim = false, bool huber = false, bool imuFb = false) => new()
 {
     Lio = LioMethodId.GeoAppHybrid,
     Slam = SlamMethodId.None,
     UseImuPrior = true,
     SkipWindowSplit = true,
     MultiScaleIcp = ms,
-    RejectBadIcp = reject,
-    RejectBadIcpGate = 1.25
+    RejectBadIcp = denser,
+    RejectBadIcpGate = 0.85,
+    TrimmedIcp = trim,
+    HuberIcp = huber,
+    FallBackImuOnBadIcp = imuFb
 };
 
-var b0 = HillclimbBenchmarks.RunTrajectoryRegistration("B0 baseline (ms=0 dampGate=0)", TrajOpts(false, false));
+var b0 = HillclimbBenchmarks.RunTrajectoryRegistration("B0 baseline (ms=0 denser=0)", TrajOpts(false, false));
 R(b0.Summary);
 var b1 = HillclimbBenchmarks.RunTrajectoryRegistration("B1 +multiScaleIcp", TrajOpts(true, false));
 R(b1.Summary);
@@ -69,7 +73,21 @@ bool b2Win = b2.PoseRmseMeters < b1.PoseRmseMeters - 1e-4 || b2.LengthErrorMeter
 R($"B2 delta poseRMSE={(b2.PoseRmseMeters - b1.PoseRmseMeters):+0.0000} m |ΔL| {(b2.LengthErrorMeters - b1.LengthErrorMeters):+0.000} => {(b2Win ? "KEEP" : "NO-GAIN")}");
 if (!b2Win) fails++;
 
-// ───────── C) Manual GCP / control points — two levers ─────────
+// B3: trimmed + Huber ICP + IMU fallback on hard fixture (vs B2-style opts without robust ICP)
+R("\n=== B3) Hard trajectory: trimmed+Huber ICP + IMU fallback ===");
+var b2Hard = HillclimbBenchmarks.RunTrajectoryRegistration(
+    "B2h hard baseline (ms+denser, no trim/huber/fb)", TrajOpts(true, true), hardMode: true);
+R(b2Hard.Summary);
+var b3 = HillclimbBenchmarks.RunTrajectoryRegistration(
+    "B3 +trim+huber+imuFb (hard)", TrajOpts(true, true, trim: true, huber: true, imuFb: true), hardMode: true);
+R(b3.Summary);
+bool b3Win = b3.PoseRmseMeters < b2Hard.PoseRmseMeters - 1e-4
+             || b3.LengthErrorMeters < b2Hard.LengthErrorMeters - 1e-4
+             || b3.MeanIcpRmse < b2Hard.MeanIcpRmse - 1e-4;
+R($"B3 delta poseRMSE={(b3.PoseRmseMeters - b2Hard.PoseRmseMeters):+0.0000} m |ΔL| {(b3.LengthErrorMeters - b2Hard.LengthErrorMeters):+0.000} ICP̄ {(b3.MeanIcpRmse - b2Hard.MeanIcpRmse):+0.0000} => {(b3Win ? "KEEP" : "NO-GAIN")}");
+if (!b3Win) fails++;
+
+// ───────── C) Manual GCP / control points — levers ─────────
 R("\n=== C) Manual registration via control points (noisy GCP) ===");
 var c0 = HillclimbBenchmarks.RunGcpRegistration("C0 baseline Umeyama", robust: false, ransac: false);
 R(c0.Summary);
@@ -85,13 +103,33 @@ bool c2Win = c2.CheckRmseMeters < c1.CheckRmseMeters - 1e-4 || c2.CheckRmseMeter
 R($"C2 delta checkRMSE={(c2.CheckRmseMeters - c1.CheckRmseMeters):+0.0000} m (vs C0 {(c2.CheckRmseMeters - c0.CheckRmseMeters):+0.0000}) => {(c2Win ? "KEEP" : "NO-GAIN")}");
 if (!c2Win) fails++;
 
+R("\n=== C3) Hard GCP: adaptive LMedS threshold RANSAC ===");
+// Default 0.75 m thr on medium-outlier set; adaptive LMedS+MAD should tighten and improve hold-out.
+var c2Hard = HillclimbBenchmarks.RunGcpRegistration(
+    "C2h hard (RANSAC+Huber, fixed thr=0.75)", robust: true, ransac: true,
+    adaptiveThreshold: false, hardMode: true, residualThresholdMeters: 0.75);
+R(c2Hard.Summary);
+var c3 = HillclimbBenchmarks.RunGcpRegistration(
+    "C3 +adaptive LMedS (hard, seedThr=0.75)", robust: true, ransac: true,
+    adaptiveThreshold: true, hardMode: true, residualThresholdMeters: 0.75);
+R(c3.Summary);
+bool c3Win = c3.CheckRmseMeters < c2Hard.CheckRmseMeters - 1e-4
+             || c3.FitRmseMeters < c2Hard.FitRmseMeters - 1e-4
+             || (c3.Inliers < c2Hard.Inliers && c3.CheckRmseMeters <= c2Hard.CheckRmseMeters + 0.02);
+R($"C3 delta checkRMSE={(c3.CheckRmseMeters - c2Hard.CheckRmseMeters):+0.0000} fit {(c3.FitRmseMeters - c2Hard.FitRmseMeters):+0.0000} inliers {c3.Inliers} vs {c2Hard.Inliers} => {(c3Win ? "KEEP" : "NO-GAIN")}");
+if (!c3Win) fails++;
+
 R("\n=== SUMMARY ===");
 R(string.Create(CultureInfo.InvariantCulture,
     $"A0 macroF1={a0.MacroF1:F4} → A1={a1.MacroF1:F4} → A2={a2.MacroF1:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
     $"B0 poseRMSE={b0.PoseRmseMeters:F4} → B1={b1.PoseRmseMeters:F4} → B2={b2.PoseRmseMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
+    $"B2h(hard)={b2Hard.PoseRmseMeters:F4} → B3={b3.PoseRmseMeters:F4}"));
+R(string.Create(CultureInfo.InvariantCulture,
     $"C0 checkRMSE={c0.CheckRmseMeters:F4} → C1={c1.CheckRmseMeters:F4} → C2={c2.CheckRmseMeters:F4}"));
+R(string.Create(CultureInfo.InvariantCulture,
+    $"C2h(hard)={c2Hard.CheckRmseMeters:F4} → C3={c3.CheckRmseMeters:F4}"));
 
 string outDir = Path.Combine(Path.GetTempPath(), "geoapp_hillclimb");
 Directory.CreateDirectory(outDir);
@@ -102,8 +140,12 @@ R($"wrote {outPath}");
 if (fails > 0)
 {
     Log($"HILLCLIMB_SMOKE_WARN fails={fails} (some levers no measurable gain on this seed)");
-    // Do not hard-fail the whole smoke if a single lever is flat — require C robust + A soft path work.
-    if (c2.CheckRmseMeters >= c0.CheckRmseMeters || a2.MacroF1 + 1e-6 < a0.MacroF1)
+    // Required: robust GCP path + soft classification + new B3/C3 on hard fixtures.
+    if (c2.CheckRmseMeters >= c0.CheckRmseMeters
+        || a2.MacroF1 + 1e-6 < a0.MacroF1
+        || b3.PoseRmseMeters >= b2Hard.PoseRmseMeters
+        || !(c3.CheckRmseMeters < c2Hard.CheckRmseMeters - 1e-4
+             || c3.FitRmseMeters < c2Hard.FitRmseMeters - 1e-4))
     {
         Log("HILLCLIMB_SMOKE_FAIL: required gains missing");
         return 1;

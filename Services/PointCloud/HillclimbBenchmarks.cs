@@ -151,8 +151,9 @@ public static class HillclimbBenchmarks
     /// <summary>
     /// Overlapping corridor frames with known GT poses + noisy IMU seeds.
     /// </summary>
+    /// <param name="hardMode">Większy szum IMU + outliery dynamiczne (B3+).</param>
     public static (List<PointCloudBuffer> Frames, List<PointCloudIcp.RigidTransform> Seeds, List<PointCloudIcp.RigidTransform> Truth)
-        CreateTrajectoryRegistrationFixture(int frames = 12, int pointsPerFrame = 4_500, int seed = 9)
+        CreateTrajectoryRegistrationFixture(int frames = 12, int pointsPerFrame = 4_500, int seed = 9, bool hardMode = false)
     {
         var rng = new Random(seed);
         var truth = new List<PointCloudIcp.RigidTransform>();
@@ -160,6 +161,9 @@ public static class HillclimbBenchmarks
         var framesList = new List<PointCloudBuffer>();
 
         double yaw = 0, x = 0, y = 0, z = 0;
+        double imuXY = hardMode ? 0.42 : 0.18;
+        double imuZ = hardMode ? 0.12 : 0.05;
+        double imuYaw = hardMode ? 0.055 : 0.025;
         for (int f = 0; f < frames; f++)
         {
             double dyaw = 0.035 + (rng.NextDouble() - 0.5) * 0.01;
@@ -179,10 +183,17 @@ public static class HillclimbBenchmarks
             else
             {
                 var prev = truth[f - 1];
-                double sx = T.Tx - prev.Tx + (rng.NextDouble() - 0.5) * 0.18;
-                double sy = T.Ty - prev.Ty + (rng.NextDouble() - 0.5) * 0.18;
-                double sz = T.Tz - prev.Tz + (rng.NextDouble() - 0.5) * 0.05;
-                double syaw = T.Yaw - prev.Yaw + (rng.NextDouble() - 0.5) * 0.025;
+                double sx = T.Tx - prev.Tx + (rng.NextDouble() - 0.5) * imuXY;
+                double sy = T.Ty - prev.Ty + (rng.NextDouble() - 0.5) * imuXY;
+                double sz = T.Tz - prev.Tz + (rng.NextDouble() - 0.5) * imuZ;
+                double syaw = T.Yaw - prev.Yaw + (rng.NextDouble() - 0.5) * imuYaw;
+                // Occasional gross IMU spike (hard mode) — FallBackImu / trimmed should absorb.
+                if (hardMode && f % 5 == 0)
+                {
+                    sx += (rng.NextDouble() - 0.5) * 0.9;
+                    sy += (rng.NextDouble() - 0.5) * 0.9;
+                    syaw += (rng.NextDouble() - 0.5) * 0.12;
+                }
                 seeds.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(syaw, 0, 0, sx, sy, sz));
             }
 
@@ -202,6 +213,13 @@ public static class HillclimbBenchmarks
                 double wx = x + Math.Cos(yaw) * lx - Math.Sin(yaw) * ly;
                 double wy = y + Math.Sin(yaw) * lx + Math.Cos(yaw) * ly;
                 double wz = z + lz;
+                // hard: inject ~8% floating clutter (moving objects) that biases plain ICP
+                if (hardMode && rng.NextDouble() < 0.08)
+                {
+                    wx += (rng.NextDouble() - 0.5) * 3.5;
+                    wy += (rng.NextDouble() - 0.5) * 3.5;
+                    wz += rng.NextDouble() * 1.5;
+                }
                 // encode as local by inverse of T
                 double dx = wx - x, dy = wy - y, dz = wz - z;
                 double ilx = Math.Cos(yaw) * dx + Math.Sin(yaw) * dy;
@@ -218,9 +236,10 @@ public static class HillclimbBenchmarks
 
     public static TrajRoundResult RunTrajectoryRegistration(
         string label,
-        ContinuousScanAssembler.AssembleOptions options)
+        ContinuousScanAssembler.AssembleOptions options,
+        bool hardMode = false)
     {
-        var (frames, seeds, truth) = CreateTrajectoryRegistrationFixture();
+        var (frames, seeds, truth) = CreateTrajectoryRegistrationFixture(hardMode: hardMode);
         var result = ContinuousScanAssembler.AssembleFromFrames(frames, seeds, options);
         // gdy denser windows (2×), porównuj co 2. pozę z GT klatek
         int step = result.Trajectory.Count >= truth.Count * 2 - 1 ? 2 : 1;
@@ -258,13 +277,16 @@ public static class HillclimbBenchmarks
     }
 
     /// <summary>GCP set with 2 gross outliers + clean check points.</summary>
+    /// <param name="hardMode">Więcej średnich outlierów (C3) — stały próg bywa za wąski/za szeroki.</param>
     public static (List<GroundControlPoint> Train, List<GroundControlPoint> Check, SimilarityTransform3D Truth)
-        CreateNoisyGcpFixture()
+        CreateNoisyGcpFixture(bool hardMode = false)
     {
         var (local, clean, truth) = PointCloudGeoreferencer.CreateSyntheticGeorefDemo(ScannerKind.Mls, 8_000);
         _ = local;
         var train = new List<GroundControlPoint>();
-        foreach (var g in clean.Take(5))
+        // Hard: train on first 5 clean + outliers; hold out last GCPs for unbiased check.
+        int take = hardMode ? Math.Min(5, clean.Count) : 5;
+        foreach (var g in clean.Take(take))
             train.Add(g);
 
         // inject 2 outliers into train set
@@ -291,13 +313,50 @@ public static class HillclimbBenchmarks
             Weight = 1
         });
 
-        var check = clean.Skip(2).Take(3).ToList();
+        if (hardMode && clean.Count >= 5)
+        {
+            // Medium outliers (~0.55–0.95 m): below fixed 0.75 thr for some, above for others —
+            // fixed threshold either keeps bias or drops good points; MAD adaptive separates them.
+            void AddMed(string id, int idx, double dLx, double dLy, double dLz, double dGx, double dGy, double dGz)
+            {
+                var g = clean[idx];
+                train.Add(new GroundControlPoint
+                {
+                    Id = id,
+                    LocalX = g.LocalX + dLx,
+                    LocalY = g.LocalY + dLy,
+                    LocalZ = g.LocalZ + dLz,
+                    GeoX = g.GeoX + dGx,
+                    GeoY = g.GeoY + dGy,
+                    GeoZ = g.GeoZ + dGz,
+                    Weight = 1
+                });
+            }
+            AddMed("OUT3", 1, 0.85, -0.40, 0.15, 0, 0, 0);
+            AddMed("OUT4", 2, 0, 0, 0, -0.70, 0.55, 0.20);
+            AddMed("OUT5", 3, 0.45, 0.60, -0.25, 0, 0, 0);
+            AddMed("OUT6", 4, 0, 0, 0, 0.90, -0.35, 0.30);
+            // Near-threshold twin: looks plausible under inflated fixed thr.
+            AddMed("OUT7", 0, 0.62, 0.48, 0.18, 0, 0, 0);
+        }
+
+        var check = hardMode
+            ? clean.Skip(5).Take(4).ToList()
+            : clean.Skip(2).Take(3).ToList();
+        if (check.Count < 3)
+            check = clean.TakeLast(3).ToList();
         return (train, check, truth);
     }
 
-    public static GcpRoundResult RunGcpRegistration(string label, bool robust, bool ransac)
+    public static GcpRoundResult RunGcpRegistration(
+        string label,
+        bool robust,
+        bool ransac,
+        bool adaptiveThreshold = false,
+        bool hardMode = false,
+        double residualThresholdMeters = 0.75)
     {
-        var (train, check, _) = CreateNoisyGcpFixture();
+        var (train, check, _) = CreateNoisyGcpFixture(hardMode);
         SimilarityTransform3D xf;
         int inliers = train.Count;
         if (robust || ransac)
@@ -306,7 +365,9 @@ public static class HillclimbBenchmarks
                 train.Select(g => new UmeyamaSimilarity3D.Pair(g.LocalX, g.LocalY, g.LocalZ, g.GeoX, g.GeoY, g.GeoZ, g.Weight)).ToList(),
                 allowScale: true,
                 useRansac: ransac,
-                useHuber: robust);
+                useHuber: robust,
+                residualThresholdMeters: residualThresholdMeters,
+                adaptiveThreshold: adaptiveThreshold);
             xf = fit.Transform;
             inliers = fit.InlierCount;
         }

@@ -30,12 +30,21 @@ public static class ContinuousScanAssembler
         public bool AssembleFromHdMappingPoses { get; set; }
         /// <summary>Opcjonalny ślad GPS dla SLAM PoseGraphGnssAware (soft-pull po Umeyamie).</summary>
         public IReadOnlyList<GpsTrackSample>? GpsTrack { get; set; }
-        /// <summary>Hillclimb B1: multi-scale ICP (coarse→fine) przy odometrii.</summary>
+        /// <summary>Hillclimb B1: multi-scale ICP (coarse→mid→fine) przy odometrii.</summary>
         public bool MultiScaleIcp { get; set; } = true;
         /// <summary>Hillclimb B2: gęstsze okna czasowe (split ½) przy odometrii — lepszy overlap ICP.</summary>
         public bool RejectBadIcp { get; set; } = true;
-        /// <summary>Zachowane dla kompatybilności API.</summary>
-        public double RejectBadIcpGate { get; set; } = 1.25;
+        /// <summary>
+        /// Próg RMSE ICP (m): gdy przekroczony i <see cref="FallBackImuOnBadIcp"/>,
+        /// zostaw seed IMU zamiast refine (odrzut złego dopasowania).
+        /// </summary>
+        public double RejectBadIcpGate { get; set; } = 0.85;
+        /// <summary>Hillclimb B3: trimmed ICP (odrzut najgorszych korespondencji).</summary>
+        public bool TrimmedIcp { get; set; } = true;
+        /// <summary>Hillclimb B3: Huber wagowanie residuali w LS ICP.</summary>
+        public bool HuberIcp { get; set; } = true;
+        /// <summary>Gdy ICP RMSE &gt; gate — użyj tylko seed IMU (bez refine).</summary>
+        public bool FallBackImuOnBadIcp { get; set; } = true;
         /// <summary>Gdy true — nie dziel klatek na okna (używane w AssembleFromFrames / hillclimb).</summary>
         public bool SkipWindowSplit { get; set; }
     }
@@ -180,7 +189,9 @@ public static class ContinuousScanAssembler
             $"GeoAPP assemble ({lioOpt.ShortLabel}+{slamOpt.ShortLabel}): pliki={frames.Length}, okna={windows.Count}, pkt={world.Count:N0}, L≈{odom.Length:F1} m, ICP RMSE≈{odom.MeanIcpRmse:F3} m" +
             (refLen is double rl ? $", HDMapping L≈{rl:F1} m" : "") +
             (poseRmse is double pr ? $", ΔL-step RMSE≈{pr:F3} m" : "") +
-            $", msIcp={(options.MultiScaleIcp ? 1 : 0)}, rejectBad={(options.RejectBadIcp ? 1 : 0)}";
+            $", msIcp={(options.MultiScaleIcp ? 1 : 0)}, denser={(options.RejectBadIcp ? 1 : 0)}" +
+            $", trim={(options.TrimmedIcp ? 1 : 0)}, huberIcp={(options.HuberIcp ? 1 : 0)}" +
+            $", imuFb={(options.FallBackImuOnBadIcp ? 1 : 0)}";
         Msg(summary);
 
         return new AssembleResult
@@ -228,7 +239,7 @@ public static class ContinuousScanAssembler
         }
         if (options.RejectBadIcp)
             (windows, windowSeeds) = SplitWindowsForDenserOdometry(windows, windowSeeds, log);
-        Msg($"AssembleFromFrames: {windows.Count} klatek, blend={imuBlend:F2}, msIcp={options.MultiScaleIcp}, denser={options.RejectBadIcp}");
+        Msg($"AssembleFromFrames: {windows.Count} klatek, blend={imuBlend:F2}, msIcp={options.MultiScaleIcp}, denser={options.RejectBadIcp}, trim={options.TrimmedIcp}, huber={options.HuberIcp}, imuFb={options.FallBackImuOnBadIcp}");
         var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, progress, ct, log);
         var world = new PointCloudBuffer { Name = "frames_assembled", ScannerKind = ScannerKind.Mls };
         for (int i = 0; i < windows.Count; i++)
@@ -275,6 +286,8 @@ public static class ContinuousScanAssembler
         var abs = PointCloudIcp.RigidTransform.Identity;
         double rmseSum = 0;
         int rmseN = 0;
+        int imuFallback = 0;
+        var recentRmse = new List<double>(8);
 
         for (int i = 0; i < windows.Count; i++)
         {
@@ -298,12 +311,38 @@ public static class ContinuousScanAssembler
                 var refine = PointCloudIcp.Align(
                     seeded, refCloud,
                     profile.MaxIterations, profile.VoxelSize, profile.PointToPlane, profile.MaxSamples,
-                    multiScale: options.MultiScaleIcp);
+                    multiScale: options.MultiScaleIcp,
+                    trimmed: options.TrimmedIcp,
+                    huber: options.HuberIcp);
 
-                refine = LioSlamPipeline.DampMotion(refine, profile.MotionDamping);
+                bool reject = false;
+                if (options.FallBackImuOnBadIcp)
+                {
+                    double gate = Math.Max(0.15, options.RejectBadIcpGate);
+                    double med = recentRmse.Count >= 3
+                        ? recentRmse.OrderBy(v => v).ElementAt(recentRmse.Count / 2)
+                        : gate;
+                    // Absolute gate OR relative spike vs recent median.
+                    if (refine.Rmse > gate || (recentRmse.Count >= 3 && refine.Rmse > med * 2.2 && refine.Rmse > 0.35))
+                        reject = true;
+                }
+
+                if (reject)
+                {
+                    imuFallback++;
+                    refine = PointCloudIcp.RigidTransform.Identity;
+                    log.Add($"ICP fallback→IMU @ okno {i}: RMSE przekroczył gate={options.RejectBadIcpGate:F2} m.");
+                }
+                else
+                {
+                    refine = LioSlamPipeline.DampMotion(refine, profile.MotionDamping);
+                    recentRmse.Add(refine.Rmse);
+                    if (recentRmse.Count > 8) recentRmse.RemoveAt(0);
+                    rmseSum += refine.Rmse;
+                    rmseN++;
+                }
+
                 delta = PointCloudProcessingPipeline.ComposePublic(seed, refine);
-                rmseSum += refine.Rmse;
-                rmseN++;
             }
 
             abs = PointCloudProcessingPipeline.ComposePublic(abs, delta);
@@ -320,6 +359,9 @@ public static class ContinuousScanAssembler
                 poseList[^1] = abs;
             }
         }
+
+        if (imuFallback > 0)
+            msg($"ICP→IMU fallback: {imuFallback}/{Math.Max(1, windows.Count - 1)} okien.");
 
         LioSlamPipeline.ApplySlamPublic(options.Slam, windows, poseList, trajectory, log, progress, ct, options.GpsTrack);
 

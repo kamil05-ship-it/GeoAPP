@@ -97,11 +97,13 @@ public static class MlsEpochAligner
         preAligned.ScannerKind = ScannerKind.Mls;
 
         PointCloudProgress.Report(progress, "MLS epoki: ICP dopracowanie…", 0.55, "epochs");
-        // dobór voxela — zbyt duży bywa niestabilny na gęstych epokach
-        var fine = PointCloudIcp.Align(preAligned, reference, maxIterations: 30, voxelSize: 0.3, pointToPlane: true, maxSamples: 6000);
+        // dobór voxela — zbyt duży bywa niestabilny na gęstych epokach; trimmed+Huber odporne na szum epok
+        var fine = PointCloudIcp.Align(preAligned, reference, maxIterations: 30, voxelSize: 0.3, pointToPlane: true, maxSamples: 6000,
+            multiScale: true, trimmed: true, huber: true);
         foreach (double vox in new[] { 0.22, 0.28, 0.35 })
         {
-            var cand = PointCloudIcp.Align(preAligned, reference, maxIterations: 20, voxelSize: vox, pointToPlane: false, maxSamples: 5000);
+            var cand = PointCloudIcp.Align(preAligned, reference, maxIterations: 20, voxelSize: vox, pointToPlane: false, maxSamples: 5000,
+                multiScale: true, trimmed: true, huber: true);
             if (cand.Rmse < fine.Rmse)
                 fine = cand;
         }

@@ -130,7 +130,8 @@ public static class TlsTargetAligner
             for (int i = 1; i < stations.Count; i++)
             {
                 var moved = TransformStation(stations[i], poses[i]);
-                var polish = PointCloudIcp.Align(moved, stations[0], maxIterations: 12, voxelSize: 0.2, maxSamples: 3000);
+                var polish = PointCloudIcp.Align(moved, stations[0], maxIterations: 12, voxelSize: 0.2, maxSamples: 3000,
+                    multiScale: true, trimmed: true, huber: true);
                 if (polish.Rmse < 0.25)
                 {
                     poses[i] = ComposeSimilarity(poses[i], FromRigid(polish));

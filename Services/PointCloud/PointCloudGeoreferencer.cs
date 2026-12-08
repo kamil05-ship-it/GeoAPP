@@ -48,9 +48,10 @@ public static class PointCloudGeoreferencer
         IProgress<PointCloudJobProgress>? progress = null,
         CancellationToken ct = default,
         bool robust = true,
-        bool ransac = true)
+        bool ransac = true,
+        bool adaptiveThreshold = true)
     {
-        return await Task.Run(() => Apply(cloud, gcps, kind, gnssAnchors, allowScale, progress, ct, robust, ransac), ct)
+        return await Task.Run(() => Apply(cloud, gcps, kind, gnssAnchors, allowScale, progress, ct, robust, ransac, adaptiveThreshold), ct)
             .ConfigureAwait(false);
     }
 
@@ -63,7 +64,8 @@ public static class PointCloudGeoreferencer
         IProgress<PointCloudJobProgress>? progress = null,
         CancellationToken ct = default,
         bool robust = true,
-        bool ransac = true)
+        bool ransac = true,
+        bool adaptiveThreshold = true)
     {
         if (cloud.Count == 0)
             throw new ArgumentException("Pusta chmura — brak georeferencji.");
@@ -121,9 +123,14 @@ public static class PointCloudGeoreferencer
         SimilarityTransform3D xf;
         if (robust || ransac)
         {
-            var fit = UmeyamaSimilarity3D.FitRobust(pairs, allowScale: scale, useRansac: ransac, useHuber: robust);
+            var fit = UmeyamaSimilarity3D.FitRobust(
+                pairs,
+                allowScale: scale,
+                useRansac: ransac,
+                useHuber: robust,
+                adaptiveThreshold: adaptiveThreshold);
             xf = fit.Transform;
-            log.Add($"Robust GCP: inliers={fit.InlierCount}/{pairs.Count}, ransacIters={fit.RansacIterations}, huber={(robust ? 1 : 0)}");
+            log.Add($"Robust GCP: inliers={fit.InlierCount}/{pairs.Count}, ransacIters={fit.RansacIterations}, huber={(robust ? 1 : 0)}, adapt={(adaptiveThreshold ? 1 : 0)}");
         }
         else
         {
@@ -236,13 +243,18 @@ public static class PointCloudGeoreferencer
         };
 
         var b = local.Bounds;
+        double mx = (b.MinX + b.MaxX) * 0.5, my = (b.MinY + b.MaxY) * 0.5, mz = (b.MinZ + b.MaxZ) * 0.5;
         var corners = new (double X, double Y, double Z, string Id)[]
         {
             (b.MinX, b.MinY, b.MinZ, "GCP1"),
             (b.MaxX, b.MinY, b.MinZ + 0.5, "GCP2"),
             (b.MaxX, b.MaxY, b.MaxZ, "GCP3"),
             (b.MinX, b.MaxY, b.MinZ + 0.2, "GCP4"),
-            ((b.MinX + b.MaxX) * 0.5, (b.MinY + b.MaxY) * 0.5, b.MaxZ, "GCP5")
+            (mx, my, b.MaxZ, "GCP5"),
+            (mx, b.MinY, mz, "GCP6"),
+            (b.MaxX, my, mz + 0.3, "GCP7"),
+            (b.MinX, my, mz - 0.2, "GCP8"),
+            (mx, b.MaxY, b.MinZ + 0.4, "GCP9")
         };
 
         var gcps = new List<GroundControlPoint>();

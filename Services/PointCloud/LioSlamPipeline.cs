@@ -141,10 +141,12 @@ public static class LioSlamPipeline
         {
             var (a, b) = SplitChunkInHalf(chunk);
             PointCloudBuffer target = profile.ScanToMap && localMap is not null ? localMap : prevChunk!;
-            var d1 = PointCloudIcp.Align(a, target, profile.MaxIterations / 2 + 1, voxel, profile.PointToPlane, profile.MaxSamples / 2);
+            var d1 = PointCloudIcp.Align(a, target, profile.MaxIterations / 2 + 1, voxel, profile.PointToPlane, profile.MaxSamples / 2,
+                multiScale: true, trimmed: true, huber: true);
             var mid = PointCloudProcessingPipeline.ComposePublic(PointCloudIcp.RigidTransform.Identity, d1);
             var bMoved = PointCloudProcessingPipeline.TransformCopyPublic(b, mid);
-            var d2 = PointCloudIcp.Align(bMoved, target, profile.MaxIterations / 2 + 1, voxel, profile.PointToPlane, profile.MaxSamples / 2);
+            var d2 = PointCloudIcp.Align(bMoved, target, profile.MaxIterations / 2 + 1, voxel, profile.PointToPlane, profile.MaxSamples / 2,
+                multiScale: true, trimmed: true, huber: true);
             raw = PointCloudProcessingPipeline.ComposePublic(d1, d2);
         }
         else
@@ -157,7 +159,8 @@ public static class LioSlamPipeline
             else
                 return PointCloudIcp.RigidTransform.Identity;
 
-            raw = PointCloudIcp.Align(chunk, refCloud, profile.MaxIterations, voxel, profile.PointToPlane, profile.MaxSamples);
+            raw = PointCloudIcp.Align(chunk, refCloud, profile.MaxIterations, voxel, profile.PointToPlane, profile.MaxSamples,
+                multiScale: true, trimmed: true, huber: true);
         }
 
         return DampMotion(raw, profile.MotionDamping);
