@@ -1750,31 +1750,47 @@ public static class ElementAutoDetector
 
             double cx = floor.Contour.Average(v => v.X);
             double cy = floor.Contour.Average(v => v.Y);
-            double r2 = Math.Max(4.0, area / Math.PI);
+            // Prefer points over the floor polygon AABB (more stable than radius from area).
+            double minX = floor.Contour.Min(v => v.X), maxX = floor.Contour.Max(v => v.X);
+            double minY = floor.Contour.Min(v => v.Y), maxY = floor.Contour.Max(v => v.Y);
+            double pad = 0.35;
             var above = samples.Where(p =>
-            {
-                double dx = p.X - cx, dy = p.Y - cy;
-                return dx * dx + dy * dy <= r2 * 1.2 && p.Z > floor.ZMax + 0.4;
-            }).ToList();
+                    p.X >= minX - pad && p.X <= maxX + pad
+                    && p.Y >= minY - pad && p.Y <= maxY + pad
+                    && p.Z > floor.ZMax + 0.4)
+                .ToList();
             if (above.Count < 8) continue;
-            double clearH = above.Max(p => p.Z) - floor.ZMax;
+            // P90 clear height resists sparse high outliers better than Max.
+            var zs = above.Select(p => p.Z).OrderBy(z => z).ToList();
+            double ceilingZ = Percentile(zs, 0.90);
+            double clearH = ceilingZ - floor.ZMax;
             if (clearH < 2.0 || clearH > 12) continue;
+
+            string kind = clearH switch
+            {
+                < 2.55 => "low-clearance",
+                <= 3.20 => "room",
+                <= 5.50 => "tall-room",
+                _ => "hall"
+            };
 
             n++;
             list.Add(new ObjectLibDetection
             {
                 Category = ObjectLibCategory.Space,
-                Label = $"Space #{n} H={clearH:F1}",
+                Label = $"Space #{n} H={clearH:F1} ({kind})",
                 Contour = floor.Contour,
                 ZMin = floor.ZMin,
                 ZMax = floor.ZMax + clearH,
-                Confidence = Math.Clamp(0.4 + Math.Min(0.25, area / 60.0) + Math.Min(0.15, clearH / 8.0), 0.4, 0.88),
-                Method = $"space-v3 clearH={clearH:F1}",
+                Confidence = Math.Clamp(0.42 + Math.Min(0.25, area / 60.0) + Math.Min(0.15, clearH / 8.0), 0.4, 0.90),
+                Method = $"space-v3.1 clearH={clearH:F1} kind={kind}",
                 Attributes =
                 {
                     ["clearHeightM"] = clearH.ToString("F2"),
                     ["floorAreaM2"] = area.ToString("F1"),
-                    ["pointCountAbove"] = above.Count.ToString()
+                    ["pointCountAbove"] = above.Count.ToString(),
+                    ["kind"] = kind,
+                    ["ceilingZ"] = ceilingZ.ToString("F2")
                 }
             });
             if (n >= 8) break;

@@ -379,12 +379,28 @@ public sealed class MacroRunner
             double z = 100.0 + (x - 50) * 0.08;
             synth.AddWorldPoint(x, y, z, intensity: 110f, classification: AsprsClassification.Ground);
         }
-        // room volume for Space (floor + ceiling above same footprint)
+        // room volume for Space (floor + ceiling above same footprint) → ~2.8 m clear
         for (double x = 70; x <= 76; x += 0.3)
         for (double y = 10; y <= 14; y += 0.3)
         {
             synth.AddWorldPoint(x, y, 100.0, intensity: 75f, classification: AsprsClassification.Ground);
             synth.AddWorldPoint(x, y, 102.8, intensity: 85f, classification: AsprsClassification.Building);
+        }
+        // steel I-beam (horizontal, bright intensity) along X
+        for (double x = 115; x <= 125; x += 0.12)
+        {
+            synth.AddWorldPoint(x, 50.0, 103.0, intensity: 230f, classification: AsprsClassification.Building);
+            synth.AddWorldPoint(x, 50.05, 103.0, intensity: 225f, classification: AsprsClassification.Building);
+            synth.AddWorldPoint(x, 50.0, 103.15, intensity: 228f, classification: AsprsClassification.Building);
+        }
+        // steel platform deck + 4 legs
+        for (double x = 130; x <= 136; x += 0.25)
+        for (double y = 20; y <= 24; y += 0.25)
+            synth.AddWorldPoint(x, y, 101.6, intensity: 210f, classification: AsprsClassification.Building);
+        foreach (var (lx, ly) in new[] { (130.3, 20.3), (135.7, 20.3), (130.3, 23.7), (135.7, 23.7) })
+        {
+            for (double z = 100.0; z <= 101.55; z += 0.12)
+                synth.AddWorldPoint(lx, ly, z, intensity: 200f, classification: AsprsClassification.Building);
         }
 
         var tracks = ElementAutoDetector.Detect(ObjectLibCategory.Track, synth, minConfidence: 0.2);
@@ -405,6 +421,8 @@ public sealed class MacroRunner
         var rails = ElementAutoDetector.Detect(ObjectLibCategory.Rail, synth, minConfidence: 0.2);
         var mass = ElementAutoDetector.Detect(ObjectLibCategory.Mass, synth, minConfidence: 0.2);
         var pipes = ElementAutoDetector.Detect(ObjectLibCategory.Pipe, synth, minConfidence: 0.2);
+        var steel = ElementAutoDetector.Detect(ObjectLibCategory.Steel, synth, minConfidence: 0.2);
+        var platforms = ElementAutoDetector.Detect(ObjectLibCategory.SteelPlatform, synth, minConfidence: 0.2);
         using var board = DroneChessboardCalibration.CreateSyntheticBoard(640, 480, 9, 6, 40);
         var chess = DroneChessboardCalibration.DetectFromBitmap(board, 9, 6, 0.05);
         if (!chess.Success)
@@ -426,10 +444,31 @@ public sealed class MacroRunner
         if (!pipes.Items.Any(p => p.Method.Contains("cylinder", StringComparison.OrdinalIgnoreCase)
                                   && p.Attributes.GetValueOrDefault("orientation") is "horizontal" or "vertical"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Pipe detect missing orientation attribute.");
+        if (spaces.Items.Count == 0 || spaces.Items.All(s => s.Method == "demo"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Space detect empty on synth room.");
+        if (!spaces.Items.Any(s =>
+                s.Attributes.TryGetValue("clearHeightM", out var ch)
+                && double.TryParse(ch, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var h)
+                && h is >= 2.4 and <= 3.3
+                && s.Attributes.GetValueOrDefault("kind") == "room"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Space clearHeight/kind missing on synth room (~2.8m).");
+        if (steel.Items.Count == 0 || steel.Items.All(s => s.Method == "demo"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Steel detect empty on synth beam.");
+        if (!steel.Items.Any(s => s.Attributes.GetValueOrDefault("kind") == "beam"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Steel beam kind missing on synth I-beam.");
+        if (platforms.Items.Count == 0 || platforms.Items.All(p => p.Method == "demo"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "SteelPlatform detect empty on synth deck.");
+        if (!platforms.Items.Any(p =>
+                p.Attributes.TryGetValue("legs", out var legs)
+                && int.TryParse(legs, out var nLegs) && nLegs >= 2))
+            return Fail(MacroActionIds.DetectImproveSmoke, "SteelPlatform legs attribute missing on synth deck.");
 
         int doors = openings.Items.Count(o => o.Attributes.GetValueOrDefault("kind") == "door");
         int windows = openings.Items.Count(o => o.Attributes.GetValueOrDefault("kind") == "window");
         int pipesH = pipes.Items.Count(p => p.Attributes.GetValueOrDefault("orientation") == "horizontal");
+        int steelBeams = steel.Items.Count(s => s.Attributes.GetValueOrDefault("kind") == "beam");
+        int rooms = spaces.Items.Count(s => s.Attributes.GetValueOrDefault("kind") == "room");
         if (doors == 0)
             return Fail(MacroActionIds.DetectImproveSmoke, "Door kind missing on synth full-height opening.");
         if (windows == 0)
@@ -438,9 +477,10 @@ public sealed class MacroRunner
             $"{tracks.Summary} · walls={walls.Items.Count} openings={openings.Items.Count}" +
             $"(door={doors}/win={windows}) cols={columns.Items.Count} curbs={curbs.Items.Count} " +
             $"floors={floors.Items.Count} veh={vehicles.Items.Count} veg={veg.Items.Count} " +
-            $"roof={roofs.Items.Count} ramp={ramps.Items.Count} space={spaces.Items.Count} " +
+            $"roof={roofs.Items.Count} ramp={ramps.Items.Count} space={spaces.Items.Count}(room={rooms}) " +
             $"rail={rails.Items.Count} terrain={terrain.Items.Count} mass={mass.Items.Count} " +
-            $"pipe={pipes.Items.Count}(h={pipesH}) · {chess.Summary}");
+            $"pipe={pipes.Items.Count}(h={pipesH}) steel={steel.Items.Count}(beam={steelBeams}) " +
+            $"platform={platforms.Items.Count} · {chess.Summary}");
     }
 
     // ── helpers ────────────────────────────────────────────────────────────

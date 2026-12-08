@@ -10,6 +10,7 @@ Nowości w wersji 0.8.5:
 • Cylinder-v3.1: orientation horizontal/vertical + denser cells
 • Wall-v3.1 long façade strips + wall-gap mid-band (door kind on synth)
 • Makra: 21 built-ins (BIM/MEP/Mass/Szyny/Dach/Floor+Ceiling/Pojazdy/…); MacroSmoke
+• Space-v3.1: P90 clearHeight + kind (room/tall/hall); steel beam + platform synth asserts
 • Wersja 0.8.5 (serial: 0.8.3=scan #163, 0.8.4=drone photo)
 
 Nowości w wersji 0.8.4:
