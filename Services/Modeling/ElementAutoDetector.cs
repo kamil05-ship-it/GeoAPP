@@ -177,7 +177,10 @@ public static class ElementAutoDetector
         var list = new List<ObjectLibDetection>();
         if (cloud is null || cloud.Count < 50) return DemoPlanes(label, cat, vertical: true);
 
-        var cells = GridCluster(cloud, cell: 2.5, minPts: 28, classFilter: null);
+        var cells = GridCluster(cloud, cell: 2.5, minPts: 28, classFilter: AsprsClassification.Building);
+        bool usedBuilding = cells.Count > 0;
+        if (cells.Count == 0)
+            cells = GridCluster(cloud, cell: 2.5, minPts: 28, classFilter: null);
         int n = 0;
         foreach (var c in cells.Take(20))
         {
@@ -199,7 +202,8 @@ public static class ElementAutoDetector
             n++;
             var hull = ConvexHull(c.Select(p => new MapVertex(p.X, p.Y)).ToList());
             double conf = Math.Clamp(
-                0.3 + (1.0 - Math.Min(1.0, fit.ResidualRms / 0.38)) * 0.35
+                0.3 + (usedBuilding ? 0.08 : 0)
+                + (1.0 - Math.Min(1.0, fit.ResidualRms / 0.38)) * 0.35
                 + Math.Min(0.2, dz / 5.0) + Math.Min(0.15, c.Count / 180.0),
                 0.3, 0.95);
             list.Add(new ObjectLibDetection
@@ -216,7 +220,8 @@ public static class ElementAutoDetector
                     ["pointCount"] = c.Count.ToString(),
                     ["tiltFromHorizDeg"] = (Math.Acos(Math.Clamp(Math.Abs(fit.Nz), 0, 1)) * 180 / Math.PI).ToString("F1"),
                     ["residualRms"] = fit.ResidualRms.ToString("F3"),
-                    ["heightM"] = dz.ToString("F2")
+                    ["heightM"] = dz.ToString("F2"),
+                    ["classPref"] = usedBuilding ? "Building" : "all"
                 }
             });
             if (n >= 14) break;
@@ -235,11 +240,26 @@ public static class ElementAutoDetector
         var samples = SamplePoints(cloud, max: 5000);
         if (samples.Count == 0) return DemoPlanes(label, cat, vertical: false);
 
-        double zRef = preferLow
-            ? samples.OrderBy(p => p.Z).Skip(samples.Count / 10).First().Z
-            : samples.OrderByDescending(p => p.Z).Skip(samples.Count / 10).First().Z;
+        // Ceiling: prefer Building-class highs; Floor: Ground / low unclassified.
+        List<P3> pool = samples;
+        if (!preferLow && cloud.HasClassification)
+        {
+            var bld = GridCluster(cloud, cell: 3.5, minPts: 18, classFilter: AsprsClassification.Building)
+                .SelectMany(c => c).ToList();
+            if (bld.Count >= 40) pool = bld;
+        }
+        else if (preferLow && cloud.HasClassification)
+        {
+            var gr = GridCluster(cloud, cell: 3.5, minPts: 18, classFilter: AsprsClassification.Ground)
+                .SelectMany(c => c).ToList();
+            if (gr.Count >= 40) pool = gr;
+        }
 
-        var band = samples.Where(p => Math.Abs(p.Z - zRef) <= zBand).ToList();
+        double zRef = preferLow
+            ? pool.OrderBy(p => p.Z).Skip(Math.Max(0, pool.Count / 10)).First().Z
+            : pool.OrderByDescending(p => p.Z).Skip(Math.Max(0, pool.Count / 10)).First().Z;
+
+        var band = pool.Where(p => Math.Abs(p.Z - zRef) <= zBand).ToList();
         if (band.Count < 30) return DemoPlanes(label, cat, vertical: false);
 
         var cells = SpatialCells(band, 3.5).Where(c => c.Count >= 22).Take(14).ToList();
@@ -249,27 +269,30 @@ public static class ElementAutoDetector
             var fit = FitPlanePca(c);
             double tiltFromHoriz = Math.Acos(Math.Clamp(Math.Abs(fit.Nz), 0, 1)) * 180.0 / Math.PI;
             if (tiltFromHoriz > 12 || fit.ResidualRms > 0.22) continue;
-            double area = PolygonArea(ConvexHull(c.Select(p => new MapVertex(p.X, p.Y)).ToList()));
+            var hull = ConvexHull(c.Select(p => new MapVertex(p.X, p.Y)).ToList());
+            double area = PolygonArea(hull);
             if (area < 1.0) continue;
 
             n++;
+            string planeTag = preferLow ? "floor" : "ceiling";
             list.Add(new ObjectLibDetection
             {
                 Category = cat,
                 Label = $"{label} #{n}",
-                Contour = ConvexHull(c.Select(p => new MapVertex(p.X, p.Y)).ToList()),
+                Contour = hull,
                 ZMin = c.Min(p => p.Z),
                 ZMax = c.Max(p => p.Z),
                 Confidence = Math.Clamp(
                     0.35 + (1.0 - Math.Min(1.0, fit.ResidualRms / 0.22)) * 0.35 + Math.Min(0.2, area / 40.0),
                     0.35, 0.93),
-                Method = $"horiz-plane-v3 tilt={tiltFromHoriz:F1}° rms={fit.ResidualRms:F3}",
+                Method = $"horiz-plane-v3 {planeTag} tilt={tiltFromHoriz:F1}° rms={fit.ResidualRms:F3}",
                 Attributes =
                 {
                     ["tiltDeg"] = tiltFromHoriz.ToString("F1"),
                     ["residualRms"] = fit.ResidualRms.ToString("F3"),
                     ["areaM2"] = area.ToString("F1"),
-                    ["zRef"] = zRef.ToString("F2")
+                    ["zRef"] = zRef.ToString("F2"),
+                    ["plane"] = planeTag
                 }
             });
             if (n >= 12) break;
@@ -1088,7 +1111,7 @@ public static class ElementAutoDetector
     }
 
     /// <summary>
-    /// Otwory v3: profil gęstości wzdłuż ściany — lokalne minima = drzwi/okna (nie stały prostokąt w centroidzie).
+    /// Otwory v3.1: profil gęstości wzdłuż ściany — minima = drzwi/okna; kind z pasma Z.
     /// </summary>
     private static List<ObjectLibDetection> DetectOpeningsFromWalls(PointCloudBuffer? cloud)
     {
@@ -1096,11 +1119,16 @@ public static class ElementAutoDetector
         if (cloud is null || cloud.Count < 80)
             return list;
 
-        var walls = DetectVerticalPlanes(cloud, "Wall", ObjectLibCategory.Wall, 15);
-        var samples = SamplePoints(cloud, 8000);
+        var walls = DetectVerticalPlanes(cloud, "Wall", ObjectLibCategory.Wall, 15)
+            .Where(w => w.Method is null || !w.Method.Equals("demo", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (walls.Count == 0)
+            walls = DetectVerticalPlanes(cloud, "Wall", ObjectLibCategory.Wall, 15);
+
+        var samples = SamplePoints(cloud, 9000);
         int n = 0;
 
-        foreach (var w in walls.Take(10))
+        foreach (var w in walls.Take(12))
         {
             if (w.Contour.Count < 2) continue;
             var lin = LinearityXy(w.Contour.Select(v => new P3(v.X, v.Y, 0.5 * (w.ZMin + w.ZMax))).ToList());
@@ -1113,12 +1141,19 @@ public static class ElementAutoDetector
             double nx = -dy, ny = dx;
             var origin = lin.A;
 
-            const int bins = 24;
+            int bins = Math.Clamp((int)(lin.LengthM / 0.35), 16, 48);
             var dens = new int[bins];
-            double zLo = w.ZMin + 0.4;
-            double zHi = Math.Min(w.ZMax - 0.2, w.ZMin + 2.4);
+            // door band (near floor) + window band (elevated) — combine for gap, classify later
+            double zDoorLo = w.ZMin + 0.15;
+            double zDoorHi = w.ZMin + 2.2;
+            double zWinLo = w.ZMin + 0.9;
+            double zWinHi = Math.Min(w.ZMax - 0.15, w.ZMin + 2.6);
+            double zLo = zDoorLo;
+            double zHi = Math.Max(zDoorHi, zWinHi);
             if (zHi <= zLo + 0.4) { zLo = w.ZMin; zHi = w.ZMax; }
 
+            var densDoor = new int[bins];
+            var densWin = new int[bins];
             foreach (var p in samples)
             {
                 if (p.Z < zLo || p.Z > zHi) continue;
@@ -1128,6 +1163,8 @@ public static class ElementAutoDetector
                 if (along < -0.3 || along > lin.LengthM + 0.3 || lat > 0.55) continue;
                 int b = (int)Math.Clamp(along / Math.Max(0.2, lin.LengthM) * bins, 0, bins - 1);
                 dens[b]++;
+                if (p.Z >= zDoorLo && p.Z <= zDoorHi) densDoor[b]++;
+                if (p.Z >= zWinLo && p.Z <= zWinHi) densWin[b]++;
             }
 
             double mean = dens.Average();
@@ -1154,13 +1191,21 @@ public static class ElementAutoDetector
                         double half = gapW * 0.5;
                         n++;
                         double gapMean = dens.Skip(i).Take(widthBins).Average();
+                        double doorMean = densDoor.Skip(i).Take(widthBins).Average();
+                        double winMean = densWin.Skip(i).Take(widthBins).Average();
+                        // door: gap also empty near floor; window: floor band denser than mid
+                        string kind = doorMean <= mean * 0.5 && gapW <= 1.4 ? "door"
+                            : doorMean > mean * 0.55 && winMean <= mean * 0.45 ? "window"
+                            : "opening";
+                        double ozLo = kind == "window" ? zWinLo : zDoorLo;
+                        double ozHi = kind == "door" ? zDoorHi : zWinHi;
                         double conf = Math.Clamp(
                             0.35 + (1.0 - gapMean / Math.Max(1.0, mean)) * 0.4 + w.Confidence * 0.2,
                             0.3, 0.9);
                         list.Add(new ObjectLibDetection
                         {
                             Category = ObjectLibCategory.Opening,
-                            Label = $"Opening #{n} w={gapW:F1}m",
+                            Label = $"{kind} #{n} w={gapW:F1}m",
                             Contour =
                             [
                                 new(cx - dx * half - nx * 0.15, cy - dy * half - ny * 0.15),
@@ -1168,15 +1213,16 @@ public static class ElementAutoDetector
                                 new(cx + dx * half + nx * 0.15, cy + dy * half + ny * 0.15),
                                 new(cx - dx * half + nx * 0.15, cy - dy * half + ny * 0.15)
                             ],
-                            ZMin = zLo,
-                            ZMax = zHi,
+                            ZMin = ozLo,
+                            ZMax = ozHi,
                             Confidence = conf,
-                            Method = "wall-gap density-v3",
+                            Method = $"wall-gap-v3.1 {kind}",
                             Attributes =
                             {
                                 ["hostHint"] = w.Id,
                                 ["widthM"] = gapW.ToString("F2"),
-                                ["densityRatio"] = (gapMean / Math.Max(1.0, mean)).ToString("F2")
+                                ["densityRatio"] = (gapMean / Math.Max(1.0, mean)).ToString("F2"),
+                                ["kind"] = kind
                             }
                         });
                         if (n >= 16) return list;
