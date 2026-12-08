@@ -288,52 +288,63 @@ public static class PointCloudClassifier
         });
 
         RefineUrbanClasses(cloud, dem, cellSize, medI, ct);
-        // Drugi rzut PCA (ciaśniejsze sąsiedztwo): Vehicle o wysokiej liniowości → płot
-        ReclaimFenceFromVehicle(cloud, dem, medI, ct);
+        // Drugi rzut: cienkie linie XY z Vehicle/Building(HAG płotowy) → płot
+        ReclaimFenceFromMisclass(cloud, dem, medI, ct);
         MorphologicalCleanup(cloud, cellSize);
         return Finish(cloud, existing, "★ Hybrid urban (CSF+Eigen+pojazd/płot/chodnik)");
     }
 
     /// <summary>
-    /// Płot bywa klasyfikowany jako pojazd, gdy duże sąsiedztwo PCA zaniża liniowość.
-    /// Ciaśniejsze sąsiedztwo (0.55 m) + cienkość XY komórki — bez progu „gęstości”
-    /// (gęsty płot wygląda jak gęsty pojazd po złej etykiecie).
+    /// Płot bywa Vehicle (niski lin w dużym PCA) lub Building (wysoki localExtent od fasady).
+    /// Ciaśniejsze sąsiedztwo (0.55 m) + cienkość XY komórki odzyskuje linię bez zjadania aut.
     /// </summary>
-    private static void ReclaimFenceFromVehicle(
+    private static void ReclaimFenceFromMisclass(
         PointCloudBuffer cloud, DemGrid dem, float medI, CancellationToken ct)
     {
         var fine = ComputeEigenFeatures(cloud, neighborCell: 0.55, ct);
         var b = cloud.Bounds;
-        double cell = 2.0;
+        double cell = 1.5;
         int w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);
         int h = Math.Max(1, (int)Math.Ceiling((b.MaxY - b.MinY) / cell) + 1);
         if (w * h > 2_000_000) return;
 
-        // Elongacja XY wyłącznie z punktów Vehicle w paśmie HAG płotu
+        // Geometria z Vehicle + seed Fence. Konwersja Vehicle→Fence tylko przy
+        // (a) ekstremalnie cienkiej linii LUB (b) sąsiedztwie ziaren Fence — chroni auta.
         var count = new int[w * h];
-        var sumY = new double[w * h];
-        var sumYY = new double[w * h];
+        var vehicle = new int[w * h];
+        var seed = new int[w * h];
         var sumX = new double[w * h];
+        var sumY = new double[w * h];
         var sumXX = new double[w * h];
+        var sumYY = new double[w * h];
         var sumXY = new double[w * h];
         for (int i = 0; i < cloud.Count; i++)
         {
-            if (cloud.Classification[i] != AsprsClassification.Vehicle) continue;
+            byte cls = cloud.Classification[i];
+            if (cls is not (AsprsClassification.Vehicle or AsprsClassification.Fence))
+                continue;
             double x = cloud.OriginX + cloud.X[i];
             double y = cloud.OriginY + cloud.Y[i];
             double z = cloud.OriginZ + cloud.Z[i];
             if (!TrySampleDem(dem, x, y, out double gz)) continue;
-            if (z - gz is < 0.35 or > 2.5) continue;
+            double hag = z - gz;
+            if (hag is < 0.35 or > 2.55) continue;
             int ix = (int)((x - b.MinX) / cell);
             int iy = (int)((y - b.MinY) / cell);
             if ((uint)ix >= (uint)w || (uint)iy >= (uint)h) continue;
             int idx = iy * w + ix;
+            if (cls == AsprsClassification.Vehicle)
+                vehicle[idx]++;
+            if (cls == AsprsClassification.Fence)
+                seed[idx]++;
             count[idx]++;
             sumX[idx] += x; sumY[idx] += y;
             sumXX[idx] += x * x; sumYY[idx] += y * y; sumXY[idx] += x * y;
         }
 
-        var thinVehicle = new bool[w * h];
+        var elongArr = new double[w * h];
+        var l2Arr = new double[w * h];
+        var thinLine = new bool[w * h];
         for (int idx = 0; idx < count.Length; idx++)
         {
             int n = count[idx];
@@ -349,9 +360,33 @@ public static class PointCloudClassifier
             double l2 = 0.5 * (tr - Math.Sqrt(disc));
             if (l1 < 1e-6) continue;
             double elong = (l1 - Math.Max(0, l2)) / (l1 + 1e-9);
-            // Auto: szerokość √l2 ~0.5–1 m; płot: √l2 ≪ 0.3 m
-            if (elong >= 0.75 && l2 <= 0.28)
-                thinVehicle[idx] = true;
+            elongArr[idx] = elong;
+            l2Arr[idx] = l2;
+            bool extremeThin = elong >= 0.88 && l2 <= 0.18;
+            bool seededThin = seed[idx] >= 4 && elong >= 0.72 && l2 <= 0.28;
+            bool compactCar = l2 > 0.40 || (vehicle[idx] >= 35 && seed[idx] == 0 && l2 > 0.20);
+            if ((extremeThin || seededThin) && !compactCar)
+                thinLine[idx] = true;
+        }
+
+        // Rozszerz o 1 komórkę od ziaren fence (domknięcie linii), bez aut
+        var grow = (bool[])thinLine.Clone();
+        for (int iy = 0; iy < h; iy++)
+        for (int ix = 0; ix < w; ix++)
+        {
+            int idx = iy * w + ix;
+            if (seed[idx] < 3 && !thinLine[idx]) continue;
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int nx = ix + dx, ny = iy + dy;
+                if ((uint)nx >= (uint)w || (uint)ny >= (uint)h) continue;
+                int nidx = ny * w + nx;
+                if (vehicle[nidx] >= 30 && seed[nidx] == 0) continue;
+                if (count[nidx] < 6) continue;
+                if (elongArr[nidx] >= 0.70 && l2Arr[nidx] <= 0.30)
+                    grow[nidx] = true;
+            }
         }
 
         for (int i = 0; i < cloud.Count; i++)
@@ -364,16 +399,19 @@ public static class PointCloudClassifier
             int ix = (int)((x - b.MinX) / cell);
             int iy = (int)((y - b.MinY) / cell);
             if ((uint)ix >= (uint)w || (uint)iy >= (uint)h) continue;
-            if (!thinVehicle[iy * w + ix]) continue;
+            int idx = iy * w + ix;
+            if (!grow[idx]) continue;
+            if (vehicle[idx] >= 40 && seed[idx] == 0 && elongArr[idx] < 0.90) continue;
             if (!TrySampleDem(dem, x, y, out double gz)) continue;
             double hag = z - gz;
-            if (hag is < 0.40 or > 2.4) continue;
+            if (hag is < 0.40 or > 2.40) continue;
             float lin = fine.Linearity[i];
             float plan = fine.Planarity[i];
             float scat = fine.Scattering[i];
-            // W cienkiej komórce: umiarkowany lin wystarczy (sąsiedztwo miesza grunt)
-            if (lin >= 0.22f && plan < 0.50f && scat < 0.42f
-                && cloud.Intensity[i] >= medI * 0.45f && cloud.Intensity[i] <= medI * 1.40f)
+            // Wyższy próg lin gdy brak ziarna — chroni dachy aut
+            float linMin = seed[idx] >= 2 ? 0.20f : 0.32f;
+            if (lin >= linMin && plan < 0.45f && scat < 0.42f
+                && cloud.Intensity[i] >= medI * 0.50f && cloud.Intensity[i] <= medI * 1.32f)
                 cloud.Classification[i] = AsprsClassification.Fence;
         }
     }
@@ -386,15 +424,24 @@ public static class PointCloudClassifier
             return AsprsClassification.LowPointNoise;
 
         // Wysoka fasada: duży lokalny extent Z + (liniowość|planarity) + jasność → budynek
-        // (odrzuca korony: ciemne / wysoki scattering)
+        // (odrzuca korony: ciemne / wysoki scattering).
+        // Nie bierz płotu przy fasadzie: bardzo niska planarność + wysoka liniowość + niski HAG.
+        bool thinFenceNearFacade = lin >= 0.42f && plan < 0.22f && scat < 0.30f
+            && hag is > 0.40 and <= 2.2 && inten <= medI * 1.25f;
         if (localExtent >= 4.0 && hag > 0.5 && inten >= medI * 0.78f &&
-            (lin >= 0.28f || plan >= 0.28f) && scat <= 0.28f)
+            (lin >= 0.28f || plan >= 0.28f) && scat <= 0.28f && !thinFenceNearFacade)
             return AsprsClassification.Building;
 
-        // Płot: cienki, liniowy, niski extent (nie fasada)
-        if (hag is > 0.35 and <= 2.8 && localExtent is > 0.5 and <= 2.9
-            && lin >= 0.40f && plan < 0.35f && scat < 0.30f)
-            return AsprsClassification.Fence;
+        // Płot: cienki, liniowy. Przy zawyżonym extent (sąsiad-fasada) tylko bardzo cienka linia.
+        // Intensywność odcina ciemną niską roślinność (FP).
+        if (hag is > 0.35 and <= 2.8 && lin >= 0.38f && plan < 0.36f && scat < 0.32f
+            && inten >= medI * 0.55f && inten <= medI * 1.30f)
+        {
+            if (localExtent is > 0.45 and <= 2.9)
+                return AsprsClassification.Fence;
+            if (thinFenceNearFacade && localExtent is > 2.9 and <= 14)
+                return AsprsClassification.Fence;
+        }
 
         // Grunt / nawierzchnia / chodnik
         // Chodnik: wąskie pasmo intensywności między gruntem a drogą (nie ≥0.9·med —
@@ -639,9 +686,11 @@ public static class PointCloudClassifier
             double elong = (l1 - Math.Max(0, l2)) / (l1 + 1e-9);
             double meanHag = sumHag[idx] / n;
             // Cienka linia: elongacja wysoka, szerokość mała, HAG płotowy.
-            bool thinLine = elong >= 0.82 && l2 <= 0.22 && meanHag is >= 0.45 and <= 2.15 && n >= 14;
-            bool strongSeed = seed[idx] >= 6 && elong >= 0.70 && l2 <= 0.30;
-            bool compactCar = l2 > 0.50;
+            // Gęsty płot źle jako Vehicle ma wysoki vehicle[] — nie wolno tego mylić z autem (l2!).
+            bool thinLine = elong >= 0.80 && l2 <= 0.20 && meanHag is >= 0.45 and <= 2.15 && n >= 12;
+            bool strongSeed = seed[idx] >= 5 && elong >= 0.70 && l2 <= 0.28;
+            // Auto ~1.9 m szerokości → l2 większe; płot ≪ 0.25 m
+            bool compactCar = l2 > 0.35;
             if ((thinLine || strongSeed) && !compactCar)
                 fenceCell[idx] = true;
         }
@@ -657,11 +706,9 @@ public static class PointCloudClassifier
             int idx = iy * w + ix;
             if (!grow[idx]) continue;
             byte c = cloud.Classification[i];
-            // Główny zysk: Vehicle→Fence na cienkiej linii. Nie ruszaj LowVeg (FP).
+            // Vehicle→Fence na cienkiej linii (nawet gęstej). Nie ruszaj LowVeg (FP).
             if (c is not (AsprsClassification.Vehicle or AsprsClassification.Unclassified
                 or AsprsClassification.Fence))
-                continue;
-            if (c == AsprsClassification.Vehicle && vehicle[idx] >= 35)
                 continue;
             double x = cloud.OriginX + cloud.X[i];
             double y = cloud.OriginY + cloud.Y[i];
@@ -895,7 +942,7 @@ public static class PointCloudClassifier
         });
 
         RefineUrbanClasses(cloud, dem, cellSize, medI, ct);
-        ReclaimFenceFromVehicle(cloud, dem, medI, ct);
+        ReclaimFenceFromMisclass(cloud, dem, medI, ct);
         MorphologicalCleanup(cloud, cellSize);
         return Finish(cloud, existing, "Eigen* PCA + HAG urban");
     }
