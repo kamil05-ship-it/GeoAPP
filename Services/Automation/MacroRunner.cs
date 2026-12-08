@@ -429,6 +429,23 @@ public sealed class MacroRunner
             return Fail(MacroActionIds.DetectImproveSmoke, "Chessboard auto failed on clean synth.");
         if (vehicles.Items.Count == 0)
             return Fail(MacroActionIds.DetectImproveSmoke, "Vehicle detect empty on synth car.");
+        if (!vehicles.Items.Any(v =>
+                v.Method != "demo"
+                && v.Attributes.GetValueOrDefault("kind") == "car"
+                && v.Attributes.TryGetValue("lengthM", out var vl)
+                && double.TryParse(vl, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var vLen)
+                && vLen is >= 2.5 and <= 7.0))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Vehicle kind=car/length missing on synth car.");
+        if (veg.Items.Count == 0 || veg.Items.All(v => v.Method == "demo"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Vegetation detect empty on synth canopy.");
+        if (!veg.Items.Any(v =>
+                v.Attributes.GetValueOrDefault("kind") is "tree" or "canopy" or "shrub"
+                && v.Attributes.TryGetValue("heightM", out var vh)
+                && double.TryParse(vh, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var vegH)
+                && vegH >= 1.0))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Vegetation kind/height missing on synth cluster.");
         if (roofs.Items.Count == 0 || roofs.Items.All(r => r.Method == "demo"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Roof detect empty on synth pitch.");
         if (ramps.Items.Count == 0 || ramps.Items.All(r => r.Method == "demo"))

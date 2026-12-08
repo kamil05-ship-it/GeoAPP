@@ -13,6 +13,7 @@ Nowości w wersji 0.8.5:
 • Space-v3.1: P90 clearHeight + kind (room/tall/hall); steel beam + platform synth asserts
 • Ramp-v3.1 access band; curb-v3.2 Road↔Sidewalk score (nie głodzony przez floor)
 • Mass-v3.1 storeys/size attrs; MacroSmoke Teren+Mass; column radius assert
+• Vehicle/veg-v3.1 kind (car/van, shrub/tree) + większa komórka pojazdów
 • Wersja 0.8.5 (serial: 0.8.3=scan #163, 0.8.4=drone photo)
 
 Nowości w wersji 0.8.4:

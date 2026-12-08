@@ -1590,14 +1590,15 @@ public static class ElementAutoDetector
             return list;
         }
 
-        double cell = cat == ObjectLibCategory.Vehicle ? 2.5 : 4.0;
-        int minPts = cat == ObjectLibCategory.Vehicle ? 10 : 12;
+        // Vehicles need larger cells so a ~4–5 m car isn't split across tiles.
+        double cell = cat == ObjectLibCategory.Vehicle ? 4.0 : 4.0;
+        int minPts = cat == ObjectLibCategory.Vehicle ? 12 : 12;
         int n = 0;
         // densest cells first (GroupBy order is otherwise undefined)
         foreach (var group in pts
             .GroupBy(p => ((int)Math.Floor(p.X / cell), (int)Math.Floor(p.Y / cell)))
             .OrderByDescending(g => g.Count())
-            .Take(20))
+            .Take(24))
         {
             var g = group.ToList();
             if (g.Count < minPts) continue;
@@ -1620,31 +1621,48 @@ public static class ElementAutoDetector
                 if (major > 40) continue;
             }
 
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string kind;
+            string method;
+            double conf;
+            if (cat == ObjectLibCategory.Vehicle)
+            {
+                // Length×height heuristic: passenger car vs van/truck-ish
+                kind = major >= 5.0 || h >= 2.2 ? "van" : "car";
+                method = $"vehicle-v3.1 {kind} {major.ToString("F1", inv)}×{minor.ToString("F1", inv)}×{h.ToString("F1", inv)}";
+                conf = Math.Clamp(0.42 + Math.Min(0.25, g.Count / 60.0) + Math.Min(0.2, h / 2.5), 0.4, 0.92);
+            }
+            else
+            {
+                kind = h < 1.5 ? "shrub" : h < 4.0 ? "tree" : "canopy";
+                method = $"veg-v3.1 {kind} H={h.ToString("F1", inv)}";
+                conf = Math.Clamp(0.32 + Math.Min(0.35, g.Count / 80.0) + Math.Min(0.2, h / 8.0), 0.3, 0.90);
+            }
+
             n++;
-            double conf = cat == ObjectLibCategory.Vehicle
-                ? Math.Clamp(0.4 + Math.Min(0.25, g.Count / 60.0) + Math.Min(0.2, h / 2.5), 0.4, 0.9)
-                : Math.Clamp(0.3 + Math.Min(0.35, g.Count / 80.0) + Math.Min(0.2, h / 8.0), 0.3, 0.88);
             list.Add(new ObjectLibDetection
             {
                 Category = cat,
-                Label = $"{label} #{n}",
+                Label = $"{label} #{n} ({kind})",
                 Contour = ConvexHull(g.Select(p => new MapVertex(p.X, p.Y)).ToList()),
                 ZMin = zMin,
                 ZMax = zMax,
                 Confidence = conf,
-                Method = cat == ObjectLibCategory.Vehicle
-                    ? $"vehicle-v3 {major:F1}×{minor:F1}×{h:F1}"
-                    : $"veg-v3 H={h:F1} class={cls}",
+                Method = method,
                 Attributes =
                 {
-                    ["pointCount"] = g.Count.ToString(),
-                    ["lengthM"] = major.ToString("F2"),
-                    ["widthM"] = minor.ToString("F2"),
-                    ["heightM"] = h.ToString("F2")
+                    ["pointCount"] = g.Count.ToString(inv),
+                    ["lengthM"] = major.ToString("F2", inv),
+                    ["widthM"] = minor.ToString("F2", inv),
+                    ["heightM"] = h.ToString("F2", inv),
+                    ["kind"] = kind
                 }
             });
             if (n >= 12) break;
         }
+
+        if (list.Count >= 2 && cat == ObjectLibCategory.Vehicle)
+            list = MergeClose(list, distMeters: 2.0);
 
         return list.Count > 0 ? list : list;
     }
