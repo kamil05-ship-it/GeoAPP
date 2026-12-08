@@ -524,14 +524,17 @@ public static class ElementAutoDetector
         return list;
     }
 
-    /// <summary>Słupy v3: wysoki wąski klaster + kołowość XY (RMS radialny).</summary>
+    /// <summary>Słupy v3.1: wysoki wąski klaster + kołowość XY; preferencja ASPRS Building.</summary>
     private static List<ObjectLibDetection> DetectColumns(PointCloudBuffer? cloud)
     {
         var list = new List<ObjectLibDetection>();
         if (cloud is null || cloud.Count < 50) return DemoColumns();
 
-        var samples = SamplePoints(cloud, 5000);
-        var cells = SpatialCells(samples, 1.0).Where(c => c.Count >= 16).Take(28);
+        var buildingCells = GridCluster(cloud, cell: 1.0, minPts: 14, classFilter: AsprsClassification.Building);
+        bool usedBuilding = buildingCells.Count > 0;
+        var cells = usedBuilding
+            ? buildingCells.Take(32)
+            : SpatialCells(SamplePoints(cloud, 5000), 1.0).Where(c => c.Count >= 16).Take(28);
         int n = 0;
         foreach (var c in cells)
         {
@@ -563,14 +566,16 @@ public static class ElementAutoDetector
                 ZMin = c.Min(p => p.Z),
                 ZMax = c.Max(p => p.Z),
                 Confidence = Math.Clamp(
-                    0.35 + Math.Min(0.35, dz / 6.0) + Math.Min(0.2, 1.0 - radialRms / Math.Max(0.05, rMed)),
+                    0.35 + (usedBuilding ? 0.06 : 0)
+                    + Math.Min(0.35, dz / 6.0) + Math.Min(0.2, 1.0 - radialRms / Math.Max(0.05, rMed)),
                     0.35, 0.94),
-                Method = $"column-v3 r={r:F3} rms={radialRms:F3}",
+                Method = $"column-v3.1 r={r:F3} rms={radialRms:F3}",
                 Attributes =
                 {
                     ["radiusM"] = r.ToString("F3"),
                     ["heightM"] = dz.ToString("F2"),
-                    ["radialRms"] = radialRms.ToString("F3")
+                    ["radialRms"] = radialRms.ToString("F3"),
+                    ["classPref"] = usedBuilding ? "Building" : "all"
                 }
             });
             if (n >= 16) break;
