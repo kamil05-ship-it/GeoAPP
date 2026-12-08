@@ -393,13 +393,14 @@ public static class ElementAutoDetector
         return list.Count > 0 ? list : DemoPlanes(label, cat, vertical: false);
     }
 
+    /// <summary>Pipe cylinder-v3.1: elongated cells + radial RMS; tag horizontal vs vertical.</summary>
     private static List<ObjectLibDetection> DetectCylinders(PointCloudBuffer? cloud, string label, ObjectLibCategory cat)
     {
         var list = new List<ObjectLibDetection>();
         if (cloud is null || cloud.Count < 80) return DemoPipes(label, cat);
 
-        var samples = SamplePoints(cloud, 4000);
-        var cells = SpatialCells(samples, 2.2).Where(c => c.Count >= 28).Take(14);
+        var samples = SamplePoints(cloud, 5500);
+        var cells = SpatialCells(samples, 2.0).Where(c => c.Count >= 24).Take(22);
         int n = 0;
         foreach (var c in cells)
         {
@@ -418,23 +419,27 @@ public static class ElementAutoDetector
             // circularity: residual of radial distances
             if (axis.RadialRms > axis.RadiusM * 0.45 + 0.08) continue;
 
+            bool vertical = dz >= Math.Max(dx, dy) * 1.15;
+            string orient = vertical ? "vertical" : "horizontal";
+
             n++;
             list.Add(new ObjectLibDetection
             {
                 Category = cat,
-                Label = $"{label} #{n} ⌀{axis.RadiusM * 2:F2}",
+                Label = $"{label} #{n} ⌀{axis.RadiusM * 2:F2} {orient[0]}",
                 Contour = [axis.A, axis.B],
                 ZMin = c.Min(p => p.Z),
                 ZMax = c.Max(p => p.Z),
                 Confidence = Math.Clamp(
-                    0.3 + Math.Min(0.35, major / 10.0) + Math.Min(0.2, 1.0 - axis.RadialRms / Math.Max(0.05, axis.RadiusM)),
+                    0.32 + Math.Min(0.35, major / 10.0) + Math.Min(0.22, 1.0 - axis.RadialRms / Math.Max(0.05, axis.RadiusM)),
                     0.3, 0.93),
-                Method = $"cylinder-v3 r={axis.RadiusM:F3} rms={axis.RadialRms:F3}",
+                Method = $"cylinder-v3.1 {orient} r={axis.RadiusM:F3} rms={axis.RadialRms:F3}",
                 Attributes =
                 {
                     ["radiusM"] = axis.RadiusM.ToString("F3"),
                     ["lengthM"] = axis.LengthM.ToString("F2"),
-                    ["radialRms"] = axis.RadialRms.ToString("F3")
+                    ["radialRms"] = axis.RadialRms.ToString("F3"),
+                    ["orientation"] = orient
                 }
             });
             if (n >= 12) break;
