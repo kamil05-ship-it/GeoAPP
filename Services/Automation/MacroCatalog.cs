@@ -126,7 +126,7 @@ public static class MacroCatalog
             MacroDefinition.From(
                 "Drony: Szachownica → Zhang-lite",
                 MacroModule.Drony,
-                "Syntetyczna szachownica + auto-detekcja v3 + solve intrinsics.",
+                "Synth board (noise + rot5°) detect v3.1 → multi-view Zhang-lite (Umeyama residual).",
                 (MacroActionIds.ChessboardCalibDemo, null)),
 
             MacroDefinition.From(
