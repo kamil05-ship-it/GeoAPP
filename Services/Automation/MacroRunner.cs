@@ -319,6 +319,14 @@ public sealed class MacroRunner
             synth.AddWorldPoint(10.0, y, z, intensity: 120f, classification: AsprsClassification.Building);
             synth.AddWorldPoint(10.05, y, z, intensity: 118f, classification: AsprsClassification.Building);
         }
+        // second façade with window cutout (sill remains → kind=window)
+        for (double y = 0; y <= 8; y += 0.1)
+        for (double z = 100; z <= 103; z += 0.15)
+        {
+            if (y >= 5.0 && y <= 6.2 && z >= 101.0 && z <= 102.4) continue; // window hole
+            synth.AddWorldPoint(20.0, y, z, intensity: 125f, classification: AsprsClassification.Building);
+            synth.AddWorldPoint(20.05, y, z, intensity: 122f, classification: AsprsClassification.Building);
+        }
         // curb strip (road + sidewalk interface)
         for (double x = 0; x <= 20; x += 0.12)
         {
@@ -424,6 +432,8 @@ public sealed class MacroRunner
         int pipesH = pipes.Items.Count(p => p.Attributes.GetValueOrDefault("orientation") == "horizontal");
         if (doors == 0)
             return Fail(MacroActionIds.DetectImproveSmoke, "Door kind missing on synth full-height opening.");
+        if (windows == 0)
+            return Fail(MacroActionIds.DetectImproveSmoke, "Window kind missing on synth sill opening.");
         return Ok(MacroActionIds.DetectImproveSmoke,
             $"{tracks.Summary} · walls={walls.Items.Count} openings={openings.Items.Count}" +
             $"(door={doors}/win={windows}) cols={columns.Items.Count} curbs={curbs.Items.Count} " +
