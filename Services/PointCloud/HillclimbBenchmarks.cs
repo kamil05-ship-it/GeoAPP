@@ -40,6 +40,15 @@ public static class HillclimbBenchmarks
         public string Summary { get; init; } = "";
     }
 
+    public sealed class PairwiseIcpRoundResult
+    {
+        public required string Label { get; init; }
+        public double PoseErrorMeters { get; init; }
+        public double YawErrorDeg { get; init; }
+        public double IcpRmse { get; init; }
+        public string Summary { get; init; } = "";
+    }
+
     /// <summary>
     /// Hard imbalanced MLS-like scene: overlapping HAG/intensity between veg↔vehicle↔facade,
     /// 8% label noise, rare vehicle class — room for RF levers.
@@ -391,6 +400,84 @@ public static class HillclimbBenchmarks
             CheckRmseMeters = checkRmse,
             Inliers = inliers,
             Summary = $"{label}: fitRMSE={xf.Rmse:F4} m, checkRMSE={checkRmse:F4} m, inliers={inliers}/{train.Count}"
+        };
+    }
+
+    /// <summary>
+    /// TLS-like pairwise: two overlapping rooms with known relative pose + clutter outliers.
+    /// </summary>
+    public static PairwiseIcpRoundResult RunTlsPairwiseIcp(string label, bool robust, int seed = 21)
+    {
+        var rng = new Random(seed);
+        // Ground-truth relative motion of station B w.r.t A
+        double yawGt = 8.5 * Math.PI / 180.0;
+        double txGt = 1.85, tyGt = -0.65, tzGt = 0.12;
+        var truth = PointCloudIcp.RigidTransform.FromYawPitchRoll(yawGt, 0, 0, txGt, tyGt, tzGt);
+
+        var stationA = new PointCloudBuffer { Name = "tls_A", ScannerKind = ScannerKind.Tls };
+        var stationBLocal = new PointCloudBuffer { Name = "tls_B", ScannerKind = ScannerKind.Tls };
+        // Shared structure in world, observed from A (identity) and B (inverse of truth)
+        for (int i = 0; i < 6_000; i++)
+        {
+            double ang = rng.NextDouble() * Math.PI * 2;
+            double rad = 1.0 + rng.NextDouble() * 8;
+            double wx = Math.Cos(ang) * rad;
+            double wy = Math.Sin(ang) * rad;
+            double wz = rng.NextDouble() < 0.4 ? rng.NextDouble() * 0.08 : 0.3 + rng.NextDouble() * 3.5;
+            // clutter in A
+            if (rng.NextDouble() < 0.07)
+            {
+                wx += (rng.NextDouble() - 0.5) * 4;
+                wy += (rng.NextDouble() - 0.5) * 4;
+                wz += rng.NextDouble() * 2;
+            }
+            stationA.AddLocalPoint((float)wx, (float)wy, (float)wz, 90 + (float)rng.NextDouble() * 80);
+
+            // B observes same world point in its local frame: p_B = R^T (p_w - t)
+            double dx = wx - txGt, dy = wy - tyGt, dz = wz - tzGt;
+            double c = Math.Cos(yawGt), s = Math.Sin(yawGt);
+            double bx = c * dx + s * dy;
+            double by = -s * dx + c * dy;
+            if (rng.NextDouble() < 0.09)
+            {
+                bx += (rng.NextDouble() - 0.5) * 3.5;
+                by += (rng.NextDouble() - 0.5) * 3.5;
+                dz += rng.NextDouble() * 1.8;
+            }
+            stationBLocal.AddLocalPoint((float)bx, (float)by, (float)dz, 85 + (float)rng.NextDouble() * 90);
+        }
+        stationA.Trim();
+        stationBLocal.Trim();
+
+        // Seed with noisy prior (survey stub)
+        var seedT = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+            yawGt + (rng.NextDouble() - 0.5) * 0.08,
+            0, 0,
+            txGt + (rng.NextDouble() - 0.5) * 0.35,
+            tyGt + (rng.NextDouble() - 0.5) * 0.35,
+            tzGt + (rng.NextDouble() - 0.5) * 0.08);
+        var seeded = PointCloudProcessingPipeline.TransformCopyPublic(stationBLocal, seedT);
+        var refine = PointCloudIcp.Align(
+            seeded, stationA,
+            maxIterations: 22,
+            voxelSize: 0.25,
+            pointToPlane: true,
+            maxSamples: 4500,
+            multiScale: robust,
+            trimmed: robust,
+            huber: robust);
+        var est = PointCloudProcessingPipeline.ComposePublic(seedT, refine);
+
+        double dxe = est.Tx - truth.Tx, dye = est.Ty - truth.Ty, dze = est.Tz - truth.Tz;
+        double poseErr = Math.Sqrt(dxe * dxe + dye * dye + dze * dze);
+        double yawErr = Math.Abs(est.Yaw - truth.Yaw) * 180.0 / Math.PI;
+        return new PairwiseIcpRoundResult
+        {
+            Label = label,
+            PoseErrorMeters = poseErr,
+            YawErrorDeg = yawErr,
+            IcpRmse = refine.Rmse,
+            Summary = $"{label}: poseErr={poseErr:F4} m, yawErr={yawErr:F3}°, ICP={refine.Rmse:F4} m"
         };
     }
 }

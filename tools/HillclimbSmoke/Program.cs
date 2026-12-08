@@ -137,6 +137,17 @@ bool c3Win = c3.CheckRmseMeters < c2Hard.CheckRmseMeters - 1e-4
 R($"C3 delta checkRMSE={(c3.CheckRmseMeters - c2Hard.CheckRmseMeters):+0.0000} fit {(c3.FitRmseMeters - c2Hard.FitRmseMeters):+0.0000} inliers {c3.Inliers} vs {c2Hard.Inliers} => {(c3Win ? "KEEP" : "NO-GAIN")}");
 if (!c3Win) fails++;
 
+// ───────── E) TLS pairwise ICP — plain vs robust ─────────
+R("\n=== E) TLS pairwise ICP (cluttered stations) ===");
+var e0 = HillclimbBenchmarks.RunTlsPairwiseIcp("E0 plain ICP", robust: false);
+R(e0.Summary);
+var e1 = HillclimbBenchmarks.RunTlsPairwiseIcp("E1 +ms+trim+huber", robust: true);
+R(e1.Summary);
+bool e1Win = e1.PoseErrorMeters < e0.PoseErrorMeters - 1e-4
+             || e1.YawErrorDeg < e0.YawErrorDeg - 1e-3;
+R($"E1 delta poseErr={(e1.PoseErrorMeters - e0.PoseErrorMeters):+0.0000} m yaw {(e1.YawErrorDeg - e0.YawErrorDeg):+0.000}° => {(e1Win ? "KEEP" : "NO-GAIN")}");
+if (!e1Win) fails++;
+
 // ───────── D) GPS trajectory Similarity — robust vs plain ─────────
 R("\n=== D) GPS→trajectory Similarity (noisy GPS spikes) ===");
 var (gpsLocal, gpsTrack, gpsOpts, _) = GpsTrajectoryAligner.CreateSyntheticDemo(48, 6.0);
@@ -188,6 +199,8 @@ R(string.Create(CultureInfo.InvariantCulture,
     $"C2h(hard)={c2Hard.CheckRmseMeters:F4} → C3={c3.CheckRmseMeters:F4}"));
 R(string.Create(CultureInfo.InvariantCulture,
     $"D0 GPS RMSE={d0.RmseMeters:F4} → D1={d1.RmseMeters:F4}"));
+R(string.Create(CultureInfo.InvariantCulture,
+    $"E0 TLS poseErr={e0.PoseErrorMeters:F4} → E1={e1.PoseErrorMeters:F4}"));
 
 string outDir = Path.Combine(Path.GetTempPath(), "geoapp_hillclimb");
 Directory.CreateDirectory(outDir);
@@ -204,7 +217,8 @@ if (fails > 0)
         || b3.PoseRmseMeters >= b2Hard.PoseRmseMeters
         || !(c3.CheckRmseMeters < c2Hard.CheckRmseMeters - 1e-4
              || c3.FitRmseMeters < c2Hard.FitRmseMeters - 1e-4)
-        || d1.RmseMeters >= d0.RmseMeters)
+        || d1.RmseMeters >= d0.RmseMeters
+        || e1.PoseErrorMeters >= e0.PoseErrorMeters)
     {
         Log("HILLCLIMB_SMOKE_FAIL: required gains missing");
         return 1;

@@ -160,13 +160,15 @@ public static class PointCloudProcessingPipeline
             double frac = 0.08 + 0.75 * (i / (double)Math.Max(1, stations.Count - 1));
             PointCloudProgress.Report(progress, $"TLS rejestracja stanowiska {i + 1}/{stations.Count}…", frac, "tls");
             // rejestruj do poprzedniego + do kotwicy (multi-view lite)
-            var toPrev = PointCloudIcp.Align(stations[i], stations[i - 1], maxIterations: 25, voxelSize: 0.25);
+            var toPrev = PointCloudIcp.Align(stations[i], stations[i - 1], maxIterations: 25, voxelSize: 0.25,
+                multiScale: true, trimmed: true, huber: true);
             var composed = Compose(poses[i - 1], toPrev);
             if (i > 1)
             {
                 var toAnchorCloud = TransformCopy(stations[0], poses[0]);
                 var toAnchor = PointCloudIcp.Align(TransformCopy(stations[i], composed), toAnchorCloud,
-                    maxIterations: 10, voxelSize: 0.3);
+                    maxIterations: 10, voxelSize: 0.3,
+                    multiScale: true, trimmed: true, huber: true);
                 composed = Compose(composed, toAnchor);
             }
 
@@ -254,7 +256,8 @@ public static class PointCloudProcessingPipeline
             double dz = EstimateVerticalOffset(strips[i - 1], strips[i]);
             var pre = new PointCloudIcp.RigidTransform { Tz = dz };
             var moved = TransformCopy(strips[i], pre);
-            var refine = PointCloudIcp.Align(moved, strips[i - 1], maxIterations: 12, voxelSize: 1.0, pointToPlane: true, maxSamples: 3000);
+            var refine = PointCloudIcp.Align(moved, strips[i - 1], maxIterations: 12, voxelSize: 1.0, pointToPlane: true, maxSamples: 3000,
+                multiScale: true, trimmed: true, huber: true);
             poses[i] = Compose(Compose(poses[i - 1], pre), refine);
             trajectory.Add(poses[i].ToPose(i, $"als_{i}"));
             rmseSum += refine.Rmse;

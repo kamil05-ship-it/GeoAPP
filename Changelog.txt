@@ -4,8 +4,8 @@ Nowości w wersji 0.8.3:
 • Georef GCP: adaptive LMedS + MAD — dociąganie progu RANSAC po konsensusie (odporność na średnie outliery)
 • GPS→trajektoria Similarity: domyślnie robust Umeyama (RANSAC+Huber+LMedS) na parach czasowych
 • Normals ICP: inverse iteration (najmniejszy wektor własny cov) — stabilniejszy point-to-plane
-• HillclimbSmoke B3/C3/D1: traj poseRMSE ~9.9→4.3 m; GCP checkRMSE ~0.28→0.22 m; GPS spike RMSE ~9.0→0.09 m
-• MLS epoki / TLS polish / LIO EstimateDelta: domyślnie multi-scale + trimmed + Huber
+• HillclimbSmoke B3/C3/D1/E1: traj ~9.9→4.3 m; GCP ~0.28→0.22 m; GPS spike ~9.0→0.09 m; TLS pairwise clutter KEEP
+• MLS/TLS/ALS/LIO: domyślnie multi-scale + trimmed + Huber w ścieżkach rejestracji
 • Opcjonalne: constant-velocity seed + map pose-polish (wyłączone domyślnie; probe B4/B5)
 • Wersja 0.8.3
 

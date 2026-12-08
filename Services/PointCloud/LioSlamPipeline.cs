@@ -341,7 +341,8 @@ public static class LioSlamPipeline
             ct.ThrowIfCancellationRequested();
             var current = PointCloudProcessingPipeline.TransformCopyPublic(chunks[i], poses[i]);
             var target = toAnchorOnly || globalMap is null ? anchorCloud : globalMap;
-            var corr = PointCloudIcp.Align(current, target, maxIterations: 10, voxelSize: 0.35, pointToPlane: true, maxSamples: 3000);
+            var corr = PointCloudIcp.Align(current, target, maxIterations: 10, voxelSize: 0.35, pointToPlane: true, maxSamples: 3000,
+                multiScale: true, trimmed: true, huber: true);
             if (corr.Rmse > maxRmseAccept) continue;
             poses[i] = PointCloudProcessingPipeline.ComposePublic(poses[i], corr);
             trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_gr");
@@ -363,7 +364,8 @@ public static class LioSlamPipeline
             ct.ThrowIfCancellationRequested();
             var moved = PointCloudProcessingPipeline.TransformCopyPublic(chunks[i], poses[i]);
             var prev = PointCloudProcessingPipeline.TransformCopyPublic(chunks[i - 1], poses[i - 1]);
-            var corr = PointCloudIcp.Align(moved, prev, maxIterations: 16, voxelSize: 0.22, pointToPlane: true, maxSamples: 5000);
+            var corr = PointCloudIcp.Align(moved, prev, maxIterations: 16, voxelSize: 0.22, pointToPlane: true, maxSamples: 5000,
+                multiScale: true, trimmed: true, huber: true);
             if (corr.Rmse > 0.45) continue;
             poses[i] = PointCloudProcessingPipeline.ComposePublic(poses[i], corr);
             trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_reg");
@@ -577,7 +579,8 @@ public static class LioSlamPipeline
             var corr = PointCloudIcp.Align(
                 PointCloudProcessingPipeline.TransformCopyPublic(chunks[start], poses[start]),
                 PointCloudProcessingPipeline.TransformCopyPublic(chunks[start - 1], poses[start - 1]),
-                maxIterations: 12, voxelSize: 0.4, pointToPlane: true, maxSamples: 3500);
+                maxIterations: 12, voxelSize: 0.4, pointToPlane: true, maxSamples: 3500,
+                multiScale: true, trimmed: true, huber: true);
             if (corr.Rmse > 0.7) continue;
             for (int i = start; i < end; i++)
             {
