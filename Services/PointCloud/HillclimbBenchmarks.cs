@@ -522,6 +522,22 @@ public static class HillclimbBenchmarks
                 est = PointCloudProcessingPipeline.ComposePublic(est, ultra);
                 refine = ultra;
             }
+            var moved4 = PointCloudProcessingPipeline.TransformCopyPublic(stationBLocal, est);
+            var micro = PointCloudIcp.Align(
+                moved4, stationA,
+                maxIterations: 8,
+                voxelSize: 0.08,
+                pointToPlane: true,
+                maxSamples: 6000,
+                multiScale: false,
+                trimmed: robust,
+                huber: robust,
+                normalConsistency: true);
+            if (micro.Rmse <= refine.Rmse * 1.04 + 1e-9)
+            {
+                est = PointCloudProcessingPipeline.ComposePublic(est, micro);
+                refine = micro;
+            }
         }
 
         double dxe = est.Tx - truth.Tx, dye = est.Ty - truth.Ty, dze = est.Tz - truth.Tz;

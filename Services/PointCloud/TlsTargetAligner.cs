@@ -151,6 +151,14 @@ public static class TlsTargetAligner
                         {
                             poses[i] = ComposeSimilarity(poses[i], FromRigid(ultra));
                             log.Add($"TLS {i}: ultra polish RMSE={ultra.Rmse:F4} m");
+                            var moved4 = TransformStation(stations[i], poses[i]);
+                            var micro = PointCloudIcp.Align(moved4, stations[0], maxIterations: 6, voxelSize: 0.08, maxSamples: 5000,
+                                multiScale: false, trimmed: true, huber: true, normalConsistency: true);
+                            if (micro.Rmse <= ultra.Rmse * 1.04)
+                            {
+                                poses[i] = ComposeSimilarity(poses[i], FromRigid(micro));
+                                log.Add($"TLS {i}: micro polish RMSE={micro.Rmse:F4} m");
+                            }
                         }
                     }
                 }

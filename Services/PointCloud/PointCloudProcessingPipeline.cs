@@ -190,6 +190,14 @@ public static class PointCloudProcessingPipeline
                     {
                         composed = Compose(composed, ultra);
                         log.Add($"TLS {i}: ultra polish RMSE={ultra.Rmse:F3} m");
+                        var movedMicro = TransformCopy(stations[i], composed);
+                        var micro = PointCloudIcp.Align(movedMicro, prevCloud, maxIterations: 6, voxelSize: 0.08,
+                            multiScale: false, trimmed: true, huber: true, normalConsistency: true);
+                        if (micro.Rmse <= ultra.Rmse * 1.04)
+                        {
+                            composed = Compose(composed, micro);
+                            log.Add($"TLS {i}: micro polish RMSE={micro.Rmse:F3} m");
+                        }
                     }
                 }
             }
