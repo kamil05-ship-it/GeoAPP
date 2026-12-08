@@ -15,6 +15,7 @@ Nowości w wersji 0.8.3:
 • ICP: ciaśniejsza adaptive korespondencja przy trimmed/Huber (rmse×2.5) — B3n↓
 • MLS epoki: accept fine ICP tylko gdy poprawia centroid vs coarse (odrzut canopy-pull)
 • Loop soft-pull: adaptive pull/α vs ICP RMSE + yaw blend + normalConsistency — F1 returnErr↓
+• SoftProximity: earlier wide second pass + closing pass (r=24) na powrocie — F1↓↓
 • Opcjonalne (off): constant-velocity seed, map pose-polish, soft IMU fallback, planar 4DOF ICP
 • Wersja 0.8.3
 
