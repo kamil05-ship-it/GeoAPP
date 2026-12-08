@@ -189,6 +189,7 @@ public static class DroneDenseReconstruction
         report.AppendLine("=== Produkty gęste (dense / DSM / DTM / orto) ===");
         report.AppendLine($"Jakość: {settings.Label} · minViews={settings.MinViews} · conf≥{settings.ConfidenceFloor:F2}");
         report.AppendLine($"Komórka: {cell:F3} m · siatka {cols}×{rows} (max {settings.MaxGridSide})");
+        report.AppendLine($"Seed Z: {seed.Source}");
         report.AppendLine($"Dense: {denseCount:N0} pkt · grunt (ASPRS 2): {groundN:N0} ({cls.GroundFraction:P0})");
         report.AppendLine($"DSM: H {dsm.MinH:F2}…{dsm.MaxH:F2} m · DTM: H {dtm.MinH:F2}…{dtm.MaxH:F2} m");
         report.AppendLine($"Orto: {ortho.Width}×{ortho.Height} px · GSD≈{ortho.PixelSizeX:F3} m · {ortho.Source}");
@@ -304,36 +305,47 @@ public static class DroneDenseReconstruction
             }
 
             double zPlane = zIdw;
+            bool planeOk = false;
             if (neighBuf.Count >= 5)
             {
-                // Fit z = ax + by + c on nearest 8 via normal equations
+                // Fit z = ax+by+c on nearest 8 (coords relative to cell center)
                 int k = Math.Min(8, neighBuf.Count);
-                double sxx = 0, syy = 0, sxy = 0, sx = 0, sy = 0, sz = 0, sxz = 0, syz = 0;
+                double sxx = 0, syy = 0, sxy = 0, sxz = 0, syz = 0, sz = 0;
                 for (int i = 0; i < k; i++)
                 {
                     double px = neighBuf[i].X - x, py = neighBuf[i].Y - y, pz = neighBuf[i].Z;
                     sxx += px * px; syy += py * py; sxy += px * py;
-                    sx += px; sy += py; sz += pz;
-                    sxz += px * pz; syz += py * pz;
+                    sxz += px * pz; syz += py * pz; sz += pz;
                 }
-                // Solve for a,b with c = meanZ (centered): [sxx sxy; sxy syy][a;b]=[sxz;syz]
                 double det = sxx * syy - sxy * sxy;
                 if (Math.Abs(det) > 1e-8)
                 {
                     double a = (syy * sxz - sxy * syz) / det;
                     double b = (sxx * syz - sxy * sxz) / det;
-                    double c0 = sz / k; // at local origin (x,y) after centering → mean z
-                    // residual check: reject steep/noisy planes
+                    double c0 = sz / k;
                     double maxSlope = Math.Sqrt(a * a + b * b);
-                    if (maxSlope < 2.5) // ~68° — still allow roofs
-                        zPlane = c0; // at (x,y) offset 0
+                    double rms = 0;
+                    for (int i = 0; i < k; i++)
+                    {
+                        double px = neighBuf[i].X - x, py = neighBuf[i].Y - y;
+                        double pred = a * px + b * py + c0;
+                        double e = pred - neighBuf[i].Z;
+                        rms += e * e;
+                    }
+                    rms = Math.Sqrt(rms / k);
+                    // Accept mild slopes with low residual
+                    if (maxSlope < 2.5 && rms < Math.Max(0.35, cell * 1.5))
+                    {
+                        zPlane = c0; // prediction at cell center
+                        planeOk = true;
+                    }
                 }
             }
 
-            // Multi-hypothesis blend: prefer plane near median; IDW otherwise
+            // Multi-hypothesis blend
             double z;
-            if (Math.Abs(zPlane - zMed) < Math.Abs(zIdw - zMed) * 1.25)
-                z = 0.55 * zPlane + 0.30 * zMed + 0.15 * zIdw;
+            if (planeOk && Math.Abs(zPlane - zMed) < Math.Abs(zIdw - zMed) * 1.35)
+                z = 0.50 * zPlane + 0.30 * zMed + 0.20 * zIdw;
             else
                 z = 0.55 * zMed + 0.45 * zIdw;
 
@@ -342,6 +354,27 @@ public static class DroneDenseReconstruction
             if (z < minH) minH = z;
             if (z > maxH) maxH = z;
         }
+
+        // One-pass hole fill: isolated empty cells with ≥3 valid 4-neighbors
+        int filled = 0;
+        for (int r = 1; r < rows - 1; r++)
+        for (int c = 1; c < cols - 1; c++)
+        {
+            if (has[r, c]) continue;
+            int n = 0;
+            double s = 0;
+            if (has[r - 1, c]) { s += values[r - 1, c]; n++; }
+            if (has[r + 1, c]) { s += values[r + 1, c]; n++; }
+            if (has[r, c - 1]) { s += values[r, c - 1]; n++; }
+            if (has[r, c + 1]) { s += values[r, c + 1]; n++; }
+            if (n < 3) continue;
+            values[r, c] = s / n;
+            has[r, c] = true;
+            filled++;
+            if (values[r, c] < minH) minH = values[r, c];
+            if (values[r, c] > maxH) maxH = values[r, c];
+        }
+
         if (!double.IsFinite(minH)) { minH = 0; maxH = 1; }
         return new HeightGrid
         {
@@ -349,7 +382,9 @@ public static class DroneDenseReconstruction
             Columns = cols, Rows = rows,
             Values = values, HasValue = has,
             MinH = minH, MaxH = maxH,
-            Source = "sparse-plane+IDW+median"
+            Source = filled > 0
+                ? $"sparse-plane+IDW+median · holefill={filled}"
+                : "sparse-plane+IDW+median"
         };
     }
 
@@ -421,15 +456,27 @@ public static class DroneDenseReconstruction
 
     private static HeightGrid MorphologicalGroundFromDsm(HeightGrid dsm)
     {
-        // Approximate DTM: local minimum in neighborhood (remove small elevated objects)
+        // Approximate DTM: local min; radius grows on flat cells (better building removal)
         int rows = dsm.Rows, cols = dsm.Columns;
         var values = new double[rows, cols];
         var has = new bool[rows, cols];
-        int rad = 2;
         double minH = double.PositiveInfinity, maxH = double.NegativeInfinity;
         for (int r = 0; r < rows; r++)
         for (int c = 0; c < cols; c++)
         {
+            if (!dsm.HasValue[r, c]) continue;
+            // Local slope proxy from 4-neighbors → adaptive radius
+            double z0 = dsm.Values[r, c];
+            double maxDz = 0;
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                if (dx == 0 && dy == 0) continue;
+                int rr = r + dy, cc = c + dx;
+                if (rr < 0 || cc < 0 || rr >= rows || cc >= cols || !dsm.HasValue[rr, cc]) continue;
+                maxDz = Math.Max(maxDz, Math.Abs(dsm.Values[rr, cc] - z0));
+            }
+            int rad = maxDz < dsm.CellSize * 0.8 ? 3 : 2; // flatter → larger open
             double m = double.PositiveInfinity;
             bool any = false;
             for (int dy = -rad; dy <= rad; dy++)
@@ -454,7 +501,7 @@ public static class DroneDenseReconstruction
             Columns = cols, Rows = rows,
             Values = values, HasValue = has,
             MinH = minH, MaxH = maxH,
-            Source = "DTM-morph-min"
+            Source = "DTM-morph-adaptive"
         };
     }
 

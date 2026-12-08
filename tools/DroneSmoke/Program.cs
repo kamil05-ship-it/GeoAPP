@@ -319,7 +319,9 @@ if (!align.Success || align.AlignedPhotoCount < 2)
     throw new Exception("Hybrid align failed.");
 if (align.ReportText.IndexOf("Refine:", StringComparison.OrdinalIgnoreCase) < 0)
     throw new Exception("Hybrid report missing GNSS-prior Refine note.");
-Log("Hybrid refine note present in report");
+if (align.ReportText.IndexOf("clamp=", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("Refine note missing GNSS clamp.");
+Log("Hybrid refine note present (clamp + prior)");
 
 // 4b) Trajectory clean markers + thumbnail PNG
 var trajMarkers = DroneTrajectoryCleanBuilder.Build(photos, align.Cameras);
@@ -366,6 +368,11 @@ if (dense.Dsm.Columns < 8 || dense.Ortho.Width < 8)
     throw new Exception("DSM/orto grid too small.");
 if (!(densePreview.CellSizeM >= dense.CellSizeM && dense.CellSizeM >= denseHigh.CellSizeM - 1e-9))
     throw new Exception($"Quality cell order unexpected: P={densePreview.CellSizeM} M={dense.CellSizeM} H={denseHigh.CellSizeM}");
+if (dense.ReportText.IndexOf("Seed Z:", StringComparison.OrdinalIgnoreCase) < 0 ||
+    (dense.ReportText.IndexOf("plane", StringComparison.OrdinalIgnoreCase) < 0 &&
+     dense.ReportText.IndexOf("IDW", StringComparison.OrdinalIgnoreCase) < 0))
+    throw new Exception("Dense report missing plane/IDW seed polish.");
+Log("Dense seed polish present in report");
 
 string outDir = Path.Combine(dir, "products");
 var exported = await DroneProductExporter.ExportDenseAsync(dense, outDir);

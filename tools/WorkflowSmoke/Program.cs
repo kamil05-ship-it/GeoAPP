@@ -130,22 +130,41 @@ if (!resultSoft.Success)
     throw new Exception("Optional GCP should soft-skip, not fail workflow");
 Log(resultSoft.Summary);
 
-// OPTIONAL folder watcher: enqueue existing images, build template (no auto-run)
+// OPTIONAL folder watcher: enqueue + debounce + settle → template (no auto-run)
 string watchDir = Path.Combine(dir, "watch_in");
 Directory.CreateDirectory(watchDir);
-File.WriteAllBytes(Path.Combine(watchDir, "a.jpg"), [0xFF, 0xD8, 0xFF, 0xD9]); // minimal JPEG stub
+File.WriteAllBytes(Path.Combine(watchDir, "a.jpg"), [0xFF, 0xD8, 0xFF, 0xD9]);
 File.WriteAllBytes(Path.Combine(watchDir, "b.jpg"), [0xFF, 0xD8, 0xFF, 0xD9]);
 using (var watcher = new WorkflowFolderWatcher())
 {
+    watcher.Debounce = TimeSpan.FromMilliseconds(200);
+    watcher.Settle = TimeSpan.FromMilliseconds(50); // stubs already stable
     int n = WorkflowFolderWatcher.EnqueueExisting(watcher, watchDir);
     Log($"Watcher enqueue existing: {n}");
     if (n < 2) throw new Exception("Watcher enqueue failed");
+
+    // Debounce: rapid re-enqueue of same path should drop
+    string aPath = Path.Combine(watchDir, "a.jpg");
+    watcher.TryEnqueuePath(aPath);
+    watcher.TryEnqueuePath(aPath);
+    Log($"Watcher debounced drops: {watcher.DebouncedDrops}");
+    if (watcher.DebouncedDrops < 1)
+        throw new Exception("Expected debounce drops on duplicate enqueue");
+
+    var settled = watcher.DequeueSettled(10);
+    Log($"Watcher settled: {settled.Count}");
+    if (settled.Count < 2) throw new Exception("Settle dequeue too small");
+    // Rebuild queue for template path
+    watcher.ClearPending();
+    WorkflowFolderWatcher.EnqueueExisting(watcher, watchDir);
     var built = watcher.TryBuildDroneTemplate(minFiles: 2)
         ?? throw new Exception("Watcher failed to build drone template");
-    Log($"Watcher template: {built.Name} · steps={built.Steps.Count}");
+    Log($"Watcher template: {built.Name} · steps={built.Steps.Count} · {built.Description}");
     if (!built.Steps.Any(s => s.Parameters.ContainsKey("photosDir")))
         throw new Exception("Watcher template missing photosDir");
+    if (built.Description.IndexOf("settle", StringComparison.OrdinalIgnoreCase) < 0)
+        throw new Exception("Watcher template description missing settle note");
 }
-Log("Watcher OPTIONAL smoke OK");
+Log("Watcher OPTIONAL smoke OK (debounce+settle)");
 
 Log("Workflow smoke PASSED");

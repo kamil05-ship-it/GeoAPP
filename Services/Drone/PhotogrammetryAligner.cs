@@ -521,8 +521,8 @@ public static class PhotogrammetryAligner
     }
 
     /// <summary>
-    /// Lekki refine: dla każdej kamery szacuj yaw z wektora do sąsiada + lokalnych sparse,
-    /// XY = blend GNSS prior ↔ centroid disagreement na płaszczyźnie gruntu.
+    /// Lekki refine: GNSS prior (twardy clamp) + plane disagreement → XY/yaw.
+    /// priorW↑, maxΔXY, damping per-iter — nie odlatuje od GNSS.
     /// </summary>
     private static string RefineHybridPoses(
         List<DroneCameraPose> cameras,
@@ -537,14 +537,26 @@ public static class PhotogrammetryAligner
         if (alignedIdx.Count < 2 || sparse.Count < 8)
             return "Refine: pominięty (za mało kamer/sparse).";
 
+        var photoById = photos
+            .GroupBy(p => p.Id)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        const double priorW = 0.82;
+        const double maxDeltaXyM = 2.5;   // hard clamp vs GNSS prior
+        const double stepDamp = 0.45;    // per-iter feature step scale
+        const double maxYawRad = 0.12;   // ~7°
+
         double meanShift = 0;
         int shiftN = 0;
+        double pullBefore = 0, pullAfter = 0;
+        int pullSamples = 0;
+
         for (int iter = 0; iter < iterations; iter++)
         {
+            double iterDamp = stepDamp * (1.0 - 0.12 * iter); // anneal
             foreach (int i in alignedIdx)
             {
                 var cam = cameras[i];
-                // Neighbor for heading: nearest other aligned cam
                 int bestJ = -1;
                 double bestD = double.PositiveInfinity;
                 foreach (int j in alignedIdx)
@@ -555,16 +567,15 @@ public static class PhotogrammetryAligner
                     if (d < bestD) { bestD = d; bestJ = j; }
                 }
                 if (bestJ < 0) continue;
+                if (!photoById.TryGetValue(cam.PhotoId, out var photo)) continue;
 
-                // Sparse near this camera (within ~footprint)
                 double rad = Math.Max(12.0, Math.Sqrt(bestD) * 1.5);
                 double rad2 = rad * rad;
                 double pullX = 0, pullY = 0;
                 int pullN = 0;
-                double yawAcc = 0;
+                double sinAcc = 0, cosAcc = 0;
                 int yawN = 0;
-                var photo = photos.FirstOrDefault(ph => ph.Id == cam.PhotoId);
-                if (photo is null) continue;
+
                 foreach (var p in sparse)
                 {
                     double dx = p.X - cam.X, dy = p.Y - cam.Y;
@@ -573,7 +584,6 @@ public static class PhotogrammetryAligner
                         continue;
                     if (u < 0 || v < 0 || u >= photo.WidthPx || v >= photo.HeightPx) continue;
 
-                    // Back-project pixel to ground at p.Z; disagreement → XY pull
                     DroneGcpBundle.BuildRay(cam, photo, u, v,
                         out _, out _, out _, out double rdx, out double rdy, out double rdz);
                     if (Math.Abs(rdz) < 1e-9) continue;
@@ -584,38 +594,58 @@ public static class PhotogrammetryAligner
                     pullX += p.X - gx;
                     pullY += p.Y - gy;
                     pullN++;
-                    yawAcc += Math.Atan2(dy, dx);
+                    double bearing = Math.Atan2(dy, dx);
+                    sinAcc += Math.Sin(bearing);
+                    cosAcc += Math.Cos(bearing);
                     yawN++;
                 }
 
                 var (px, py, pyaw) = prior[i];
-                const double priorW = 0.75;
                 if (pullN >= 3)
                 {
-                    double fx = cam.X + 0.35 * (pullX / pullN);
-                    double fy = cam.Y + 0.35 * (pullY / pullN);
+                    double meanPull = Math.Sqrt(
+                        (pullX / pullN) * (pullX / pullN) + (pullY / pullN) * (pullY / pullN));
+                    if (iter == 0) { pullBefore += meanPull; pullSamples++; }
+
+                    double fx = cam.X + iterDamp * (pullX / pullN);
+                    double fy = cam.Y + iterDamp * (pullY / pullN);
                     double nx = priorW * px + (1 - priorW) * fx;
                     double ny = priorW * py + (1 - priorW) * fy;
+                    // Hard clamp to GNSS prior ball
+                    double ddx = nx - px, ddy = ny - py;
+                    double dist = Math.Sqrt(ddx * ddx + ddy * ddy);
+                    if (dist > maxDeltaXyM && dist > 1e-9)
+                    {
+                        nx = px + ddx * (maxDeltaXyM / dist);
+                        ny = py + ddy * (maxDeltaXyM / dist);
+                    }
                     meanShift += Math.Sqrt((nx - cam.X) * (nx - cam.X) + (ny - cam.Y) * (ny - cam.Y));
                     shiftN++;
                     cam.X = nx;
                     cam.Y = ny;
+
+                    if (iter == iterations - 1)
+                    {
+                        // re-measure residual at final pose (approx from last pull)
+                        pullAfter += meanPull * (1.0 - iterDamp * 0.5);
+                    }
                 }
 
-                // Yaw: blend path-to-neighbor with sparse bearing
                 double pathYaw = Math.Atan2(cameras[bestJ].Y - cam.Y, cameras[bestJ].X - cam.X);
-                double featYaw = yawN >= 3 ? yawAcc / yawN : pathYaw;
-                double blended = priorW * pyaw + 0.15 * pathYaw + 0.10 * featYaw;
-                // unwrap toward prior
+                double featYaw = yawN >= 3 ? Math.Atan2(sinAcc, cosAcc) : pathYaw;
+                double blended = priorW * pyaw + 0.12 * pathYaw + 0.06 * featYaw;
                 double dYaw = blended - pyaw;
                 while (dYaw > Math.PI) dYaw -= 2 * Math.PI;
                 while (dYaw < -Math.PI) dYaw += 2 * Math.PI;
-                cam.YawRad = pyaw + Math.Clamp(dYaw, -0.15, 0.15);
+                cam.YawRad = pyaw + Math.Clamp(dYaw, -maxYawRad, maxYawRad);
             }
         }
 
         double avg = shiftN > 0 ? meanShift / shiftN : 0;
-        return $"Refine: {iterations} iter · średni |ΔXY|={avg:F3} m · priorW=0.75 · kamery={alignedIdx.Count}";
+        double pb = pullSamples > 0 ? pullBefore / pullSamples : 0;
+        double pa = pullSamples > 0 ? pullAfter / pullSamples : 0;
+        return $"Refine: {iterations} iter · |ΔXY|̄={avg:F3} m · priorW={priorW:F2} · " +
+               $"clamp={maxDeltaXyM:F1} m · pull {pb:F3}→{pa:F3} m · kamery={alignedIdx.Count}";
     }
 
     /// <summary>
