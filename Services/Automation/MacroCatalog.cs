@@ -160,7 +160,10 @@ public static class MacroCatalog
     }
 
     public static IEnumerable<MacroDefinition> ForModule(MacroModule module) =>
-        BuiltIn.Where(m => m.Module == module || m.Module == MacroModule.Shared);
+        BuiltIn
+            .Where(m => m.Module == module || m.Module == MacroModule.Shared)
+            .OrderBy(m => m.Module == MacroModule.Shared ? 1 : 0)
+            .ThenBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase);
 
     public static MacroDefinition? FindByName(string name) =>
         BuiltIn.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.OrdinalIgnoreCase));
