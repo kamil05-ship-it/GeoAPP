@@ -168,6 +168,27 @@ Log(many.Summary);
 if (many.Items.Count == 0)
     throw new Exception("DetectMany empty");
 
+// Walls+openings + MEP lite macros (catalog wiring)
+var wallsMacro = MacroCatalog.FindByName("Modelowanie: Ściany + otwory")
+    ?? throw new Exception("Ściany+otwory macro missing");
+var rWalls = await new MacroRunner(new MacroRunner.Context
+{
+    Cloud = synth, ObjectLib = new ObjectLibModel { Name = "macro-walls" }, WorkDir = dir
+}).RunAsync(wallsMacro);
+if (!rWalls.Success)
+    throw new Exception(rWalls.Summary);
+Log(rWalls.Summary);
+
+var mepMacro = MacroCatalog.FindByName("Modelowanie: MEP lite (rury+stal+słupy)")
+    ?? throw new Exception("MEP lite macro missing");
+var rMep = await new MacroRunner(new MacroRunner.Context
+{
+    Cloud = synth, ObjectLib = new ObjectLibModel { Name = "macro-mep" }, WorkDir = dir
+}).RunAsync(mepMacro);
+if (!rMep.Success)
+    throw new Exception(rMep.Summary);
+Log(rMep.Summary);
+
 // Classify macro
 var cls = MacroCatalog.FindByName("Skanery: Klasyfikacja Hybrid")
     ?? throw new Exception("Classify macro missing");
