@@ -714,7 +714,7 @@ public static class HillclimbBenchmarks
         bool ms = robustFine, trim = robustFine, hub = robustFine, nrm = robustFine;
         var fine = PointCloudIcp.Align(preAligned, reference, maxIterations: 28, voxelSize: 0.35, pointToPlane: true, maxSamples: 5500,
             multiScale: ms, trimmed: trim, huber: hub, normalConsistency: nrm);
-        foreach (double vox in new[] { 0.18, 0.25, 0.30, 0.40 })
+        foreach (double vox in new[] { 0.14, 0.18, 0.25, 0.30, 0.40 })
         {
             bool p2p = robustFine && vox <= 0.25;
             var cand = PointCloudIcp.Align(preAligned, reference, maxIterations: 18, voxelSize: vox, pointToPlane: p2p, maxSamples: 4500,
