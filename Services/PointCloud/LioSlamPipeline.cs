@@ -661,8 +661,8 @@ public static class LioSlamPipeline
         double edx = end.Tx - start.Tx, edy = end.Ty - start.Ty, edz = end.Tz - start.Tz;
         double er = Math.Sqrt(edx * edx + edy * edy + edz * edz);
         if (er <= 0.05 || er >= 8.0) return;
-        double pin = Math.Clamp(0.58 - 0.035 * er, 0.22, 0.55);
-        double yawPin = pin * 0.40;
+        double pin = Math.Clamp(0.62 - 0.03 * er, 0.25, 0.60);
+        double yawPin = pin * 0.45;
         double dyaw = start.Yaw - end.Yaw;
         while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
         while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
