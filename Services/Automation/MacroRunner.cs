@@ -624,6 +624,17 @@ public sealed class MacroRunner
                     System.Globalization.CultureInfo.InvariantCulture, out var doorH)
                 && doorH >= 1.5))
             return Fail(MacroActionIds.DetectImproveSmoke, "Door widthM/heightM missing on synth opening.");
+        if (!openings.Items.Any(o =>
+                o.Attributes.GetValueOrDefault("kind") == "window"
+                && o.Attributes.TryGetValue("widthM", out var ww)
+                && double.TryParse(ww, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var winW)
+                && winW is >= 0.7 and <= 2.2
+                && o.Attributes.TryGetValue("heightM", out var wh2)
+                && double.TryParse(wh2, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var winH)
+                && winH >= 0.8))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Window widthM/heightM missing on synth sill opening.");
         if (pipesV == 0)
             return Fail(MacroActionIds.DetectImproveSmoke, "Vertical pipe orientation missing on synth riser.");
         return Ok(MacroActionIds.DetectImproveSmoke,
