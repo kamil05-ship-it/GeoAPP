@@ -51,6 +51,8 @@ public sealed class PointCloudRenderEngine : IDisposable
     public int DisplayThinningN { get; set; } = 1;
     public bool EnableDisplayThinning { get; set; }
     public bool ShowTrajectory { get; set; } = true;
+    /// <summary>Gdy ColorMode=Classification: ukryj klasy (null = pokaż wszystkie).</summary>
+    public HashSet<byte>? HiddenClassificationCodes { get; set; }
     public byte BackgroundR { get; set; } = 0x1E;
     public byte BackgroundG { get; set; } = 0x1A;
     public byte BackgroundB { get; set; } = 0x18;
@@ -228,6 +230,13 @@ public sealed class PointCloudRenderEngine : IDisposable
                         if (!clear && depth >= _depth[p] && _depth[p] > 0)
                             continue;
                         _depth[p] = depth;
+
+                        if (!overlay
+                            && ColorMode == PointCloudColorMode.Classification
+                            && HiddenClassificationCodes is { Count: > 0 }
+                            && _cloud.HasClassification
+                            && HiddenClassificationCodes.Contains(_cloud.Classification[i]))
+                            continue;
 
                         byte r, g, b;
                         if (overlay)
@@ -534,6 +543,36 @@ public sealed class PointCloudRenderEngine : IDisposable
             case 3: r = 255; g = (byte)((1 - f) * 255); b = 0; break;
             default: r = 255; g = 0; b = 0; break;
         }
+    }
+
+    /// <summary>Najbliższy punkt chmury pod kursorem ekranu (do linii Z denoise).</summary>
+    public bool TryPickNearestWorld(float screenX, float screenY, out double wx, out double wy, out double wz, float maxPx = 14f)
+    {
+        wx = wy = wz = 0;
+        if (_cloud is null || _cloud.Count == 0) return false;
+        float best = maxPx * maxPx;
+        int bestI = -1;
+        float bestDepth = float.MaxValue;
+        int step = Math.Max(1, _cloud.Count / 250_000);
+        double ox = _cloud.OriginX, oy = _cloud.OriginY, oz = _cloud.OriginZ;
+        for (int i = 0; i < _cloud.Count; i += step)
+        {
+            double x = ox + _cloud.X[i];
+            double y = oy + _cloud.Y[i];
+            double z = oz + _cloud.Z[i];
+            if (!_camera.ProjectWorld(x, y, z, out float sx, out float sy, out float depth))
+                continue;
+            float dx = sx - screenX, dy = sy - screenY;
+            float d2 = dx * dx + dy * dy;
+            if (d2 < best || (Math.Abs(d2 - best) < 1e-3f && depth < bestDepth))
+            {
+                best = d2;
+                bestDepth = depth;
+                bestI = i;
+                wx = x; wy = y; wz = z;
+            }
+        }
+        return bestI >= 0;
     }
 
     public void Dispose()

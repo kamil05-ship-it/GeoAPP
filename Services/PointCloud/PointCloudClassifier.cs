@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -34,10 +35,11 @@ public static class PointCloudClassifier
         double rigidness = 2.0,
         IProgress<string>? progress = null,
         CancellationToken ct = default,
-        IReadOnlyList<ClassificationModel>? specialists = null)
+        IReadOnlyList<ClassificationModel>? specialists = null,
+        IProgress<PointCloudJobProgress>? jobProgress = null)
     {
         cloud.EnableClassificationChannel();
-        progress?.Report($"Klasyfikacja: {method}…");
+        Report(progress, jobProgress, $"Klasyfikacja: {method}…", 0.02, "cls");
 
         Result result = method switch
         {
@@ -49,9 +51,12 @@ public static class PointCloudClassifier
                 ClassifyProgressiveMorphological(cloud, cellSizeMeters, ct),
             ClassificationMethodId.SmrfStyle => ClassifySmrfStyle(cloud, cellSizeMeters, ct),
             ClassificationMethodId.ProgressiveTinLite => ClassifyProgressiveTinLite(cloud, cellSizeMeters, ct),
-            ClassificationMethodId.EigenGeometric => ClassifyEigenGeometric(cloud, cellSizeMeters, ct),
+            ClassificationMethodId.EigenGeometric => ClassifyEigenGeometric(cloud, cellSizeMeters, ct, jobProgress),
             ClassificationMethodId.TrainedModel =>
-                ClassifyWithModel(cloud, model ?? throw new InvalidOperationException("Brak modelu."), cellSizeMeters, ct),
+                ClassifyWithModel(
+                    cloud,
+                    model ?? throw new InvalidOperationException("Brak modelu."),
+                    cellSizeMeters, ct, jobProgress),
             ClassificationMethodId.SpecialistEnsemble =>
                 SpecialistClassification.ClassifyEnsemble(
                     cloud,
@@ -62,12 +67,26 @@ public static class PointCloudClassifier
                             : throw new InvalidOperationException(
                                 "Brak pakietu specjalistów one-class (wczytaj models/classification/specialists)."),
                     cellSizeMeters,
-                    ct),
-            _ => ClassifyGeoAppHybrid(cloud, cellSizeMeters, clothResolution, rigidness, ct)
+                    ct,
+                    jobProgress),
+            ClassificationMethodId.TreesOnly =>
+                ClassifyTreesOnly(cloud, model, specialists, cellSizeMeters, ct, jobProgress),
+            _ => ClassifyGeoAppHybrid(cloud, cellSizeMeters, clothResolution, rigidness, ct, jobProgress)
         };
 
-        progress?.Report(result.Summary);
+        Report(progress, jobProgress, result.Summary, 1.0, "cls");
         return result;
+    }
+
+    private static void Report(
+        IProgress<string>? text,
+        IProgress<PointCloudJobProgress>? job,
+        string message,
+        double fraction,
+        string stage)
+    {
+        text?.Report(message);
+        PointCloudProgress.Report(job, message, fraction, stage);
     }
 
     /// <summary>Ręczne: ustaw klasę dla punktów w cylindrze (promień XY + zakres Z).</summary>
@@ -256,16 +275,21 @@ public static class PointCloudClassifier
     /// (grunt / nawierzchnia / chodnik / pojazd / płot / roślinność / drzewa / budynek).
     /// </summary>
     private static Result ClassifyGeoAppHybrid(
-        PointCloudBuffer cloud, double cellSize, double clothRes, double rigidness, CancellationToken ct)
+        PointCloudBuffer cloud, double cellSize, double clothRes, double rigidness, CancellationToken ct,
+        IProgress<PointCloudJobProgress>? job = null)
     {
         byte[]? existing = Snapshot(cloud);
+        PointCloudProgress.Report(job, "Hybrid: DEM + PCA…", 0.08, "cls");
         var dem = BuildMinZDem(cloud, Math.Max(0.5, clothRes));
         SoftenDem(dem, iterations: (int)Math.Clamp(rigidness, 1, 5));
         var maxDem = BuildMaxZDem(cloud, Math.Max(1.0, cellSize));
         float medI = MedianIntensity(cloud);
         var eigen = ComputeEigenFeatures(cloud, neighborCell: Math.Max(1.0, cellSize * 0.75), ct);
+        PointCloudProgress.Report(job, "Hybrid: reguły urban…", 0.35, "cls");
 
-        Parallel.For(0, cloud.Count, ComputeResourceBudget.ParallelOptions(ct), i =>
+        int n = cloud.Count;
+        int reportEvery = Math.Max(1, n / 20);
+        Parallel.For(0, n, ComputeResourceBudget.ParallelOptions(ct), i =>
         {
             double x = cloud.OriginX + cloud.X[i];
             double y = cloud.OriginY + cloud.Y[i];
@@ -285,11 +309,15 @@ public static class PointCloudClassifier
                 localExtent = Math.Max(0, mz - gz);
 
             cloud.Classification[i] = DecideUrbanClass(hag, inten, medI, plan, lin, scat, localExtent);
+            if (job is not null && i % reportEvery == 0)
+                PointCloudProgress.Report(job, $"Hybrid: punkt {i:N0}/{n:N0}…", 0.35 + 0.40 * (i / (double)n), "cls");
         });
 
+        PointCloudProgress.Report(job, "Hybrid: refine pojazd/płot…", 0.80, "cls");
         RefineUrbanClasses(cloud, dem, cellSize, medI, ct);
         // Drugi rzut: cienkie linie XY z Vehicle/Building(HAG płotowy) → płot
         ReclaimFenceFromMisclass(cloud, dem, medI, ct);
+        ReclaimVehiclesFromVegetation(cloud, dem, cellSize, medI, ct);
         MorphologicalCleanup(cloud, cellSize);
         return Finish(cloud, existing, "★ Hybrid urban (CSF+Eigen+pojazd/płot/chodnik)");
     }
@@ -455,7 +483,8 @@ public static class PointCloudClassifier
             return AsprsClassification.Ground;
         }
 
-        // Pojazd: zwarty obiekt 0.4–2.3 m (extent ≤ ~2.6); lin umiarkowana (płot ma wyższą)
+        // Pojazd: zwarty obiekt 0.4–2.3 m (extent ≤ ~2.6); lin umiarkowana (płot ma wyższą).
+        // Przed lowveg — auta TLS/MLS mają umiarkowany scat (nie korona).
         if (hag is > 0.4 and <= 2.35
             && localExtent is >= 0.7 and <= 2.6
             && lin < 0.48f
@@ -466,10 +495,15 @@ public static class PointCloudClassifier
 
         if (hag <= 1.25)
         {
+            // Niska roślinność: scattering / ciemna; nie zabieraj całego pasa HAG pojazdom
             if (scat > 0.28f || inten < medI * 0.72f)
                 return AsprsClassification.LowVegetation;
             if ((plan > 0.45f || localExtent >= 3.5) && scat < 0.25f)
                 return AsprsClassification.Building;
+            // Drugi rzut pojazdu: tylko przy umiarkowanym scat (nie krzew) + planarity skorupy
+            if (hag is > 0.55 and <= 1.9 && plan is >= 0.28f and <= 0.68f && scat is >= 0.08f and <= 0.30f
+                && localExtent is >= 0.75 and <= 2.5 && inten >= medI * 0.55f && lin < 0.45f)
+                return AsprsClassification.Vehicle;
             return AsprsClassification.LowVegetation;
         }
 
@@ -596,7 +630,11 @@ public static class PointCloudClassifier
                 cloud.Classification[i] = AsprsClassification.Building;
 
             // Izolowany „pojazd” w gęstej roślinności → krzew
-            if (cloud.Classification[i] == AsprsClassification.Vehicle && veg[idx] > vehicle[idx] * 2)
+            // TYLKO gdy daleko od drogi i bardzo mało punktów pojazdu (chroni parkingi).
+            if (cloud.Classification[i] == AsprsClassification.Vehicle
+                && veg[idx] > vehicle[idx] * 4
+                && vehicle[idx] < 6
+                && !NearRoad(ix, iy, radius: 2))
                 cloud.Classification[i] = AsprsClassification.LowVegetation;
 
             // Płot: zachowaj gdy komórka ma silną liniowość lub sąsiad fence
@@ -607,6 +645,105 @@ public static class PointCloudClassifier
 
         // Dogęszczanie płotu od ziaren DecideUrbanClass (bez kradzieży pojazdów/roślinności)
         LinearFencePass(cloud, dem, cellSize, medI, ct);
+    }
+
+    /// <summary>
+    /// Odzysk pojazdów z low/medium veg: zwarte klastry HAG 0.45–2.2 przy drodze / z ziarnem Vehicle.
+    /// Naprawia typowy błąd urban TLS/MLS (auta → zieleń).
+    /// </summary>
+    private static void ReclaimVehiclesFromVegetation(
+        PointCloudBuffer cloud, DemGrid dem, double cellSize, float medI, CancellationToken ct)
+    {
+        var b = cloud.Bounds;
+        double cell = Math.Max(1.0, cellSize * 0.9);
+        int w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);
+        int h = Math.Max(1, (int)Math.Ceiling((b.MaxY - b.MinY) / cell) + 1);
+        if (w * h > 1_800_000) return;
+
+        var road = new int[w * h];
+        var vehicle = new int[w * h];
+        var veg = new int[w * h];
+        var count = new int[w * h];
+        var sumHag = new double[w * h];
+        var sumI = new double[w * h];
+
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            int ix = (int)((cloud.OriginX + cloud.X[i] - b.MinX) / cell);
+            int iy = (int)((cloud.OriginY + cloud.Y[i] - b.MinY) / cell);
+            if ((uint)ix >= (uint)w || (uint)iy >= (uint)h) continue;
+            int idx = iy * w + ix;
+            byte c = cloud.Classification[i];
+            if (c == AsprsClassification.RoadSurface) road[idx]++;
+            if (c == AsprsClassification.Vehicle) vehicle[idx]++;
+            if (c is AsprsClassification.LowVegetation or AsprsClassification.MediumVegetation)
+                veg[idx]++;
+
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
+            if (!TrySampleDem(dem, x, y, out double gz)) continue;
+            double hag = z - gz;
+            if (hag is < 0.35 or > 2.4) continue;
+            if (c is not (AsprsClassification.LowVegetation or AsprsClassification.MediumVegetation
+                or AsprsClassification.Vehicle or AsprsClassification.Unclassified))
+                continue;
+            count[idx]++;
+            sumHag[idx] += hag;
+            sumI[idx] += cloud.Intensity[i];
+        }
+
+        bool NearRoad(int ix, int iy, int radius = 2)
+        {
+            for (int dy = -radius; dy <= radius; dy++)
+            for (int dx = -radius; dx <= radius; dx++)
+            {
+                int nx = ix + dx, ny = iy + dy;
+                if ((uint)nx >= (uint)w || (uint)ny >= (uint)h) continue;
+                if (road[ny * w + nx] > 0) return true;
+            }
+            return false;
+        }
+
+        var carCell = new bool[w * h];
+        for (int idx = 0; idx < count.Length; idx++)
+        {
+            int n = count[idx];
+            if (n < 14) continue;
+            double meanHag = sumHag[idx] / n;
+            double meanI = sumI[idx] / n;
+            int iy = idx / w, ix = idx % w;
+            bool nearRd = NearRoad(ix, iy, radius: 1);
+            bool seed = vehicle[idx] >= 8;
+            // Tylko komórki z wyraźnym ziarnem pojazdu LUB parking przy drodze zdominowany przez „skorupę”
+            // (nie pożeraj pasiastej niskiej roślinności GT).
+            if (meanHag is >= 0.70 and <= 1.95
+                && meanI >= medI * 0.55
+                && nearRd
+                && (seed || (vehicle[idx] >= 3 && veg[idx] <= vehicle[idx] * 3 && n >= 20)))
+                carCell[idx] = true;
+        }
+
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            byte c = cloud.Classification[i];
+            if (c is not (AsprsClassification.LowVegetation or AsprsClassification.MediumVegetation))
+                continue;
+            int ix = (int)((cloud.OriginX + cloud.X[i] - b.MinX) / cell);
+            int iy = (int)((cloud.OriginY + cloud.Y[i] - b.MinY) / cell);
+            if ((uint)ix >= (uint)w || (uint)iy >= (uint)h) continue;
+            int idx = iy * w + ix;
+            if (!carCell[idx]) continue;
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
+            if (!TrySampleDem(dem, x, y, out double gz)) continue;
+            double hag = z - gz;
+            if (hag is < 0.55 or > 2.10) continue;
+            if (cloud.Intensity[i] < medI * 0.50f) continue;
+            cloud.Classification[i] = AsprsClassification.Vehicle;
+        }
     }
 
     /// <summary>
@@ -928,15 +1065,19 @@ public static class PointCloudClassifier
     /// Eigen*: PCA neighborhood features (planarity/scattering) + HAG for ASPRS classes.
     /// Inspiration: Weinmann / Hackel geometric feature pipelines — not a 1:1 port.
     /// </summary>
-    private static Result ClassifyEigenGeometric(PointCloudBuffer cloud, double cellSize, CancellationToken ct)
+    private static Result ClassifyEigenGeometric(
+        PointCloudBuffer cloud, double cellSize, CancellationToken ct,
+        IProgress<PointCloudJobProgress>? job = null)
     {
         byte[]? existing = Snapshot(cloud);
+        PointCloudProgress.Report(job, "Eigen*: DEM + PCA…", 0.10, "cls");
         // DEM jak Hybrid★ (ciaśniejsza siatka + soften) — lepszy localExtent fasad
         var dem = BuildMinZDem(cloud, Math.Max(0.5, Math.Min(1.0, cellSize)));
         SoftenDem(dem, iterations: 2);
         var maxDem = BuildMaxZDem(cloud, Math.Max(1.0, cellSize));
         float medI = MedianIntensity(cloud);
         var eigen = ComputeEigenFeatures(cloud, neighborCell: Math.Max(1.0, cellSize * 0.75), ct);
+        PointCloudProgress.Report(job, "Eigen*: reguły urban…", 0.40, "cls");
 
         Parallel.For(0, cloud.Count, ComputeResourceBudget.ParallelOptions(ct), i =>
         {
@@ -965,8 +1106,10 @@ public static class PointCloudClassifier
                 cloud.Classification[i] = DecideUrbanClass(hag, inten, medI, plan, lin, scat, localExtent);
         });
 
+        PointCloudProgress.Report(job, "Eigen*: refine pojazd/płot…", 0.82, "cls");
         RefineUrbanClasses(cloud, dem, cellSize, medI, ct);
         ReclaimFenceFromMisclass(cloud, dem, medI, ct);
+        ReclaimVehiclesFromVegetation(cloud, dem, cellSize, medI, ct);
         MorphologicalCleanup(cloud, cellSize);
         return Finish(cloud, existing, "Eigen* PCA + HAG urban");
     }
@@ -1062,20 +1205,32 @@ public static class PointCloudClassifier
         return Finish(cloud, existing, "Intensywność + wysokość");
     }
 
-    private static Result ClassifyWithModel(PointCloudBuffer cloud, ClassificationModel model, double cellSize, CancellationToken ct)
+    private static Result ClassifyWithModel(
+        PointCloudBuffer cloud, ClassificationModel model, double cellSize, CancellationToken ct,
+        IProgress<PointCloudJobProgress>? job = null)
     {
         byte[]? existing = Snapshot(cloud);
+        PointCloudProgress.Report(job, $"Model „{model.Name}”: DEM…", 0.05, "cls");
         var dem = BuildMinZDem(cloud, cellSize);
         float medI = MedianIntensity(cloud);
         float[]? plan = null, lin = null, scat = null;
         if (model.UsesGeometricFeatures)
         {
+            PointCloudProgress.Report(job, $"Model „{model.Name}”: PCA…", 0.15, "cls");
             var eigen = ComputeEigenFeatures(cloud, Math.Max(1.0, cellSize * 0.75), ct);
             plan = eigen.Planarity;
             lin = eigen.Linearity;
             scat = eigen.Scattering;
         }
-        for (int i = 0; i < cloud.Count; i++)
+        int n = cloud.Count;
+        int reportEvery = Math.Max(1, n / 40);
+        // Specjalista drzew: surowszy próg (bundled 0.25 przepełnia zieleń na real TLS/MLS).
+        double? thrOverride = null;
+        if (model.IsSpecialist
+            && model.SpecialistPositiveClass == AsprsClassification.HighVegetation)
+            thrOverride = Math.Max(model.DecisionThreshold, 0.55);
+
+        for (int i = 0; i < n; i++)
         {
             ct.ThrowIfCancellationRequested();
             double x = cloud.OriginX + cloud.X[i];
@@ -1086,10 +1241,156 @@ public static class PointCloudClassifier
             var feat = ClassificationFeatures.FromPoint(
                 hag, cloud.Intensity[i], medI, z,
                 plan?[i] ?? 0.33f, lin?[i] ?? 0.33f, scat?[i] ?? 0.33f);
-            cloud.Classification[i] = model.Predict(feat);
+            if (thrOverride is double thr)
+            {
+                cloud.Classification[i] = model.PositiveScore(feat) >= thr
+                    ? model.SpecialistPositiveClass!.Value
+                    : model.SpecialistRestClass;
+            }
+            else
+                cloud.Classification[i] = model.Predict(feat);
+
+            if (job is not null && (i % reportEvery == 0 || i == n - 1))
+                PointCloudProgress.Report(job, $"Model: punkt {i + 1:N0}/{n:N0}…",
+                    0.20 + 0.70 * ((i + 1) / (double)n), "cls");
         }
+
+        // Multi-class RF: odzysk pojazdów z zieleni (politechnika / smoke-user-rf).
+        if (!model.IsSpecialist)
+        {
+            PointCloudProgress.Report(job, "Model: reclaim pojazd↔roślinność…", 0.92, "cls");
+            ReclaimVehiclesFromVegetation(cloud, dem, cellSize, medI, ct);
+        }
+        // Trees specialist / HighVegetation positive: geometry scrub → tylko drzewa
+        if (model.IsSpecialist && model.SpecialistPositiveClass == AsprsClassification.HighVegetation)
+        {
+            PointCloudProgress.Report(job, "Model: scrub tylko-drzewa…", 0.94, "cls");
+            ScrubNonTreesToUnclassified(cloud, dem, plan, lin, scat, medI, ct);
+        }
+
         string featNote = model.UsesGeometricFeatures ? " + PCA" : "";
-        return Finish(cloud, existing, $"Model: {model.Name}{featNote}");
+        string thrNote = thrOverride is double t ? $" thr≥{t:F2}" : "";
+        return Finish(cloud, existing, $"Model: {model.Name}{featNote}{thrNote}");
+    }
+
+    /// <summary>
+    /// Tylko drzewa (ASPRS 5): one-class specialist + bramka geometryczna.
+    /// Wszystko inne → Unclassified (bez Low/Medium Vegetation).
+    /// </summary>
+    private static Result ClassifyTreesOnly(
+        PointCloudBuffer cloud,
+        ClassificationModel? model,
+        IReadOnlyList<ClassificationModel>? specialists,
+        double cellSize,
+        CancellationToken ct,
+        IProgress<PointCloudJobProgress>? job = null)
+    {
+        ClassificationModel trees = ResolveTreesSpecialist(model, specialists);
+        PointCloudProgress.Report(job, "Tylko drzewa: inferencja…", 0.05, "cls");
+        // Tymczasowo podnieś próg
+        double oldThr = trees.DecisionThreshold;
+        trees.DecisionThreshold = Math.Max(oldThr, 0.55);
+        try
+        {
+            var r = ClassifyWithModel(cloud, trees, cellSize, ct, job);
+            // Hard guarantee: tylko Tree lub Unclassified
+            for (int i = 0; i < cloud.Count; i++)
+            {
+                if (cloud.Classification[i] != AsprsClassification.HighVegetation
+                    && cloud.Classification[i] != AsprsClassification.Tree)
+                    cloud.Classification[i] = AsprsClassification.Unclassified;
+            }
+            var counts = CountClasses(cloud);
+            int treeN = counts.GetValueOrDefault(AsprsClassification.HighVegetation);
+            return new Result
+            {
+                Counts = counts,
+                GroundFraction = 0,
+                AgreementWithExisting = r.AgreementWithExisting,
+                Summary = $"Tylko drzewa: Tree={treeN:N0}/{cloud.Count:N0} (reszta Unclassified) · {trees.Name}"
+            };
+        }
+        finally
+        {
+            trees.DecisionThreshold = oldThr;
+        }
+    }
+
+    private static ClassificationModel ResolveTreesSpecialist(
+        ClassificationModel? model, IReadOnlyList<ClassificationModel>? specialists)
+    {
+        if (model is { IsSpecialist: true }
+            && model.SpecialistPositiveClass == AsprsClassification.HighVegetation)
+            return model;
+        if (specialists is not null)
+        {
+            foreach (var s in specialists)
+            {
+                if (s.IsSpecialist && s.SpecialistPositiveClass == AsprsClassification.HighVegetation)
+                    return s;
+            }
+        }
+        string pack = SpecialistClassification.ResolveBundledPackDir();
+        string path = Path.Combine(pack, "geoapp-spec-trees-v1.geoapp-cls.json");
+        if (File.Exists(path))
+            return ClassificationModel.LoadAsync(path).GetAwaiter().GetResult();
+        throw new InvalidOperationException(
+            "Brak specjalisty drzew — wczytaj geoapp-spec-trees-v1 lub wytrenuj --train-trees-only.");
+    }
+
+    /// <summary>
+    /// Po one-class drzew: odrzuć fasady/auta/niską zieleń fałszywie oznaczone jako Tree.
+    /// </summary>
+    private static void ScrubNonTreesToUnclassified(
+        PointCloudBuffer cloud,
+        DemGrid dem,
+        float[]? plan, float[]? lin, float[]? scat,
+        float medI,
+        CancellationToken ct)
+    {
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (cloud.Classification[i] != AsprsClassification.HighVegetation) continue;
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
+            if (!TrySampleDem(dem, x, y, out double gz))
+            {
+                cloud.Classification[i] = AsprsClassification.Unclassified;
+                continue;
+            }
+            double hag = z - gz;
+            float p = plan?[i] ?? 0.33f;
+            float s = scat?[i] ?? 0.33f;
+            float l = lin?[i] ?? 0.33f;
+            float inten = cloud.Intensity[i];
+
+            // Za nisko / za wysoko jak na dachu płaskim bez korony
+            if (hag < 1.35)
+            {
+                cloud.Classification[i] = AsprsClassification.Unclassified;
+                continue;
+            }
+            // Fasada: wysoka planarity + niski scattering
+            if (p >= 0.55f && s <= 0.16f && inten >= medI * 0.70f)
+            {
+                cloud.Classification[i] = AsprsClassification.Unclassified;
+                continue;
+            }
+            // Pojazd-like w niskim paśmie
+            if (hag <= 2.4 && p is >= 0.22f and <= 0.70f && s <= 0.28f && l < 0.45f
+                && inten >= medI * 0.55f)
+            {
+                cloud.Classification[i] = AsprsClassification.Unclassified;
+                continue;
+            }
+            // Drzewo: rozproszona korona lub pień (umiarkowany lin + HAG)
+            bool crown = s >= 0.16f || (p < 0.42f && hag >= 2.0);
+            bool trunk = l >= 0.35f && p < 0.35f && hag >= 1.5;
+            if (!crown && !trunk)
+                cloud.Classification[i] = AsprsClassification.Unclassified;
+        }
     }
 
     // ── shared helpers ──────────────────────────────────────────────────────

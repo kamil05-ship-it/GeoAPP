@@ -1,3 +1,14 @@
+Nowości w wersji 0.8.12:
+• Skanery: lepsze rozróżnienie pojazd vs roślinność (urban TLS/MLS) — reclaim aut z zieleni przy drodze
+• Kolor „Klasyfikacja”: przełączniki widoczności klas (All/None + checkboxy)
+• Klasyfikacja / modele: przyrostowy progress + ETA (nie 0%→100%); JobProgress w Auto klasa
+• Tylko drzewa: metoda TreesOnly — wyłącznie ASPRS 5, reszta Unclassified; scrub fasad/aut; próg ≥0.55
+• Trening trees-only: checkbox UI + FDriveSmoke --train-trees-only --labeled-dir (GT na PC użytkownika / self-hosted)
+• Denoise ×3 (osobne narzędzia, nie jeden blob): (1) odbicia okienne, (2) za wysoko HAG/linia Z, (3) poniżej gruntu HAG/linia Z
+• Toolkit chmury 26→29; pick linii Z w viewportcie
+• Smoke: --trees-only-smoke, --denoise-smoke; urban/specialist F1 bez regresji
+• Wersja 0.8.12
+
 Nowości w wersji 0.8.11:
 • Analizy przestrzenne: naprawa layoutu UI — wstążka overnight (~1.2k px parametrów) zjadała wiersz mapy (czarny ekran + cienki pasek narzędzi)
 • Wstążka: MaxHeight + Auto,Auto w grupach; parametry Overnight w ScrollViewer (MaxHeight 100)
