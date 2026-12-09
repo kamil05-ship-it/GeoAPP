@@ -1,3 +1,9 @@
+Nowości w wersji 0.8.10:
+• Analizy przestrzenne: crash przy otwarciu modułu / projektu — Avalonia FormatException na notacji naukowej (1e6) w NumericUpDown
+• Naprawa: Minimum/Maximum/Increment w AnalizyPrzestrzenneView.axaml jako zwykłe liczby dziesiętne (63 atrybuty)
+• Smoke: AnalysisSmoke regresja AXAML + tools/AnalizyUiSmoke (headless InitializeComponent)
+• Wersja 0.8.10
+
 Nowości w wersji 0.8.9:
 • CAD→GML: konfigurowalne fragmenty/keywords (DROG, KRAW, CHOD, BUD, …) + fuzzy; plik cad-gml-keywords.json
 • UI Rysowanie: przycisk Keywords… (edytowalny katalog) + nadal ręczny review / preset

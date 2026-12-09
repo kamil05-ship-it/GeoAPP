@@ -689,7 +689,7 @@
                                         <TextBlock Text="Net" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <TextBox Width="55" FontSize="10" Text="{Binding NetworkStartXy}" ToolTip.Tip="Start x;y"/>
                                         <TextBox Width="55" FontSize="10" Text="{Binding NetworkEndXy}" ToolTip.Tip="End x;y"/>
-                                        <NumericUpDown Width="55" Minimum="0.1" Maximum="1e6" Increment="5"
+                                        <NumericUpDown Width="55" Minimum="0.1" Maximum="1000000" Increment="5"
                                                        FormatString="0.#" Value="{Binding NetworkCostMeters}"
                                                        ToolTip.Tip="Service area max cost [m]"/>
                                     </StackPanel>
@@ -2256,13 +2256,13 @@
                                     <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="Hex r" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.1" Maximum="1e6" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="0.1" Maximum="1000000" Increment="1"
                                                        FormatString="0.#" Value="{Binding OvernightHexSizeMeters}"/>
                                         <TextBlock Text="ΔX" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="-1e7" Maximum="1e7" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="-10000000" Maximum="10000000" Increment="1"
                                                        FormatString="0.##" Value="{Binding AffineDx}"/>
                                         <TextBlock Text="ΔY" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="-1e7" Maximum="1e7" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="-10000000" Maximum="10000000" Increment="1"
                                                        FormatString="0.##" Value="{Binding AffineDy}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -2286,7 +2286,7 @@
                                         <NumericUpDown Width="48" Minimum="1" Maximum="8" Increment="1"
                                                        FormatString="0" Value="{Binding SmoothIterations}"/>
                                         <TextBlock Text="Ext m" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e5" Increment="0.5"
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="100000" Increment="0.5"
                                                        FormatString="0.##" Value="{Binding ExtendMeters}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -2302,10 +2302,10 @@
                                         <NumericUpDown Width="56" Minimum="-360" Maximum="360" Increment="5"
                                                        FormatString="0.#" Value="{Binding TranslateBearingDeg}"/>
                                         <TextBlock Text="D m" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e6" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1000000" Increment="1"
                                                        FormatString="0.##" Value="{Binding TranslateDistanceMeters}"/>
                                         <TextBlock Text="MinA" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e12" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1000000000000" Increment="1"
                                                        FormatString="0.#" Value="{Binding FilterMinAreaM2}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -2313,15 +2313,15 @@
                                         <NumericUpDown Width="56" Minimum="0" Maximum="45" Increment="0.5"
                                                        FormatString="0.#" Value="{Binding CollinearTolDeg}"/>
                                         <TextBlock Text="FBuf" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e5" Increment="0.5"
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="100000" Increment="0.5"
                                                        FormatString="0.##" Value="{Binding FixedBufferWidth}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="DupΔX" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="-1e7" Maximum="1e7" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="-10000000" Maximum="10000000" Increment="1"
                                                        FormatString="0.##" Value="{Binding DuplicateDx}"/>
                                         <TextBlock Text="ΔY" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="-1e7" Maximum="1e7" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="-10000000" Maximum="10000000" Increment="1"
                                                        FormatString="0.##" Value="{Binding DuplicateDy}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -2329,7 +2329,7 @@
                                         <NumericUpDown Width="48" Minimum="1" Maximum="10000" Increment="1"
                                                        FormatString="0" Value="{Binding RandomSubsetN}"/>
                                         <TextBlock Text="JCnt m" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e5" Increment="0.5"
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="100000" Increment="0.5"
                                                        FormatString="0.##" Value="{Binding SpatialJoinDistance}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -2337,7 +2337,7 @@
                                         <NumericUpDown Width="56" Minimum="0" Maximum="180" Increment="1"
                                                        FormatString="0.#" Value="{Binding AngleMinDeg}"/>
                                         <TextBlock Text="OBB+" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e4" Increment="0.5"
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="10000" Increment="0.5"
                                                        FormatString="0.##" Value="{Binding OrientedBboxPad}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -2345,15 +2345,15 @@
                                         <NumericUpDown Width="56" Minimum="0" Maximum="100" Increment="0.01"
                                                        FormatString="0.###" Value="{Binding SnapTolMeters}"/>
                                         <TextBlock Text="MinL" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e6" Increment="0.5"
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1000000" Increment="0.5"
                                                        FormatString="0.##" Value="{Binding FilterMinLengthM}"/>
                                         <TextBlock Text="Pts+" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e5" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="100000" Increment="1"
                                                        FormatString="0.##" Value="{Binding PointsAlongStepM}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="OffL" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="-1e4" Maximum="1e4" Increment="0.5"
+                                        <NumericUpDown Width="56" Minimum="-10000" Maximum="10000" Increment="0.5"
                                                        FormatString="0.##" Value="{Binding OffsetLineMeters}"/>
                                         <TextBlock Text="DupT" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <NumericUpDown Width="56" Minimum="0" Maximum="100" Increment="0.01"
@@ -2364,13 +2364,13 @@
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="SplL" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e6" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1000000" Increment="1"
                                                        FormatString="0.##" Value="{Binding SplitMaxLengthM}"/>
                                         <TextBlock Text="GW" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="48" Minimum="0.01" Maximum="1e5" Increment="1"
+                                        <NumericUpDown Width="48" Minimum="0.01" Maximum="100000" Increment="1"
                                                        FormatString="0.##" Value="{Binding RectGridCellW}"/>
                                         <TextBlock Text="GH" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="48" Minimum="0.01" Maximum="1e5" Increment="1"
+                                        <NumericUpDown Width="48" Minimum="0.01" Maximum="100000" Increment="1"
                                                        FormatString="0.##" Value="{Binding RectGridCellH}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -2399,22 +2399,22 @@
                                         <NumericUpDown Width="48" Minimum="1" Maximum="50" Increment="1"
                                                        FormatString="0" Value="{Binding ConcentricRings}"/>
                                         <TextBlock Text="CBufΔ" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e5" Increment="0.5"
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="100000" Increment="0.5"
                                                        FormatString="0.##" Value="{Binding ConcentricStepM}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="Along" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="-1e4" Maximum="1e4" Increment="0.5"
+                                        <NumericUpDown Width="56" Minimum="-10000" Maximum="10000" Increment="0.5"
                                                        FormatString="0.##" Value="{Binding VertexAlongShiftM}"/>
                                         <TextBlock Text="Kind" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <TextBox Width="72" Text="{Binding OvernightKindFilter}" FontSize="10"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="BDiag" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="10000000" Increment="1"
                                                        FormatString="0.##" Value="{Binding BboxDiagMinM}"/>
                                         <TextBlock Text="Peri" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="10000000" Increment="1"
                                                        FormatString="0.##" Value="{Binding FilterMinPerimeterM}"/>
                                         <TextBlock Text="Nth" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <NumericUpDown Width="48" Minimum="2" Maximum="1000" Increment="1"
@@ -2422,24 +2422,24 @@
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="MaxP" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="64" Minimum="0" Maximum="1e9" Increment="10"
+                                        <NumericUpDown Width="64" Minimum="0" Maximum="1000000000" Increment="10"
                                                        FormatString="0.##" Value="{Binding FilterMaxPerimeterM}"/>
                                         <TextBlock Text="DegTol" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="1e-9" Maximum="100" Increment="0.01"
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="100" Increment="0.01"
                                                        FormatString="0.###" Value="{Binding DegenerateTolM}"/>
                                         <TextBlock Text="Sq½" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e6" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1000000" Increment="1"
                                                        FormatString="0.##" Value="{Binding SquareBufferHalfM}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="Circ r" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e6" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1000000" Increment="1"
                                                        FormatString="0.##" Value="{Binding CircleBufferRadiusM}"/>
                                         <TextBlock Text="Tri½" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e5" Increment="0.5"
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="100000" Increment="0.5"
                                                        FormatString="0.##" Value="{Binding TriangleMarkerHalfM}"/>
                                         <TextBlock Text="×0" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="-1e3" Maximum="1e3" Increment="0.1"
+                                        <NumericUpDown Width="56" Minimum="-1000" Maximum="1000" Increment="0.1"
                                                        FormatString="0.###" Value="{Binding ScaleFromOriginFactor}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -2448,10 +2448,10 @@
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="X½" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e5" Increment="0.5"
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="100000" Increment="0.5"
                                                        FormatString="0.##" Value="{Binding CrossMarkerHalfM}"/>
                                         <TextBlock Text="MaxV" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e6" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1000000" Increment="1"
                                                        FormatString="0" Value="{Binding FilterMaxVertices}"/>
                                         <TextBlock Text="Shear" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <NumericUpDown Width="56" Minimum="-10" Maximum="10" Increment="0.05"
@@ -2459,69 +2459,69 @@
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="Zig" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="-1e4" Maximum="1e4" Increment="0.1"
+                                        <NumericUpDown Width="56" Minimum="-10000" Maximum="10000" Increment="0.1"
                                                        FormatString="0.##" Value="{Binding ZigZagOffsetM}"/>
                                         <TextBlock Text="L≥" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e6" Increment="0.01"
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1000000" Increment="0.01"
                                                        FormatString="0.###" Value="{Binding NonZeroMinLengthM}"/>
                                         <TextBlock Text="Arr" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e4" Increment="0.5"
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="10000" Increment="0.5"
                                                        FormatString="0.##" Value="{Binding ArrowHeadLenM}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="Code" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <TextBox Width="96" Text="{Binding OvernightObjectCodeFilter}" FontSize="10"/>
                                         <TextBlock Text="Bis" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e4" Increment="0.5"
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="10000" Increment="0.5"
                                                        FormatString="0.##" Value="{Binding BisectorRayLenM}"/>
                                         <TextBlock Text="MaxA" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="64" Minimum="0" Maximum="1e9" Increment="10"
+                                        <NumericUpDown Width="64" Minimum="0" Maximum="1000000000" Increment="10"
                                                        FormatString="0.#" Value="{Binding FilterMaxAreaM2}"/>
                                         <TextBlock Text="MinBb" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="64" Minimum="0" Maximum="1e9" Increment="1"
+                                        <NumericUpDown Width="64" Minimum="0" Maximum="1000000000" Increment="1"
                                                        FormatString="0.#" Value="{Binding FilterMinBboxAreaM2}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="Tick" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e4" Increment="0.1"
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="10000" Increment="0.1"
                                                        FormatString="0.##" Value="{Binding TickHalfLenM}"/>
                                         <TextBlock Text="MaxBb" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="64" Minimum="0" Maximum="1e9" Increment="10"
+                                        <NumericUpDown Width="64" Minimum="0" Maximum="1000000000" Increment="10"
                                                        FormatString="0.#" Value="{Binding FilterMaxBboxAreaM2}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="VDot" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e3" Increment="0.05"
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1000" Increment="0.05"
                                                        FormatString="0.##" Value="{Binding VertexDotHalfM}"/>
                                         <TextBlock Text="ClTol" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="1e-9" Maximum="100" Increment="0.01"
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="100" Increment="0.01"
                                                        FormatString="0.###" Value="{Binding ClosedRingTolM}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="MidA" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e4" Increment="0.5"
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="10000" Increment="0.5"
                                                        FormatString="0.##" Value="{Binding MidArrowLenM}"/>
                                         <TextBlock Text="Sc0u" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <NumericUpDown Width="56" Minimum="-100" Maximum="100" Increment="0.1"
                                                        FormatString="0.##" Value="{Binding ScaleAboutOriginK}"/>
                                         <TextBlock Text="FilC" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e4" Increment="0.1"
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="10000" Increment="0.1"
                                                        FormatString="0.##" Value="{Binding FilletChordCutM}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="Dual" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e4" Increment="0.5"
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="10000" Increment="0.5"
                                                        FormatString="0.##" Value="{Binding DualOffsetM}"/>
                                         <TextBlock Text="OpTol" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="1e-9" Maximum="100" Increment="0.01"
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="100" Increment="0.01"
                                                        FormatString="0.###" Value="{Binding OpenRingTolM}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="Hash" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.05" Maximum="1e5" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="0.05" Maximum="100000" Increment="1"
                                                        FormatString="0.##" Value="{Binding HashSpacingM}"/>
                                         <TextBlock Text="H½" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e3" Increment="0.1"
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1000" Increment="0.1"
                                                        FormatString="0.##" Value="{Binding HashHalfLenM}"/>
                                         <TextBlock Text="MinS" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <NumericUpDown Width="48" Minimum="1" Maximum="1000" Increment="1"
@@ -2529,7 +2529,7 @@
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="SE½" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e3" Increment="0.1"
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1000" Increment="0.1"
                                                        FormatString="0.##" Value="{Binding StartEndHalfM}"/>
                                         <TextBlock Text="V=" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <NumericUpDown Width="48" Minimum="0" Maximum="10000" Increment="1"
@@ -2553,7 +2553,7 @@
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="MaxW" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="10000000" Increment="1"
                                                        FormatString="0.#" Value="{Binding FilterMaxExtentWidth}"/>
                                         <TextBlock Text="Rot°" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <NumericUpDown Width="56" Minimum="-360" Maximum="360" Increment="1"
@@ -2561,18 +2561,18 @@
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="MaxH" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="10000000" Increment="1"
                                                        FormatString="0.#" Value="{Binding FilterMaxExtentHeight}"/>
                                         <TextBlock Text="+½" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1e3" Increment="0.1"
+                                        <NumericUpDown Width="56" Minimum="0.01" Maximum="1000" Increment="0.1"
                                                        FormatString="0.##" Value="{Binding CrosshairHalfM}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="MinW" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="10000000" Increment="1"
                                                        FormatString="0.#" Value="{Binding FilterMinExtentWidth}"/>
                                         <TextBlock Text="MinH" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="10000000" Increment="1"
                                                        FormatString="0.#" Value="{Binding FilterMinExtentHeight}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -2580,7 +2580,7 @@
                                         <NumericUpDown Width="56" Minimum="-100" Maximum="100" Increment="0.1"
                                                        FormatString="0.##" Value="{Binding InflateOwnCentroidM}"/>
                                         <TextBlock Text="MaxSL" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="10000000" Increment="1"
                                                        FormatString="0.#" Value="{Binding FilterMaxSegmentLength}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -2588,7 +2588,7 @@
                                         <NumericUpDown Width="56" Minimum="0" Maximum="100" Increment="0.1"
                                                        FormatString="0.##" Value="{Binding DeflateOwnCentroidM}"/>
                                         <TextBlock Text="MinSL" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e7" Increment="1"
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="10000000" Increment="1"
                                                        FormatString="0.#" Value="{Binding FilterMinSegmentLength}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -2639,7 +2639,7 @@
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="BbIns" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
-                                        <NumericUpDown Width="56" Minimum="0" Maximum="1e6" Increment="0.1"
+                                        <NumericUpDown Width="56" Minimum="0" Maximum="1000000" Increment="0.1"
                                                        FormatString="0.##" Value="{Binding BboxInsetMeters}"/>
                                         <TextBlock Text="EqT" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <TextBox Width="48" Text="{Binding FilterTextEquals}"/>

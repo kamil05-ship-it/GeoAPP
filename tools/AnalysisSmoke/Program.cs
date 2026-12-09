@@ -1969,3 +1969,39 @@ var onLChar = OvernightQgisService.LastCharLabels(onDoc, onSketch.Id, onLCharOut
 Assert(onLChar.Entities.Count >= 1, "last char labels");
 
 Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…BA)");
+
+// --- 0.8.10 ANALIZY UI AXAML REGRESSION (FormatException on 1e6) ---
+{
+    string? axamlPath = null;
+    string[] roots =
+    [
+        Directory.GetCurrentDirectory(),
+        Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..")),
+        Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..")),
+    ];
+    foreach (string root in roots)
+    {
+        string cand = Path.Combine(root, "Views", "AnalizyPrzestrzenneView.axaml");
+        if (File.Exists(cand)) { axamlPath = cand; break; }
+    }
+    Assert(axamlPath is not null, "find AnalizyPrzestrzenneView.axaml");
+    var sci = System.Text.RegularExpressions.Regex.Matches(
+        File.ReadAllText(axamlPath!),
+        @"\b(Minimum|Maximum|Increment)=""[-+]?[0-9]*\.?[0-9]+[eE][-+]?[0-9]+""");
+    Assert(sci.Count == 0, "Analizy AXAML: no scientific notation in NumericUpDown (Avalonia crash)");
+
+    string prj = Path.Combine(Path.GetTempPath(), "analizy-axaml-reg-" + Guid.NewGuid().ToString("N") + ".prj");
+    try
+    {
+        GeoAPP.Services.ProjectArchiveStore.Create(prj, "AnalizyAxamlReg");
+        var vm = new GeoAPP.ViewModels.AnalizyPrzestrzenneViewModel(prj);
+        Assert(vm.LayerOptions.Count > 0, "Analizy VM ReloadFromProject LayerOptions");
+        vm.ReloadFromProject();
+    }
+    finally
+    {
+        try { if (File.Exists(prj)) File.Delete(prj); } catch { }
+    }
+    Console.WriteLine("ANALIZY UI AXAML REGRESSION PASSED");
+}
+
