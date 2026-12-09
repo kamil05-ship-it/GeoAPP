@@ -531,8 +531,9 @@ public sealed class MacroRunner
                     System.Globalization.CultureInfo.InvariantCulture, out var gauge)
                 && Math.Abs(gauge - ElementAutoDetector.StandardTrackGaugeM) <= 0.05
                 && string.Equals(t.Attributes.GetValueOrDefault("standardGauge"), "True",
-                    StringComparison.OrdinalIgnoreCase)))
-            return Fail(MacroActionIds.DetectImproveSmoke, "Track gaugeM/standardGauge missing on synth rails.");
+                    StringComparison.OrdinalIgnoreCase)
+                && t.Attributes.GetValueOrDefault("kind") == "standard"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Track gaugeM/standardGauge/kind missing on synth rails.");
         if (!curbs.Items.Any(c =>
                 c.Attributes.TryGetValue("dzM", out var dzs)
                 && double.TryParse(dzs, System.Globalization.NumberStyles.Float,

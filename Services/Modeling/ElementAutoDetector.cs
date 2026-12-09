@@ -1059,7 +1059,8 @@ public static class ElementAutoDetector
             source = railPts;
         }
 
-        var cells = SpatialCells(source, 4.0).Where(c => c.Count >= 18).Take(24).ToList();
+        // Small XY cells so left/right rails (~1.435 m apart) stay separable for gauge pairing.
+        var cells = SpatialCells(source, 1.25).Where(c => c.Count >= 12).Take(40).ToList();
         var rails = new List<(MapVertex A, MapVertex B, double ZMin, double ZMax, double DirX, double DirY, double Conf, int Pts)>();
         foreach (var c in cells)
         {
@@ -1111,20 +1112,31 @@ public static class ElementAutoDetector
             var clA = new MapVertex((a.A.X + mate.A.X) * 0.5, (a.A.Y + mate.A.Y) * 0.5);
             var clB = new MapVertex((a.B.X + mate.B.X) * 0.5, (a.B.Y + mate.B.Y) * 0.5);
             n++;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            bool isStd = Math.Abs(gauge - StandardTrackGaugeM) <= TrackGaugeToleranceM;
+            bool isMetre = Math.Abs(gauge - 1.00) <= TrackGaugeToleranceM;
+            string gaugeKind = isStd ? "standard"
+                : isMetre ? "metre"
+                : gauge < 1.20 ? "narrow"
+                : gauge > 1.55 ? "broad"
+                : "other";
             list.Add(new ObjectLibDetection
             {
                 Category = ObjectLibCategory.Track,
-                Label = $"Track #{n} gauge={gauge:F3}m",
+                Label = $"Track #{n} gauge={gauge.ToString("F3", inv)}m ({gaugeKind})",
                 Contour = [clA, clB],
                 ZMin = Math.Min(a.ZMin, mate.ZMin),
                 ZMax = Math.Max(a.ZMax, mate.ZMax),
                 Confidence = Math.Clamp((a.Conf + mate.Conf) * 0.5 + (1.0 - bestGaugeErr / TrackGaugeToleranceM) * 0.1, 0.45, 0.96),
-                Method = railPts.Count >= 30 ? "gauge-v3 ASPRS rail pair" : "gauge-v3 linear pair",
+                Method = railPts.Count >= 30
+                    ? $"gauge-v3.1 ASPRS {gaugeKind}"
+                    : $"gauge-v3.1 linear {gaugeKind}",
                 Attributes =
                 {
-                    ["gaugeM"] = gauge.ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
-                    ["railPoints"] = (a.Pts + mate.Pts).ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    ["standardGauge"] = (Math.Abs(gauge - StandardTrackGaugeM) <= TrackGaugeToleranceM).ToString()
+                    ["gaugeM"] = gauge.ToString("F3", inv),
+                    ["railPoints"] = (a.Pts + mate.Pts).ToString(inv),
+                    ["standardGauge"] = isStd.ToString(),
+                    ["kind"] = gaugeKind
                 }
             });
         }
@@ -1202,23 +1214,31 @@ public static class ElementAutoDetector
 
             var pts = group.SelectMany(g => g.Contour).ToList();
             var lin = LinearityXy(pts.Select(p => new P3(p.X, p.Y, group.Average(g => 0.5 * (g.ZMin + g.ZMax)))).ToList());
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var attrs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["segments"] = group.Count.ToString(inv),
+                ["chained"] = "true"
+            };
+            // Only propagate gauge attrs that were actually measured — never invent standardGauge=True.
+            if (group[0].Attributes.TryGetValue("gaugeM", out var g0) && !string.IsNullOrWhiteSpace(g0))
+                attrs["gaugeM"] = g0;
+            if (group[0].Attributes.TryGetValue("standardGauge", out var sg) && !string.IsNullOrWhiteSpace(sg))
+                attrs["standardGauge"] = sg;
+            if (group[0].Attributes.TryGetValue("kind", out var gk) && !string.IsNullOrWhiteSpace(gk))
+                attrs["kind"] = gk;
+            if (group[0].Attributes.TryGetValue("pair", out var pair) && !string.IsNullOrWhiteSpace(pair))
+                attrs["pair"] = pair;
             chained.Add(new ObjectLibDetection
             {
                 Category = ObjectLibCategory.Track,
-                Label = $"Track chain×{group.Count} L={lin.LengthM:F1}m",
+                Label = $"Track chain×{group.Count} L={lin.LengthM.ToString("F1", inv)}m",
                 Contour = [lin.A, lin.B],
                 ZMin = group.Min(g => g.ZMin),
                 ZMax = group.Max(g => g.ZMax),
                 Confidence = Math.Clamp(group.Average(g => g.Confidence) + 0.05, 0.45, 0.97),
-                Method = "gauge-pair + collinear-chain-v3",
-                Attributes =
-                {
-                    ["segments"] = group.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    ["gaugeM"] = group[0].Attributes.GetValueOrDefault("gaugeM",
-                        StandardTrackGaugeM.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)),
-                    ["standardGauge"] = group[0].Attributes.GetValueOrDefault("standardGauge", "True"),
-                    ["chained"] = "true"
-                }
+                Method = "gauge-pair + collinear-chain-v3.1",
+                Attributes = attrs
             });
         }
         return chained;
@@ -1925,17 +1945,30 @@ public static class ElementAutoDetector
                 if (span < 1.2) continue;
                 double grade = (maxZ - minZ) / span;
                 if (grade < 0.03 || grade > 0.18) continue;
+                string access = grade switch
+                {
+                    <= 0.050 => "gentle",
+                    <= 0.083 => "accessible",
+                    <= 0.125 => "steep",
+                    _ => "very-steep"
+                };
                 n++;
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
                 list.Add(new ObjectLibDetection
                 {
                     Category = ObjectLibCategory.Ramp,
-                    Label = $"Ramp TIN #{n} {grade * 100:F0}%",
+                    Label = $"Ramp TIN #{n} {(grade * 100).ToString("F0", inv)}% ({access})",
                     Contour = [new(va.X, va.Y), new(vb.X, vb.Y), new(vc.X, vc.Y)],
                     ZMin = minZ,
                     ZMax = maxZ,
                     Confidence = Math.Clamp(0.42 + Math.Min(0.25, span / 12.0), 0.4, 0.75),
-                    Method = "ramp-tin grade band",
-                    Attributes = { ["gradePct"] = (grade * 100).ToString("F1"), ["spanM"] = span.ToString("F2") }
+                    Method = $"ramp-tin-v3.1 {access}",
+                    Attributes =
+                    {
+                        ["gradePct"] = (grade * 100).ToString("F1", inv),
+                        ["spanM"] = span.ToString("F2", inv),
+                        ["access"] = access
+                    }
                 });
                 if (n >= 8) break;
             }
@@ -2099,10 +2132,15 @@ public static class ElementAutoDetector
         new ObjectLibDetection
         {
             Category = ObjectLibCategory.Track,
-            Label = $"Track demo gauge={StandardTrackGaugeM:F3}m",
+            Label = $"Track demo gauge={StandardTrackGaugeM:F3}m (standard)",
             Contour = [new(0, 0), new(40, 0)],
             ZMin = 100.0, ZMax = 100.18, Confidence = 0.42, Method = "demo",
-            Attributes = { ["gaugeM"] = StandardTrackGaugeM.ToString("F3"), ["standardGauge"] = "True" }
+            Attributes =
+            {
+                ["gaugeM"] = StandardTrackGaugeM.ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
+                ["standardGauge"] = "True",
+                ["kind"] = "standard"
+            }
         }
     ];
 
