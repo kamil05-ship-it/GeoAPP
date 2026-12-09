@@ -305,6 +305,8 @@ public static class UmeyamaSimilarity3D
                 xf = FitTukey(working, allowScale, iterations: 8, cutoff: Math.Max(0.06, huberDelta * 1.45));
                 // Second Tukey pass with slightly tighter cutoff on survivors.
                 xf = FitTukey(working, allowScale, iterations: 4, cutoff: Math.Max(0.05, huberDelta * 1.25));
+                // Third pass: very tight polish on remaining inliers.
+                xf = FitTukey(working, allowScale, iterations: 3, cutoff: Math.Max(0.04, huberDelta * 1.10));
             }
         }
 
