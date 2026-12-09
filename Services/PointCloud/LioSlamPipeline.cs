@@ -265,6 +265,14 @@ public static class LioSlamPipeline
                     poses[i] = abs;
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
+                int ultraFrom = Math.Max(closeFrom, poses.Count - 3);
+                for (int i = ultraFrom; i < poses.Count; i++)
+                {
+                    var abs = poses[i];
+                    PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, chunks, ref abs, log, radiusMeters: 30);
+                    poses[i] = abs;
+                    trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
+                }
                 TryReturnPin(poses, trajectory, log, "SoftProximity");
                 log.Add("SLAM: soft proximity loops (online + wide second + closing pass).");
                 return;
