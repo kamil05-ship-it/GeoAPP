@@ -395,7 +395,8 @@ public static class SpecialistClassification
         PointCloudBuffer cloud,
         IReadOnlyList<ClassificationModel> specialists,
         double cellSizeMeters = 2.0,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IProgress<PointCloudJobProgress>? jobProgress = null)
     {
         if (specialists.Count == 0)
             throw new InvalidOperationException("Brak specjalistów.");
@@ -408,12 +409,14 @@ public static class SpecialistClassification
         cloud.EnableClassificationChannel();
         byte[]? existing = cloud.HasClassification ? (byte[])cloud.Classification.Clone() : null;
 
+        PointCloudProgress.Report(jobProgress, "Specjaliści: DEM…", 0.05, "cls");
         var dem = BuildQuickMinZ(cloud, Math.Max(0.5, cellSizeMeters));
         float medI = MedianIntensity(cloud);
         bool needGeom = specialists.Any(s => s.UsesGeometricFeatures);
         float[]? plan = null, lin = null, scat = null;
         if (needGeom)
         {
+            PointCloudProgress.Report(jobProgress, "Specjaliści: PCA…", 0.15, "cls");
             var eigen = PointCloudClassifier.ComputeEigenFeaturesPublic(
                 cloud, Math.Max(1.0, cellSizeMeters * 0.75), ct);
             plan = eigen.Planarity;
@@ -434,7 +437,9 @@ public static class SpecialistClassification
             _ => 7
         };
 
-        for (int i = 0; i < cloud.Count; i++)
+        int n = cloud.Count;
+        int reportEvery = Math.Max(1, n / 40);
+        for (int i = 0; i < n; i++)
         {
             ct.ThrowIfCancellationRequested();
             double x = cloud.OriginX + cloud.X[i];
@@ -452,7 +457,10 @@ public static class SpecialistClassification
             {
                 byte pos = spec.SpecialistPositiveClass!.Value;
                 double score = spec.PositiveScore(feat);
-                if (score < spec.DecisionThreshold) continue;
+                double thr = pos == AsprsClassification.HighVegetation
+                    ? Math.Max(spec.DecisionThreshold, 0.55)
+                    : spec.DecisionThreshold;
+                if (score < thr) continue;
                 int pri = Priority(pos);
                 if (score > bestScore + 1e-6 || (Math.Abs(score - bestScore) <= 1e-6 && pri < bestPri))
                 {
@@ -463,6 +471,9 @@ public static class SpecialistClassification
             }
 
             cloud.Classification[i] = bestClass;
+            if (jobProgress is not null && (i % reportEvery == 0 || i == n - 1))
+                PointCloudProgress.Report(jobProgress, $"Specjaliści: punkt {i + 1:N0}/{n:N0}…",
+                    0.20 + 0.75 * ((i + 1) / (double)n), "cls");
         }
 
         var counts = PointCloudClassifier.CountClasses(cloud);
@@ -472,10 +483,10 @@ public static class SpecialistClassification
         double agree = 0;
         if (existing is not null)
         {
-            int ok = 0, n = Math.Min(existing.Length, cloud.Count);
-            for (int i = 0; i < n; i++)
+            int ok = 0, nAgree = Math.Min(existing.Length, cloud.Count);
+            for (int i = 0; i < nAgree; i++)
                 if (existing[i] == cloud.Classification[i]) ok++;
-            agree = n == 0 ? 0 : ok / (double)n;
+            agree = nAgree == 0 ? 0 : ok / (double)nAgree;
         }
 
         return new PointCloudClassifier.Result

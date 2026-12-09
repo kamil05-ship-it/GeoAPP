@@ -112,6 +112,17 @@ public static class ClassificationMethodCatalog
             Description =
                 "Siedem ekspertów one-class (grunt / pojazd / niska roślinność / drzewa / budynek / chodnik / płot): " +
                 "każdy RF binarny vs rest + próg score; ensemble argmax. Open-weights w models/classification/specialists/."
+        },
+        new ClassificationMethodOption
+        {
+            Id = ClassificationMethodId.TreesOnly,
+            Key = "cls-trees-only",
+            ShortLabel = "Tylko drzewa",
+            DisplayName = "Tylko drzewa (reszta nieklasyfikowana)",
+            Description =
+                "One-class drzewa (ASPRS 5): ekstrahuje wyłącznie korony/pnie. Wszystko inne → Unclassified. " +
+                "Surowszy próg + bramka geometryczna (HAG/scattering) — bez zrzucania aut/fasad w zieleń. " +
+                "Trening z ręcznego GT: FDriveSmoke --train-trees-only --labeled-dir …"
         }
     ];
 

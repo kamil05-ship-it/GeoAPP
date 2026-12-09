@@ -34,6 +34,12 @@ public enum ScanToolId
     SectionSlabExtract = 24,
     PoseGraphGlobalLite = 25,
     ImuPriorLioRefineLite = 26,
+    /// <summary>Odbicia okienne / glass bounce wewnątrz fasady.</summary>
+    WindowReflectionDenoise = 27,
+    /// <summary>Punkty za wysoko (HAG lub Z z linii).</summary>
+    ClipTooHigh = 28,
+    /// <summary>Punkty poniżej gruntu (HAG lub Z z linii).</summary>
+    ClipBelowGround = 29,
 }
 
 public sealed record ScanToolEntry(ScanToolId Id, string Name, string Tip);
@@ -68,6 +74,9 @@ public static class ScanToolkitCatalog
         new(ScanToolId.SectionSlabExtract, "Section slab", "Cienki przekrój (slab) → chmura"),
         new(ScanToolId.PoseGraphGlobalLite, "Pose-graph lite", "Wygładzenie trajektorii (g2o-lite)"),
         new(ScanToolId.ImuPriorLioRefineLite, "IMU LIO lite", "Doprecyzowanie LIO prior IMU (lite)"),
+        new(ScanToolId.WindowReflectionDenoise, "Okna / odbicia", "Usuń duchy za fasadą (glass bounce)"),
+        new(ScanToolId.ClipTooHigh, "Za wysoko", "Obetnij punkty powyżej HAG / linii Z"),
+        new(ScanToolId.ClipBelowGround, "Poniżej gruntu", "Obetnij punkty poniżej HAG / linii Z"),
     ];
 
     public static int Count => All.Count;

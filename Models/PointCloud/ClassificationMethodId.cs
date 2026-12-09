@@ -22,4 +22,6 @@ public enum ClassificationMethodId
     TrainedModel = 8,
     /// <summary>Ensemble specjalistów one-class (klasa vs rest) — urban F1≥90%.</summary>
     SpecialistEnsemble = 9,
+    /// <summary>Tylko drzewa (ASPRS 5): reszta → Unclassified. One-class + geometry scrub.</summary>
+    TreesOnly = 10,
 }

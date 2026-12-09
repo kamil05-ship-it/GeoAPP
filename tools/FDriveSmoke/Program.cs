@@ -801,6 +801,144 @@ if (args.Any(a => a.Equals("--project-scan", StringComparison.OrdinalIgnoreCase)
     return 0;
 }
 
+// Trees-only: ONLY ASPRS 5, everything else Unclassified (+ optional train from local GT dir)
+if (args.Any(a => a.Equals("--trees-only-smoke", StringComparison.OrdinalIgnoreCase)
+               || a.Equals("--train-trees-only", StringComparison.OrdinalIgnoreCase)))
+{
+    Log($"GeoAPP trees-only smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    string treesLabeledDir = Arg(args, "--labeled-dir", "");
+    string treesOutDir = Arg(args, "--out-trees", Path.Combine(Path.GetTempPath(), "geoapp_trees_only"));
+    Directory.CreateDirectory(treesOutDir);
+
+    ClassificationModel treesModel;
+    if (!string.IsNullOrWhiteSpace(treesLabeledDir) && Directory.Exists(treesLabeledDir))
+    {
+        Log($"train-trees-only from local GT: {treesLabeledDir}");
+        var files = Directory.GetFiles(treesLabeledDir, "*.laz")
+            .Concat(Directory.GetFiles(treesLabeledDir, "*.las"))
+            .OrderBy(f => f).Take(12).ToList();
+        if (files.Count == 0)
+            throw new Exception("Brak LAZ/LAS w --labeled-dir (uruchom na self-hosted z dyskiem użytkownika).");
+        var clouds = new List<PointCloudBuffer>();
+        foreach (var f in files)
+        {
+            Log("  load " + Path.GetFileName(f));
+            clouds.Add(PointCloudLazIo.LoadSync(f, everyNth: 20, maxPoints: 80_000));
+        }
+        var treesTrain = ClassificationModelTrainer.TrainFromLabeledClouds(clouds, new ClassificationTrainOptions
+        {
+            ModelName = "user-trees-only",
+            TreeCount = 64,
+            MaxDepth = 10,
+            MaxSamples = 80_000,
+            UseGeometricFeatures = true,
+            StratifyByClass = true,
+            BalancedBootstrap = true,
+            SoftVoting = true,
+            UseEntropySplit = true,
+            BinaryPositiveClass = AsprsClassification.HighVegetation,
+            BinaryRestClass = AsprsClassification.Unclassified,
+            SkipUnlabeled = true,
+            Seed = 17
+        }, new Progress<PointCloudJobProgress>(p => Log($"  [{p.PercentLabel}] {p.Message}")));
+        Log(treesTrain.Summary);
+        treesModel = treesTrain.Model;
+        treesModel.DecisionThreshold = Math.Max(treesModel.DecisionThreshold, 0.55);
+        string path = Path.Combine(treesOutDir, treesModel.Name + ".geoapp-cls.json");
+        await treesModel.SaveAsync(path);
+        await UserClassificationModelLibrary.SaveAsync(treesModel, treesModel.Name);
+        Log("saved=" + path);
+    }
+    else
+    {
+        // Synthetic path (cloud CI): bundled specialist + scrub
+        string packDir = SpecialistClassification.ResolveBundledPackDir();
+        string treesPath = Path.Combine(packDir, "geoapp-spec-trees-v1.geoapp-cls.json");
+        if (!File.Exists(treesPath))
+            throw new Exception("Brak geoapp-spec-trees-v1 — podaj --labeled-dir na self-hosted.");
+        treesModel = await ClassificationModel.LoadAsync(treesPath);
+        Log("using bundled " + treesPath);
+    }
+
+    var scene = PointCloudClassifier.CreateUrbanLabeledScene(seed: 99);
+    byte[] gt = (byte[])scene.Classification.Clone();
+    scene.FillClassification(AsprsClassification.Unclassified);
+    var fractions = new List<double>();
+    var job = new Progress<PointCloudJobProgress>(p => fractions.Add(p.ClampedFraction));
+    var res = PointCloudClassifier.Classify(
+        scene, ClassificationMethodId.TreesOnly, treesModel, jobProgress: job);
+    Log(res.Summary);
+    if (fractions.Count == 0 || fractions.Max() < 0.99)
+        throw new Exception("trees-only progress did not reach ~100%");
+
+    var counts = PointCloudClassifier.CountClasses(scene);
+    foreach (var kv in counts)
+    {
+        if (kv.Key is not (AsprsClassification.HighVegetation or AsprsClassification.Unclassified or AsprsClassification.Created))
+            throw new Exception($"trees-only leaked class {kv.Key}={kv.Value}");
+    }
+    // Recall on true trees should stay useful on synthetic
+    int tp = 0, fn = 0, fp = 0;
+    for (int i = 0; i < scene.Count; i++)
+    {
+        bool isTree = gt[i] == AsprsClassification.HighVegetation;
+        bool pred = scene.Classification[i] == AsprsClassification.HighVegetation;
+        if (isTree && pred) tp++;
+        else if (isTree && !pred) fn++;
+        else if (!isTree && pred) fp++;
+    }
+    double prec = tp + fp == 0 ? 0 : tp / (double)(tp + fp);
+    double rec = tp + fn == 0 ? 0 : tp / (double)(tp + fn);
+    Log($"trees-only prec={prec:P1} rec={rec:P1} tp={tp} fp={fp} fn={fn}");
+    if (prec < 0.85)
+        throw new Exception($"trees-only precision too low: {prec:F3} (non-trees dumped as green)");
+    Log("TREES_ONLY_OK");
+    return 0;
+}
+
+// Denoise ×3 independent tools
+if (args.Any(a => a.Equals("--denoise-smoke", StringComparison.OrdinalIgnoreCase)))
+{
+    Log($"GeoAPP denoise×3 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+    var cloud = PointCloudBuffer.CreateSynthetic(4000, seed: 11);
+    // inject below-ground + high spikes + interior ghosts
+    var rng = new Random(3);
+    for (int i = 0; i < 80; i++)
+        cloud.AddWorldPoint(rng.NextDouble() * 20, rng.NextDouble() * 20, -2 - rng.NextDouble(), intensity: 30);
+    for (int i = 0; i < 60; i++)
+        cloud.AddWorldPoint(rng.NextDouble() * 20, rng.NextDouble() * 20, 80 + rng.NextDouble() * 10, intensity: 40);
+    int before = cloud.Count;
+    var opt = new PointCloudDenoiseOptions
+    {
+        EnableWindowReflection = true,
+        EnableClipTooHigh = true,
+        ClipHighHagMeters = 40,
+        EnableClipBelowGround = true,
+        ClipLowHagMeters = -0.35,
+        RemovePoints = true
+    };
+    var r = PointCloudDenoise.Run(cloud, opt);
+    Log(r.Summary);
+    if (r.Cloud.Count >= before)
+        throw new Exception("denoise removed nothing");
+    if (r.BelowGroundRemoved < 10)
+        throw new Exception("expected below-ground removals");
+    if (r.TooHighRemoved < 10)
+        throw new Exception("expected too-high removals");
+
+    // Each tool alone via toolkit catalog
+    foreach (var id in new[] { ScanToolId.WindowReflectionDenoise, ScanToolId.ClipTooHigh, ScanToolId.ClipBelowGround })
+    {
+        var tr = ScanCloudToolkit.Run(id, cloud);
+        Log($"{id}: {(tr.Ok ? "OK" : "FAIL")} {tr.Message}");
+        if (!tr.Ok) throw new Exception("denoise tool fail: " + id);
+    }
+    if (ScanToolkitCatalog.Count < 29)
+        throw new Exception("expected ≥29 scan tools");
+    Log("DENOISE_OK");
+    return 0;
+}
+
 // Urban multi-class F1 (ground/cars/veg/trees/buildings/sidewalks/fences) + georef residual report
 if (args.Any(a => a.Equals("--urban-cls-f1", StringComparison.OrdinalIgnoreCase)))
 {

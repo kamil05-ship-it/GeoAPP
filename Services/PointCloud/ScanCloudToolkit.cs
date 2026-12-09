@@ -8,7 +8,7 @@ using GeoAPP.Models.PointCloud;
 namespace GeoAPP.Services.PointCloud;
 
 /// <summary>
-/// Toolkit Skanery 3D — 26 narzędzi chmury (SOR/crop/PCA/RANSAC/pose-graph lite…).
+/// Toolkit Skanery 3D — 29 narzędzi chmury (SOR/crop/PCA/RANSAC/pose-graph lite + denoise×3).
 /// </summary>
 public static class ScanCloudToolkit
 {
@@ -59,6 +59,9 @@ public static class ScanCloudToolkit
                 ScanToolId.SectionSlabExtract => SectionSlabExtract(cloud),
                 ScanToolId.PoseGraphGlobalLite => PoseGraphGlobalLite(cloud, trajectory),
                 ScanToolId.ImuPriorLioRefineLite => ImuPriorLioRefineLite(cloud, trajectory),
+                ScanToolId.WindowReflectionDenoise => RunDenoiseTool(cloud, window: true, high: false, low: false),
+                ScanToolId.ClipTooHigh => RunDenoiseTool(cloud, window: false, high: true, low: false),
+                ScanToolId.ClipBelowGround => RunDenoiseTool(cloud, window: false, high: false, low: true),
                 _ => Fail(id, "Nieznane narzędzie.")
             };
         }
@@ -851,5 +854,21 @@ public static class ScanCloudToolkit
             });
         }
         return list;
+    }
+
+    private static Result RunDenoiseTool(PointCloudBuffer cloud, bool window, bool high, bool low)
+    {
+        var opt = new PointCloudDenoiseOptions
+        {
+            EnableWindowReflection = window,
+            EnableClipTooHigh = high,
+            EnableClipBelowGround = low,
+            RemovePoints = true
+        };
+        var r = PointCloudDenoise.Run(cloud, opt);
+        ScanToolId id = window ? ScanToolId.WindowReflectionDenoise
+            : high ? ScanToolId.ClipTooHigh
+            : ScanToolId.ClipBelowGround;
+        return Ok(id, r.Summary, r.Cloud);
     }
 }

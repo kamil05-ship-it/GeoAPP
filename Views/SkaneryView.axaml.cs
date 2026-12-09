@@ -32,17 +32,26 @@ public partial class SkaneryView : UserControl
         {
             Viewport.InteractionMode = mode;
             Viewport.FineTune = fineTune;
-            Viewport.OverlayText = mode == ViewportInteractionMode.FineTune
-                ? "Fine-tune — cyjan=ref · pomarańcz=ruchoma"
-                : "Skanery — LOD/frustum aktywne";
+            Viewport.OverlayText = mode switch
+            {
+                ViewportInteractionMode.FineTune => "Fine-tune — cyjan=ref · pomarańcz=ruchoma",
+                ViewportInteractionMode.PickHighZLine => "Pick Z max — kliknij punkt chmury",
+                ViewportInteractionMode.PickLowZLine => "Pick Z min — kliknij punkt chmury",
+                _ => "Skanery — LOD/frustum aktywne"
+            };
             Viewport.InvalidateVisual();
         };
         Viewport.FineTuneChanged -= OnFineTuneChanged;
         Viewport.FineTuneChanged += OnFineTuneChanged;
+        Viewport.HeightLinePicked -= OnHeightLinePicked;
+        Viewport.HeightLinePicked += OnHeightLinePicked;
         Viewport.OverlayText = "Skanery — LOD/frustum aktywne";
     }
 
     private void OnFineTuneChanged() => Vm?.OnFineTuneManipulated();
+
+    private void OnHeightLinePicked(ViewportInteractionMode mode, double wx, double wy, double wz) =>
+        Vm?.OnHeightLinePicked(mode, wz);
 
     private async void Import_Click(object? sender, RoutedEventArgs e)
     {

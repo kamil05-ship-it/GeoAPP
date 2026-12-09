@@ -46,6 +46,8 @@ public sealed class PointCloudViewportControl : Control
     public PointCloudRenderEngine Engine => _engine;
 
     public event Action? FineTuneChanged;
+    /// <summary>Pick linii Z: (mode, worldX, worldY, worldZ).</summary>
+    public event Action<ViewportInteractionMode, double, double, double>? HeightLinePicked;
 
     public string OverlayText
     {
@@ -132,9 +134,16 @@ public sealed class PointCloudViewportControl : Control
         if (bmp is not null)
             context.DrawImage(bmp, new Rect(0, 0, bmp.PixelSize.Width, bmp.PixelSize.Height));
 
-        string modeHint = _interactionMode == ViewportInteractionMode.FineTune
-            ? "\nFINE-TUNE: LMB obrót ruchomej · Shift/MMB przesuw · Alt+LMB kamera · scroll zoom"
-            : "\nLPM orbit · Shift/PPM pan · scroll zoom";
+        string modeHint = _interactionMode switch
+        {
+            ViewportInteractionMode.FineTune =>
+                "\nFINE-TUNE: LMB obrót ruchomej · Shift/MMB przesuw · Alt+LMB kamera · scroll zoom",
+            ViewportInteractionMode.PickHighZLine =>
+                "\nPICK Z max: LPM = linia wysokości (clip za wysoko) · PPM anuluj",
+            ViewportInteractionMode.PickLowZLine =>
+                "\nPICK Z min: LPM = linia wysokości (clip poniżej gruntu) · PPM anuluj",
+            _ => "\nLPM orbit · Shift/PPM pan · scroll zoom"
+        };
 
         var overlay = new FormattedText(
             $"{_overlay}\n≈{_hudFps:0} FPS · pts/frame={_engine.LastFramePoints} · progressive={_engine.ProgressiveDrawn}" +
@@ -144,7 +153,10 @@ public sealed class PointCloudViewportControl : Control
             FlowDirection.LeftToRight,
             new Typeface("Inter", FontStyle.Normal, FontWeight.Normal),
             12,
-            _interactionMode == ViewportInteractionMode.FineTune ? Brushes.Orange : Brushes.LightGray);
+            _interactionMode is ViewportInteractionMode.FineTune
+                or ViewportInteractionMode.PickHighZLine
+                or ViewportInteractionMode.PickLowZLine
+                ? Brushes.Orange : Brushes.LightGray);
         context.DrawText(overlay, new Point(10, 10));
     }
 
@@ -168,6 +180,23 @@ public sealed class PointCloudViewportControl : Control
         var p = e.GetPosition(this);
         var props = e.GetCurrentPoint(this).Properties;
         _lastPointer = p;
+
+        if (_interactionMode is ViewportInteractionMode.PickHighZLine or ViewportInteractionMode.PickLowZLine)
+        {
+            if (props.IsRightButtonPressed)
+            {
+                InteractionMode = ViewportInteractionMode.Navigate;
+                e.Handled = true;
+                return;
+            }
+            if (props.IsLeftButtonPressed
+                && _engine.TryPickNearestWorld((float)p.X, (float)p.Y, out double wx, out double wy, out double wz))
+            {
+                HeightLinePicked?.Invoke(_interactionMode, wx, wy, wz);
+                e.Handled = true;
+                return;
+            }
+        }
 
         bool fine = _interactionMode == ViewportInteractionMode.FineTune && _fineTune is not null;
         bool altNav = e.KeyModifiers.HasFlag(KeyModifiers.Alt);

@@ -45,6 +45,8 @@ public partial class SkaneryViewModel : ViewModelBase
     public Array TlsRegistrationModes { get; } = Enum.GetValues(typeof(TlsRegistrationMode));
     public IReadOnlyList<ClassificationMethodOption> ClassificationMethodOptions { get; } = ClassificationMethodCatalog.Methods;
     public IReadOnlyList<ClassificationPaletteItem> ClassPalette { get; } = AsprsClassification.Palette;
+    public ObservableCollection<ClassVisibilityItem> ClassVisibilityItems { get; } = new(
+        AsprsClassification.Palette.Select(p => new ClassVisibilityItem(p)));
     public IReadOnlyList<PipelineMethodOption> LioMethodOptions { get; } = PipelineMethodCatalog.LioMethods;
     public IReadOnlyList<PipelineMethodOption> SlamMethodOptions { get; } = PipelineMethodCatalog.SlamMethods;
 
@@ -63,6 +65,8 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private TlsRegistrationMode _selectedTlsMode = TlsRegistrationMode.IcpMultiView;
     [ObservableProperty] private PointCloudColorMode _colorMode = PointCloudColorMode.Height;
     [ObservableProperty] private PointCloudColorModeOption _selectedColorMode = PointCloudColorModeCatalog.Default;
+    [ObservableProperty] private bool _showClassVisibilityPanel;
+    [ObservableProperty] private bool _trainTreesOnly;
     [ObservableProperty] private string _rgbColorizeSummary = "";
     [ObservableProperty] private int _manualStationId;
     [ObservableProperty] private double _manualYawDeg;
@@ -131,6 +135,12 @@ public partial class SkaneryViewModel : ViewModelBase
     public SkaneryViewModel(string projectPath = "")
     {
         _projectPath = projectPath ?? "";
+        foreach (var item in ClassVisibilityItems)
+            item.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(ClassVisibilityItem.IsVisible))
+                    OnClassVisibilityToggled();
+            };
         _ = LoadRemoteModelCatalogCoreAsync(preferRemote: false);
         _ = RefreshUserModelLibraryAsync();
         _ = LoadSceneAiCatalogAsync(preferRemote: false);
@@ -149,6 +159,7 @@ public partial class SkaneryViewModel : ViewModelBase
         var opt = PointCloudColorModeCatalog.Find(value);
         if (!ReferenceEquals(SelectedColorMode, opt) && SelectedColorMode.Mode != value)
             SelectedColorMode = opt;
+        ShowClassVisibilityPanel = value == PointCloudColorMode.Classification;
         ApplyRenderSettings();
     }
 
@@ -211,9 +222,37 @@ public partial class SkaneryViewModel : ViewModelBase
         engine.DisplayThinningN = Math.Max(1, DisplayThinningN);
         engine.MaxPointsPerFrame = Math.Clamp(MaxPointsPerFrame, 50_000, 2_000_000);
         engine.ShowTrajectory = ShowTrajectoryPath;
+        if (ColorMode == PointCloudColorMode.Classification)
+        {
+            var hidden = new HashSet<byte>();
+            foreach (var item in ClassVisibilityItems)
+            {
+                if (!item.IsVisible) hidden.Add(item.Code);
+            }
+            engine.HiddenClassificationCodes = hidden.Count == 0 ? null : hidden;
+        }
+        else
+            engine.HiddenClassificationCodes = null;
         engine.MarkCameraDirty();
         RequestViewportRefresh?.Invoke();
     }
+
+    [RelayCommand]
+    private void ShowAllClassificationClasses()
+    {
+        foreach (var item in ClassVisibilityItems) item.IsVisible = true;
+        ApplyRenderSettings();
+    }
+
+    [RelayCommand]
+    private void HideAllClassificationClasses()
+    {
+        foreach (var item in ClassVisibilityItems) item.IsVisible = false;
+        ApplyRenderSettings();
+    }
+
+    /// <summary>Wywołanie z checkboxów widoczności klas.</summary>
+    public void OnClassVisibilityToggled() => ApplyRenderSettings();
 
     private void SetTrajectory(IReadOnlyList<TrajectoryPose>? poses)
     {
@@ -245,6 +284,8 @@ public partial class SkaneryViewModel : ViewModelBase
         }
     }
 
+    private DateTime _jobStartedUtc = DateTime.UtcNow;
+
     private void BeginJob(CancellationTokenSource ctsSlotOwner, out CancellationToken ct)
     {
         ct = ctsSlotOwner.Token;
@@ -252,6 +293,7 @@ public partial class SkaneryViewModel : ViewModelBase
         CanCancelWork = true;
         JobProgress = 0;
         JobProgressText = "0%";
+        _jobStartedUtc = DateTime.UtcNow;
     }
 
     private void EndJob()
@@ -265,13 +307,21 @@ public partial class SkaneryViewModel : ViewModelBase
     private Progress<PointCloudJobProgress> CreateJobProgress(bool logMessages = true) =>
         new(p =>
         {
-            JobProgress = p.ClampedFraction;
-            JobProgressText = p.PercentLabel;
+            double frac = p.ClampedFraction;
+            JobProgress = frac;
+            double? eta = p.EtaSeconds;
+            if (eta is null && frac is > 0.02 and < 0.999)
+            {
+                double elapsed = (DateTime.UtcNow - _jobStartedUtc).TotalSeconds;
+                eta = elapsed * (1.0 - frac) / frac;
+            }
+            var labeled = PointCloudJobProgress.Of(p.Message, frac, p.Stage, eta);
+            JobProgressText = labeled.ProgressWithEtaLabel;
             StatusText = string.IsNullOrWhiteSpace(p.Stage)
-                ? $"{p.Message} ({p.PercentLabel})"
-                : $"[{p.Stage}] {p.Message} ({p.PercentLabel})";
+                ? $"{p.Message} ({labeled.ProgressWithEtaLabel})"
+                : $"[{p.Stage}] {p.Message} ({labeled.ProgressWithEtaLabel})";
             if (logMessages && !string.IsNullOrWhiteSpace(p.Message))
-                AppendLog($"{p.PercentLabel} · {p.Message}");
+                AppendLog($"{labeled.ProgressWithEtaLabel} · {p.Message}");
         });
 
     [RelayCommand]
@@ -989,35 +1039,43 @@ public partial class SkaneryViewModel : ViewModelBase
             return;
         }
         if (IsBusy) return;
-        IsBusy = true;
+        var methodId = SelectedClassificationMethod?.Id ?? ClassificationMethodId.GeoAppHybrid;
+        if (methodId == ClassificationMethodId.TrainedModel && _userModel is null)
+        {
+            StatusText = "Brak modelu — wczytaj lub wytrenuj.";
+            return;
+        }
+        if (methodId == ClassificationMethodId.SpecialistEnsemble
+            && (_specialistPack is null || _specialistPack.Count == 0))
+        {
+            StatusText = "Brak pakietu specjalistów — wczytaj Specjaliści (urban F1≥90%).";
+            return;
+        }
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
         try
         {
-            var methodId = SelectedClassificationMethod?.Id ?? ClassificationMethodId.GeoAppHybrid;
-            if (methodId == ClassificationMethodId.TrainedModel && _userModel is null)
-            {
-                StatusText = "Brak modelu — wczytaj lub wytrenuj.";
-                return;
-            }
-            if (methodId == ClassificationMethodId.SpecialistEnsemble
-                && (_specialistPack is null || _specialistPack.Count == 0))
-            {
-                StatusText = "Brak pakietu specjalistów — wczytaj Specjaliści (urban F1≥90%).";
-                return;
-            }
-            var progress = new Progress<string>(msg => { StatusText = msg; AppendLog(msg); });
+            var jobProgress = CreateJobProgress();
+            var textProgress = new Progress<string>(msg => { StatusText = msg; AppendLog(msg); });
             var model = _userModel;
             var specialists = _specialistPack;
             var result = await Task.Run(() =>
                 PointCloudClassifier.Classify(
-                    cloud, methodId, model, progress: progress, specialists: specialists),
-                _processCts?.Token ?? default)
-                .ConfigureAwait(true);
+                    cloud, methodId, model,
+                    progress: textProgress,
+                    ct: ct,
+                    specialists: specialists,
+                    jobProgress: jobProgress),
+                ct).ConfigureAwait(true);
             string urbanHint = methodId switch
             {
                 ClassificationMethodId.GeoAppHybrid or ClassificationMethodId.EigenGeometric
                     => " · urban: grunt/chodnik/pojazd/płot/roślinność/drzewa/budynek",
                 ClassificationMethodId.SpecialistEnsemble
                     => " · one-class F1≥90%: grunt/pojazd/niska roślinność/drzewa/budynek/chodnik/płot",
+                ClassificationMethodId.TreesOnly
+                    => " · tylko ASPRS 5 (Tree); reszta Unclassified",
                 _ => ""
             };
             ClassificationSummary = result.Summary + urbanHint;
@@ -1025,7 +1083,10 @@ public partial class SkaneryViewModel : ViewModelBase
             ApplyRenderSettings();
             RequestViewportRefresh?.Invoke();
             StatusText = ClassificationSummary;
+            JobProgress = 1;
+            JobProgressText = "100%";
         }
+        catch (OperationCanceledException) { StatusText = "Klasyfikacja anulowana."; }
         catch (Exception ex)
         {
             StatusText = "Błąd klasyfikacji: " + ex.Message;
@@ -1033,7 +1094,7 @@ public partial class SkaneryViewModel : ViewModelBase
         }
         finally
         {
-            IsBusy = false;
+            EndJob();
         }
     }
 
@@ -1080,7 +1141,10 @@ public partial class SkaneryViewModel : ViewModelBase
         StratifyByClass = TrainStratifyByClass,
         SkipUnlabeled = TrainSkipUnlabeled,
         MaxDepth = Math.Clamp(TrainMaxDepth, 1, 16),
-        KeepCreatedAsBackground = null // auto: CAR 0 vs 19
+        KeepCreatedAsBackground = null, // auto: CAR 0 vs 19
+        // Trees-only: binary Tree vs rest → Unclassified (do treningu na ręcznym GT lokalnym / self-hosted)
+        BinaryPositiveClass = TrainTreesOnly ? AsprsClassification.HighVegetation : null,
+        BinaryRestClass = AsprsClassification.Unclassified
     };
 
     [RelayCommand]
