@@ -189,25 +189,28 @@ if (!rMep.Success)
     throw new Exception(rMep.Summary);
 Log(rMep.Summary);
 
-foreach (var name in new[]
-         {
-             "Modelowanie: Podłogi + sufity",
-             "Modelowanie: Pojazdy + roślinność",
-             "Modelowanie: Dach + sufit + przestrzenie",
-             "Modelowanie: Teren + rampy + krawężniki",
-             "Modelowanie: Bryły budynków (Mass)",
-             "Modelowanie: Szyny + tory (gauge)"
-         })
+// Run every Modelowanie-module macro (idempotent coverage; Shared skipped here).
+var already = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 {
-    var m = MacroCatalog.FindByName(name) ?? throw new Exception($"Macro missing: {name}");
+    wallsMacro.Name, mepMacro.Name
+};
+int modelMacros = 0;
+foreach (var m in MacroCatalog.ForModule(MacroModule.Modelowanie)
+             .Where(x => x.Module == MacroModule.Modelowanie))
+{
+    if (!already.Add(m.Name)) continue;
     var rr = await new MacroRunner(new MacroRunner.Context
     {
         Cloud = synth, ObjectLib = new ObjectLibModel { Name = "macro-" + m.Id[..8] }, WorkDir = dir
     }).RunAsync(m);
     if (!rr.Success)
-        throw new Exception($"{name}: {rr.Summary}");
+        throw new Exception($"{m.Name}: {rr.Summary}");
     Log(rr.Summary);
+    modelMacros++;
 }
+if (modelMacros < 8)
+    throw new Exception($"Expected ≥8 remaining Modelowanie macros, got {modelMacros}");
+Log($"Modelowanie macros exercised (extra): {modelMacros}");
 
 // Classify macro
 var cls = MacroCatalog.FindByName("Skanery: Klasyfikacja Hybrid")
