@@ -371,7 +371,7 @@ public static class LioSlamPipeline
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
                 BatchSmooth(poses, log);
-                TryReturnPin(poses, trajectory, log, "PoseGraph", maxPasses: 4);
+                TryReturnPin(poses, trajectory, log, "PoseGraph", maxPasses: 6);
                 break;
         }
     }
@@ -673,7 +673,7 @@ public static class LioSlamPipeline
             var end = poses[last];
             double edx = end.Tx - start.Tx, edy = end.Ty - start.Ty, edz = end.Tz - start.Tz;
             double er = Math.Sqrt(edx * edx + edy * edy + edz * edz);
-            if (er <= 0.02 || er >= 8.0) return;
+            if (er <= 0.01 || er >= 8.0) return;
             double pin = Math.Clamp(0.99 - 0.014 * er, 0.40, 0.99);
             if (er < 0.80) pin = Math.Min(1.0, pin + 0.02); // near-return: snap harder
             double yawPin = pin * 0.65;
