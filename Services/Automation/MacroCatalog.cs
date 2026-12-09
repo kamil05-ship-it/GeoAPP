@@ -158,7 +158,7 @@ public static class MacroCatalog
             MacroDefinition.From(
                 "Shared: Smoke detekcji (tory/otwory/szachownica)",
                 MacroModule.Shared,
-                "Regresja detect v3: track/wall/opening/roof/ramp/space/rail/terrain/mass/pipe/veh/veg + chessboard v3.1.",
+                "Regresja detect v3.2: track gauge, wall strip, door/window size, roof pitch, ramp access, space clearH, rail span, terrain flatness, mass storeys, pipe size, steel/platform, veh/veg kind + chessboard/Zhang.",
                 (MacroActionIds.DetectImproveSmoke, null))
         };
 

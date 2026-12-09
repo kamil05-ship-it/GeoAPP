@@ -21,6 +21,7 @@ Nowości w wersji 0.8.5:
 • Wall-v3.2 kind strip/plane + length; MacroSmoke Szyny+tory
 • Opening wall-gap-v3.2 heightM + door width/height smoke assert
 • Cylinder-v3.2: elevated strip seed + r≤0.45 + size/diameter attrs
+• Shared DetectImproveSmoke opis v3.2 (bogatsze atrybuty)
 • Wersja 0.8.5 (serial: 0.8.3=scan #163, 0.8.4=drone photo)
 
 Nowości w wersji 0.8.4:
