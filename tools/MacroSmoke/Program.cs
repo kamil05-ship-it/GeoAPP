@@ -217,7 +217,7 @@ if (modelMacros < 8)
     throw new Exception($"Expected ≥8 remaining Modelowanie macros, got {modelMacros}");
 Log($"Modelowanie macros exercised (extra): {modelMacros}");
 
-// Drony + Skanery + Shared (non-Modelowanie) catalog wiring
+// Drony + Skanery + Shared catalog wiring (Operaty/Analizy need .prj — skipped in MacroSmoke)
 foreach (var mod in new[] { MacroModule.Drony, MacroModule.Skanery, MacroModule.Shared })
 {
     int n = 0;
@@ -250,5 +250,18 @@ if (!File.Exists(catalogPath))
                   ?? throw new Exception("macros-catalog.json missing");
 }
 Log($"Catalog JSON: {catalogPath} ({new FileInfo(catalogPath).Length} B)");
+using (var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(catalogPath)))
+{
+    var exported = doc.RootElement.EnumerateArray()
+        .Select(e => e.GetProperty("Name").GetString() ?? "")
+        .Where(n => n.Length > 0)
+        .ToHashSet(StringComparer.Ordinal);
+    if (exported.Count != MacroCatalog.BuiltIn.Count)
+        throw new Exception($"Catalog JSON count {exported.Count} ≠ BuiltIn {MacroCatalog.BuiltIn.Count}");
+    var missing = MacroCatalog.BuiltIn.Select(m => m.Name).Where(n => !exported.Contains(n)).ToList();
+    if (missing.Count > 0)
+        throw new Exception("Catalog JSON missing: " + string.Join(", ", missing.Take(5)));
+    Log($"Catalog JSON names: {exported.Count}/{MacroCatalog.BuiltIn.Count}");
+}
 
 Log("Macro smoke PASSED");
