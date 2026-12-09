@@ -1,3 +1,8 @@
+using ACadSharp;
+using ACadSharp.Entities;
+using ACadSharp.IO;
+using ACadSharp.Tables;
+using CSMath;
 using GeoAPP.Models.Drawing;
 using GeoAPP.Models.Operaty;
 using GeoAPP.Services.Drawing;
@@ -270,5 +275,93 @@ if (auto.SzafurCount < 1) Fail("auto mapa bez szafur");
 string gj = File.ReadAllText(Path.Combine(autoDir, "SmokeMapa_mapa.geojson"));
 if (!gj.Contains("szafur", StringComparison.OrdinalIgnoreCase)) Fail("GeoJSON bez atrybutu szafur");
 Log($"OK auto mapa z projektu: {auto.Summary}");
+
+// —— CAD → GML (heurystyki + review mapping + ośrodek) + HATCH→szafur ——
+string cadPath = Path.Combine(dir, "cad_osrodek.dxf");
+{
+    var cad = new CadDocument();
+    cad.Layers.Add(new Layer("Jezdnia"));
+    cad.Layers.Add(new Layer("Chodnik"));
+    cad.Layers.Add(new Layer("SZAFURY"));
+    cad.Layers.Add(new Layer("DEFPOINTS"));
+    cad.Entities.Add(new LwPolyline
+    {
+        IsClosed = true,
+        Layer = cad.Layers["Jezdnia"],
+        Vertices =
+        {
+            new LwPolyline.Vertex(new XY(100, 200)),
+            new LwPolyline.Vertex(new XY(140, 200)),
+            new LwPolyline.Vertex(new XY(140, 212)),
+            new LwPolyline.Vertex(new XY(100, 212))
+        }
+    });
+    cad.Entities.Add(new LwPolyline
+    {
+        IsClosed = true,
+        Layer = cad.Layers["Chodnik"],
+        Vertices =
+        {
+            new LwPolyline.Vertex(new XY(100, 212)),
+            new LwPolyline.Vertex(new XY(140, 212)),
+            new LwPolyline.Vertex(new XY(140, 216)),
+            new LwPolyline.Vertex(new XY(100, 216))
+        }
+    });
+    var hatch = new Hatch { Layer = cad.Layers["SZAFURY"], IsSolid = false };
+    hatch.Pattern = new HatchPattern("ANSI31");
+    var bpath = new Hatch.BoundaryPath();
+    bpath.Edges.Add(new Hatch.BoundaryPath.Polyline
+    {
+        IsClosed = true,
+        Vertices = { new XYZ(110, 202, 0), new XYZ(130, 202, 0), new XYZ(130, 210, 0), new XYZ(110, 210, 0) }
+    });
+    hatch.Paths.Add(bpath);
+    cad.Entities.Add(hatch);
+    DxfWriter.Write(cadPath, cad, binary: false);
+}
+
+var heur = CadGmlLayerHeuristics.ProposeAll(["Jezdnia", "Chodnik", "SZAFURY", "DEFPOINTS"]);
+if (heur.First(h => h.SourceLayer == "Jezdnia").GmlObjectCode != "OT_Jezdnia")
+    Fail("heurystyka Jezdnia");
+if (heur.First(h => h.SourceLayer == "Chodnik").GmlObjectCode != "OT_Chodnik")
+    Fail("heurystyka Chodnik");
+if (heur.First(h => h.SourceLayer == "DEFPOINTS").Import)
+    Fail("DEFPOINTS powinno być wyłączone");
+Log("OK heurystyki CAD→GML");
+
+var preset = CadGmlMappingPresetStore.FromRows("smoke-preset", heur);
+CadGmlMappingPresetStore.Save(preset);
+if (CadGmlMappingPresetStore.Find("smoke-preset") is null)
+    Fail("preset store");
+Log("OK preset CAD→GML");
+
+var cadDoc = DrawingDocument.CreateDefault();
+string osrodekCad = Path.Combine(dir, "cad_gml_pack");
+var cadResult = CadToGmlOsrodekService.ImportAndBuild(
+    cadPath, cadDoc, heur, points, outputDirectory: osrodekCad,
+    projectTitle: "CadGmlSmoke", officeId: "podgik-warszawa");
+if (!cadResult.Success) Fail(cadResult.Summary);
+if (cadResult.GmlTagged < 2) Fail($"oczekiwano ≥2 GML, jest {cadResult.GmlTagged}");
+if (cadResult.SzafurCount < 1) Fail("brak szafur z HATCH");
+if (!File.Exists(Path.Combine(osrodekCad, "osrodek", "mapa_zasadnicza.gml")) &&
+    !File.Exists(Path.Combine(osrodekCad, "osrodek", "mapa_zasadnicza_gml.txt")))
+    Fail("brak GML/note w paczce ośrodka");
+if (!File.Exists(Path.Combine(osrodekCad, "cad_gml_mapping.txt")))
+    Fail("brak raportu mapowania");
+if (!cadDoc.Entities.Any(e => e.ObjectCode == "OT_Jezdnia"))
+    Fail("brak OT_Jezdnia po imporcie");
+if (!cadDoc.Entities.Any(DrawingSzafurService.IsSzafur))
+    Fail("brak szafury po imporcie HATCH");
+Log($"OK CAD→GML ośrodek: {cadResult.Summary}");
+
+// Sam import HATCH
+using (var fs = File.OpenRead(cadPath))
+{
+    var (ents, _) = DrawingDxfExchange.Import(fs, isDwg: false, mappings: null, importHatches: true);
+    int h = ents.Count(e => e.Attributes.GetValueOrDefault("fromCadHatch") == "1");
+    if (h < 1) Fail("DrawingDxfExchange bez HATCH");
+    Log($"OK DXF HATCH import: {h}");
+}
 
 Log("DrawingSmoke: ALL OK");

@@ -76,6 +76,51 @@ public partial class RysowanieView : UserControl
         }
     }
 
+    private async void CadGmlLoad_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickOpenAsync(["dxf", "dwg"], "CAD → GML (przegląd mapowania)");
+        if (path is null) return;
+        try { Vm.LoadCadForGmlReview(path); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private void CadGmlSavePreset_Click(object? sender, RoutedEventArgs e)
+    {
+        try { Vm?.SaveCadGmlPreset(); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private void CadGmlLoadPreset_Click(object? sender, RoutedEventArgs e)
+    {
+        try { Vm?.LoadCadGmlPreset(); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private void CadGmlHeuristics_Click(object? sender, RoutedEventArgs e) =>
+        Vm?.ApplyHeuristicsAgain();
+
+    private async void CadGmlApply_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        try
+        {
+            string? dir = await PickFolderAsync("Katalog paczki ośrodka (CAD→GML)");
+            if (string.IsNullOrWhiteSpace(dir)) return;
+            Vm.ApplyCadGmlToOsrodek(dir);
+        }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
+    private async void ImportHatchesCad_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        string? path = await PickOpenAsync(["dxf", "dwg"], "Import szafur (HATCH) z CAD");
+        if (path is null) return;
+        try { Vm.ImportHatchesFromCad(path); }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
     private void Fit_Click(object? sender, RoutedEventArgs e) => Vm?.FitToContent();
     private void Undo_Click(object? sender, RoutedEventArgs e) => Vm?.Undo();
     private void Redo_Click(object? sender, RoutedEventArgs e) => Vm?.Redo();
