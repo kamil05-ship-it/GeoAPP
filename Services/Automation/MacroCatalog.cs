@@ -50,7 +50,7 @@ public static class MacroCatalog
             MacroDefinition.From(
                 "Modelowanie: MEP lite (rury+stal+słupy)",
                 MacroModule.Modelowanie,
-                "Pipe cylinder-v3 + Steel-v3 + Column-v3.",
+                "Pipe cylinder-v3.2 (size/h-v) + Steel-v3.1 (bright) + Column-v3.1.",
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Pipe))),
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Steel))),
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Column)))),
@@ -89,7 +89,7 @@ public static class MacroCatalog
             MacroDefinition.From(
                 "Modelowanie: Dach + sufit + przestrzenie",
                 MacroModule.Modelowanie,
-                "Roof-v3 + Ceiling + Space-v3 (clear height).",
+                "Roof-v3.1 pitch kind + Ceiling size + Space-v3.1 clearHeight kind.",
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Roof))),
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Ceiling))),
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Space)))),
@@ -105,7 +105,7 @@ public static class MacroCatalog
             MacroDefinition.From(
                 "Modelowanie: Teren + rampy + krawężniki",
                 MacroModule.Modelowanie,
-                "Terrain + Ramp-v3 + Curb linear-v3.",
+                "Terrain-v3.1 flatness + Ramp-v3.1 access + Curb-v3.2 Road↔Sidewalk.",
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Terrain))),
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Ramp))),
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Curb)))),
@@ -113,7 +113,7 @@ public static class MacroCatalog
             MacroDefinition.From(
                 "Modelowanie: Szyny + tory (gauge)",
                 MacroModule.Modelowanie,
-                "Rail-v3 + Track (rozstaw) + merge.",
+                "Rail-v3.1 span + Track gauge (~1435 mm) + merge.",
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Rail))),
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Track))),
                 (MacroActionIds.ObjectLibMergeClose, Dict("meters", "1.0"))),
@@ -121,7 +121,7 @@ public static class MacroCatalog
             MacroDefinition.From(
                 "Modelowanie: Bryły budynków (Mass)",
                 MacroModule.Modelowanie,
-                "Mass-v3 footprint (ASPRS Building / height) + merge.",
+                "Mass-v3.1 footprint + storeys/size (ASPRS Building / height) + merge.",
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Mass))),
                 (MacroActionIds.ObjectLibMergeClose, Dict("meters", "3.0"))),
 
