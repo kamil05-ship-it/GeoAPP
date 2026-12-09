@@ -85,7 +85,22 @@ public static class DroneQaService
         report.AppendLine($"Data: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}");
         report.AppendLine($"Kamery: {aligned.Count} · footprinty: {footprints.Count}");
         report.AppendLine($"Pokrycie (komórki ≥1): {covRatio:P1}");
-        report.AppendLine($"GSD średni: {meanGsd:F2} cm · overlap median: {medOverlap:F1} %");
+        report.AppendLine($"GSD średni: {meanGsd:F2} cm · overlap median (views): {medOverlap:F1} %");
+        var gsdStats = ComputeGsdRobustStats(footprints);
+        report.AppendLine(
+            $"GSD robust: median={gsdStats.Median:F2} cm · MAD={gsdStats.Mad:F2} cm · " +
+            $"P90={gsdStats.P90:F2} cm · spread={gsdStats.SpreadRatio:P0}");
+        if (gsdStats.SpreadRatio > 0.35)
+            report.AppendLine("⚠ GSD silnie zmienny (MAD/median > 35%) — sprawdź wysokości / pitch.");
+        var (frontOv, sideOv) = EstimateSequentialOverlapPct(aligned, footprints);
+        report.AppendLine($"Overlap trajektorii (kolejne kamery): front≈{frontOv:F0}% · side≈{sideOv:F0}%");
+        // Typical planned survey: ~80% front / ~70% side — flag large shortfalls
+        const double planFront = 80, planSide = 70;
+        double dFront = frontOv - planFront, dSide = sideOv - planSide;
+        report.AppendLine(
+            $"Overlap Δ vs plan (80/70): front {dFront:+0;-0;0} pp · side {dSide:+0;-0;0} pp");
+        if (dFront < -15 || dSide < -15)
+            report.AppendLine("⚠ Overlap poniżej planu o >15 pp — ryzyko dziur w pokryciu.");
         report.AppendLine($"GCP CTRL RMSE: {ctrlRmse:F4} m · CHECK RMSE: {checkRmse:F4} m");
         report.AppendLine($"DSM↔osnowa RMSE ΔH: {dsmRmse:F4} m (n={dsmDeltas.Count})");
         if (residuals.Count > 0)
@@ -334,6 +349,89 @@ public static class DroneQaService
         var gsd = ToGrid(minX, minY, cellSize, cols, rows, gsdSum, has, "gsd-cm");
         var overlap = ToGrid(minX, minY, cellSize, cols, rows, cov, has, "overlap-views");
         return (coverage, gsd, overlap, meanGsd, medOverlap, covRatio);
+    }
+
+    private static (double Median, double Mad, double P90, double SpreadRatio) ComputeGsdRobustStats(
+        IReadOnlyList<DronePhotoFootprint> footprints)
+    {
+        var vals = footprints.Where(f => f.GsdCm > 0 && double.IsFinite(f.GsdCm))
+            .Select(f => f.GsdCm).OrderBy(v => v).ToList();
+        if (vals.Count == 0) return (0, 0, 0, 0);
+        double median = vals[vals.Count / 2];
+        var absDev = vals.Select(v => Math.Abs(v - median)).OrderBy(v => v).ToList();
+        double mad = absDev[absDev.Count / 2];
+        double p90 = vals[(int)Math.Clamp(Math.Ceiling(0.9 * (vals.Count - 1)), 0, vals.Count - 1)];
+        double spread = median > 1e-9 ? mad / median : 0;
+        return (median, mad, p90, spread);
+    }
+
+    /// <summary>
+    /// Front/side overlap z kolejnych kamer: dystans / średni rozmiar footprintu.
+    /// Front = wzdłuż yaw; side = poprzecznie (sąsiad najbliższy nie-sekwencyjny).
+    /// </summary>
+    private static (double FrontPct, double SidePct) EstimateSequentialOverlapPct(
+        IReadOnlyList<DroneCameraPose> aligned,
+        IReadOnlyList<DronePhotoFootprint> footprints)
+    {
+        if (aligned.Count < 2 || footprints.Count == 0)
+            return (0, 0);
+
+        var fpByCam = footprints
+            .GroupBy(f => f.PhotoId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        double FootprintSize(DronePhotoFootprint fp)
+        {
+            if (fp.Corners is null || fp.Corners.Count < 2) return 20;
+            double minX = fp.Corners.Min(c => c.X), maxX = fp.Corners.Max(c => c.X);
+            double minY = fp.Corners.Min(c => c.Y), maxY = fp.Corners.Max(c => c.Y);
+            return Math.Max(maxX - minX, maxY - minY);
+        }
+
+        var frontOverlaps = new List<double>();
+        for (int i = 0; i < aligned.Count - 1; i++)
+        {
+            var a = aligned[i];
+            var b = aligned[i + 1];
+            double dist = Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+            double size = 20;
+            if (fpByCam.TryGetValue(a.PhotoId, out var fa)) size = FootprintSize(fa);
+            if (fpByCam.TryGetValue(b.PhotoId, out var fb))
+                size = 0.5 * (size + FootprintSize(fb));
+            if (size < 1e-3) continue;
+            frontOverlaps.Add(Math.Clamp((1.0 - dist / size) * 100.0, 0, 95));
+        }
+
+        // Side: for each cam, nearest neighbor roughly perpendicular to yaw
+        var sideOverlaps = new List<double>();
+        for (int i = 0; i < aligned.Count; i++)
+        {
+            var a = aligned[i];
+            double cos = Math.Cos(a.YawRad), sin = Math.Sin(a.YawRad);
+            double best = double.PositiveInfinity;
+            int bestJ = -1;
+            for (int j = 0; j < aligned.Count; j++)
+            {
+                if (j == i) continue;
+                double dx = aligned[j].X - a.X, dy = aligned[j].Y - a.Y;
+                double along = dx * cos + dy * sin;
+                double across = -dx * sin + dy * cos;
+                // Prefer cross-track neighbors (small along, larger across)
+                if (Math.Abs(along) > Math.Abs(across) * 0.75) continue;
+                double d2 = across * across;
+                if (d2 < best) { best = d2; bestJ = j; }
+            }
+            if (bestJ < 0) continue;
+            double dist = Math.Sqrt(best);
+            double size = 20;
+            if (fpByCam.TryGetValue(a.PhotoId, out var fa)) size = FootprintSize(fa);
+            if (size < 1e-3) continue;
+            sideOverlaps.Add(Math.Clamp((1.0 - dist / size) * 100.0, 0, 95));
+        }
+
+        double front = frontOverlaps.Count > 0 ? frontOverlaps.Average() : 0;
+        double side = sideOverlaps.Count > 0 ? sideOverlaps.Average() : 0;
+        return (front, side);
     }
 
     private static HeightGrid ToGrid(

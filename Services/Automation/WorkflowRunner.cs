@@ -19,6 +19,8 @@ using GeoAPP.Services.Modeling;
 using GeoAPP.Services.Monitoring;
 using GeoAPP.Services.Operaty;
 using GeoAPP.Services.PointCloud;
+using GeoAPP.Models.Drone;
+using GeoAPP.Services.Drone;
 
 namespace GeoAPP.Services.Automation;
 
@@ -61,12 +63,35 @@ public sealed class WorkflowRunner
         var logs = new List<StepLog>();
         int total = template.Steps.Count;
 
+        int skipped = 0;
         for (int i = 0; i < total; i++)
         {
             ct.ThrowIfCancellationRequested();
             WorkflowStep step = template.Steps[i];
-            progress?.Report(i / (double)total);
-            StepLog log = await ExecuteStepAsync(step).ConfigureAwait(false);
+            progress?.Report(i / (double)Math.Max(1, total));
+            bool optional = step.Optional ?? WorkflowStepIds.IsDefaultOptional(step.StepId);
+            StepLog log;
+            try
+            {
+                log = await ExecuteStepAsync(step).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (optional)
+            {
+                log = Ok(step.StepId, "SKIP (optional): " + SoftMessage(ex.Message));
+            }
+
+            if (!log.Success && optional)
+            {
+                log = Ok(step.StepId, "SKIP (optional): " + SoftMessage(log.Message));
+            }
+
+            if (log.Message.StartsWith("SKIP", StringComparison.OrdinalIgnoreCase))
+                skipped++;
+
             logs.Add(log);
             if (!log.Success)
             {
@@ -79,12 +104,17 @@ public sealed class WorkflowRunner
         }
 
         progress?.Report(1);
+        string skipNote = skipped > 0 ? $" · opcjonalne SKIP={skipped}" : "";
         return new RunResult
         {
             Logs = logs,
-            Summary = $"Workflow «{template.Name}»: {logs.Count} kroków OK"
+            Summary = $"Workflow «{template.Name}»: {logs.Count} kroków OK{skipNote}"
         };
     }
+
+    private static string SoftMessage(string msg) =>
+        string.IsNullOrWhiteSpace(msg) ? "brak danych" :
+        msg.Length > 180 ? msg[..180] + "…" : msg;
 
     private async Task<StepLog> ExecuteStepAsync(WorkflowStep step)
     {
@@ -104,6 +134,12 @@ public sealed class WorkflowRunner
                 WorkflowStepIds.CountPointsInPolygon => RunCountPointsInPolygon(),
                 WorkflowStepIds.BuildAspectFromDem => RunBuildAspectFromDem(),
                 WorkflowStepIds.ExtrudeFootprintSolid => RunExtrudeFootprintSolid(step),
+                WorkflowStepIds.DroneAlignPhotos => await RunDroneAlignAsync(step).ConfigureAwait(false),
+                WorkflowStepIds.DroneApplyGcpBundle => RunDroneGcp(step),
+                WorkflowStepIds.DroneDenseProducts => await RunDroneDenseAsync(step).ConfigureAwait(false),
+                WorkflowStepIds.DroneQaProtocol => await RunDroneQaAsync(step).ConfigureAwait(false),
+                WorkflowStepIds.DronePlanFlight => RunDronePlanFlight(step),
+                WorkflowStepIds.DroneExportProducts => RunDroneExport(step),
                 _ => Fail(step.StepId, "Nieznany krok.")
             };
         }
@@ -289,6 +325,283 @@ public sealed class WorkflowRunner
         var extrude = SolidExtrudeService.ExtrudeEntity(poly, baseZ: 0, heightMeters: height);
         SurfaceModelStore.Save(_projectPath, extrude.Model);
         return Ok(WorkflowStepIds.ExtrudeFootprintSolid, extrude.Summary);
+    }
+
+    private async Task<StepLog> RunDroneAlignAsync(WorkflowStep step)
+    {
+        _ct.ThrowIfCancellationRequested();
+        DroneFlightSession? session = DroneFlightSessionStore.TryLoad(_projectPath);
+        bool useDemo = step.Parameters.TryGetValue("demo", out string? d) &&
+                       d.Equals("1", StringComparison.OrdinalIgnoreCase);
+
+        if (step.Parameters.TryGetValue("photosDir", out string? photosDir) &&
+            !string.IsNullOrWhiteSpace(photosDir))
+        {
+            if (!Directory.Exists(photosDir))
+            {
+                if (useDemo) { /* fall through to demo */ }
+                else
+                    return Fail(WorkflowStepIds.DroneAlignPhotos,
+                        $"photosDir nie istnieje: {photosDir}");
+            }
+            else
+            {
+                var paths = Directory.EnumerateFiles(photosDir)
+                    .Where(f =>
+                    {
+                        string e = Path.GetExtension(f);
+                        return e.Equals(".jpg", StringComparison.OrdinalIgnoreCase)
+                               || e.Equals(".jpeg", StringComparison.OrdinalIgnoreCase)
+                               || e.Equals(".tif", StringComparison.OrdinalIgnoreCase)
+                               || e.Equals(".tiff", StringComparison.OrdinalIgnoreCase)
+                               || e.Equals(".png", StringComparison.OrdinalIgnoreCase);
+                    })
+                    .Where(f =>
+                    {
+                        try { return new FileInfo(f).Length >= 64; }
+                        catch { return false; }
+                    })
+                    .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                    .Take(500)
+                    .ToList();
+                if (paths.Count >= 2)
+                {
+                    var imported = await DronePhotoImporter.ImportAsync(paths, ct: _ct).ConfigureAwait(false);
+                    var alignDir = await PhotogrammetryAligner.AlignAsync(imported, ct: _ct).ConfigureAwait(false);
+                    if (!alignDir.Success)
+                        return Fail(WorkflowStepIds.DroneAlignPhotos, alignDir.ReportText);
+                    session = DroneFlightSessionStore.FromAlignment(
+                        "workflow-" + Path.GetFileName(photosDir), imported, alignDir);
+                    DroneFlightSessionStore.Save(_projectPath, session);
+                    return Ok(WorkflowStepIds.DroneAlignPhotos,
+                        $"{alignDir.Method}: {alignDir.AlignedPhotoCount}/{alignDir.PhotoCount} · dir={photosDir}");
+                }
+
+                if (!useDemo && (session is null || session.Photos.Count < 2))
+                    return Fail(WorkflowStepIds.DroneAlignPhotos,
+                        $"photosDir ma <2 obrazów (≥64 B): {photosDir}");
+            }
+        }
+
+        if ((session is null || session.Photos.Count < 2) && useDemo)
+        {
+            var demo = PhotogrammetryAligner.CreateSyntheticDemo();
+            var photos = PhotogrammetryAligner.CreateSyntheticDemoPhotos();
+            session = DroneFlightSessionStore.FromAlignment("workflow-demo", photos, demo);
+            DroneFlightSessionStore.Save(_projectPath, session);
+            return Ok(WorkflowStepIds.DroneAlignPhotos,
+                $"Demo Hybrid: {demo.AlignedPhotoCount} cam · sparse={demo.SparsePointCount}");
+        }
+
+        if (session is null || session.Photos.Count < 2)
+            return Fail(WorkflowStepIds.DroneAlignPhotos,
+                "Brak sesji drone-flight.json (≥2 zdjęcia). Param demo=1 lub photosDir=…");
+
+        var active = session.Photos.Where(p => !p.Rejected).ToList();
+        var align = await PhotogrammetryAligner.AlignAsync(active, ct: _ct).ConfigureAwait(false);
+        if (!align.Success)
+            return Fail(WorkflowStepIds.DroneAlignPhotos, align.ReportText);
+
+        session.CameraPoses = new List<DroneCameraPose>(align.Cameras);
+        session.SparsePoints = new List<DroneSparsePoint>(align.SparsePoints);
+        session.LastAlignment = new DroneAlignmentSummary
+        {
+            Method = align.Method,
+            PhotoCount = align.PhotoCount,
+            AlignedPhotoCount = align.AlignedPhotoCount,
+            RejectedPairCount = align.RejectedPairCount,
+            SparsePointCount = align.SparsePointCount,
+            MeanResidualPx = align.MeanResidualPx,
+            CoverageRatio = align.CoverageRatio,
+            ReportText = align.ReportText
+        };
+        DroneFlightSessionStore.Save(_projectPath, session);
+        return Ok(WorkflowStepIds.DroneAlignPhotos,
+            $"{align.Method}: {align.AlignedPhotoCount}/{align.PhotoCount} · sparse={align.SparsePointCount}");
+    }
+
+    private StepLog RunDroneGcp(WorkflowStep step)
+    {
+        DroneFlightSession? session = DroneFlightSessionStore.TryLoad(_projectPath);
+        if (session is null)
+            return Fail(WorkflowStepIds.DroneApplyGcpBundle, "Brak sesji drone-flight.");
+        if (session.Gcps.Count < 3)
+            return Fail(WorkflowStepIds.DroneApplyGcpBundle,
+                $"Brak GCP (n={session.Gcps.Count}) — krok opcjonalny.");
+        if (session.CameraPoses.Count < 2)
+            return Fail(WorkflowStepIds.DroneApplyGcpBundle, "Brak kamer po align.");
+
+        var bundle = DroneGcpBundle.Apply(session.Gcps, session.CameraPoses, session.Photos, session.SparsePoints);
+        if (!bundle.Success)
+            return Fail(WorkflowStepIds.DroneApplyGcpBundle, bundle.Summary);
+
+        session.CameraPoses = new List<DroneCameraPose>(bundle.TransformedCameras);
+        session.SparsePoints = new List<DroneSparsePoint>(bundle.TransformedSparse);
+        session.LastGcpGeoref = new DroneGcpGeorefSummary
+        {
+            ControlCount = bundle.ControlCount,
+            CheckCount = bundle.CheckCount,
+            ControlRmseM = bundle.ControlRmseM,
+            CheckRmseM = bundle.CheckRmseM,
+            MaxCheckDeltaM = bundle.MaxCheckDeltaM,
+            ReportText = bundle.ReportText,
+            Summary = bundle.Summary
+        };
+        DroneFlightSessionStore.Save(_projectPath, session);
+        return Ok(WorkflowStepIds.DroneApplyGcpBundle, bundle.Summary);
+    }
+
+    private async Task<StepLog> RunDroneDenseAsync(WorkflowStep step)
+    {
+        _ct.ThrowIfCancellationRequested();
+        DroneFlightSession? session = DroneFlightSessionStore.TryLoad(_projectPath);
+        if (session is null)
+            return Fail(WorkflowStepIds.DroneDenseProducts,
+                "Brak sesji drone-flight — uruchom align (demo=1 lub photosDir).");
+        if (session.SparsePoints.Count < 20 || session.CameraPoses.Count(c => c.Aligned) < 2)
+            return Fail(WorkflowStepIds.DroneDenseProducts,
+                $"Za mało sparse/kamer do dense (sparse={session.SparsePoints.Count}, " +
+                $"aligned={session.CameraPoses.Count(c => c.Aligned)}).");
+
+        var quality = DenseQualityTier.Preview;
+        if (step.Parameters.TryGetValue("quality", out string? q))
+        {
+            quality = q.ToLowerInvariant() switch
+            {
+                "high" => DenseQualityTier.High,
+                "medium" => DenseQualityTier.Medium,
+                _ => DenseQualityTier.Preview
+            };
+        }
+
+        var dense = await DroneDenseReconstruction.BuildAsync(
+            session.CameraPoses, session.SparsePoints, session.Photos,
+            quality: quality, ct: _ct).ConfigureAwait(false);
+        if (!dense.Success)
+            return Fail(WorkflowStepIds.DroneDenseProducts, dense.Summary);
+
+        session.LastDense = new DroneDenseSummary
+        {
+            DensePointCount = dense.DensePointCount,
+            GroundPointCount = dense.GroundPointCount,
+            CellSizeM = dense.CellSizeM,
+            Summary = dense.Summary,
+            ReportText = dense.ReportText
+        };
+        DroneFlightSessionStore.Save(_projectPath, session);
+
+        // Cache products next to project for export step
+        string dir = Path.Combine(Path.GetDirectoryName(_projectPath)!, "workflow-drone");
+        Directory.CreateDirectory(dir);
+        await File.WriteAllTextAsync(Path.Combine(dir, "dense-report.txt"), dense.ReportText, _ct)
+            .ConfigureAwait(false);
+        if (dense.Ortho is not null)
+        {
+            string png = Path.Combine(dir, "ortho.png");
+            string tfw = Path.Combine(dir, "ortho.pgw");
+            await DroneProductExporter.WriteOrthoPngAsync(dense.Ortho, png, tfw, _ct)
+                .ConfigureAwait(false);
+        }
+
+        return Ok(WorkflowStepIds.DroneDenseProducts, dense.Summary);
+    }
+
+    private async Task<StepLog> RunDroneQaAsync(WorkflowStep step)
+    {
+        _ct.ThrowIfCancellationRequested();
+        DroneFlightSession? session = DroneFlightSessionStore.TryLoad(_projectPath);
+        if (session is null)
+            return Fail(WorkflowStepIds.DroneQaProtocol,
+                "Brak sesji drone-flight — uruchom align najpierw.");
+        if (session.CameraPoses.Count(c => c.Aligned) < 2)
+            return Fail(WorkflowStepIds.DroneQaProtocol,
+                $"Brak kamer aligned (n={session.CameraPoses.Count}).");
+
+        var qa = await DroneQaService.BuildAsync(
+            session.CameraPoses, session.Photos, session.Gcps, ct: _ct)
+            .ConfigureAwait(false);
+        if (!qa.Success)
+            return Fail(WorkflowStepIds.DroneQaProtocol, qa.Summary);
+
+        session.LastQa = new DroneQaSummary
+        {
+            MeanGsdCm = qa.MeanGsdCm,
+            MedianOverlapPct = qa.MedianOverlapPct,
+            CoverageRatio = qa.CoverageRatio,
+            GcpControlRmseM = qa.GcpControlRmseM,
+            GcpCheckRmseM = qa.GcpCheckRmseM,
+            DsmControlRmseM = qa.DsmControlRmseM,
+            FootprintCount = qa.FootprintCount,
+            Summary = qa.Summary,
+            ReportText = qa.ReportText
+        };
+        DroneFlightSessionStore.Save(_projectPath, session);
+        string dir = Path.Combine(Path.GetDirectoryName(_projectPath)!, "workflow-drone");
+        Directory.CreateDirectory(dir);
+        await DroneQaService.ExportProtocolAsync(qa, dir, _ct).ConfigureAwait(false);
+        return Ok(WorkflowStepIds.DroneQaProtocol, qa.Summary);
+    }
+
+    private StepLog RunDronePlanFlight(WorkflowStep step)
+    {
+        double w = ParseD(step, "widthM", 120);
+        double h = ParseD(step, "heightM", 90);
+        double alt = ParseD(step, "altM", 80);
+        bool corridor = step.Parameters.TryGetValue("mode", out string? mode) &&
+                        mode.Equals("corridor", StringComparison.OrdinalIgnoreCase);
+
+        DroneFlightSession? session = DroneFlightSessionStore.TryLoad(_projectPath);
+        DronePhoto? sample = session?.Photos.FirstOrDefault(p => p.WidthPx > 0);
+        DroneCameraPreset? preset = null;
+        if (!string.IsNullOrWhiteSpace(session?.CameraPresetId))
+            preset = DroneCameraPresetCatalog.All.FirstOrDefault(p =>
+                p.Id.Equals(session!.CameraPresetId, StringComparison.OrdinalIgnoreCase));
+        DroneFlightPlanner.ResolveCameraOptics(preset, sample,
+            out double sw, out double fl, out int iw, out int ih);
+
+        DroneFlightPlan plan = corridor
+            ? DroneFlightPlanner.PlanCorridor(0, 0, w, Math.Max(20, h * 0.25), alt,
+                sensorWidthMm: sw, focalMm: fl, imageWidthPx: iw, imageHeightPx: ih)
+            : DroneFlightPlanner.PlanGrid(0, 0, w, h, alt,
+                sensorWidthMm: sw, focalMm: fl, imageWidthPx: iw, imageHeightPx: ih,
+                edgePaddingM: 2);
+
+        string dir = Path.Combine(Path.GetDirectoryName(_projectPath)!, "workflow-drone");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "flight-plan.csv"), DroneFlightPlanner.ExportWaypointsCsv(plan));
+        File.WriteAllText(Path.Combine(dir, "flight-plan.txt"), plan.Summary);
+        return Ok(WorkflowStepIds.DronePlanFlight, plan.Summary);
+    }
+
+    private StepLog RunDroneExport(WorkflowStep step)
+    {
+        DroneFlightSession? session = DroneFlightSessionStore.TryLoad(_projectPath);
+        if (session is null)
+            return Fail(WorkflowStepIds.DroneExportProducts, "Brak sesji.");
+        string dir = step.Parameters.TryGetValue("dir", out string? d)
+            ? d
+            : Path.Combine(Path.GetDirectoryName(_projectPath)!, "workflow-drone");
+        Directory.CreateDirectory(dir);
+        string cams = Path.Combine(dir, "cameras.csv");
+        var sb = new StringBuilder();
+        sb.AppendLine("photo,x,y,z,yaw,pitch,aligned,matches,residual");
+        foreach (var c in session.CameraPoses)
+        {
+            sb.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                $"{c.FileName},{c.X:F4},{c.Y:F4},{c.Z:F4},{c.YawRad:F6},{c.PitchRad:F6},{c.Aligned},{c.MatchCount},{c.ResidualPx:F3}"));
+        }
+        File.WriteAllText(cams, sb.ToString());
+        File.WriteAllText(Path.Combine(dir, "session-notes.txt"),
+            session.LastAlignment?.ReportText ?? session.Notes);
+        return Ok(WorkflowStepIds.DroneExportProducts,
+            $"Eksport: {session.CameraPoses.Count} kamer → {dir}");
+    }
+
+    private static double ParseD(WorkflowStep step, string key, double fallback)
+    {
+        if (!step.Parameters.TryGetValue(key, out string? raw)) return fallback;
+        return double.TryParse(raw.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v)
+            ? v : fallback;
     }
 
     private static StepLog Ok(string id, string msg) =>

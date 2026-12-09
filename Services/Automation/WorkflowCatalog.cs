@@ -42,7 +42,25 @@ public static class WorkflowCatalog
         ]);
         phase2.Description = "QGIS/Revit P0 hooks: count points · Aspect DEM · extrude solid.";
 
-        return [raport, orto, mon, phase2];
+        // Fotogrametria: core align+dense; GCP/QA/plan/export OPTIONAL (skip bez danych).
+        var drone = new WorkflowTemplate
+        {
+            Name = "Drony: align→dense→QA (opcjonalne GCP)",
+            Description =
+                "Sesja drone-flight.json → wyrównanie → (opcjonalnie GCP) → dense/DSM/orto → QA → eksport. " +
+                "Kroki opcjonalne SKIP gdy brak GCP/sesji.",
+            Steps =
+            [
+                new WorkflowStep { StepId = WorkflowStepIds.DronePlanFlight, Optional = true },
+                new WorkflowStep { StepId = WorkflowStepIds.DroneAlignPhotos, Optional = false },
+                new WorkflowStep { StepId = WorkflowStepIds.DroneApplyGcpBundle, Optional = true },
+                new WorkflowStep { StepId = WorkflowStepIds.DroneDenseProducts, Optional = false },
+                new WorkflowStep { StepId = WorkflowStepIds.DroneQaProtocol, Optional = true },
+                new WorkflowStep { StepId = WorkflowStepIds.DroneExportProducts, Optional = true }
+            ]
+        };
+
+        return [raport, orto, mon, phase2, drone];
     }
 
     public static WorkflowTemplate? FindByName(string name) =>

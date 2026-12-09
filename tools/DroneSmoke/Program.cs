@@ -317,6 +317,52 @@ var align = await PhotogrammetryAligner.AlignAsync(photos);
 Log($"Align: success={align.Success} method={align.Method} sparse={align.SparsePointCount} pairs={align.MatchedPairCount}");
 if (!align.Success || align.AlignedPhotoCount < 2)
     throw new Exception("Hybrid align failed.");
+if (align.ReportText.IndexOf("Refine:", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("Hybrid report missing GNSS-prior Refine note.");
+if (align.ReportText.IndexOf("clamp=", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("Refine note missing GNSS clamp.");
+if (align.ReportText.IndexOf("Pary graf:", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("Hybrid report missing pair-graph stats.");
+if (align.ReportText.IndexOf("RANSAC thresh adapt", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("Hybrid report missing adaptive RANSAC note.");
+if (align.ReportText.IndexOf("Weak cameras:", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("Hybrid report missing weak-camera diagnostic.");
+Log("Hybrid refine note present (clamp + prior + pair graph + RANSAC adapt + weak cams)");
+
+// Synthetic refine clamp: offset from true GNSS prior → refine must stay within clamp ball
+{
+    var refineDemo = PhotogrammetryAligner.CreateSyntheticDemo();
+    var refinePhotos = PhotogrammetryAligner.CreateSyntheticDemoPhotos();
+    for (int i = 0; i < Math.Min(refinePhotos.Count, refineDemo.Cameras.Count); i++)
+    {
+        refinePhotos[i].Id = refineDemo.Cameras[i].PhotoId;
+        refinePhotos[i].FileName = refineDemo.Cameras[i].FileName;
+        refinePhotos[i].WidthPx = 4000;
+        refinePhotos[i].HeightPx = 3000;
+        refinePhotos[i].FocalLengthMm = 8.8;
+        refinePhotos[i].SensorWidthMm = 13.2;
+    }
+    var gnssPrior = refineDemo.Cameras.Select(c => (c.X, c.Y, c.YawRad)).ToList();
+    var cams = refineDemo.Cameras.Select(c => new DroneCameraPose
+    {
+        PhotoId = c.PhotoId, FileName = c.FileName,
+        X = c.X + 5.0, Y = c.Y - 4.0, Z = c.Z,
+        YawRad = c.YawRad, PitchRad = c.PitchRad, Aligned = true,
+        MatchCount = c.MatchCount
+    }).ToList();
+    string note = PhotogrammetryAligner.RefinePosesForSmoke(
+        cams, refinePhotos, refineDemo.SparsePoints.ToList(), 5, gnssPrior);
+    Log($"Synthetic refine: {note}");
+    double maxDist = 0;
+    for (int i = 0; i < cams.Count; i++)
+    {
+        double dx = cams[i].X - gnssPrior[i].X, dy = cams[i].Y - gnssPrior[i].Y;
+        maxDist = Math.Max(maxDist, Math.Sqrt(dx * dx + dy * dy));
+    }
+    Log($"Synthetic refine max |ΔXY| vs prior: {maxDist:F3} m");
+    if (maxDist > 2.5 + 1e-6)
+        throw new Exception($"Refine clamp failed: maxDist={maxDist}");
+}
 
 // 4b) Trajectory clean markers + thumbnail PNG
 var trajMarkers = DroneTrajectoryCleanBuilder.Build(photos, align.Cameras);
@@ -363,6 +409,13 @@ if (dense.Dsm.Columns < 8 || dense.Ortho.Width < 8)
     throw new Exception("DSM/orto grid too small.");
 if (!(densePreview.CellSizeM >= dense.CellSizeM && dense.CellSizeM >= denseHigh.CellSizeM - 1e-9))
     throw new Exception($"Quality cell order unexpected: P={densePreview.CellSizeM} M={dense.CellSizeM} H={denseHigh.CellSizeM}");
+if (dense.ReportText.IndexOf("Seed Z:", StringComparison.OrdinalIgnoreCase) < 0 ||
+    (dense.ReportText.IndexOf("plane", StringComparison.OrdinalIgnoreCase) < 0 &&
+     dense.ReportText.IndexOf("IDW", StringComparison.OrdinalIgnoreCase) < 0))
+    throw new Exception("Dense report missing plane/IDW seed polish.");
+if (dense.ReportText.IndexOf("Photo-consistency Z:", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("Dense report missing photo-consistency Z line.");
+Log("Dense seed + photo-consistency polish present in report");
 
 string outDir = Path.Combine(dir, "products");
 var exported = await DroneProductExporter.ExportDenseAsync(dense, outDir);
@@ -378,6 +431,11 @@ var qa = DroneQaService.Build(alignGcp.Cameras, photosDemo, gcps, bundle, dense.
 Log($"QA: success={qa.Success} footprints={qa.FootprintCount} GSD={qa.MeanGsdCm:F2} cm coverage={qa.CoverageRatio:P0}");
 if (!qa.Success || qa.FootprintCount < 2)
     throw new Exception("QA failed.");
+if (qa.ReportText.IndexOf("GSD robust:", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("QA report missing GSD robust (median/MAD/P90).");
+if (qa.ReportText.IndexOf("Overlap Δ vs plan", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("QA report missing overlap delta vs plan.");
+Log("QA GSD robust + overlap Δ present");
 await DroneQaService.ExportProtocolAsync(qa, outDir);
 if (!File.Exists(Path.Combine(outDir, "qa-protocol.txt")))
     throw new Exception("qa-protocol.txt missing");
@@ -414,6 +472,69 @@ var plan = DroneFlightPlanner.PlanGrid(0, 0, 100, 80, 75);
 Log($"Plan: {plan.Summary}");
 if (plan.Waypoints.Count < 4)
     throw new Exception("Flight plan too small.");
+
+// 8b) Planner ← preset (P1 35mm) + corridor + optics round-trip + Relative SfM
+DroneFlightPlanner.ResolveCameraOptics(p1, null, out double swP1, out double flP1, out int iwP1, out int ihP1);
+var planP1 = DroneFlightPlanner.PlanGrid(0, 0, 120, 90, 80,
+    sensorWidthMm: swP1, focalMm: flP1, imageWidthPx: iwP1, imageHeightPx: ihP1, edgePaddingM: 2);
+Log($"Plan P1: {planP1.Summary}");
+if (planP1.GsdCm <= 0 || planP1.GsdCm > 5)
+    throw new Exception($"Unexpected P1 GSD {planP1.GsdCm}");
+if (!planP1.Summary.Contains("sensor", StringComparison.OrdinalIgnoreCase))
+    throw new Exception("Plan summary missing sensor optics.");
+var corridor = DroneFlightPlanner.PlanCorridor(0, 0, 200, 40, 60, // length/width/AGL
+    sensorWidthMm: swP1, focalMm: flP1, imageWidthPx: iwP1, imageHeightPx: ihP1);
+Log($"Corridor: {corridor.Summary}");
+if (corridor.Waypoints.Count < 4 || !corridor.Name.Contains("korytarz", StringComparison.OrdinalIgnoreCase))
+    throw new Exception("Corridor plan failed.");
+if (corridor.Summary.IndexOf("soft-turn", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("Expected soft-turn midpoints on multi-strip corridor.");
+Log("Corridor soft-turn polish present");
+string wpCsv = DroneFlightPlanner.ExportWaypointsCsv(corridor);
+if (!wpCsv.Contains("yaw_rad") || wpCsv.Split('\n').Length < 5)
+    throw new Exception("Waypoint CSV export incomplete.");
+
+var opticsPhoto = new DronePhoto
+{
+    WidthPx = 1000, HeightPx = 750,
+    FocalLengthMm = 8.8, SensorWidthMm = 13.2,
+    PrincipalPointXPx = 502, PrincipalPointYPx = 374,
+    DistortionModel = DroneDistortionModel.BrownConrady,
+    DistortionK1 = -0.12, DistortionK2 = 0.04, DistortionP1 = 0.001, DistortionP2 = -0.0005
+};
+if (!DroneCameraOptics.RoundTripOk(opticsPhoto, 200, 300, tolPx: 1.0))
+    throw new Exception("Brown–Conrady optics round-trip failed.");
+Log("Optics Brown–Conrady round-trip OK");
+
+// Relative SfM: reuse Hybrid patterned JPEGs but strip GNSS → Relative path
+var relPhotos = photos.Take(4).Select(p => new DronePhoto
+{
+    Id = p.Id + "-rel",
+    FileName = p.FileName,
+    FilePath = p.FilePath,
+    WidthPx = p.WidthPx, HeightPx = p.HeightPx,
+    FocalLengthMm = p.FocalLengthMm ?? 8.8,
+    SensorWidthMm = p.SensorWidthMm ?? 13.2,
+    HasExif = true, HasGnss = false,
+    CapturedAt = p.CapturedAt
+}).ToList();
+var relAlign = await PhotogrammetryAligner.AlignAsync(relPhotos);
+Log($"Relative SfM: {relAlign.Method} · aligned={relAlign.AlignedPhotoCount} · sparse={relAlign.SparsePointCount} · pairs={relAlign.MatchedPairCount}");
+if (relAlign.Method.IndexOf("Relative", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("Relative SfM path not exercised (still Hybrid?).");
+if (relAlign.AlignedPhotoCount < 2)
+    throw new Exception("Relative SfM produced too few cameras.");
+
+// RANSAC filter smoke: match patterned pair then filter
+var grayA = await ImageGrayDecoder.LoadDownscaledAsync(relPhotos[0].FilePath, 640);
+var grayB = await ImageGrayDecoder.LoadDownscaledAsync(relPhotos[1].FilePath, 640);
+var fa = OrbLiteFeatures.Extract(grayA);
+var fb = OrbLiteFeatures.Extract(grayB);
+var rawM = OrbLiteFeatures.Match(fa, fb);
+var filtM = OrbLiteFeatures.FilterHomographyRansac(fa, fb, rawM);
+Log($"RANSAC filter: raw={rawM.Count} → inliers={filtM.Count}");
+if (filtM.Count > rawM.Count)
+    throw new Exception("RANSAC produced more matches than input.");
 
 // 9) Multi-epoch compare
 var sessA = DroneFlightSessionStore.FromAlignment("epochA", photosDemo, alignGcp);
@@ -588,13 +709,14 @@ static void WritePatternJpeg(string path, int seed)
     canvas.Clear(new SKColor(35, 42, 50));
     using var paint = new SKPaint { IsAntialias = false };
 
-    double shiftX = (seed % 3) * 12.0;
-    double shiftY = (seed / 3) * 10.0;
-    for (int gy = -8; gy <= 8; gy++)
-    for (int gx = -10; gx <= 10; gx++)
+    // Small parallax shift so consecutive frames still share many Harris corners
+    double shiftX = (seed % 3) * 6.0;
+    double shiftY = (seed / 3) * 5.0;
+    for (int gy = -14; gy <= 14; gy++)
+    for (int gx = -18; gx <= 18; gx++)
     {
-        double wx = gx * 18.0 - shiftX;
-        double wy = gy * 18.0 - shiftY;
+        double wx = gx * 10.0 - shiftX;
+        double wy = gy * 10.0 - shiftY;
         const double z = 80.0;
         const double f = 520.0;
         float u = (float)(w * 0.5 + f * wx / z);
@@ -602,13 +724,13 @@ static void WritePatternJpeg(string path, int seed)
         if (u < 4 || v < 4 || u >= w - 4 || v >= h - 4) continue;
         byte tone = (byte)(70 + ((gx + 20) * 7 + (gy + 20) * 11) % 140);
         paint.Color = new SKColor(tone, (byte)(tone * 0.85), (byte)(tone * 0.65));
-        canvas.DrawCircle(u, v, 5, paint);
+        canvas.DrawCircle(u, v, 4, paint);
         paint.Color = SKColors.White;
-        canvas.DrawCircle(u, v, 2, paint);
+        canvas.DrawCircle(u, v, 1.5f, paint);
     }
 
     using var image = SKImage.FromBitmap(bmp);
-    using var data = image.Encode(SKEncodedImageFormat.Jpeg, 90);
+    using var data = image.Encode(SKEncodedImageFormat.Jpeg, 92);
     using var fs = File.OpenWrite(path);
     data.SaveTo(fs);
 }

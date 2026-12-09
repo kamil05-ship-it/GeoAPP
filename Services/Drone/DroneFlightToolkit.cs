@@ -44,6 +44,9 @@ public static class DroneFlightToolkit
         public double SensorWidthMm { get; init; } = 13.2;
         public double FocalMm { get; init; } = 8.8;
         public int ImageWidthPx { get; init; } = 4000;
+        public int ImageHeightPx { get; init; } = 3000;
+        public double SideOverlapPct { get; init; } = 70;
+        public double FrontOverlapPct { get; init; } = 80;
     }
 
     public static Result Run(DroneToolId id, Context ctx)
@@ -611,21 +614,30 @@ public static class DroneFlightToolkit
         double sw = ctx.SensorWidthMm;
         double f = ctx.FocalMm;
         int w = ctx.ImageWidthPx;
+        int ih = ctx.ImageHeightPx > 0
+            ? ctx.ImageHeightPx
+            : (ctx.Photos.FirstOrDefault(p => p.HeightPx > 0)?.HeightPx ?? (int)(w * 0.75));
+        double side = ctx.SideOverlapPct;
+        double front = ctx.FrontOverlapPct;
         if (f <= 0 || w <= 0) return Fail(DroneToolId.FlightPlanGsdPolish, "Złe parametry kamery.");
-        double gsdM = h * (sw / f) / w;
-        double gsdCm = gsdM * 100;
+        var plan = DroneFlightPlanner.PlanGrid(
+            0, 0, Math.Max(40, w * 0.02), Math.Max(30, ih * 0.02), h,
+            sideOverlapPct: side, frontOverlapPct: front,
+            sensorWidthMm: sw, focalMm: f, imageWidthPx: w, imageHeightPx: ih);
+        double gsdM = plan.GsdCm / 100.0;
         double footprintW = gsdM * w;
-        double footprintH = gsdM * (w * 0.75); // assume 4:3
-        double stepSide = footprintW * (1 - 0.70); // 70% side overlap
-        double stepFront = footprintH * (1 - 0.80);
+        double footprintH = gsdM * ih;
+        double stepSide = footprintW * (1 - side / 100.0);
+        double stepFront = footprintH * (1 - front / 100.0);
         var sb = new StringBuilder();
         sb.AppendLine("FLIGHT PLAN GSD");
-        sb.AppendLine($"H={h.ToString(Inv)} sw={sw.ToString(Inv)} f={f.ToString(Inv)} W={w}");
-        sb.AppendLine($"GSD_cm={gsdCm.ToString("F3", Inv)}");
+        sb.AppendLine($"H={h.ToString(Inv)} sw={sw.ToString(Inv)} f={f.ToString(Inv)} W={w} Hpx={ih}");
+        sb.AppendLine($"GSD_cm={plan.GsdCm.ToString("F3", Inv)}");
         sb.AppendLine($"footprint_m={footprintW.ToString("F2", Inv)} x {footprintH.ToString("F2", Inv)}");
         sb.AppendLine($"step_side_m={stepSide.ToString("F2", Inv)} step_front_m={stepFront.ToString("F2", Inv)}");
+        sb.AppendLine($"overlap={side.ToString("F0", Inv)}/{front.ToString("F0", Inv)}");
         return Ok(DroneToolId.FlightPlanGsdPolish,
-            $"Plan GSD≈{gsdCm:F2} cm · krok {stepSide:F1}/{stepFront:F1} m (70/80%).", sb.ToString());
+            $"Plan GSD≈{plan.GsdCm:F2} cm · krok {stepSide:F1}/{stepFront:F1} m ({side:F0}/{front:F0}%).", sb.ToString());
     }
 
     private static Result ThermalBandNote(Context ctx)

@@ -16,6 +16,14 @@ public static class WorkflowStepIds
     public const string BuildAspectFromDem = "BuildAspectFromDem";
     public const string ExtrudeFootprintSolid = "ExtrudeFootprintSolid";
 
+    // Drony / fotogrametria (OPTIONAL steps skip when session/inputs missing)
+    public const string DroneAlignPhotos = "DroneAlignPhotos";
+    public const string DroneApplyGcpBundle = "DroneApplyGcpBundle";
+    public const string DroneDenseProducts = "DroneDenseProducts";
+    public const string DroneQaProtocol = "DroneQaProtocol";
+    public const string DronePlanFlight = "DronePlanFlight";
+    public const string DroneExportProducts = "DroneExportProducts";
+
     public static readonly HashSet<string> Whitelist = new(StringComparer.OrdinalIgnoreCase)
     {
         ImportPointsCsv,
@@ -26,17 +34,40 @@ public static class WorkflowStepIds
         AlignEpochsDemo,
         CountPointsInPolygon,
         BuildAspectFromDem,
-        ExtrudeFootprintSolid
+        ExtrudeFootprintSolid,
+        DroneAlignPhotos,
+        DroneApplyGcpBundle,
+        DroneDenseProducts,
+        DroneQaProtocol,
+        DronePlanFlight,
+        DroneExportProducts
+    };
+
+    /// <summary>Kroki opcjonalne domyślnie — brak sesji/GCP nie psuje całego workflow.</summary>
+    public static readonly HashSet<string> DefaultOptional = new(StringComparer.OrdinalIgnoreCase)
+    {
+        DroneApplyGcpBundle,
+        DroneQaProtocol,
+        DronePlanFlight,
+        DroneExportProducts
     };
 
     public static bool IsAllowed(string id) =>
         !string.IsNullOrWhiteSpace(id) && Whitelist.Contains(id.Trim());
+
+    public static bool IsDefaultOptional(string id) =>
+        !string.IsNullOrWhiteSpace(id) && DefaultOptional.Contains(id.Trim());
 }
 
 public sealed class WorkflowStep
 {
     public string StepId { get; set; } = "";
     public Dictionary<string, string> Parameters { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// Gdy true — brak danych / błąd soft → log Success=true z prefiksem SKIP, workflow kontynuuje.
+    /// Null = użyj <see cref="WorkflowStepIds.IsDefaultOptional"/>.
+    /// </summary>
+    public bool? Optional { get; set; }
 }
 
 public sealed class WorkflowTemplate

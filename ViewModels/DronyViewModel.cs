@@ -800,7 +800,18 @@ public partial class DronyViewModel : ViewModelBase
 
         double ox = _cameras.Count > 0 ? _cameras.Average(c => c.X) - w / 2 : 0;
         double oy = _cameras.Count > 0 ? _cameras.Average(c => c.Y) - h / 2 : 0;
-        _lastFlightPlan = DroneFlightPlanner.PlanGrid(ox, oy, w, h, alt);
+        var sample = _photos.FirstOrDefault(p => p.WidthPx > 0 && p.FocalLengthMm is > 0)
+                     ?? _photos.FirstOrDefault();
+        DroneFlightPlanner.ResolveCameraOptics(SelectedCameraPreset, sample,
+            out double sw, out double fl, out int iw, out int ih);
+        if (SelectedCameraPreset?.DefaultFlightAltitudeM is > 0 &&
+            Math.Abs(alt - 80) < 1e-6)
+            alt = SelectedCameraPreset.DefaultFlightAltitudeM.Value;
+        _lastFlightPlan = DroneFlightPlanner.PlanGrid(
+            ox, oy, w, h, alt,
+            sensorWidthMm: sw, focalMm: fl,
+            imageWidthPx: iw, imageHeightPx: ih,
+            edgePaddingM: Math.Max(w, h) * 0.02);
         PlanSummary = _lastFlightPlan.Summary;
         ReportText = _lastFlightPlan.Summary + "\n\n" + DroneFlightPlanner.ExportWaypointsCsv(_lastFlightPlan);
         StatusText = _lastFlightPlan.Summary;
