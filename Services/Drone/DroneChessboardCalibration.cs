@@ -251,8 +251,13 @@ public static class DroneChessboardCalibration
             -6 * Math.PI / 180, 6 * Math.PI / 180,
             -8 * Math.PI / 180, 8 * Math.PI / 180,
             -10 * Math.PI / 180, 10 * Math.PI / 180,
+            -11 * Math.PI / 180, 11 * Math.PI / 180,
             -12 * Math.PI / 180, 12 * Math.PI / 180,
-            -15 * Math.PI / 180, 15 * Math.PI / 180
+            -13 * Math.PI / 180, 13 * Math.PI / 180,
+            -14 * Math.PI / 180, 14 * Math.PI / 180,
+            -15 * Math.PI / 180, 15 * Math.PI / 180,
+            -16 * Math.PI / 180, 16 * Math.PI / 180,
+            -18 * Math.PI / 180, 18 * Math.PI / 180
         ];
         // Pitch scale tweaks — also under non-zero θ (rotated boards often mis-estimate pitch).
         double[] pitchScales = [1.0, 0.97, 1.03, 0.94, 1.06, 0.90, 1.10];
