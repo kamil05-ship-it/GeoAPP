@@ -431,7 +431,9 @@ if (!qa.Success || qa.FootprintCount < 2)
     throw new Exception("QA failed.");
 if (qa.ReportText.IndexOf("GSD robust:", StringComparison.OrdinalIgnoreCase) < 0)
     throw new Exception("QA report missing GSD robust (median/MAD/P90).");
-Log("QA GSD robust stats present");
+if (qa.ReportText.IndexOf("Overlap Δ vs plan", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("QA report missing overlap delta vs plan.");
+Log("QA GSD robust + overlap Δ present");
 await DroneQaService.ExportProtocolAsync(qa, outDir);
 if (!File.Exists(Path.Combine(outDir, "qa-protocol.txt")))
     throw new Exception("qa-protocol.txt missing");

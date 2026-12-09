@@ -509,14 +509,40 @@ public static class DroneDenseReconstruction
             if (m < minH) minH = m;
             if (m > maxH) maxH = m;
         }
+        // Second pass: fill isolated DTM holes from 4-neighbor median (buildings stay open)
+        int filled = 0;
+        var values2 = (double[,])values.Clone();
+        var has2 = (bool[,])has.Clone();
+        for (int r = 0; r < rows; r++)
+        for (int c = 0; c < cols; c++)
+        {
+            if (has[r, c] || !dsm.HasValue[r, c]) continue;
+            var nb = new List<double>(4);
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                if (Math.Abs(dx) + Math.Abs(dy) != 1) continue;
+                int rr = r + dy, cc = c + dx;
+                if (rr < 0 || cc < 0 || rr >= rows || cc >= cols || !has[rr, cc]) continue;
+                nb.Add(values[rr, cc]);
+            }
+            if (nb.Count < 3) continue;
+            nb.Sort();
+            double med = nb[nb.Count / 2];
+            values2[r, c] = med;
+            has2[r, c] = true;
+            filled++;
+            if (med < minH) minH = med;
+            if (med > maxH) maxH = med;
+        }
         if (!double.IsFinite(minH)) { minH = dsm.MinH; maxH = dsm.MaxH; }
         return new HeightGrid
         {
             OriginX = dsm.OriginX, OriginY = dsm.OriginY, CellSize = dsm.CellSize,
             Columns = cols, Rows = rows,
-            Values = values, HasValue = has,
+            Values = values2, HasValue = has2,
             MinH = minH, MaxH = maxH,
-            Source = "DTM-morph-adaptive"
+            Source = filled > 0 ? $"DTM-morph-adaptive+holefill({filled})" : "DTM-morph-adaptive"
         };
     }
 

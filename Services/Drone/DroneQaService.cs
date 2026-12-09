@@ -94,6 +94,13 @@ public static class DroneQaService
             report.AppendLine("⚠ GSD silnie zmienny (MAD/median > 35%) — sprawdź wysokości / pitch.");
         var (frontOv, sideOv) = EstimateSequentialOverlapPct(aligned, footprints);
         report.AppendLine($"Overlap trajektorii (kolejne kamery): front≈{frontOv:F0}% · side≈{sideOv:F0}%");
+        // Typical planned survey: ~80% front / ~70% side — flag large shortfalls
+        const double planFront = 80, planSide = 70;
+        double dFront = frontOv - planFront, dSide = sideOv - planSide;
+        report.AppendLine(
+            $"Overlap Δ vs plan (80/70): front {dFront:+0;-0;0} pp · side {dSide:+0;-0;0} pp");
+        if (dFront < -15 || dSide < -15)
+            report.AppendLine("⚠ Overlap poniżej planu o >15 pp — ryzyko dziur w pokryciu.");
         report.AppendLine($"GCP CTRL RMSE: {ctrlRmse:F4} m · CHECK RMSE: {checkRmse:F4} m");
         report.AppendLine($"DSM↔osnowa RMSE ΔH: {dsmRmse:F4} m (n={dsmDeltas.Count})");
         if (residuals.Count > 0)

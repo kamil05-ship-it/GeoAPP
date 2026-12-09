@@ -660,6 +660,11 @@ public static class PhotogrammetryAligner
                 while (dYaw > Math.PI) dYaw -= 2 * Math.PI;
                 while (dYaw < -Math.PI) dYaw += 2 * Math.PI;
                 cam.YawRad = pyaw + Math.Clamp(dYaw, -maxYawRad, maxYawRad);
+
+                // Soft pitch toward nadir (−π/2) — keep small; aerial surveys are near-nadir
+                const double nadir = -Math.PI / 2;
+                double dPitch = cam.PitchRad - nadir;
+                cam.PitchRad = nadir + Math.Clamp(dPitch * 0.85, -0.08, 0.08);
             }
         }
 
@@ -667,7 +672,7 @@ public static class PhotogrammetryAligner
         double pb = pullSamples > 0 ? pullBefore / pullSamples : 0;
         double pa = pullSamples > 0 ? pullAfter / pullSamples : 0;
         return $"Refine: {iterations} iter · |ΔXY|̄={avg:F3} m · priorW={priorW:F2} · " +
-               $"clamp={maxDeltaXyM:F1} m · Z±3 m · pull {pb:F3}→{pa:F3} m · kamery={alignedIdx.Count}";
+               $"clamp={maxDeltaXyM:F1} m · Z±3 m · pitch→nadir · pull {pb:F3}→{pa:F3} m · kamery={alignedIdx.Count}";
     }
 
     /// <summary>
