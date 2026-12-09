@@ -718,11 +718,19 @@ public static class ElementAutoDetector
             if (radialRms > rMed * 0.55 + 0.08) continue;
 
             n++;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
             double r = Math.Max(0.12, rMed);
+            double diam = r * 2.0;
+            string size = diam switch
+            {
+                < 0.28 => "slim",
+                <= 0.55 => "standard",
+                _ => "wide"
+            };
             list.Add(new ObjectLibDetection
             {
                 Category = ObjectLibCategory.Column,
-                Label = $"Column #{n} ⌀{r * 2:F2}",
+                Label = $"Column #{n} ⌀{diam.ToString("F2", inv)} ({size})",
                 Contour =
                 [
                     new(cx - r, cy - r), new(cx + r, cy - r),
@@ -734,12 +742,14 @@ public static class ElementAutoDetector
                     0.35 + (usedBuilding ? 0.06 : 0)
                     + Math.Min(0.35, dz / 6.0) + Math.Min(0.2, 1.0 - radialRms / Math.Max(0.05, rMed)),
                     0.35, 0.94),
-                Method = $"column-v3.1 r={r.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)} rms={radialRms.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)}",
+                Method = $"column-v3.2 {size} r={r.ToString("F3", inv)} rms={radialRms.ToString("F3", inv)}",
                 Attributes =
                 {
-                    ["radiusM"] = r.ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
-                    ["heightM"] = dz.ToString("F2", System.Globalization.CultureInfo.InvariantCulture),
-                    ["radialRms"] = radialRms.ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
+                    ["radiusM"] = r.ToString("F3", inv),
+                    ["diameterM"] = diam.ToString("F3", inv),
+                    ["heightM"] = dz.ToString("F2", inv),
+                    ["radialRms"] = radialRms.ToString("F3", inv),
+                    ["size"] = size,
                     ["classPref"] = usedBuilding ? "Building" : "all"
                 }
             });
@@ -849,10 +859,21 @@ public static class ElementAutoDetector
             if (cat == ObjectLibCategory.Curb && (dz < 0.04 || dz > 0.45)) continue;
 
             n++;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string? curbKind = null;
+            if (cat == ObjectLibCategory.Curb)
+            {
+                curbKind = dz switch
+                {
+                    < 0.10 => "low",
+                    <= 0.22 => "standard",
+                    _ => "high"
+                };
+            }
             list.Add(new ObjectLibDetection
             {
                 Category = cat,
-                Label = $"{label} #{n}",
+                Label = curbKind is null ? $"{label} #{n}" : $"{label} #{n} ({curbKind})",
                 Contour = [lin.A, lin.B],
                 ZMin = c.Min(p => p.Z),
                 ZMax = c.Max(p => p.Z),
@@ -862,17 +883,19 @@ public static class ElementAutoDetector
                     + (usedUrbanLow ? 0.06 : 0),
                     0.35, 0.94),
                 Method = cat == ObjectLibCategory.Curb
-                    ? $"curb-v3.2 L={lin.LengthM.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)}m ΔZ={dz.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)}"
-                    : $"linear-v3 L={lin.LengthM:F1}m lin={lin.Linearity:F2} ΔZ={dz:F2}",
+                    ? $"curb-v3.3 {curbKind} L={lin.LengthM.ToString("F1", inv)}m ΔZ={dz.ToString("F2", inv)}"
+                    : $"linear-v3 L={lin.LengthM.ToString("F1", inv)}m lin={lin.Linearity.ToString("F2", inv)} ΔZ={dz.ToString("F2", inv)}",
                 Attributes =
                 {
-                    ["lengthM"] = lin.LengthM.ToString("F2", System.Globalization.CultureInfo.InvariantCulture),
-                    ["widthM"] = lin.WidthM.ToString("F2", System.Globalization.CultureInfo.InvariantCulture),
-                    ["linearity"] = lin.Linearity.ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
-                    ["dzM"] = dz.ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
+                    ["lengthM"] = lin.LengthM.ToString("F2", inv),
+                    ["widthM"] = lin.WidthM.ToString("F2", inv),
+                    ["linearity"] = lin.Linearity.ToString("F3", inv),
+                    ["dzM"] = dz.ToString("F3", inv),
                     ["classPref"] = classPref
                 }
             });
+            if (curbKind is not null)
+                list[^1].Attributes["kind"] = curbKind;
             if (n >= 14) break;
         }
 

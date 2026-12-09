@@ -588,8 +588,17 @@ public sealed class MacroRunner
                 && c.Attributes.TryGetValue("heightM", out var ch)
                 && double.TryParse(ch, System.Globalization.NumberStyles.Float,
                     System.Globalization.CultureInfo.InvariantCulture, out var colH)
-                && colH >= 2.5))
-            return Fail(MacroActionIds.DetectImproveSmoke, "Column radius/height missing on synth column.");
+                && colH >= 2.5
+                && c.Attributes.GetValueOrDefault("size") is "slim" or "standard" or "wide"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Column radius/height/size missing on synth column.");
+        if (!curbs.Items.Any(c =>
+                c.Method != "demo"
+                && c.Attributes.GetValueOrDefault("kind") is "low" or "standard" or "high"
+                && c.Attributes.TryGetValue("dzM", out var cdz)
+                && double.TryParse(cdz, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var curbDz)
+                && curbDz is >= 0.04 and <= 0.45))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Curb kind missing on synth Road↔Sidewalk step.");
         if (pipes.Items.Count == 0 || pipes.Items.All(r => r.Method == "demo"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Pipe detect empty on synth cylinder.");
         if (!pipes.Items.Any(p => p.Method.Contains("cylinder", StringComparison.OrdinalIgnoreCase)

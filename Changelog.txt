@@ -28,6 +28,7 @@ Nowości w wersji 0.8.5:
 • Track chain zachowuje standardGauge; smoke assert
 • Chessboard: NN-median pitch; denser θ (±18°); MacroSmoke 12°/15°/18°
 • Breakline-v3.1: kind soft/moderate/hard + invariant attrs; DetectImproveSmoke TIN assert
+• Column-v3.2 size (slim/standard/wide); curb-v3.3 kind low/standard/high
 • Wersja 0.8.5 (serial: 0.8.3=scan #163, 0.8.4=drone photo)
 
 Nowości w wersji 0.8.4:
