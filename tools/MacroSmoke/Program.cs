@@ -165,6 +165,11 @@ var detRot12 = DroneChessboardCalibration.DetectFromBitmap(boardRot12, 9, 6, 0.0
 Log($"Chessboard rotated 12°: {detRot12.Summary} score={detRot12.DetectionScore:F2}");
 if (!detRot12.Success || detRot12.DetectionScore < 0.75)
     throw new Exception($"Chessboard v3.1 weak under 12° rotation: {detRot12.Summary}");
+using var boardRot15 = DroneChessboardCalibration.CreateSyntheticBoard(640, 480, 9, 6, 40, noise: 2, rotationDeg: 15);
+var detRot15 = DroneChessboardCalibration.DetectFromBitmap(boardRot15, 9, 6, 0.05);
+Log($"Chessboard rotated 15°: {detRot15.Summary} score={detRot15.DetectionScore:F2}");
+if (!detRot15.Success || detRot15.DetectionScore < 0.70)
+    throw new Exception($"Chessboard v3.1 weak under 15° rotation: {detRot15.Summary}");
 
 var many = ElementAutoDetector.DetectMany(
     [ObjectLibCategory.Wall, ObjectLibCategory.Opening, ObjectLibCategory.Pipe],
