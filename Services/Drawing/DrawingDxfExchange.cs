@@ -273,30 +273,21 @@ public static class DrawingDxfExchange
                 var verts = poly.Vertices
                     .Select(v => new MapVertex(v.X, v.Y))
                     .ToList();
-                // usuń duplikat zamknięcia
-                if (verts.Count >= 2 &&
-                    Math.Abs(verts[0].X - verts[^1].X) < 1e-9 &&
-                    Math.Abs(verts[0].Y - verts[^1].Y) < 1e-9)
-                    verts.RemoveAt(verts.Count - 1);
-                return verts.Count >= 3 ? verts : null;
+                return CloseAndSanitizeRing(verts);
             }
         }
 
-        // Złóż z odcinków Line
+        // Złóż z odcinków Line (kolejność jak w path)
         var lines = path.Edges.OfType<Hatch.BoundaryPath.Line>().ToList();
         if (lines.Count >= 3)
         {
             var ring = new List<MapVertex> { new(lines[0].Start.X, lines[0].Start.Y) };
             foreach (Hatch.BoundaryPath.Line line in lines)
                 ring.Add(new MapVertex(line.End.X, line.End.Y));
-            if (ring.Count >= 2 &&
-                Math.Abs(ring[0].X - ring[^1].X) < 1e-9 &&
-                Math.Abs(ring[0].Y - ring[^1].Y) < 1e-9)
-                ring.RemoveAt(ring.Count - 1);
-            return ring.Count >= 3 ? ring : null;
+            return CloseAndSanitizeRing(ring);
         }
 
-        // Arc/Ellipse: próbka punktów
+        // Line + Arc + Ellipse + Spline: gęstsze próbkowanie
         var sampled = new List<MapVertex>();
         foreach (Hatch.BoundaryPath.Edge edge in path.Edges)
         {
@@ -310,14 +301,37 @@ public static class DrawingDxfExchange
                 case Hatch.BoundaryPath.Arc arc:
                     AppendArcSamples(sampled, arc);
                     break;
+                case Hatch.BoundaryPath.Ellipse ell:
+                    AppendEllipseSamples(sampled, ell);
+                    break;
+                case Hatch.BoundaryPath.Spline spl:
+                    AppendSplineSamples(sampled, spl);
+                    break;
+                case Hatch.BoundaryPath.Polyline poly2 when poly2.Vertices.Count >= 2:
+                    foreach (XYZ v in poly2.Vertices)
+                        sampled.Add(new MapVertex(v.X, v.Y));
+                    break;
             }
         }
 
-        if (sampled.Count >= 2 &&
-            Math.Abs(sampled[0].X - sampled[^1].X) < 1e-9 &&
-            Math.Abs(sampled[0].Y - sampled[^1].Y) < 1e-9)
-            sampled.RemoveAt(sampled.Count - 1);
-        return sampled.Count >= 3 ? sampled : null;
+        return CloseAndSanitizeRing(sampled);
+    }
+
+    private static List<MapVertex>? CloseAndSanitizeRing(List<MapVertex> verts)
+    {
+        if (verts.Count < 3) return null;
+        if (Math.Abs(verts[0].X - verts[^1].X) < 1e-9 &&
+            Math.Abs(verts[0].Y - verts[^1].Y) < 1e-9)
+            verts.RemoveAt(verts.Count - 1);
+        // usuń kolejne duplikaty
+        for (int i = verts.Count - 1; i > 0; i--)
+        {
+            if (Math.Abs(verts[i].X - verts[i - 1].X) < 1e-9 &&
+                Math.Abs(verts[i].Y - verts[i - 1].Y) < 1e-9)
+                verts.RemoveAt(i);
+        }
+
+        return verts.Count >= 3 ? verts : null;
     }
 
     private static void AppendArcSamples(List<MapVertex> sink, Hatch.BoundaryPath.Arc arc)
@@ -327,7 +341,7 @@ public static class DrawingDxfExchange
         if (!arc.CounterClockWise && end > start)
             (start, end) = (end, start);
         if (end < start) end += Math.PI * 2;
-        int steps = Math.Max(8, (int)((end - start) / (Math.PI / 12)));
+        int steps = Math.Max(16, (int)((end - start) / (Math.PI / 24)));
         for (int i = 0; i <= steps; i++)
         {
             double a = start + (end - start) * i / steps;
@@ -337,9 +351,55 @@ public static class DrawingDxfExchange
         }
     }
 
+    private static void AppendEllipseSamples(List<MapVertex> sink, Hatch.BoundaryPath.Ellipse ell)
+    {
+        double start = ell.StartAngle;
+        double end = ell.EndAngle;
+        if (!ell.CounterClockWise && end > start)
+            (start, end) = (end, start);
+        if (end < start) end += Math.PI * 2;
+        double majLen = Math.Sqrt(
+            ell.MajorAxisEndPoint.X * ell.MajorAxisEndPoint.X +
+            ell.MajorAxisEndPoint.Y * ell.MajorAxisEndPoint.Y);
+        double major = ell.MajorAxis > 0 ? ell.MajorAxis : Math.Max(1e-6, majLen);
+        double minor = major * (ell.RadiusRatio > 0 ? ell.RadiusRatio : 0.5);
+        double rot = ell.Rotation;
+        int steps = Math.Max(24, (int)((end - start) / (Math.PI / 24)));
+        for (int i = 0; i <= steps; i++)
+        {
+            double a = start + (end - start) * i / steps;
+            double x0 = major * Math.Cos(a);
+            double y0 = minor * Math.Sin(a);
+            double x = ell.Center.X + x0 * Math.Cos(rot) - y0 * Math.Sin(rot);
+            double y = ell.Center.Y + x0 * Math.Sin(rot) + y0 * Math.Cos(rot);
+            sink.Add(new MapVertex(x, y));
+        }
+    }
+
+    private static void AppendSplineSamples(List<MapVertex> sink, Hatch.BoundaryPath.Spline spl)
+    {
+        // Fit points gdy są; inaczej control points (przybliżenie polyline)
+        if (spl.FitPoints is { Count: >= 3 })
+        {
+            foreach (var p in spl.FitPoints)
+                sink.Add(new MapVertex(p.X, p.Y));
+            return;
+        }
+
+        if (spl.ControlPoints is { Count: >= 3 })
+        {
+            foreach (var p in spl.ControlPoints)
+                sink.Add(new MapVertex(p.X, p.Y));
+        }
+    }
+
     private static Entity? ConvertToCad(DrawingEntity entity)
     {
         // Zgodnie z CadPointReader / PointExportService: CAD X/Y = mapowe X/Y (PL).
+        // Szafury → prawdziwy HATCH (nie tylko LWPOLYLINE).
+        if (DrawingSzafurService.IsSzafur(entity) && entity.Vertices.Count >= 3)
+            return CreateHatchFromSzafur(entity);
+
         switch (entity.Kind)
         {
             case DrawingEntityKind.Line when entity.Vertices.Count >= 2:
@@ -398,6 +458,75 @@ public static class DrawingDxfExchange
                 return null;
         }
     }
+
+    private static Hatch CreateHatchFromSzafur(DrawingEntity entity)
+    {
+        SzafurPattern pattern = DrawingSzafurService.GetPattern(entity);
+        var hatch = new Hatch
+        {
+            IsSolid = pattern == SzafurPattern.Solid,
+            Pattern = BuildHatchPattern(pattern),
+            PatternAngle = PatternAngleRad(pattern),
+            PatternScale = 1.0
+        };
+
+        var path = new Hatch.BoundaryPath();
+        var poly = new Hatch.BoundaryPath.Polyline { IsClosed = true };
+        foreach (MapVertex v in entity.Vertices)
+            poly.Vertices.Add(new XYZ(v.X, v.Y, 0));
+        path.Edges.Add(poly);
+        hatch.Paths.Add(path);
+        return hatch;
+    }
+
+    private static HatchPattern BuildHatchPattern(SzafurPattern pattern)
+    {
+        if (pattern == SzafurPattern.Solid)
+            return HatchPattern.Solid;
+
+        // Własne linie wzoru (ANSI-like) — nazwa + kąt/offset
+        string name = pattern switch
+        {
+            SzafurPattern.Diagonal45 or SzafurPattern.Building => "ANSI31",
+            SzafurPattern.Diagonal135 => "ANSI32",
+            SzafurPattern.CrossHatch or SzafurPattern.Pavement => "ANSI37",
+            SzafurPattern.Horizontal => "LINE",
+            SzafurPattern.Vertical => "LINE",
+            SzafurPattern.Dots => "DOTS",
+            SzafurPattern.Water => "AR-RROOF",
+            _ => "ANSI31"
+        };
+
+        var hp = new HatchPattern(name);
+        double angle = PatternAngleRad(pattern);
+        hp.Lines.Add(new HatchPattern.Line
+        {
+            Angle = angle,
+            BasePoint = new XY(0, 0),
+            Offset = new XY(Math.Cos(angle + Math.PI / 2) * 2.5, Math.Sin(angle + Math.PI / 2) * 2.5)
+        });
+        if (pattern is SzafurPattern.CrossHatch or SzafurPattern.Pavement)
+        {
+            double a2 = angle + Math.PI / 2;
+            hp.Lines.Add(new HatchPattern.Line
+            {
+                Angle = a2,
+                BasePoint = new XY(0, 0),
+                Offset = new XY(Math.Cos(a2 + Math.PI / 2) * 2.5, Math.Sin(a2 + Math.PI / 2) * 2.5)
+            });
+        }
+
+        return hp;
+    }
+
+    private static double PatternAngleRad(SzafurPattern p) => p switch
+    {
+        SzafurPattern.Horizontal => 0,
+        SzafurPattern.Vertical => Math.PI / 2,
+        SzafurPattern.Diagonal135 => 3 * Math.PI / 4,
+        SzafurPattern.Water => Math.PI / 6,
+        _ => Math.PI / 4
+    };
 
     private static MapVertex Centroid(IReadOnlyList<MapVertex> verts)
     {

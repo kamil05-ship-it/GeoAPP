@@ -8,7 +8,7 @@ namespace GeoAPP.Services.Operaty;
 
 /// <summary>
 /// Katalog ośrodków PODGiK (powiat / miejski) + typowe listy dokumentów do pobrania.
-/// Dane lokalne / demonstracyjne — nie scraping live; użytkownik wybiera ośrodek w UI.
+/// Katalog lokalny ośrodków. Live pobieranie WWW: <see cref="PodgikLiveDownloadService"/>.
 /// </summary>
 public static class PodgikOfficeCatalog
 {
