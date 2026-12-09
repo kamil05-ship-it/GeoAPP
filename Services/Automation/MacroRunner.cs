@@ -546,6 +546,14 @@ public sealed class MacroRunner
         if (!pipes.Items.Any(p => p.Method.Contains("cylinder", StringComparison.OrdinalIgnoreCase)
                                   && p.Attributes.GetValueOrDefault("orientation") is "horizontal" or "vertical"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Pipe detect missing orientation attribute.");
+        if (!pipes.Items.Any(p =>
+                p.Attributes.GetValueOrDefault("orientation") == "horizontal"
+                && p.Attributes.TryGetValue("radiusM", out var pr)
+                && double.TryParse(pr, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var rad)
+                && rad is >= 0.06 and <= 0.25
+                && p.Attributes.GetValueOrDefault("size") is "medium" or "large" or "small"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Pipe radius/size missing on synth horizontal cylinder.");
         if (spaces.Items.Count == 0 || spaces.Items.All(s => s.Method == "demo"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Space detect empty on synth room.");
         if (!spaces.Items.Any(s =>

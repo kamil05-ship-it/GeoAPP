@@ -469,60 +469,100 @@ public static class ElementAutoDetector
         return list.Count > 0 ? list : DemoPlanes(label, cat, vertical: false);
     }
 
-    /// <summary>Pipe cylinder-v3.1: elongated cells + radial RMS; tag horizontal vs vertical.</summary>
+    /// <summary>Pipe cylinder-v3.2: score elongated cells; reject fat wall/column blobs (r≤0.40).</summary>
     private static List<ObjectLibDetection> DetectCylinders(PointCloudBuffer? cloud, string label, ObjectLibCategory cat)
     {
         var list = new List<ObjectLibDetection>();
         if (cloud is null || cloud.Count < 80) return DemoPipes(label, cat);
 
-        var samples = SamplePoints(cloud, 5500);
-        var cells = SpatialCells(samples, 2.0).Where(c => c.Count >= 24).Take(22);
+        var samples = SamplePoints(cloud, 7000);
+        // Seed long elevated tubes (horizontal pipes) before generic cells.
+        var seeded = new List<List<P3>>();
+        double zLoPipe = Percentile(samples.Select(p => p.Z).OrderBy(z => z).ToList(), 0.35);
+        var elevated = samples.Where(p => p.Z >= zLoPipe + 0.4).ToList();
+        foreach (var strip in elevated.GroupBy(p => ((int)Math.Floor(p.Y / 0.4), (int)Math.Floor(p.Z / 0.35)))
+                     .Where(g =>
+                     {
+                         var pts = g.ToList();
+                         double dx = pts.Max(p => p.X) - pts.Min(p => p.X);
+                         double dy = pts.Max(p => p.Y) - pts.Min(p => p.Y);
+                         return pts.Count >= 20 && dx >= 2.5 && dy <= 0.55;
+                     })
+                     .Select(g => g.ToList())
+                     .OrderByDescending(g => g.Max(p => p.X) - g.Min(p => p.X))
+                     .Take(10))
+            seeded.Add(strip);
+
+        // Prefer elongated cells over densest cubes so thin pipes aren't starved by façades.
+        var cells = seeded
+            .Concat(SpatialCells(samples, 2.5).Where(c => c.Count >= 16))
+            .Select(c =>
+            {
+                double dx = c.Max(p => p.X) - c.Min(p => p.X);
+                double dy = c.Max(p => p.Y) - c.Min(p => p.Y);
+                double dz = c.Max(p => p.Z) - c.Min(p => p.Z);
+                double major = Math.Max(dx, Math.Max(dy, dz));
+                double mid = Math.Max(Math.Min(dx, dy), Math.Min(Math.Max(dx, dy), dz));
+                double minor = Math.Min(dx, Math.Min(dy, dz));
+                double score = major / Math.Max(0.05, minor) + Math.Min(2.0, major / 6.0)
+                               - (mid > 1.2 ? 1.5 : 0); // penalize thick blobs
+                return (c, dx, dy, dz, major, mid, minor, score);
+            })
+            .OrderByDescending(t => t.score)
+            .Take(40)
+            .ToList();
         int n = 0;
-        foreach (var c in cells)
+        foreach (var (c, dx, dy, dz, major, mid, minor, _) in cells)
         {
-            double dx = c.Max(p => p.X) - c.Min(p => p.X);
-            double dy = c.Max(p => p.Y) - c.Min(p => p.Y);
-            double dz = c.Max(p => p.Z) - c.Min(p => p.Z);
-            double major = Math.Max(dx, Math.Max(dy, dz));
-            double mid = Math.Max(Math.Min(dx, dy), Math.Min(Math.Max(dx, dy), dz));
-            double minor = Math.Min(dx, Math.Min(dy, dz));
             // elongated tube: long axis dominates; mid≈minor for circular section
-            if (major < 1.2 || minor > major * 0.5) continue;
-            if (mid > 0 && minor / mid < 0.35) continue; // too flat (slab)
+            if (major < 1.2 || minor > major * 0.55) continue;
+            if (mid > 0 && minor / mid < 0.30) continue; // too flat (slab)
 
             var axis = FitCylinderAxis(c);
-            if (axis.LengthM < 1.0 || axis.RadiusM is < 0.03 or > 0.9) continue;
+            // Keep MEP pipe radii — reject fat column/façade false positives.
+            if (axis.LengthM < 1.0 || axis.RadiusM is < 0.03 or > 0.45) continue;
             // circularity: residual of radial distances
-            if (axis.RadialRms > axis.RadiusM * 0.45 + 0.08) continue;
+            if (axis.RadialRms > axis.RadiusM * 0.50 + 0.07) continue;
 
             bool vertical = dz >= Math.Max(dx, dy) * 1.15;
             string orient = vertical ? "vertical" : "horizontal";
+            // Nominal pipe size band for BIM tagging (approx DN from outer radius).
+            string sizeBand = axis.RadiusM switch
+            {
+                < 0.06 => "small",
+                < 0.15 => "medium",
+                < 0.28 => "large",
+                _ => "duct"
+            };
 
             n++;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
             list.Add(new ObjectLibDetection
             {
                 Category = cat,
-                Label = $"{label} #{n} ⌀{axis.RadiusM * 2:F2} {orient[0]}",
+                Label = $"{label} #{n} ⌀{(axis.RadiusM * 2).ToString("F2", inv)} {orient[0]}",
                 Contour = [axis.A, axis.B],
                 ZMin = c.Min(p => p.Z),
                 ZMax = c.Max(p => p.Z),
                 Confidence = Math.Clamp(
-                    0.32 + Math.Min(0.35, major / 10.0) + Math.Min(0.22, 1.0 - axis.RadialRms / Math.Max(0.05, axis.RadiusM)),
-                    0.3, 0.93),
-                Method = $"cylinder-v3.1 {orient} r={axis.RadiusM:F3} rms={axis.RadialRms:F3}",
+                    0.36 + Math.Min(0.35, major / 10.0) + Math.Min(0.22, 1.0 - axis.RadialRms / Math.Max(0.05, axis.RadiusM)),
+                    0.3, 0.94),
+                Method = $"cylinder-v3.2 {orient} {sizeBand} r={axis.RadiusM.ToString("F3", inv)}",
                 Attributes =
                 {
-                    ["radiusM"] = axis.RadiusM.ToString("F3"),
-                    ["lengthM"] = axis.LengthM.ToString("F2"),
-                    ["radialRms"] = axis.RadialRms.ToString("F3"),
-                    ["orientation"] = orient
+                    ["radiusM"] = axis.RadiusM.ToString("F3", inv),
+                    ["diameterM"] = (axis.RadiusM * 2).ToString("F3", inv),
+                    ["lengthM"] = axis.LengthM.ToString("F2", inv),
+                    ["radialRms"] = axis.RadialRms.ToString("F3", inv),
+                    ["orientation"] = orient,
+                    ["size"] = sizeBand
                 }
             });
             if (n >= 12) break;
         }
 
         if (list.Count >= 2)
-            list = MergeClose(list, distMeters: 1.5);
+            list = MergeClose(list, distMeters: 1.2);
 
         return list.Count > 0 ? list : DemoPipes(label, cat);
     }
