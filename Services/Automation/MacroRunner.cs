@@ -434,7 +434,26 @@ public sealed class MacroRunner
         var roofs = ElementAutoDetector.Detect(ObjectLibCategory.Roof, synth, minConfidence: 0.2);
         var ramps = ElementAutoDetector.Detect(ObjectLibCategory.Ramp, synth, minConfidence: 0.2);
         var spaces = ElementAutoDetector.Detect(ObjectLibCategory.Space, synth, minConfidence: 0.2);
-        var terrain = ElementAutoDetector.Detect(ObjectLibCategory.Terrain, synth, minConfidence: 0.2);
+        // TIN with a steep breakline (~50% grade along Y=0 edge) for breakline-v3.1
+        var tin = new SurfaceModel
+        {
+            Name = "smoke-breakline",
+            Vertices =
+            [
+                new TinVertex { X = 0, Y = 0, Z = 100 },
+                new TinVertex { X = 10, Y = 0, Z = 105 }, // 5 m rise / 10 m → 50%
+                new TinVertex { X = 5, Y = 8, Z = 100.5 },
+                new TinVertex { X = 0, Y = 8, Z = 100.2 },
+                new TinVertex { X = 10, Y = 8, Z = 100.3 }
+            ],
+            Triangles =
+            [
+                new TinTriangle { A = 0, B = 1, C = 2 },
+                new TinTriangle { A = 0, B = 2, C = 3 },
+                new TinTriangle { A = 1, B = 4, C = 2 }
+            ]
+        };
+        var terrain = ElementAutoDetector.Detect(ObjectLibCategory.Terrain, synth, tin, minConfidence: 0.2);
         var rails = ElementAutoDetector.Detect(ObjectLibCategory.Rail, synth, minConfidence: 0.2);
         var mass = ElementAutoDetector.Detect(ObjectLibCategory.Mass, synth, minConfidence: 0.2);
         var pipes = ElementAutoDetector.Detect(ObjectLibCategory.Pipe, synth, minConfidence: 0.2);
@@ -538,6 +557,18 @@ public sealed class MacroRunner
                     System.Globalization.CultureInfo.InvariantCulture, out var tArea)
                 && tArea >= 8.0))
             return Fail(MacroActionIds.DetectImproveSmoke, "Terrain flatness/area missing on synth ground.");
+        if (!terrain.Items.Any(t =>
+                t.Method.Contains("breakline", StringComparison.OrdinalIgnoreCase)
+                && t.Attributes.GetValueOrDefault("kind") is "soft" or "moderate" or "hard"
+                && t.Attributes.TryGetValue("gradePct", out var gp)
+                && double.TryParse(gp, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var gPct)
+                && gPct >= 8.0
+                && t.Attributes.TryGetValue("lengthM", out var bl)
+                && double.TryParse(bl, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var bLen)
+                && bLen >= 0.8))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Breakline kind/gradePct missing on synth TIN.");
         if (mass.Items.Count == 0 || mass.Items.All(r => r.Method == "demo"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Mass detect empty on synth building.");
         if (!mass.Items.Any(m =>

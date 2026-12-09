@@ -77,7 +77,7 @@ public static class ElementAutoDetector
         return new DetectResult(all, $"batch {all.Count} [{string.Join(",", parts)}]");
     }
 
-    /// <summary>Breakline-v3: TIN edges with steep grade; NMS near-duplicates; min length.</summary>
+    /// <summary>Breakline-v3.1: TIN edges with steep grade; NMS; kind soft/moderate/hard.</summary>
     public static List<ObjectLibDetection> DetectBreaklines(SurfaceModel surface, int maxLines = 10)
     {
         var list = new List<ObjectLibDetection>();
@@ -115,25 +115,34 @@ public static class ElementAutoDetector
             if (kept.Count >= maxLines) break;
         }
 
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
         int n = 0;
         foreach (var e in kept)
         {
             n++;
             double zA = LookupZ(surface, e.A), zB = LookupZ(surface, e.B);
+            double gradePct = e.Grade * 100.0;
+            string kind = gradePct switch
+            {
+                < 15.0 => "soft",
+                < 35.0 => "moderate",
+                _ => "hard"
+            };
             list.Add(new ObjectLibDetection
             {
                 Category = ObjectLibCategory.Terrain,
-                Label = $"Breakline #{n} ΔZ={e.Dz:F2}",
+                Label = $"Breakline #{n} ΔZ={e.Dz.ToString("F2", inv)} ({kind})",
                 Contour = [e.A, e.B],
                 ZMin = Math.Min(zA, zB),
                 ZMax = Math.Max(zA, zB),
                 Confidence = Math.Clamp(0.3 + Math.Min(0.5, e.Grade) + Math.Min(0.15, e.Len / 20.0), 0.3, 0.95),
-                Method = $"breakline-v3 grade={e.Grade * 100:F0}%",
+                Method = $"breakline-v3.1 {kind} grade={gradePct.ToString("F0", inv)}%",
                 Attributes =
                 {
-                    ["dz"] = e.Dz.ToString("F3"),
-                    ["lengthM"] = e.Len.ToString("F2"),
-                    ["gradePct"] = (e.Grade * 100).ToString("F1")
+                    ["dz"] = e.Dz.ToString("F3", inv),
+                    ["lengthM"] = e.Len.ToString("F2", inv),
+                    ["gradePct"] = gradePct.ToString("F1", inv),
+                    ["kind"] = kind
                 }
             });
         }
