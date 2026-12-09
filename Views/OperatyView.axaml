@@ -272,6 +272,9 @@
                         <TextBlock Text="Ośrodek PODGiK" Foreground="Gray" FontSize="11"/>
                         <ComboBox ItemsSource="{Binding PodgikOfficeOptions}" SelectedItem="{Binding SelectedPodgikOffice}" Width="240"/>
                         <TextBlock Text="{Binding PodgikDocumentsText}" Foreground="#90A4AE" FontSize="10" TextWrapping="Wrap" MaxHeight="120"/>
+                        <Button Content="Pobierz materiały (live WWW)"
+                                Command="{Binding LiveDownloadPodgikCommand}"
+                                ToolTip.Tip="GET strony ośrodka, lista linków, pobranie bezpłatnych pozycji katalogu"/>
                         <TextBlock Text="Ewidencja (obręb / działka / KW)" Foreground="Gray" FontSize="11" Margin="0,6,0,0"/>
                         <TextBox Text="{Binding EwidencjaPowiat}" Width="240" PlaceholderText="powiat"/>
                         <TextBox Text="{Binding EwidencjaGmina}" Width="240" PlaceholderText="gmina"/>

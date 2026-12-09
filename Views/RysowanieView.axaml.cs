@@ -100,6 +100,16 @@ public partial class RysowanieView : UserControl
     private void CadGmlHeuristics_Click(object? sender, RoutedEventArgs e) =>
         Vm?.ApplyHeuristicsAgain();
 
+    private void CadGmlKeywords_Click(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string path = Vm?.EnsureCadGmlKeywordsFile() ?? "";
+            ShowStatus("Keywords CAD→GML: " + path);
+        }
+        catch (Exception ex) { ShowStatus(ex.Message); }
+    }
+
     private async void CadGmlApply_Click(object? sender, RoutedEventArgs e)
     {
         if (Vm is null) return;

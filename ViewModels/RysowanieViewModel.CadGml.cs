@@ -87,7 +87,14 @@ public partial class RysowanieViewModel
         CadGmlMappings.Clear();
         foreach (CadGmlLayerMapping row in proposed)
             CadGmlMappings.Add(row);
-        StatusMessage = "Przywrócono propozycje heurystyk (bez presetu).";
+        StatusMessage = "Przywrócono propozycje (keywords/fragmenty + fuzzy, bez presetu).";
+    }
+
+    public string EnsureCadGmlKeywordsFile()
+    {
+        string path = CadGmlKeywordCatalog.EnsureUserEditableCopy();
+        StatusMessage = "Edytowalny katalog keywords: " + path;
+        return path;
     }
 
     public void SaveCadGmlPreset()

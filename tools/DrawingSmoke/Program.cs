@@ -330,6 +330,24 @@ if (heur.First(h => h.SourceLayer == "DEFPOINTS").Import)
     Fail("DEFPOINTS powinno być wyłączone");
 Log("OK heurystyki CAD→GML");
 
+// Fragmenty branżowe (nie tylko dokładne nazwy)
+var frag = CadGmlKeywordCatalog.ProposeAll([
+    "E_DROG_01", "KRAW_L", "CHOD_N_A", "KONTUR_BUD_12", "GES_WOD_TR"
+]);
+if (frag.First(h => h.SourceLayer == "E_DROG_01").GmlObjectCode != "OT_Jezdnia")
+    Fail("fragment DROG");
+if (frag.First(h => h.SourceLayer == "KRAW_L").GmlObjectCode != "OT_Komunikacja")
+    Fail("fragment KRAW");
+if (frag.First(h => h.SourceLayer == "CHOD_N_A").GmlObjectCode != "OT_Chodnik")
+    Fail("fragment CHOD");
+if (frag.First(h => h.SourceLayer == "KONTUR_BUD_12").GmlObjectCode != "EGB_Budynek")
+    Fail("fragment BUD");
+if (!frag.First(h => h.SourceLayer == "GES_WOD_TR").GmlObjectCode.Contains("Wodociag", StringComparison.OrdinalIgnoreCase))
+    Fail("fragment GES_WOD");
+string kwPath = CadGmlKeywordCatalog.EnsureUserEditableCopy();
+if (!File.Exists(kwPath)) Fail("brak cad-gml-keywords.json");
+Log($"OK keywords/fragmenty CAD→GML → {Path.GetFileName(kwPath)}");
+
 var preset = CadGmlMappingPresetStore.FromRows("smoke-preset", heur);
 CadGmlMappingPresetStore.Save(preset);
 if (CadGmlMappingPresetStore.Find("smoke-preset") is null)
@@ -362,6 +380,33 @@ using (var fs = File.OpenRead(cadPath))
     int h = ents.Count(e => e.Attributes.GetValueOrDefault("fromCadHatch") == "1");
     if (h < 1) Fail("DrawingDxfExchange bez HATCH");
     Log($"OK DXF HATCH import: {h}");
+}
+
+// Export szafury → prawdziwy HATCH + reimport
+string hatchRound = Path.Combine(dir, "szafur_hatch_roundtrip.dxf");
+{
+    var exportDoc = DrawingDocument.CreateDefault();
+    string lid = exportDoc.Layers.First().Id;
+    var szafurEnt = DrawingSzafurService.CreateEntity(
+        lid,
+        [new MapVertex(0, 0), new MapVertex(10, 0), new MapVertex(10, 8), new MapVertex(0, 8)],
+        SzafurPattern.Building);
+    exportDoc.Entities.Add(szafurEnt);
+    DrawingDxfExchange.Export(hatchRound, exportDoc);
+    using (var fs = File.OpenRead(hatchRound))
+    {
+        var cadRound = DxfReader.Read(fs);
+        int hatchEntities = cadRound.Entities.OfType<Hatch>().Count();
+        if (hatchEntities < 1) Fail("export szafury bez HATCH entity");
+        Log($"OK HATCH export: CAD hatches={hatchEntities}");
+    }
+    using (var fs2 = File.OpenRead(hatchRound))
+    {
+        var (back, _) = DrawingDxfExchange.Import(fs2, isDwg: false, mappings: null, importHatches: true);
+        if (back.Count(e => e.Attributes.GetValueOrDefault("fromCadHatch") == "1") < 1)
+            Fail("round-trip HATCH→szafur");
+        Log("OK HATCH export round-trip reimport");
+    }
 }
 
 Log("DrawingSmoke: ALL OK");

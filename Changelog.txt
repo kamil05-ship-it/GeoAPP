@@ -1,3 +1,11 @@
+Nowości w wersji 0.8.9:
+• CAD→GML: konfigurowalne fragmenty/keywords (DROG, KRAW, CHOD, BUD, …) + fuzzy; plik cad-gml-keywords.json
+• UI Rysowanie: przycisk Keywords… (edytowalny katalog) + nadal ręczny review / preset
+• Export DXF: szafury → prawdziwy HATCH; import HATCH: lepsze krawędzie (łuk/elipsa/spline)
+• Operaty: live pobieranie materiałów PODGiK (GET WWW ośrodka, linki, bezpłatne pozycje katalogu)
+• DrawingSmoke: fragmenty DROG/KRAW/CHOD/BUD + HATCH round-trip; OperatSmoke: live offline path
+• Wersja 0.8.9
+
 Nowości w wersji 0.8.8:
 • CAD→GML (ośrodek): jeden DWG/DXF → heurystyki nazw warstw (jezdnia/chodnik/curb/…) + UI review
 • Mapowanie CAD→kod GML: potwierdzenie/override, zapis/odczyt presetów (%LocalAppData%/GeoAPP)

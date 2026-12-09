@@ -340,6 +340,21 @@ Log($"Szafury: {szafur.Summary}");
 if (!szafur.Success)
     throw new Exception("DrawingSzafurService failed.");
 
+// Live PODGiK: office bez WWW → lokalny katalog + manifest
+string liveDir = Path.Combine(dir, "podgik_live");
+var liveOffice = new PodgikOffice
+{
+    Id = "smoke-live",
+    Name = "Smoke Live",
+    City = "Test",
+    WebsiteHint = "",
+    Documents = office.Documents.Take(3).ToList()
+};
+var live = await PodgikLiveDownloadService.DownloadOfficeMaterialsAsync(liveOffice, liveDir);
+Log($"Live PODGiK (no WWW): {live.Summary}");
+if (!live.Success || !File.Exists(Path.Combine(liveDir, "podgik_live_manifest.txt")))
+    throw new Exception("Live PODGiK download (offline path) failed.");
+
 OperatDocumentStore.SaveDocument(prj, doc);
-Log("OPERATY EXTENDED (ośrodki/ewidencja/tytuł/tyczenie/powykonawcza) SMOKE PASSED");
-Log("Operaty smoke PASSED (incl. PODGiK 1/2/4, szkic, wywiad, ośrodki, ewidencja, mapy)");
+Log("OPERATY EXTENDED (ośrodki/ewidencja/tytuł/tyczenie/powykonawcza/live) SMOKE PASSED");
+Log("Operaty smoke PASSED (incl. PODGiK 1/2/4, szkic, wywiad, ośrodki, ewidencja, mapy, live)");

@@ -2,6 +2,7 @@ using System;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -280,6 +281,43 @@ public partial class OperatyViewModel : ViewModelBase
         RefreshSections();
         RefreshPreview();
         StatusText = $"Ośrodek: {office.Name} · {office.Documents.Count} dokumentów";
+    }
+
+    /// <summary>Live GET WWW ośrodka + publiczne linki / bezpłatne dokumenty → folder projektu.</summary>
+    [RelayCommand]
+    private async Task LiveDownloadPodgikAsync()
+    {
+        var office = PodgikOfficeCatalog.All.FirstOrDefault(o =>
+            string.Equals(o.Name, SelectedPodgikOffice, StringComparison.OrdinalIgnoreCase));
+        if (office is null)
+        {
+            StatusText = "Wybierz ośrodek PODGiK.";
+            return;
+        }
+
+        try
+        {
+            StatusText = $"Pobieranie live PODGiK: {office.Name}…";
+            string root = HasProject
+                ? Path.GetDirectoryName(_projectPath) ?? Path.GetTempPath()
+                : Path.GetTempPath();
+            string outDir = Path.Combine(root, "operaty_export", "podgik_live", office.Id);
+            var result = await PodgikLiveDownloadService.DownloadOfficeMaterialsAsync(office, outDir)
+                .ConfigureAwait(true);
+            if (_current is not null && result.Files.Count > 0)
+            {
+                string zipOrDir = result.OutputDirectory;
+                OperatComposer.AddAttachment(_current, Path.Combine(zipOrDir, "podgik_live_manifest.txt"),
+                    "PODGiK live — manifest");
+                BindAttachments();
+            }
+
+            StatusText = result.Summary + " → " + result.OutputDirectory;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Live PODGiK: " + ex.Message;
+        }
     }
 
     [RelayCommand]

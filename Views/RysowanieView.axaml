@@ -522,8 +522,12 @@
                             <Button Content="Zapisz" Click="CadGmlSavePreset_Click"/>
                             <Button Content="Wczytaj" Click="CadGmlLoadPreset_Click"/>
                         </StackPanel>
-                        <Button Content="Heurystyki ponownie" Click="CadGmlHeuristics_Click"
-                                ToolTip.Tip="Nadpisz mapowanie domyślnymi heurystykami"/>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Button Content="Heurystyki ponownie" Click="CadGmlHeuristics_Click"
+                                    ToolTip.Tip="Fragmenty DROG/KRAW/CHOD/BUD + fuzzy"/>
+                            <Button Content="Keywords…" Click="CadGmlKeywords_Click"
+                                    ToolTip.Tip="Otwórz/utwórz plik cad-gml-keywords.json (konfigurowalne słowa kluczowe)"/>
+                        </StackPanel>
                         <ItemsControl ItemsSource="{Binding CadGmlMappings}" MaxHeight="220">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="drawing:CadGmlLayerMapping">
