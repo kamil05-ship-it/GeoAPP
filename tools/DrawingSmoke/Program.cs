@@ -1,4 +1,5 @@
 using GeoAPP.Models.Drawing;
+using GeoAPP.Models.Operaty;
 using GeoAPP.Services.Drawing;
 
 static void Log(string m) => Console.WriteLine(m);
@@ -213,5 +214,61 @@ if (map.Entities.Any(e => GmlChangeTracking.LokalnyId(e) == "office-del"))
 if (map.Entities.All(e => GmlChangeTracking.LokalnyId(e) != "office-keep"))
     Fail("office-keep zniknął przy imporcie różnicowym");
 Log($"OK GML różnicowy import: {imp.Summary}");
+
+// —— Szafury: rysowanie / edycja wzoru / edycja kształtu ——
+var szafurDoc = DrawingDocument.CreateDefault();
+string szafurLayer = szafurDoc.Layers.First(l => l.Name == "Szkic").Id;
+var hatchPoly = DrawingSzafurService.CreateEntity(
+    szafurLayer,
+    [new(0, 0), new(20, 0), new(20, 10), new(0, 10)],
+    SzafurPattern.Building);
+szafurDoc.Entities.Add(hatchPoly);
+if (!DrawingSzafurService.IsSzafur(hatchPoly)) Fail("CreateEntity bez atrybutu szafury");
+if (DrawingSzafurService.GetPattern(hatchPoly) != SzafurPattern.Building)
+    Fail("wzór Building");
+
+hatchPoly.IsSelected = true;
+var editPat = DrawingSzafurService.ApplyToSelected(szafurDoc, SzafurPattern.Pavement);
+if (editPat.AppliedCount != 1 || DrawingSzafurService.GetPattern(hatchPoly) != SzafurPattern.Pavement)
+    Fail("edycja wzoru szafury");
+Log($"OK edycja szafury: {editPat.Summary}");
+
+if (!DrawingSzafurService.MoveVertex(hatchPoly, 1, new MapVertex(22, 1)))
+    Fail("MoveVertex");
+if (Math.Abs(hatchPoly.Vertices[1].X - 22) > 1e-9) Fail("kształt szafury nieprzesunięty");
+var segs = DrawingSzafurService.EnumerateHatchSegments(hatchPoly.Vertices, SzafurPattern.Pavement, 2).Take(5).ToList();
+if (segs.Count < 1) Fail("brak segmentów kreskowania");
+Log($"OK edycja kształtu szafury + hatch segs={segs.Count}");
+
+string szafurSvg = Path.Combine(dir, "szafur.svg");
+var szafurVp = new MapViewport();
+szafurVp.SetPixelSize(400, 300);
+szafurVp.FitToExtent(-2, -2, 24, 12);
+MapPlotExporter.ExportSvg(szafurSvg, 400, 300, "Szafury", 500, szafurDoc, szafurVp, null);
+string szafurSvgText = File.ReadAllText(szafurSvg);
+if (!szafurSvgText.Contains("szafur-pavement", StringComparison.OrdinalIgnoreCase) &&
+    !szafurSvgText.Contains("url(#szafur-", StringComparison.OrdinalIgnoreCase))
+    Fail("SVG bez defs/wypełnienia szafury");
+Log("OK SVG szafury");
+
+// —— Automatyczna mapa z projektu (DXF + ośrodek + inne) ——
+var points = new List<GeoAPP.Models.SurveyPoint>
+{
+    new("1", "5", "5", "100", "P"),
+    new("2", "15", "8", "100.1", "P")
+};
+string autoDir = Path.Combine(dir, "auto_mapa");
+var auto = AutoMapFromProjectService.Create(
+    autoDir, szafurDoc, points, projectTitle: "SmokeMapa", officeId: "podgik-warszawa");
+if (!auto.Success) Fail(auto.Summary);
+if (!File.Exists(Path.Combine(autoDir, "SmokeMapa_mapa.dxf"))) Fail("brak DXF");
+if (!File.Exists(Path.Combine(autoDir, "SmokeMapa_mapa.geojson"))) Fail("brak GeoJSON");
+if (!Directory.Exists(Path.Combine(autoDir, "osrodek"))) Fail("brak katalogu ośrodek");
+if (!File.Exists(Path.Combine(autoDir, "osrodek", "mapa_zasadnicza.dxf"))) Fail("brak DXF ośrodka");
+if (!File.Exists(Path.Combine(autoDir, "osrodek", "opis_dla_osrodka.txt"))) Fail("brak opisu ośrodka");
+if (auto.SzafurCount < 1) Fail("auto mapa bez szafur");
+string gj = File.ReadAllText(Path.Combine(autoDir, "SmokeMapa_mapa.geojson"));
+if (!gj.Contains("szafur", StringComparison.OrdinalIgnoreCase)) Fail("GeoJSON bez atrybutu szafur");
+Log($"OK auto mapa z projektu: {auto.Summary}");
 
 Log("DrawingSmoke: ALL OK");

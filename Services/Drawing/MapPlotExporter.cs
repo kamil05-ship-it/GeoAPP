@@ -56,6 +56,14 @@ public static class MapPlotExporter
             double oldW = viewport.PixelWidth, oldH = viewport.PixelHeight;
             viewport.SetPixelSize(widthPx, heightPx);
 
+            var szafurPatterns = document.Entities
+                .Where(DrawingSzafurService.IsSzafur)
+                .Select(DrawingSzafurService.GetPattern)
+                .Distinct()
+                .ToList();
+            if (szafurPatterns.Count > 0)
+                sb.Append(DrawingSzafurService.BuildSvgPatternDefs(szafurPatterns));
+
             foreach (DrawingParcel parcel in document.Parcels)
             {
                 if (parcel.Vertices.Count < 3) continue;
@@ -151,7 +159,17 @@ public static class MapPlotExporter
                     var s = viewport.WorldToScreen(v);
                     return $"{F(s.X)},{F(s.Y)}";
                 }));
-                sb.AppendLine($"<polygon points=\"{pts}\" fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"{F(strokeWidth)}\"/>");
+                if (DrawingSzafurService.IsSzafur(entity))
+                {
+                    var pat = DrawingSzafurService.GetPattern(entity);
+                    string hatchFill = $"url(#{DrawingSzafurService.PatternId(pat)})";
+                    sb.AppendLine($"<polygon points=\"{pts}\" fill=\"{hatchFill}\" stroke=\"{stroke}\" stroke-width=\"{F(strokeWidth)}\"/>");
+                }
+                else
+                {
+                    sb.AppendLine($"<polygon points=\"{pts}\" fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"{F(strokeWidth)}\"/>");
+                }
+
                 break;
             }
             case DrawingEntityKind.Circle when entity.Vertices.Count >= 1 && entity.Radius is double r:

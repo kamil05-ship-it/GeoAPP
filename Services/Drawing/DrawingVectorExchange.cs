@@ -36,14 +36,7 @@ public static class DrawingVectorExchange
             features.Add(new Dictionary<string, object?>
             {
                 ["type"] = "Feature",
-                ["properties"] = new Dictionary<string, object?>
-                {
-                    ["id"] = entity.Id,
-                    ["layer"] = layer?.Name,
-                    ["kind"] = entity.Kind.ToString(),
-                    ["text"] = entity.Text,
-                    ["linkedPoint"] = entity.LinkedPointNumber
-                },
+                ["properties"] = BuildEntityProperties(entity, layer),
                 ["geometry"] = geom
             });
         }
@@ -85,6 +78,25 @@ public static class DrawingVectorExchange
 
         File.WriteAllText(path, JsonSerializer.Serialize(root, new JsonSerializerOptions { WriteIndented = true }),
             new UTF8Encoding(false));
+    }
+
+    private static Dictionary<string, object?> BuildEntityProperties(DrawingEntity entity, DrawingLayer? layer)
+    {
+        var props = new Dictionary<string, object?>
+        {
+            ["id"] = entity.Id,
+            ["layer"] = layer?.Name,
+            ["kind"] = entity.Kind.ToString(),
+            ["text"] = entity.Text,
+            ["linkedPoint"] = entity.LinkedPointNumber
+        };
+        if (DrawingSzafurService.IsSzafur(entity))
+        {
+            props["szafur"] = DrawingSzafurService.GetPattern(entity).ToString();
+            props["szafurPatternId"] = DrawingSzafurService.PatternId(DrawingSzafurService.GetPattern(entity));
+        }
+
+        return props;
     }
 
     /// <summary>
