@@ -456,9 +456,12 @@ public sealed class WorkflowRunner
         _ct.ThrowIfCancellationRequested();
         DroneFlightSession? session = DroneFlightSessionStore.TryLoad(_projectPath);
         if (session is null)
-            return Fail(WorkflowStepIds.DroneDenseProducts, "Brak sesji drone-flight.");
+            return Fail(WorkflowStepIds.DroneDenseProducts,
+                "Brak sesji drone-flight — uruchom align (demo=1 lub photosDir).");
         if (session.SparsePoints.Count < 20 || session.CameraPoses.Count(c => c.Aligned) < 2)
-            return Fail(WorkflowStepIds.DroneDenseProducts, "Za mało sparse/kamer do dense.");
+            return Fail(WorkflowStepIds.DroneDenseProducts,
+                $"Za mało sparse/kamer do dense (sparse={session.SparsePoints.Count}, " +
+                $"aligned={session.CameraPoses.Count(c => c.Aligned)}).");
 
         var quality = DenseQualityTier.Preview;
         if (step.Parameters.TryGetValue("quality", out string? q))
@@ -508,9 +511,11 @@ public sealed class WorkflowRunner
         _ct.ThrowIfCancellationRequested();
         DroneFlightSession? session = DroneFlightSessionStore.TryLoad(_projectPath);
         if (session is null)
-            return Fail(WorkflowStepIds.DroneQaProtocol, "Brak sesji drone-flight.");
+            return Fail(WorkflowStepIds.DroneQaProtocol,
+                "Brak sesji drone-flight — uruchom align najpierw.");
         if (session.CameraPoses.Count(c => c.Aligned) < 2)
-            return Fail(WorkflowStepIds.DroneQaProtocol, "Brak kamer.");
+            return Fail(WorkflowStepIds.DroneQaProtocol,
+                $"Brak kamer aligned (n={session.CameraPoses.Count}).");
 
         var qa = await DroneQaService.BuildAsync(
             session.CameraPoses, session.Photos, session.Gcps, ct: _ct)

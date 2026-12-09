@@ -323,9 +323,11 @@ if (align.ReportText.IndexOf("clamp=", StringComparison.OrdinalIgnoreCase) < 0)
     throw new Exception("Refine note missing GNSS clamp.");
 if (align.ReportText.IndexOf("Pary graf:", StringComparison.OrdinalIgnoreCase) < 0)
     throw new Exception("Hybrid report missing pair-graph stats.");
+if (align.ReportText.IndexOf("RANSAC thresh adapt", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("Hybrid report missing adaptive RANSAC note.");
 if (align.ReportText.IndexOf("Weak cameras:", StringComparison.OrdinalIgnoreCase) < 0)
     throw new Exception("Hybrid report missing weak-camera diagnostic.");
-Log("Hybrid refine note present (clamp + prior + pair graph + weak cams)");
+Log("Hybrid refine note present (clamp + prior + pair graph + RANSAC adapt + weak cams)");
 
 // Synthetic refine clamp: offset from true GNSS prior → refine must stay within clamp ball
 {

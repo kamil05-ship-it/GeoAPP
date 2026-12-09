@@ -320,7 +320,8 @@ public static class PhotogrammetryAligner
             }
         }
         string pairGraphNote =
-            $"Pary graf: seq {seqOk}/{seqPairsTried} · spatial/cross-strip {spatialOk}/{spatialPairsTried} · kandydatów={pairSet.Count}";
+            $"Pary graf: seq {seqOk}/{seqPairsTried} · spatial/cross-strip {spatialOk}/{spatialPairsTried} · " +
+            $"kandydatów={pairSet.Count} · RANSAC thresh adapt (diag×0.4%)";
 
         // If no image features (metadata-only), seed sparse from GNSS grid before refine
         if (decoded == 0 || sparse.Count < cameras.Count + 10)
