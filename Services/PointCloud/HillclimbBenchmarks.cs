@@ -912,7 +912,8 @@ public static class HillclimbBenchmarks
                 double dzG = PointCloudProcessingPipeline.EstimateGroundVerticalOffset(stripA, after);
                 if (Math.Abs(dzG) > 0.02)
                 {
-                    dzG = Math.Clamp(dzG, -1.25, 1.25);
+                    // Soft-damp after clamp — raw ground ΔZ often saturates ±1.25 and overshoots (G2).
+                    dzG = Math.Clamp(dzG, -1.25, 1.25) * 0.76;
                     est = PointCloudProcessingPipeline.ComposePublic(est, new PointCloudIcp.RigidTransform { Tz = dzG });
                     after = PointCloudProcessingPipeline.TransformCopyPublic(stripB, est);
                     after.RecalculateBounds();

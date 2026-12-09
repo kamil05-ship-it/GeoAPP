@@ -304,7 +304,8 @@ public static class PointCloudProcessingPipeline
             double dzGround = EstimateGroundVerticalOffset(strips[i - 1], afterIcp);
             if (Math.Abs(dzGround) > 0.02)
             {
-                dzGround = Math.Clamp(dzGround, -1.25, 1.25);
+                // Soft-damp after clamp — raw ground ΔZ often saturates ±1.25 and overshoots (G2).
+                dzGround = Math.Clamp(dzGround, -1.25, 1.25) * 0.76;
                 refine = Compose(refine, new PointCloudIcp.RigidTransform { Tz = dzGround });
                 log.Add($"ALS pas {i}: ground ΔZ polish {dzGround:+0.00;-0.00} m");
             }
