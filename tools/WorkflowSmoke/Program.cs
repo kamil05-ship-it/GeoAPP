@@ -133,15 +133,25 @@ Log(resultSoft.Summary);
 // OPTIONAL folder watcher: enqueue + debounce + settle → template (no auto-run)
 string watchDir = Path.Combine(dir, "watch_in");
 Directory.CreateDirectory(watchDir);
-File.WriteAllBytes(Path.Combine(watchDir, "a.jpg"), [0xFF, 0xD8, 0xFF, 0xD9]);
-File.WriteAllBytes(Path.Combine(watchDir, "b.jpg"), [0xFF, 0xD8, 0xFF, 0xD9]);
+static byte[] StubJpeg(int minLen)
+{
+    var b = new byte[Math.Max(minLen, 4)];
+    b[0] = 0xFF; b[1] = 0xD8; b[2] = 0xFF; b[^1] = 0xD9;
+    return b;
+}
+File.WriteAllBytes(Path.Combine(watchDir, "a.jpg"), StubJpeg(128));
+File.WriteAllBytes(Path.Combine(watchDir, "b.jpg"), StubJpeg(128));
+File.WriteAllBytes(Path.Combine(watchDir, "tiny.jpg"), StubJpeg(8)); // undersize
 using (var watcher = new WorkflowFolderWatcher())
 {
     watcher.Debounce = TimeSpan.FromMilliseconds(200);
     watcher.Settle = TimeSpan.FromMilliseconds(50); // stubs already stable
+    watcher.MinBytes = 64;
     int n = WorkflowFolderWatcher.EnqueueExisting(watcher, watchDir);
-    Log($"Watcher enqueue existing: {n}");
+    Log($"Watcher enqueue existing: {n} · undersizeDrops={watcher.UndersizeDrops}");
     if (n < 2) throw new Exception("Watcher enqueue failed");
+    if (watcher.UndersizeDrops < 1)
+        throw new Exception("Expected undersize drop for tiny.jpg");
 
     // Debounce: rapid re-enqueue of same path should drop
     string aPath = Path.Combine(watchDir, "a.jpg");
@@ -170,6 +180,8 @@ using (var watcher = new WorkflowFolderWatcher())
     WorkflowFolderWatcher.EnqueueExisting(watcher, watchDir);
     string dry = watcher.DryRunScheduleNote(2);
     Log(dry);
+    if (dry.IndexOf("minBytes=", StringComparison.OrdinalIgnoreCase) < 0)
+        throw new Exception("DryRunScheduleNote missing minBytes");
     if (dry.IndexOf("READY", StringComparison.OrdinalIgnoreCase) < 0 &&
         dry.IndexOf("WAITING", StringComparison.OrdinalIgnoreCase) < 0)
         throw new Exception("DryRunScheduleNote missing status");
@@ -178,6 +190,33 @@ using (var watcher = new WorkflowFolderWatcher())
     if (waited.Count < 2)
         throw new Exception("WaitSettledAsync undershot");
 }
-Log("Watcher OPTIONAL smoke OK (debounce+settle+wait+dry-run)");
+
+// Soft SKIP: optional DroneAlign with missing photosDir must not abort workflow
+{
+    var softAlign = new WorkflowTemplate
+    {
+        Name = "soft-align-missing-dir",
+        Steps =
+        [
+            new WorkflowStep
+            {
+                StepId = WorkflowStepIds.DroneAlignPhotos,
+                Optional = true,
+                Parameters = new Dictionary<string, string>
+                {
+                    ["photosDir"] = Path.Combine(dir, "no_such_photos"),
+                    ["demo"] = "0"
+                }
+            }
+        ]
+    };
+    var softAlignResult = await new WorkflowRunner(prj).RunAsync(softAlign);
+    if (!softAlignResult.Success)
+        throw new Exception("Optional align with missing photosDir should soft-SKIP");
+    if (!softAlignResult.Logs.Any(l => l.Message.Contains("SKIP", StringComparison.OrdinalIgnoreCase)))
+        throw new Exception("Expected SKIP log for missing photosDir");
+    Log($"Soft align SKIP: {softAlignResult.Logs[0].Message}");
+}
+Log("Watcher OPTIONAL smoke OK (debounce+settle+wait+dry-run+minBytes+soft-align)");
 
 Log("Workflow smoke PASSED");

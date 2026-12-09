@@ -335,32 +335,51 @@ public sealed class WorkflowRunner
                        d.Equals("1", StringComparison.OrdinalIgnoreCase);
 
         if (step.Parameters.TryGetValue("photosDir", out string? photosDir) &&
-            !string.IsNullOrWhiteSpace(photosDir) && Directory.Exists(photosDir))
+            !string.IsNullOrWhiteSpace(photosDir))
         {
-            var paths = Directory.EnumerateFiles(photosDir)
-                .Where(f =>
-                {
-                    string e = Path.GetExtension(f);
-                    return e.Equals(".jpg", StringComparison.OrdinalIgnoreCase)
-                           || e.Equals(".jpeg", StringComparison.OrdinalIgnoreCase)
-                           || e.Equals(".tif", StringComparison.OrdinalIgnoreCase)
-                           || e.Equals(".tiff", StringComparison.OrdinalIgnoreCase)
-                           || e.Equals(".png", StringComparison.OrdinalIgnoreCase);
-                })
-                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
-                .Take(500)
-                .ToList();
-            if (paths.Count >= 2)
+            if (!Directory.Exists(photosDir))
             {
-                var imported = await DronePhotoImporter.ImportAsync(paths, ct: _ct).ConfigureAwait(false);
-                var alignDir = await PhotogrammetryAligner.AlignAsync(imported, ct: _ct).ConfigureAwait(false);
-                if (!alignDir.Success)
-                    return Fail(WorkflowStepIds.DroneAlignPhotos, alignDir.ReportText);
-                session = DroneFlightSessionStore.FromAlignment(
-                    "workflow-" + Path.GetFileName(photosDir), imported, alignDir);
-                DroneFlightSessionStore.Save(_projectPath, session);
-                return Ok(WorkflowStepIds.DroneAlignPhotos,
-                    $"{alignDir.Method}: {alignDir.AlignedPhotoCount}/{alignDir.PhotoCount} · dir={photosDir}");
+                if (useDemo) { /* fall through to demo */ }
+                else
+                    return Fail(WorkflowStepIds.DroneAlignPhotos,
+                        $"photosDir nie istnieje: {photosDir}");
+            }
+            else
+            {
+                var paths = Directory.EnumerateFiles(photosDir)
+                    .Where(f =>
+                    {
+                        string e = Path.GetExtension(f);
+                        return e.Equals(".jpg", StringComparison.OrdinalIgnoreCase)
+                               || e.Equals(".jpeg", StringComparison.OrdinalIgnoreCase)
+                               || e.Equals(".tif", StringComparison.OrdinalIgnoreCase)
+                               || e.Equals(".tiff", StringComparison.OrdinalIgnoreCase)
+                               || e.Equals(".png", StringComparison.OrdinalIgnoreCase);
+                    })
+                    .Where(f =>
+                    {
+                        try { return new FileInfo(f).Length >= 64; }
+                        catch { return false; }
+                    })
+                    .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                    .Take(500)
+                    .ToList();
+                if (paths.Count >= 2)
+                {
+                    var imported = await DronePhotoImporter.ImportAsync(paths, ct: _ct).ConfigureAwait(false);
+                    var alignDir = await PhotogrammetryAligner.AlignAsync(imported, ct: _ct).ConfigureAwait(false);
+                    if (!alignDir.Success)
+                        return Fail(WorkflowStepIds.DroneAlignPhotos, alignDir.ReportText);
+                    session = DroneFlightSessionStore.FromAlignment(
+                        "workflow-" + Path.GetFileName(photosDir), imported, alignDir);
+                    DroneFlightSessionStore.Save(_projectPath, session);
+                    return Ok(WorkflowStepIds.DroneAlignPhotos,
+                        $"{alignDir.Method}: {alignDir.AlignedPhotoCount}/{alignDir.PhotoCount} · dir={photosDir}");
+                }
+
+                if (!useDemo && (session is null || session.Photos.Count < 2))
+                    return Fail(WorkflowStepIds.DroneAlignPhotos,
+                        $"photosDir ma <2 obrazów (≥64 B): {photosDir}");
             }
         }
 

@@ -26,6 +26,9 @@ public sealed class WorkflowFolderWatcher : IDisposable
     public TimeSpan Debounce { get; set; } = TimeSpan.FromMilliseconds(400);
     /// <summary>Plik uznany za gotowy, gdy rozmiar nie zmienia się przez Settle.</summary>
     public TimeSpan Settle { get; set; } = TimeSpan.FromMilliseconds(600);
+    /// <summary>Odrzuć pliki mniejsze niż MinBytes (stuby / 0 B uploads).</summary>
+    public long MinBytes { get; set; } = 64;
+    public int UndersizeDrops { get; private set; }
     public bool IsRunning => _watcher is not null;
     public int PendingCount => _pending.Count;
     public IReadOnlyCollection<string> PendingPaths => _pending.ToArray();
@@ -41,6 +44,7 @@ public sealed class WorkflowFolderWatcher : IDisposable
         WatchPath = Path.GetFullPath(directory);
         Filter = filter;
         DebouncedDrops = 0;
+        UndersizeDrops = 0;
         _watcher = new FileSystemWatcher(WatchPath)
         {
             NotifyFilter = NotifyFilters.FileName | NotifyFilters.CreationTime | NotifyFilters.LastWrite | NotifyFilters.Size,
@@ -135,7 +139,8 @@ public sealed class WorkflowFolderWatcher : IDisposable
         }
         string ready = settled >= minFiles ? "READY" : "WAITING";
         return $"Watcher dry-run: {ready} · settled={settled}/{snapshot.Length} · min={minFiles} · " +
-               $"debounce={Debounce.TotalMilliseconds:F0}ms · settle={Settle.TotalMilliseconds:F0}ms · {WatchPath}";
+               $"debounce={Debounce.TotalMilliseconds:F0}ms · settle={Settle.TotalMilliseconds:F0}ms · " +
+               $"minBytes={MinBytes} · undersizeDrops={UndersizeDrops} · {WatchPath}";
     }
 
     public WorkflowTemplate? TryBuildDroneTemplate(int minFiles = 2)
@@ -205,6 +210,19 @@ public sealed class WorkflowFolderWatcher : IDisposable
     {
         if (string.IsNullOrWhiteSpace(fullPath) || !File.Exists(fullPath)) return;
         if (!IsImageExt(Path.GetExtension(fullPath))) return;
+        try
+        {
+            long len = new FileInfo(fullPath).Length;
+            if (len < MinBytes)
+            {
+                UndersizeDrops++;
+                return;
+            }
+        }
+        catch
+        {
+            return;
+        }
 
         var now = DateTimeOffset.UtcNow;
         lock (_gate)
@@ -240,18 +258,9 @@ public sealed class WorkflowFolderWatcher : IDisposable
     public static int EnqueueExisting(WorkflowFolderWatcher w, string directory)
     {
         if (!Directory.Exists(directory)) return 0;
-        int n = 0;
+        int before = w.PendingCount;
         foreach (string f in Directory.EnumerateFiles(directory))
-        {
-            if (!IsImageExt(Path.GetExtension(f))) continue;
-            lock (w._gate)
-            {
-                if (!w._seen.Add(f)) continue;
-                w._lastEvent[f] = DateTimeOffset.UtcNow - TimeSpan.FromSeconds(10);
-            }
-            w._pending.Enqueue(f);
-            n++;
-        }
-        return n;
+            w.TryEnqueuePath(f);
+        return Math.Max(0, w.PendingCount - before);
     }
 }

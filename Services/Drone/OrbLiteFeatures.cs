@@ -98,6 +98,13 @@ public static class OrbLiteFeatures
         if (matches.Count < minInliers)
             return matches;
 
+        // Adaptive threshold: scale with working image diagonal (aerial texture jitter)
+        double diag = Math.Sqrt(
+            (double)Math.Max(a.Width, 1) * Math.Max(a.Width, 1) +
+            (double)Math.Max(a.Height, 1) * Math.Max(a.Height, 1));
+        double adaptive = Math.Clamp(diag * 0.004, 2.0, 8.0); // ~0.4% of diag
+        threshPx = Math.Max(threshPx, adaptive);
+
         var rng = new Random(matches.Count * 17 + a.Points.Length);
         int bestCount = 0;
         bool[]? bestMask = null;
