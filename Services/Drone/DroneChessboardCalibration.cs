@@ -207,10 +207,14 @@ public static class DroneChessboardCalibration
         double pitch = 0.5 * (pitchX + pitchY);
 
         // Under board rotation, axis-aligned dx/dy samples thin out — fall back to NN distances.
-        if (dxSamples.Count < 8 || dySamples.Count < 8 || Math.Abs(pitchX - pitchY) > pitch * 0.25)
+        // Prefer median NN (robust) over hist peak which can latch onto board diagonals.
+        bool axesWeak = dxSamples.Count < 8 || dySamples.Count < 8
+                        || Math.Abs(pitchX - pitchY) > pitch * 0.25
+                        || pitch > 70;
+        if (axesWeak)
         {
             var nn = new List<double>();
-            int limNn = Math.Min(80, light.Count);
+            int limNn = Math.Min(100, light.Count);
             for (int i = 0; i < limNn; i++)
             {
                 double best = double.MaxValue;
@@ -219,17 +223,19 @@ public static class DroneChessboardCalibration
                     if (i == j) continue;
                     double ddx = light[i].X - light[j].X, ddy = light[i].Y - light[j].Y;
                     double d = Math.Sqrt(ddx * ddx + ddy * ddy);
-                    if (d >= 12 && d < Math.Min(width, height) * 0.35 && d < best)
+                    // nearest neighbour in square-pitch band (avoid long diagonals)
+                    if (d >= 14 && d <= 90 && d < best)
                         best = d;
                 }
                 if (best < double.MaxValue) nn.Add(best);
             }
             if (nn.Count >= 8)
             {
-                double nnPitch = HistPeak(nn, 12, Math.Min(width, height) / 3.0, 48);
-                // blend toward NN when axes disagree / sparse
-                pitch = 0.35 * pitch + 0.65 * nnPitch;
+                nn.Sort();
+                pitch = nn[nn.Count / 2];
             }
+            // Guard: bad pitch makes NMS wipe corners (sep∝pitch).
+            pitch = Math.Clamp(pitch, 16, Math.Min(width, height) / 6.0);
         }
 
         var top = Nms(raw, sep: Math.Max(12, pitch * 0.55), maxKeep: 200);
@@ -248,8 +254,8 @@ public static class DroneChessboardCalibration
             -12 * Math.PI / 180, 12 * Math.PI / 180,
             -15 * Math.PI / 180, 15 * Math.PI / 180
         ];
-        // Also try slight pitch scale tweaks (±3%) when θ≈0 under-matches
-        double[] pitchScales = [1.0, 0.97, 1.03];
+        // Pitch scale tweaks — also under non-zero θ (rotated boards often mis-estimate pitch).
+        double[] pitchScales = [1.0, 0.97, 1.03, 0.94, 1.06, 0.90, 1.10];
         int bestMatched = -1;
         double bestTheta = 0;
         double bestPitch = pitch;
@@ -264,8 +270,6 @@ public static class DroneChessboardCalibration
             if (perfect) break;
             foreach (double pScale in pitchScales)
             {
-                if (Math.Abs(theta) > 1e-9 && Math.Abs(pScale - 1.0) > 1e-9)
-                    continue; // scale search only at θ≈0
                 double usePitch = pitch * pScale;
                 double cth = Math.Cos(theta), sth = Math.Sin(theta);
                 // two-pass: seed from top centroid, then refine from matched points

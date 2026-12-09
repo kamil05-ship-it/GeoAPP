@@ -160,6 +160,11 @@ var detRot = DroneChessboardCalibration.DetectFromBitmap(boardRot, 9, 6, 0.05);
 Log($"Chessboard rotated 6°: {detRot.Summary} score={detRot.DetectionScore:F2}");
 if (!detRot.Success || detRot.DetectionScore < 0.80)
     throw new Exception($"Chessboard v3.1 weak under 6° rotation: {detRot.Summary}");
+using var boardRot12 = DroneChessboardCalibration.CreateSyntheticBoard(640, 480, 9, 6, 40, noise: 3, rotationDeg: 12);
+var detRot12 = DroneChessboardCalibration.DetectFromBitmap(boardRot12, 9, 6, 0.05);
+Log($"Chessboard rotated 12°: {detRot12.Summary} score={detRot12.DetectionScore:F2}");
+if (!detRot12.Success || detRot12.DetectionScore < 0.75)
+    throw new Exception($"Chessboard v3.1 weak under 12° rotation: {detRot12.Summary}");
 
 var many = ElementAutoDetector.DetectMany(
     [ObjectLibCategory.Wall, ObjectLibCategory.Opening, ObjectLibCategory.Pipe],
@@ -212,13 +217,25 @@ if (modelMacros < 8)
     throw new Exception($"Expected ≥8 remaining Modelowanie macros, got {modelMacros}");
 Log($"Modelowanie macros exercised (extra): {modelMacros}");
 
-// Classify macro
-var cls = MacroCatalog.FindByName("Skanery: Klasyfikacja Hybrid")
-    ?? throw new Exception("Classify macro missing");
-var r4 = await new MacroRunner(new MacroRunner.Context { Cloud = synth, WorkDir = dir }).RunAsync(cls);
-if (!r4.Success)
-    throw new Exception(r4.Summary);
-Log(r4.Summary);
+// Drony + Skanery + Shared (non-Modelowanie) catalog wiring
+foreach (var mod in new[] { MacroModule.Drony, MacroModule.Skanery, MacroModule.Shared })
+{
+    int n = 0;
+    foreach (var m in MacroCatalog.ForModule(mod).Where(x => x.Module == mod))
+    {
+        var rr = await new MacroRunner(new MacroRunner.Context
+        {
+            Cloud = synth, ObjectLib = new ObjectLibModel { Name = "macro-" + m.Id[..8] }, WorkDir = dir
+        }).RunAsync(m);
+        if (!rr.Success)
+            throw new Exception($"{m.Name}: {rr.Summary}");
+        Log(rr.Summary);
+        n++;
+    }
+    if (n < 1)
+        throw new Exception($"No macros for module {mod}");
+    Log($"{mod} macros exercised: {n}");
+}
 
 var exportMacro = MacroCatalog.FindByName("Shared: Eksport katalogu makr JSON")
     ?? throw new Exception("Export macro catalog missing");
