@@ -33,6 +33,21 @@ if (!moduleOnly.SequenceEqual(sorted))
     throw new Exception("ForModule(Modelowanie) not alphabetically sorted");
 Log($"ForModule(Modelowanie) sorted OK ({moduleOnly.Count}+Shared)");
 
+if (MacroActionIds.Whitelist.Count < 11)
+    throw new Exception($"MacroActionIds.Whitelist too small: {MacroActionIds.Whitelist.Count}");
+foreach (MacroModule mod in Enum.GetValues<MacroModule>())
+{
+    if (mod == MacroModule.Shared) continue;
+    int n = MacroCatalog.BuiltIn.Count(m => m.Module == mod);
+    if (n < 1)
+        throw new Exception($"No macros for module {mod}");
+}
+var sample = MacroCatalog.BuiltIn[0];
+if (MacroCatalog.FindById(sample.Id)?.Name != sample.Name
+    || MacroCatalog.FindByName(sample.Name)?.Id != sample.Id)
+    throw new Exception("MacroCatalog FindById/FindByName roundtrip failed");
+Log($"Whitelist={MacroActionIds.Whitelist.Count}; modules OK; FindById/Name OK");
+
 // Whitelist rejects arbitrary actions
 try
 {
