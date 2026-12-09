@@ -1,3 +1,13 @@
+Nowości w wersji 0.8.7:
+• Rysowanie: szafury (kreskowanie) — narzędzie rysowania poligonu ze wzorem + panel wzorów
+• Edycja szafury: zastosowanie / zmiana / usunięcie wzoru na zaznaczonych poligonach
+• Edycja kształtu szafury: uchwyty wierzchołków (przeciąganie ze snapem)
+• Canvas + SVG plot: render kreskowania / pattern defs; GeoJSON z atrybutem szafur
+• Automatyczna mapa z projektu: DXF + paczka ośrodka (GML/DXF/CSV/manifest) + GeoJSON/SHP/SVG
+• UI Rysowanie: Szafura / Kształt + wybór ośrodka PODGiK przy eksporcie mapy
+• DrawingSmoke: szafury draw/edit/shape + auto mapa (DXF/ośrodek/GeoJSON)
+• Wersja 0.8.7 (polish track; rysowanie już na 0.1.x — tu rozszerzenie UX)
+
 Nowości w wersji 0.8.6:
 • Klasyfikacja urban hillclimb: Hybrid★ macroF1 ~61% → ~92% na syntetycznym GT (bez regresji RF ~98.7%)
 • Hybrid: poprawione pasma intensywności grunt/droga/chodnik (chodnik ~18%→~94% F1, grunt ~43%→~93%)

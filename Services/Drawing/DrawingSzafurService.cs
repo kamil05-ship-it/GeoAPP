@@ -14,6 +14,9 @@ namespace GeoAPP.Services.Drawing;
 /// </summary>
 public static class DrawingSzafurService
 {
+    public const string AttrPattern = "szafur";
+    public const string AttrPatternId = "szafurPatternId";
+
     public sealed class HatchResult
     {
         public bool Success { get; set; }
@@ -23,24 +26,85 @@ public static class DrawingSzafurService
         public List<string> EntityIds { get; set; } = new();
     }
 
+    public sealed class PatternOption
+    {
+        public SzafurPattern Pattern { get; init; }
+        public string Code { get; init; } = "";
+        public string Label { get; init; } = "";
+        public override string ToString() => Label;
+    }
+
+    public static IReadOnlyList<PatternOption> PatternOptions { get; } =
+    [
+        new() { Pattern = SzafurPattern.Solid, Code = "solid", Label = "Pełne" },
+        new() { Pattern = SzafurPattern.Diagonal45, Code = "diagonal45", Label = "Ukośne 45°" },
+        new() { Pattern = SzafurPattern.Diagonal135, Code = "diagonal135", Label = "Ukośne 135°" },
+        new() { Pattern = SzafurPattern.CrossHatch, Code = "cross", Label = "Krzyżowe" },
+        new() { Pattern = SzafurPattern.Dots, Code = "dots", Label = "Punktowe" },
+        new() { Pattern = SzafurPattern.Horizontal, Code = "horizontal", Label = "Poziome" },
+        new() { Pattern = SzafurPattern.Vertical, Code = "vertical", Label = "Pionowe" },
+        new() { Pattern = SzafurPattern.Building, Code = "building", Label = "Budynek" },
+        new() { Pattern = SzafurPattern.Pavement, Code = "pavement", Label = "Nawierzchnia" },
+        new() { Pattern = SzafurPattern.Water, Code = "water", Label = "Woda" }
+    ];
+
     public static string PatternId(SzafurPattern p) => "szafur-" + p.ToString().ToLowerInvariant();
 
-    public static string BuildSvgPatternDefs(IEnumerable<SzafurPattern>? patterns = null)
+    public static string DisplayLabel(SzafurPattern p) =>
+        PatternOptions.FirstOrDefault(o => o.Pattern == p)?.Label ?? p.ToString();
+
+    public static bool IsSzafur(DrawingEntity entity) =>
+        entity.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle &&
+        (entity.Attributes.ContainsKey(AttrPattern) || entity.Attributes.ContainsKey(AttrPatternId));
+
+    public static SzafurPattern GetPattern(DrawingEntity entity)
     {
-        var list = (patterns ?? Enum.GetValues<SzafurPattern>()).Distinct().ToList();
-        var sb = new StringBuilder();
-        sb.AppendLine("<defs>");
-        foreach (var p in list)
-            sb.AppendLine(SvgPattern(p));
-        sb.AppendLine("</defs>");
-        return sb.ToString();
+        if (entity.Attributes.TryGetValue(AttrPattern, out string? name))
+            return ParsePattern(name);
+        if (entity.Attributes.TryGetValue(AttrPatternId, out string? pid) &&
+            pid.StartsWith("szafur-", StringComparison.OrdinalIgnoreCase))
+            return ParsePattern(pid["szafur-".Length..]);
+        return SzafurPattern.Diagonal45;
+    }
+
+    public static void SetPattern(DrawingEntity entity, SzafurPattern pattern)
+    {
+        entity.Attributes[AttrPattern] = pattern.ToString();
+        entity.Attributes[AttrPatternId] = PatternId(pattern);
+        if (string.IsNullOrWhiteSpace(entity.Text) ||
+            entity.Text.StartsWith("szafur:", StringComparison.OrdinalIgnoreCase))
+            entity.Text = "szafur:" + pattern;
+    }
+
+    public static void ClearPattern(DrawingEntity entity)
+    {
+        entity.Attributes.Remove(AttrPattern);
+        entity.Attributes.Remove(AttrPatternId);
+        if (entity.Text is not null &&
+            entity.Text.StartsWith("szafur:", StringComparison.OrdinalIgnoreCase))
+            entity.Text = null;
+    }
+
+    public static DrawingEntity CreateEntity(
+        string layerId,
+        IReadOnlyList<MapVertex> vertices,
+        SzafurPattern pattern)
+    {
+        var entity = new DrawingEntity
+        {
+            LayerId = layerId,
+            Kind = DrawingEntityKind.Polygon,
+            Vertices = vertices.Select(v => v.Clone()).ToList()
+        };
+        SetPattern(entity, pattern);
+        return entity;
     }
 
     public static HatchResult ApplyToPolygons(
         DrawingDocument drawing,
         SzafurPattern pattern,
         string? layerNameContains = null,
-        string attributeKey = "szafur")
+        string attributeKey = AttrPattern)
     {
         string pid = PatternId(pattern);
         int n = 0;
@@ -57,19 +121,16 @@ public static class DrawingSzafurService
             }
 
             e.Attributes[attributeKey] = pattern.ToString();
-            e.Attributes["szafurPatternId"] = pid;
-            if (string.IsNullOrWhiteSpace(e.Text))
+            e.Attributes[AttrPatternId] = pid;
+            if (string.IsNullOrWhiteSpace(e.Text) ||
+                e.Text.StartsWith("szafur:", StringComparison.OrdinalIgnoreCase))
                 e.Text = "szafur:" + pattern;
             ids.Add(e.Id);
             n++;
         }
 
-        // Also mark parcels as hatchable targets
         foreach (var parcel in drawing.Parcels)
-        {
-            // parcels aren't entities — record via synthetic note on document style path
             _ = parcel;
-        }
 
         return new HatchResult
         {
@@ -81,6 +142,147 @@ public static class DrawingSzafurService
             SvgDefs = BuildSvgPatternDefs([pattern]),
             EntityIds = ids
         };
+    }
+
+    public static HatchResult ApplyToSelected(DrawingDocument drawing, SzafurPattern pattern)
+    {
+        int n = 0;
+        var ids = new List<string>();
+        foreach (DrawingEntity e in drawing.Entities.Where(x =>
+                     x.IsSelected &&
+                     x.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle &&
+                     x.Vertices.Count >= 3))
+        {
+            SetPattern(e, pattern);
+            ids.Add(e.Id);
+            n++;
+        }
+
+        return new HatchResult
+        {
+            Success = n > 0,
+            Summary = n > 0
+                ? $"Edycja szafury → {DisplayLabel(pattern)}: {n} obiekt(ów)"
+                : "Zaznacz poligon/prostokąt, aby edytować szafurę.",
+            AppliedCount = n,
+            SvgDefs = BuildSvgPatternDefs([pattern]),
+            EntityIds = ids
+        };
+    }
+
+    public static int ClearSelected(DrawingDocument drawing)
+    {
+        int n = 0;
+        foreach (DrawingEntity e in drawing.Entities.Where(x => x.IsSelected && IsSzafur(x)))
+        {
+            ClearPattern(e);
+            n++;
+        }
+
+        return n;
+    }
+
+    public static bool TryFindNearestVertex(
+        DrawingEntity entity,
+        MapVertex world,
+        double tolerance,
+        out int index,
+        out MapVertex vertex)
+    {
+        index = -1;
+        vertex = new MapVertex();
+        if (entity.Vertices.Count == 0) return false;
+        double best = tolerance;
+        for (int i = 0; i < entity.Vertices.Count; i++)
+        {
+            double d = DrawingGeometry.Distance(world, entity.Vertices[i]);
+            if (d <= best)
+            {
+                best = d;
+                index = i;
+                vertex = entity.Vertices[i];
+            }
+        }
+
+        return index >= 0;
+    }
+
+    public static bool MoveVertex(DrawingEntity entity, int index, MapVertex world)
+    {
+        if (index < 0 || index >= entity.Vertices.Count) return false;
+        entity.Vertices[index].X = world.X;
+        entity.Vertices[index].Y = world.Y;
+        return true;
+    }
+
+    /// <summary>Linie kreskowania w układzie świata (do canvas / clip).</summary>
+    public static IEnumerable<(MapVertex A, MapVertex B)> EnumerateHatchSegments(
+        IReadOnlyList<MapVertex> ring,
+        SzafurPattern pattern,
+        double spacing = 2.5)
+    {
+        if (ring.Count < 3 || pattern == SzafurPattern.Solid)
+            yield break;
+
+        double minX = ring.Min(v => v.X), maxX = ring.Max(v => v.X);
+        double minY = ring.Min(v => v.Y), maxY = ring.Max(v => v.Y);
+        double pad = spacing * 2;
+        minX -= pad; maxX += pad; minY -= pad; maxY += pad;
+        spacing = Math.Max(0.4, spacing);
+
+        switch (pattern)
+        {
+            case SzafurPattern.Diagonal45:
+            case SzafurPattern.Building:
+                foreach (var seg in DiagonalSegments(minX, minY, maxX, maxY, spacing, ascending: false))
+                foreach (var clipped in ClipSegmentToPolygon(seg.A, seg.B, ring))
+                    yield return clipped;
+                break;
+            case SzafurPattern.Diagonal135:
+                foreach (var seg in DiagonalSegments(minX, minY, maxX, maxY, spacing, ascending: true))
+                foreach (var clipped in ClipSegmentToPolygon(seg.A, seg.B, ring))
+                    yield return clipped;
+                break;
+            case SzafurPattern.CrossHatch:
+            case SzafurPattern.Pavement:
+                foreach (var seg in DiagonalSegments(minX, minY, maxX, maxY, spacing, ascending: false))
+                foreach (var clipped in ClipSegmentToPolygon(seg.A, seg.B, ring))
+                    yield return clipped;
+                foreach (var seg in DiagonalSegments(minX, minY, maxX, maxY, spacing, ascending: true))
+                foreach (var clipped in ClipSegmentToPolygon(seg.A, seg.B, ring))
+                    yield return clipped;
+                break;
+            case SzafurPattern.Horizontal:
+            case SzafurPattern.Water:
+                for (double y = minY; y <= maxY + 1e-9; y += spacing)
+                foreach (var clipped in ClipSegmentToPolygon(new MapVertex(minX, y), new MapVertex(maxX, y), ring))
+                    yield return clipped;
+                break;
+            case SzafurPattern.Vertical:
+                for (double x = minX; x <= maxX + 1e-9; x += spacing)
+                foreach (var clipped in ClipSegmentToPolygon(new MapVertex(x, minY), new MapVertex(x, maxY), ring))
+                    yield return clipped;
+                break;
+            case SzafurPattern.Dots:
+                for (double y = minY; y <= maxY + 1e-9; y += spacing)
+                for (double x = minX; x <= maxX + 1e-9; x += spacing)
+                {
+                    if (!PointInPolygon(new MapVertex(x, y), ring)) continue;
+                    yield return (new MapVertex(x - spacing * 0.15, y), new MapVertex(x + spacing * 0.15, y));
+                }
+                break;
+        }
+    }
+
+    public static string BuildSvgPatternDefs(IEnumerable<SzafurPattern>? patterns = null)
+    {
+        var list = (patterns ?? Enum.GetValues<SzafurPattern>()).Distinct().ToList();
+        var sb = new StringBuilder();
+        sb.AppendLine("<defs>");
+        foreach (var p in list)
+            sb.AppendLine(SvgPattern(p));
+        sb.AppendLine("</defs>");
+        return sb.ToString();
     }
 
     /// <summary>Renderuje wypełnienie SVG dla pierścienia z wybraną szafurą.</summary>
@@ -116,8 +318,77 @@ public static class DrawingSzafurService
         "building" or "budynek" => SzafurPattern.Building,
         "pavement" or "nawierzchnia" => SzafurPattern.Pavement,
         "water" or "woda" => SzafurPattern.Water,
-        _ => SzafurPattern.Diagonal45
+        _ => Enum.TryParse(name, true, out SzafurPattern p) ? p : SzafurPattern.Diagonal45
     };
+
+    public static bool PointInPolygon(MapVertex p, IReadOnlyList<MapVertex> ring)
+    {
+        bool inside = false;
+        for (int i = 0, j = ring.Count - 1; i < ring.Count; j = i++)
+        {
+            MapVertex a = ring[i], b = ring[j];
+            bool intersect = ((a.Y > p.Y) != (b.Y > p.Y)) &&
+                             (p.X < (b.X - a.X) * (p.Y - a.Y) / (b.Y - a.Y + 1e-18) + a.X);
+            if (intersect) inside = !inside;
+        }
+
+        return inside;
+    }
+
+    private static IEnumerable<(MapVertex A, MapVertex B)> DiagonalSegments(
+        double minX, double minY, double maxX, double maxY, double spacing, bool ascending)
+    {
+        // Parametrize by x+y or x-y
+        double minP = ascending ? minX + minY : minX - maxY;
+        double maxP = ascending ? maxX + maxY : maxX - minY;
+        double span = Math.Max(maxX - minX, maxY - minY) * 2 + spacing;
+        for (double p = minP - spacing; p <= maxP + spacing; p += spacing)
+        {
+            if (ascending)
+            {
+                // y = p - x
+                yield return (new MapVertex(minX - span, p - (minX - span)),
+                    new MapVertex(maxX + span, p - (maxX + span)));
+            }
+            else
+            {
+                // y = x - p  (from x - y = p)
+                yield return (new MapVertex(minX - span, (minX - span) - p),
+                    new MapVertex(maxX + span, (maxX + span) - p));
+            }
+        }
+    }
+
+    private static IEnumerable<(MapVertex A, MapVertex B)> ClipSegmentToPolygon(
+        MapVertex a, MapVertex b, IReadOnlyList<MapVertex> ring)
+    {
+        // Sample the segment; emit contiguous inside runs as short segments
+        const int samples = 48;
+        MapVertex? runStart = null;
+        MapVertex? prev = null;
+        for (int i = 0; i <= samples; i++)
+        {
+            double t = i / (double)samples;
+            var pt = new MapVertex(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t);
+            bool inside = PointInPolygon(pt, ring);
+            if (inside)
+            {
+                runStart ??= pt;
+                prev = pt;
+            }
+            else if (runStart is MapVertex rs && prev is MapVertex pe)
+            {
+                if (DrawingGeometry.Distance(rs, pe) > 1e-6)
+                    yield return (rs, pe);
+                runStart = null;
+                prev = null;
+            }
+        }
+
+        if (runStart is MapVertex rs2 && prev is MapVertex pe2 &&
+            DrawingGeometry.Distance(rs2, pe2) > 1e-6)
+            yield return (rs2, pe2);
+    }
 
     private static string SvgPattern(SzafurPattern p) => p switch
     {

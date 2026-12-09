@@ -55,6 +55,26 @@ public partial class RysowanieView : UserControl
     private void ParcelReportAnalizy_Click(object? sender, RoutedEventArgs e) => Vm?.OpenAnalizyParcelReport();
     private void ToolOffset_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Offset);
     private void ToolSymbol_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Symbol);
+    private void ToolSzafur_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Szafur);
+    private void ToolEditSzafur_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.EditSzafurShape);
+
+    private void ApplySzafur_Click(object? sender, RoutedEventArgs e) => Vm?.ApplySzafurToSelected();
+    private void ClearSzafur_Click(object? sender, RoutedEventArgs e) => Vm?.ClearSzafurOnSelected();
+
+    private async void AutoMap_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        try
+        {
+            string? dir = await PickFolderAsync("Wybierz katalog na mapę z projektu");
+            if (string.IsNullOrWhiteSpace(dir)) return;
+            Vm.CreateAutoMapFromProject(dir);
+        }
+        catch (Exception ex)
+        {
+            ShowStatus(ex.Message);
+        }
+    }
 
     private void Fit_Click(object? sender, RoutedEventArgs e) => Vm?.FitToContent();
     private void Undo_Click(object? sender, RoutedEventArgs e) => Vm?.Undo();
@@ -345,6 +365,14 @@ public partial class RysowanieView : UserControl
             FileTypeChoices = choices
         });
         return file?.TryGetLocalPath();
+    }
+
+    private async Task<string?> PickFolderAsync(string title)
+    {
+        if (TopLevel.GetTopLevel(this) is not { } top) return null;
+        IReadOnlyList<IStorageFolder> folders = await top.StorageProvider.OpenFolderPickerAsync(
+            new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
+        return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
     }
 
     private async void WfsCapabilities_Click(object? sender, RoutedEventArgs e)

@@ -7,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using GeoAPP.Models.Drawing;
+using GeoAPP.Models.Operaty;
 using GeoAPP.Services.Drawing;
 using GeoAPP.ViewModels;
 
@@ -18,6 +19,7 @@ public sealed class MapCanvasControl : Control
     private Point? _boxStart;
     private bool _panning;
     private bool _boxing;
+    private bool _shapeEditing;
 
     public MapCanvasControl()
     {
@@ -77,6 +79,15 @@ public sealed class MapCanvasControl : Control
 
         if (props.IsLeftButtonPressed)
         {
+            if (Vm.ToolMode == MapToolMode.EditSzafurShape)
+            {
+                _shapeEditing = Vm.BeginSzafurShapeEdit(p.X, p.Y);
+                e.Pointer.Capture(this);
+                e.Handled = true;
+                InvalidateVisual();
+                return;
+            }
+
             if (Vm.ToolMode == MapToolMode.Select && e.KeyModifiers.HasFlag(KeyModifiers.Control) == false)
             {
                 // possible box select if drag
@@ -105,6 +116,14 @@ public sealed class MapCanvasControl : Control
             return;
         }
 
+        if (_shapeEditing && Vm.ToolMode == MapToolMode.EditSzafurShape)
+        {
+            Vm.UpdateSzafurShapeEdit(p.X, p.Y);
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
+
         if (_boxing && _boxStart is Point box0 && Vm.ToolMode == MapToolMode.Select)
         {
             Vm.SetSelectionBox(box0.X, box0.Y, p.X, p.Y);
@@ -126,6 +145,16 @@ public sealed class MapCanvasControl : Control
             _panStart = null;
             e.Pointer.Capture(null);
             e.Handled = true;
+            return;
+        }
+
+        if (_shapeEditing)
+        {
+            Vm.EndSzafurShapeEdit();
+            _shapeEditing = false;
+            e.Pointer.Capture(null);
+            e.Handled = true;
+            InvalidateVisual();
             return;
         }
 
@@ -248,6 +277,7 @@ public sealed class MapCanvasControl : Control
         }
 
         DrawRubberBand(context, vp, vm);
+        DrawSzafurGrips(context, vp, vm);
         DrawSnapIndicator(context, vp, vm);
         DrawSelectionBox(context, vm);
         DrawScaleBar(context, vp, vm);
@@ -373,6 +403,8 @@ public sealed class MapCanvasControl : Control
             case DrawingEntityKind.Polygon:
             case DrawingEntityKind.Rectangle:
                 DrawPolygon(context, vp, entity.Vertices, pen, style);
+                if (DrawingSzafurService.IsSzafur(entity))
+                    DrawSzafurHatch(context, vp, entity, selected);
                 break;
             case DrawingEntityKind.Circle when entity.Vertices.Count >= 1 && entity.Radius is double radius:
             {
@@ -496,6 +528,54 @@ public sealed class MapCanvasControl : Control
         }
 
         context.DrawGeometry(style.FillEnabled ? BrushFrom(style.FillColor) : null, pen, geo);
+    }
+
+    private static void DrawSzafurHatch(
+        DrawingContext context, MapViewport vp, DrawingEntity entity, bool selected)
+    {
+        SzafurPattern pattern = DrawingSzafurService.GetPattern(entity);
+        if (pattern == SzafurPattern.Solid)
+        {
+            var geo = new StreamGeometry();
+            using (StreamGeometryContext ctx = geo.Open())
+            {
+                ctx.BeginFigure(vp.WorldToScreen(entity.Vertices[0]), true);
+                for (int i = 1; i < entity.Vertices.Count; i++)
+                    ctx.LineTo(vp.WorldToScreen(entity.Vertices[i]));
+                ctx.EndFigure(true);
+            }
+
+            context.DrawGeometry(
+                new SolidColorBrush(Color.FromArgb(90, 176, 190, 197)),
+                null,
+                geo);
+            return;
+        }
+
+        double spacing = Math.Max(1.2, vp.MetersPerPixel * 10);
+        var hatchPen = new Pen(
+            selected ? Brushes.Orange : new SolidColorBrush(Color.Parse("#90A4AE")),
+            selected ? 1.4 : 1.0);
+        foreach ((MapVertex a, MapVertex b) in DrawingSzafurService.EnumerateHatchSegments(
+                     entity.Vertices, pattern, spacing))
+            context.DrawLine(hatchPen, vp.WorldToScreen(a), vp.WorldToScreen(b));
+    }
+
+    private static void DrawSzafurGrips(DrawingContext context, MapViewport vp, RysowanieViewModel vm)
+    {
+        if (vm.ToolMode is not (MapToolMode.EditSzafurShape or MapToolMode.Select))
+            return;
+
+        bool editMode = vm.ToolMode == MapToolMode.EditSzafurShape;
+        foreach (MapVertex grip in vm.GetShapeEditGrips())
+        {
+            Point s = vp.WorldToScreen(grip);
+            double r = editMode ? 5 : 3.5;
+            context.DrawEllipse(
+                editMode ? Brushes.Orange : new SolidColorBrush(Color.Parse("#FFB74D")),
+                new Pen(Brushes.White, 1),
+                s, r, r);
+        }
     }
 
     private static void DrawArc(DrawingContext context, MapViewport vp, MapVertex center, double radius,

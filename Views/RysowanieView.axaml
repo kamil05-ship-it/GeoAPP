@@ -121,6 +121,20 @@
                                         <TextBlock Text="Symbol" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ToolSzafur_Click"
+                                        ToolTip.Tip="Rysuj szafurę (kreskowanie poligonu)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▨" FontSize="22" HorizontalAlignment="Center" Foreground="#B0BEC5"/>
+                                        <TextBlock Text="Szafura" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ToolEditSzafur_Click"
+                                        ToolTip.Tip="Edycja kształtu szafury (uchwyty wierzchołków)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="◇" FontSize="22" HorizontalAlignment="Center" Foreground="#FFB74D"/>
+                                        <TextBlock Text="Kształt" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                             <TextBlock Grid.Row="1" Text="Geometria" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
@@ -479,6 +493,37 @@
                             </ComboBox.ItemTemplate>
                         </ComboBox>
                         <TextBox PlaceholderText="np. NORTH" Text="{Binding PendingSymbolCode}"/>
+
+                        <Separator/>
+                        <TextBlock Text="Szafury / kreskowanie" FontWeight="Bold" Foreground="#B0BEC5"/>
+                        <TextBlock Text="Wzór" Foreground="Gray" FontSize="11"/>
+                        <ComboBox ItemsSource="{Binding SzafurPatternOptions}"
+                                  SelectedItem="{Binding SelectedSzafurPattern}"
+                                  MinHeight="28"/>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Button Content="Zastosuj do zazn."
+                                    Click="ApplySzafur_Click"
+                                    ToolTip.Tip="Edycja szafury: ustaw wzór na zaznaczonych poligonach"/>
+                            <Button Content="Usuń wzór"
+                                    Click="ClearSzafur_Click"
+                                    ToolTip.Tip="Usuń atrybut szafury z zaznaczenia"/>
+                        </StackPanel>
+
+                        <Separator/>
+                        <TextBlock Text="Mapa z projektu" FontWeight="Bold" Foreground="#80CBC4"/>
+                        <TextBlock Text="Ośrodek (opcjonalnie)" Foreground="Gray" FontSize="11"/>
+                        <ComboBox ItemsSource="{Binding OfficeOptions}"
+                                  SelectedItem="{Binding SelectedOffice}"
+                                  MinHeight="28">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}" Foreground="White" TextWrapping="Wrap"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <Button Content="Utwórz mapę (DXF + ośrodek + inne)"
+                                Click="AutoMap_Click"
+                                ToolTip.Tip="Automatyczna mapa: DXF, paczka ośrodka (GML/CSV), GeoJSON, SHP, SVG"/>
 
                         <Separator/>
                         <TextBlock Text="Tekst / działka / offset" FontWeight="Bold" Foreground="White"/>

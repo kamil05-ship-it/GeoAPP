@@ -40,7 +40,11 @@ public enum MapToolMode
     DimensionAngle,
     Parcel,
     Offset,
-    Symbol
+    Symbol,
+    /// <summary>Rysowanie poligonu ze szafurą (kreskowaniem).</summary>
+    Szafur,
+    /// <summary>Edycja kształtu zaznaczonej szafury (przeciąganie wierzchołków).</summary>
+    EditSzafurShape
 }
 
 /// <summary>Baza GML / warstwa regulacyjna (rozporządzenia GUGiK).</summary>

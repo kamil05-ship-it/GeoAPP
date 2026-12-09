@@ -93,6 +93,15 @@ public partial class RysowanieViewModel
             case MapToolMode.Symbol:
                 CommitSymbol(world);
                 break;
+            case MapToolMode.Szafur:
+                RubberBandVertices.Add(world.Clone());
+                RubberBandClosed = true;
+                StatusMessage =
+                    $"Szafura ({SelectedSzafurPattern.Label}): {RubberBandVertices.Count} (Enter=zamknij, ≥3).";
+                break;
+            case MapToolMode.EditSzafurShape:
+                // Drag start handled by MapCanvasControl.BeginSzafurShapeEdit
+                break;
         }
 
         RequestMapInvalidate();
@@ -119,6 +128,17 @@ public partial class RysowanieViewModel
                 Vertices = RubberBandVertices.Select(v => v.Clone()).ToList()
             });
             ClearRubber();
+        }
+        else if (ToolMode == MapToolMode.Szafur && RubberBandVertices.Count >= 3)
+        {
+            EnsureSzafuryLayer();
+            DrawingEntity entity = DrawingSzafurService.CreateEntity(
+                RequireActiveLayerId(preferName: "Szafury"),
+                RubberBandVertices,
+                SelectedSzafurPattern.Pattern);
+            CommitEntity(entity);
+            ClearRubber();
+            StatusMessage = $"Dodano szafurę: {SelectedSzafurPattern.Label}";
         }
         else if (ToolMode == MapToolMode.Parcel && RubberBandVertices.Count >= 3)
         {
