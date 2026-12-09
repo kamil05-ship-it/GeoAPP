@@ -19,6 +19,20 @@ Log($"Macros built-in: {MacroCatalog.BuiltIn.Count}");
 foreach (var m in MacroCatalog.BuiltIn)
     m.Validate();
 
+// ForModule: module macros first (alpha), then Shared
+var forMod = MacroCatalog.ForModule(MacroModule.Modelowanie).ToList();
+if (forMod.Count < 10)
+    throw new Exception($"ForModule(Modelowanie) too small: {forMod.Count}");
+int firstShared = forMod.FindIndex(m => m.Module == MacroModule.Shared);
+int lastModule = forMod.FindLastIndex(m => m.Module == MacroModule.Modelowanie);
+if (firstShared >= 0 && lastModule > firstShared)
+    throw new Exception("ForModule: Shared macros must follow module macros");
+var moduleOnly = forMod.Where(m => m.Module == MacroModule.Modelowanie).Select(m => m.Name).ToList();
+var sorted = moduleOnly.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList();
+if (!moduleOnly.SequenceEqual(sorted))
+    throw new Exception("ForModule(Modelowanie) not alphabetically sorted");
+Log($"ForModule(Modelowanie) sorted OK ({moduleOnly.Count}+Shared)");
+
 // Whitelist rejects arbitrary actions
 try
 {
