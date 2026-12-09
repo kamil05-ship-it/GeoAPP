@@ -273,7 +273,7 @@ public static class LioSlamPipeline
                     poses[i] = abs;
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
-                TryReturnPin(poses, trajectory, log, "SoftProximity");
+                TryReturnPin(poses, trajectory, log, "SoftProximity", maxPasses: 4);
                 log.Add("SLAM: soft proximity loops (online + wide second + closing pass).");
                 return;
 
@@ -371,7 +371,7 @@ public static class LioSlamPipeline
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
                 BatchSmooth(poses, log);
-                TryReturnPin(poses, trajectory, log, "PoseGraph", maxPasses: 8);
+                TryReturnPin(poses, trajectory, log, "PoseGraph", maxPasses: 10);
                 break;
         }
     }
@@ -665,7 +665,7 @@ public static class LioSlamPipeline
         int maxPasses = 1)
     {
         if (poses.Count < 8) return;
-        maxPasses = Math.Clamp(maxPasses, 1, 6);
+        maxPasses = Math.Clamp(maxPasses, 1, 12);
         for (int pass = 0; pass < maxPasses; pass++)
         {
             var start = poses[0];
@@ -673,7 +673,7 @@ public static class LioSlamPipeline
             var end = poses[last];
             double edx = end.Tx - start.Tx, edy = end.Ty - start.Ty, edz = end.Tz - start.Tz;
             double er = Math.Sqrt(edx * edx + edy * edy + edz * edz);
-            if (er <= 0.005 || er >= 8.0) return;
+            if (er <= 0.002 || er >= 8.0) return;
             double pin = Math.Clamp(0.99 - 0.014 * er, 0.40, 0.99);
             if (er < 0.80) pin = Math.Min(1.0, pin + 0.02); // near-return: snap harder
             double yawPin = pin * 0.65;
