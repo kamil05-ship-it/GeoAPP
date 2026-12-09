@@ -53,7 +53,7 @@ Od **0.8.8 / 0.8.9**: **CAD→GML (ośrodek)** — jeden DWG/DXF → propozycje 
 
 ## Analizy przestrzenne (0.2.x)
 
-Moduł **Analizy przestrzenne** (od `0.2.0`) korzysta z rysunku projektu i punktów Obliczeń: pomiary długości/powierzchni/obwodu, **raport działek**, zapytania (najbliższy punkt, obiekty w poligonie / w zasięgu), tabela wyników z eksportem CSV/XLSX oraz zapis warstwy wynikowej na mapę. Od **0.8.10**: poprawiony crash UI przy wejściu w moduł (notacja naukowa w `NumericUpDown`).
+Moduł **Analizy przestrzenne** (od `0.2.0`) korzysta z rysunku projektu i punktów Obliczeń: pomiary długości/powierzchni/obwodu, **raport działek**, zapytania (najbliższy punkt, obiekty w poligonie / w zasięgu), tabela wyników z eksportem CSV/XLSX oraz zapis warstwy wynikowej na mapę. Od **0.8.10**: crash UI (notacja naukowa w `NumericUpDown`). Od **0.8.11**: layout wstążki Overnight nie zasłania mapy.
 Od **0.2.1 / 0.2.2**: geoprocessing jak w QGIS — **bufor**, **przecięcie**, **clip**, **suma**, **różnica**.
 Od **0.2.3**: **statystyki warstw**, **warstwice**, **DEM/H** (IDW) oraz **zonal statistics**.
 Od **0.2.4**: **objętość / nasyp-wykop**, **powierzchnia 3D**, **profil H**, eksport/import DEM (GeoTIFF/ASC/XYZ), **hillshade**.
@@ -97,14 +97,20 @@ Od **0.6.1**: **Monitoring epok** — rejestr pomiarów w czasie, wyrównanie ch
 
 ## Historia wydań
 
-Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bieżącej linii (**0.8.10**). Pełne wpisy techniczne: [`Changelog.txt`](Changelog.txt). Artefakty: [Releases](https://github.com/kamil05-ship-it/GeoAPP/releases) — najnowsze: [v0.8.9](https://github.com/kamil05-ship-it/GeoAPP/releases/tag/v0.8.9) (tag `v0.8.10` po merge).
+Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bieżącej linii (**0.8.11**). Pełne wpisy techniczne: [`Changelog.txt`](Changelog.txt). Artefakty: [Releases](https://github.com/kamil05-ship-it/GeoAPP/releases) — najnowsze: [v0.8.10](https://github.com/kamil05-ship-it/GeoAPP/releases/tag/v0.8.10).
 
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
 
-### 0.8.10
+### 0.8.11
+
+- **Analizy przestrzenne UI**: wstążka Overnight nie zjada już mapy (MaxHeight + scroll parametrów); canvas z powrotem widoczny
+- Smoke: `AnalizyUiSmoke` sprawdza wysokość `MapCanvas`
+
+### 0.8.10 ★ Release
 
 - **Analizy przestrzenne**: naprawa crashu przy otwarciu modułu / projektu — Avalonia nie parsuje `1e6` w `NumericUpDown` (`FormatException`)
 - Smoke: `AnalysisSmoke` regresja AXAML + `tools/AnalizyUiSmoke` (headless)
+- Wydanie GitHub v0.8.10 (win-x64 / win-arm64 / linux-x64)
 
 ### 0.8.9 ★ Release
 
