@@ -50,7 +50,7 @@ public static class MacroCatalog
             MacroDefinition.From(
                 "Modelowanie: MEP lite (rury+stal+słupy)",
                 MacroModule.Modelowanie,
-                "Pipe cylinder-v3.2 (size/h-v) + Steel-v3.1 (bright) + Column-v3.1.",
+                "Pipe cylinder-v3.2 (size/h-v) + Steel-v3.1 (bright) + Column-v3.2 size.",
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Pipe))),
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Steel))),
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Column)))),
@@ -58,14 +58,14 @@ public static class MacroCatalog
             MacroDefinition.From(
                 "Modelowanie: Rury + otwory",
                 MacroModule.Modelowanie,
-                "Detekcja cylindrów (Pipe) i otworów w ścianach (Opening v3).",
+                "Pipe cylinder-v3.2 + Opening wall-gap-v3.2 (door/window size).",
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Pipe))),
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Opening)))),
 
             MacroDefinition.From(
                 "Modelowanie: Słupy + krawężniki",
                 MacroModule.Modelowanie,
-                "Detekcja Column (v3 kołowość) + Curb (linear-v3) + merge bliskich.",
+                "Column-v3.2 size + Curb-v3.3 kind (low/standard/high) + merge.",
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Column))),
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Curb))),
                 (MacroActionIds.ObjectLibMergeClose, Dict("meters", "1.5"))),
@@ -73,7 +73,7 @@ public static class MacroCatalog
             MacroDefinition.From(
                 "Modelowanie: Ściany + otwory",
                 MacroModule.Modelowanie,
-                "Wall-v3.1 strips + Opening wall-gap-v3.1 (door/window) + merge ≤2 m.",
+                "Wall-v3.2 strip/plane + Opening wall-gap-v3.2 + merge ≤2 m.",
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Wall))),
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Opening))),
                 (MacroActionIds.ObjectLibMergeClose, Dict("meters", "2.0"))),
@@ -81,7 +81,7 @@ public static class MacroCatalog
             MacroDefinition.From(
                 "Modelowanie: Pojazdy + roślinność",
                 MacroModule.Modelowanie,
-                "ASPRS Vehicle/Vegetation detect v3 (box / wysokość).",
+                "Vehicle/veg-v3.1 kind (car/van, shrub/tree/canopy) + merge.",
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Vehicle))),
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Vegetation))),
                 (MacroActionIds.ObjectLibMergeClose, Dict("meters", "1.2"))),
@@ -97,7 +97,7 @@ public static class MacroCatalog
             MacroDefinition.From(
                 "Modelowanie: Podłogi + sufity",
                 MacroModule.Modelowanie,
-                "Floor + Ceiling horiz-plane-v3 (Ground/Building class pref).",
+                "Floor + Ceiling horiz-plane-v3.1 size band (Ground/Building pref).",
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Floor))),
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Ceiling))),
                 (MacroActionIds.ObjectLibMergeClose, Dict("meters", "2.0"))),
@@ -105,7 +105,7 @@ public static class MacroCatalog
             MacroDefinition.From(
                 "Modelowanie: Teren + rampy + krawężniki",
                 MacroModule.Modelowanie,
-                "Terrain-v3.1 flatness + Ramp-v3.1 access + Curb-v3.2 Road↔Sidewalk.",
+                "Terrain-v3.1 flatness + Ramp-v3.1 access + Curb-v3.3 Road↔Sidewalk.",
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Terrain))),
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Ramp))),
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Curb)))),
@@ -113,7 +113,7 @@ public static class MacroCatalog
             MacroDefinition.From(
                 "Modelowanie: Szyny + tory (gauge)",
                 MacroModule.Modelowanie,
-                "Rail-v3.1 span + Track gauge (~1435 mm) + merge.",
+                "Rail-v3.1 span + Track gauge-v3.1 kind (~1435 mm) + merge.",
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Rail))),
                 (MacroActionIds.ObjectLibDetectCategory, Dict("category", nameof(ObjectLibCategory.Track))),
                 (MacroActionIds.ObjectLibMergeClose, Dict("meters", "1.0"))),
@@ -134,7 +134,7 @@ public static class MacroCatalog
             MacroDefinition.From(
                 "Drony: Szachownica → Zhang-lite",
                 MacroModule.Drony,
-                "Synth board (noise + rot) detect v3.1 → multi-view Zhang-lite (Umeyama residual).",
+                "Synth board (noise + rot≤18°) detect v3.1 → multi-view Zhang-lite (Umeyama).",
                 (MacroActionIds.ChessboardCalibDemo, null)),
 
             MacroDefinition.From(
@@ -158,7 +158,7 @@ public static class MacroCatalog
             MacroDefinition.From(
                 "Shared: Smoke detekcji (tory/otwory/szachownica)",
                 MacroModule.Shared,
-                "Regresja detect v3.2: track gauge, wall strip, door/window size, roof pitch, ramp access, space clearH, rail span, terrain flatness, mass storeys, pipe size, steel/platform, veh/veg kind + chessboard/Zhang.",
+                "Regresja detect v3.2+: track kind, curb/column size, breakline, wall strip, door/window, roof/ramp/space, rail/terrain/mass, pipe/steel/platform, veh/veg + chessboard θ±18°.",
                 (MacroActionIds.DetectImproveSmoke, null))
         };
 

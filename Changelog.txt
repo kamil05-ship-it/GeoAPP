@@ -31,6 +31,7 @@ Nowości w wersji 0.8.5:
 • Column-v3.2 size (slim/standard/wide); curb-v3.3 kind low/standard/high
 • Track gauge-v3.1 kind (standard/metre/narrow/broad); ramp-tin access attrs
 • Track pairing: mniejsze komórki XY (1.25 m) — szyny nie mergują się przed gauge
+• MacroCatalog: odświeżone opisy makr pod v3.2+/gauge-v3.1/column-v3.2/curb-v3.3
 • Wersja 0.8.5 (serial: 0.8.3=scan #163, 0.8.4=drone photo)
 
 Nowości w wersji 0.8.4:
