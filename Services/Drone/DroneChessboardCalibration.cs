@@ -22,7 +22,8 @@ public static class DroneChessboardCalibration
         int innerCornersX = 9,
         int innerCornersY = 6,
         int squarePx = 40,
-        double noise = 0)
+        double noise = 0,
+        double rotationDeg = 0)
     {
         var bmp = new SKBitmap(widthPx, heightPx);
         using var canvas = new SKCanvas(bmp);
@@ -34,6 +35,13 @@ public static class DroneChessboardCalibration
         int oy = (heightPx - boardH) / 2;
         var rng = new Random(42);
         using var paint = new SKPaint { IsAntialias = false };
+
+        if (Math.Abs(rotationDeg) > 1e-6)
+        {
+            canvas.Translate(widthPx * 0.5f, heightPx * 0.5f);
+            canvas.RotateDegrees((float)rotationDeg);
+            canvas.Translate(-widthPx * 0.5f, -heightPx * 0.5f);
+        }
 
         for (int by = 0; by < innerCornersY + 1; by++)
         for (int bx = 0; bx < innerCornersX + 1; bx++)
@@ -63,7 +71,9 @@ public static class DroneChessboardCalibration
         return list;
     }
 
-    /// <summary>Auto-detekcja narożników: lokalne ekstrema gradientu + snap do siatki.</summary>
+    /// <summary>
+    /// Auto-detekcja narożników v3: Sobel + polarity + pitch + opcjonalny drobny obrót θ + sub-pixel.
+    /// </summary>
     public static DroneChessboardDetectionResult DetectAuto(
         byte[] gray,
         int width,
@@ -75,7 +85,6 @@ public static class DroneChessboardCalibration
         if (gray.Length < width * height || width < 32 || height < 32)
             return FailDetect("Obraz za mały / pusty.");
 
-        // Sobel magnitude
         var mag = new float[width * height];
         for (int y = 1; y < height - 1; y++)
         for (int x = 1; x < width - 1; x++)
@@ -88,108 +97,275 @@ public static class DroneChessboardCalibration
             mag[i] = (float)Math.Sqrt(gx * gx + gy * gy);
         }
 
-        // Candidate corners: local max of |Ix*Iy| style (Harris-lite)
-        var candidates = new List<(int X, int Y, float Score)>();
-        for (int y = 2; y < height - 2; y++)
-        for (int x = 2; x < width - 2; x++)
+        // Checker-saddle response: | (TL+BR) − (TR+BL) | on r×r patches — peaks at true corners, not edge midpoints
+        const int patchR = 4;
+        var saddle = new float[width * height];
+        for (int y = patchR + 1; y < height - patchR - 1; y++)
+        for (int x = patchR + 1; x < width - patchR - 1; x++)
         {
-            int i = y * width + x;
-            float m = mag[i];
-            if (m < 40) continue;
+            if (mag[y * width + x] < 25) continue;
+            double tl = 0, tr = 0, bl = 0, br = 0;
+            int n = patchR * patchR;
+            for (int dy = 0; dy < patchR; dy++)
+            for (int dx = 0; dx < patchR; dx++)
+            {
+                tl += gray[(y - 1 - dy) * width + (x - 1 - dx)];
+                tr += gray[(y - 1 - dy) * width + (x + 1 + dx)];
+                bl += gray[(y + 1 + dy) * width + (x - 1 - dx)];
+                br += gray[(y + 1 + dy) * width + (x + 1 + dx)];
+            }
+            tl /= n; tr /= n; bl /= n; br /= n;
+            saddle[y * width + x] = (float)Math.Abs((tl + br) - (tr + bl));
+        }
+
+        var raw = new List<(double X, double Y, float Score)>();
+        for (int y = patchR + 2; y < height - patchR - 2; y++)
+        for (int x = patchR + 2; x < width - patchR - 2; x++)
+        {
+            float s = saddle[y * width + x];
+            if (s < 40) continue;
             bool isMax = true;
-            for (int dy = -1; dy <= 1 && isMax; dy++)
-            for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -2; dy <= 2 && isMax; dy++)
+            for (int dx = -2; dx <= 2; dx++)
             {
                 if (dx == 0 && dy == 0) continue;
-                if (mag[(y + dy) * width + (x + dx)] > m) { isMax = false; break; }
+                if (saddle[(y + dy) * width + (x + dx)] > s) { isMax = false; break; }
             }
             if (!isMax) continue;
 
-            // Checkerboard polarity: opposite diagonal neighbors
-            int a = gray[(y - 1) * width + (x - 1)];
-            int b = gray[(y - 1) * width + (x + 1)];
-            int c = gray[(y + 1) * width + (x - 1)];
-            int d = gray[(y + 1) * width + (x + 1)];
-            float diag = Math.Abs(a - d) + Math.Abs(b - c);
-            float same = Math.Abs(a - b) + Math.Abs(c - d);
-            if (diag < same + 20) continue;
-            candidates.Add((x, y, m + diag));
+            float refineX = Refine1D(saddle[y * width + (x - 1)], s, saddle[y * width + (x + 1)]);
+            float refineY = Refine1D(saddle[(y - 1) * width + x], s, saddle[(y + 1) * width + x]);
+            raw.Add((x + refineX, y + refineY, s));
         }
 
-        if (candidates.Count < innerCornersX * innerCornersY / 2)
-            return FailDetect($"Za mało kandydatów narożników ({candidates.Count}).");
-
-        candidates.Sort((p, q) => q.Score.CompareTo(p.Score));
-
-        // Estimate square pitch from nearest-neighbor distances of top candidates
-        var top = candidates.Take(Math.Min(200, candidates.Count)).ToList();
-        var dists = new List<double>();
-        for (int i = 0; i < Math.Min(40, top.Count); i++)
-        {
-            double best = double.PositiveInfinity;
-            for (int j = 0; j < top.Count; j++)
-            {
-                if (i == j) continue;
-                double dx = top[i].X - top[j].X;
-                double dy = top[i].Y - top[j].Y;
-                double d = Math.Sqrt(dx * dx + dy * dy);
-                if (d > 8 && d < best) best = d;
-            }
-            if (double.IsFinite(best)) dists.Add(best);
-        }
-        dists.Sort();
-        double pitch = dists.Count > 0 ? dists[dists.Count / 2] : 40;
-
-        // Snap strongest corners onto regular grid starting from centroid of top-N
         int need = innerCornersX * innerCornersY;
-        var accepted = new List<(double U, double V)>();
-        var used = new bool[top.Count];
-        double cx = top.Take(need).Average(p => p.X);
-        double cy = top.Take(need).Average(p => p.Y);
-        double ox = cx - (innerCornersX - 1) * pitch * 0.5;
-        double oy = cy - (innerCornersY - 1) * pitch * 0.5;
+        if (raw.Count < need / 2)
+            return FailDetect($"Za mało kandydatów narożników ({raw.Count}).");
 
-        for (int iy = 0; iy < innerCornersY; iy++)
-        for (int ix = 0; ix < innerCornersX; ix++)
+        raw.Sort((p, q) => q.Score.CompareTo(p.Score));
+
+        static List<(double X, double Y, float Score)> Nms(
+            List<(double X, double Y, float Score)> src, double sep, int maxKeep)
         {
-            double tx = ox + ix * pitch;
-            double ty = oy + iy * pitch;
-            int bestIdx = -1;
-            double bestD = pitch * 0.45;
-            for (int i = 0; i < top.Count; i++)
+            double sep2 = sep * sep;
+            var outList = new List<(double X, double Y, float Score)>();
+            foreach (var c in src)
             {
-                if (used[i]) continue;
-                double dx = top[i].X - tx;
-                double dy = top[i].Y - ty;
-                double d = Math.Sqrt(dx * dx + dy * dy);
-                if (d < bestD) { bestD = d; bestIdx = i; }
+                bool keep = true;
+                for (int i = 0; i < outList.Count; i++)
+                {
+                    double dx = outList[i].X - c.X, dy = outList[i].Y - c.Y;
+                    if (dx * dx + dy * dy < sep2) { keep = false; break; }
+                }
+                if (!keep) continue;
+                outList.Add(c);
+                if (outList.Count >= maxKeep) break;
             }
-            if (bestIdx < 0)
-            {
-                accepted.Add((tx, ty)); // fill expected
-            }
-            else
-            {
-                used[bestIdx] = true;
-                accepted.Add((top[bestIdx].X, top[bestIdx].Y));
-            }
+            return outList;
         }
 
-        double score = accepted.Count / (double)need;
-        bool ok = accepted.Count >= need * 0.85;
+        // Light NMS then axis-separated pitch histograms (dx with small dy, dy with small dx)
+        var light = Nms(raw, sep: 6, maxKeep: 300);
+        if (light.Count < need / 2)
+            return FailDetect($"Za mało narożników po NMS ({light.Count}).");
+
+        static double HistPeak(List<double> samples, double minV, double maxV, int bins)
+        {
+            if (samples.Count == 0) return (minV + maxV) * 0.5;
+            var hist = new int[bins];
+            double step = (maxV - minV) / bins;
+            if (step < 1e-6) return samples[samples.Count / 2];
+            foreach (double v in samples)
+            {
+                int b = (int)Math.Clamp((v - minV) / step, 0, bins - 1);
+                hist[b]++;
+            }
+            int bestB = 0;
+            for (int i = 1; i < bins; i++)
+                if (hist[i] > hist[bestB]) bestB = i;
+            return minV + (bestB + 0.5) * step;
+        }
+
+        var dxSamples = new List<double>();
+        var dySamples = new List<double>();
+        int lim = Math.Min(120, light.Count);
+        for (int i = 0; i < lim; i++)
+        for (int j = i + 1; j < lim; j++)
+        {
+            double dx = Math.Abs(light[i].X - light[j].X);
+            double dy = Math.Abs(light[i].Y - light[j].Y);
+            if (dy < 6 && dx > 12 && dx < Math.Min(width, height) * 0.4) dxSamples.Add(dx);
+            if (dx < 6 && dy > 12 && dy < Math.Min(width, height) * 0.4) dySamples.Add(dy);
+        }
+
+        double pitchX = dxSamples.Count >= 4
+            ? HistPeak(dxSamples, 12, Math.Min(width, height) / 3.0, 48)
+            : 40;
+        double pitchY = dySamples.Count >= 4
+            ? HistPeak(dySamples, 12, Math.Min(width, height) / 3.0, 48)
+            : pitchX;
+        double pitch = 0.5 * (pitchX + pitchY);
+
+        // Under board rotation, axis-aligned dx/dy samples thin out — fall back to NN distances.
+        // Prefer median NN (robust) over hist peak which can latch onto board diagonals.
+        bool axesWeak = dxSamples.Count < 8 || dySamples.Count < 8
+                        || Math.Abs(pitchX - pitchY) > pitch * 0.25
+                        || pitch > 70;
+        if (axesWeak)
+        {
+            var nn = new List<double>();
+            int limNn = Math.Min(100, light.Count);
+            for (int i = 0; i < limNn; i++)
+            {
+                double best = double.MaxValue;
+                for (int j = 0; j < limNn; j++)
+                {
+                    if (i == j) continue;
+                    double ddx = light[i].X - light[j].X, ddy = light[i].Y - light[j].Y;
+                    double d = Math.Sqrt(ddx * ddx + ddy * ddy);
+                    // nearest neighbour in square-pitch band (avoid long diagonals)
+                    if (d >= 14 && d <= 90 && d < best)
+                        best = d;
+                }
+                if (best < double.MaxValue) nn.Add(best);
+            }
+            if (nn.Count >= 8)
+            {
+                nn.Sort();
+                pitch = nn[nn.Count / 2];
+            }
+            // Guard: bad pitch makes NMS wipe corners (sep∝pitch).
+            pitch = Math.Clamp(pitch, 16, Math.Min(width, height) / 6.0);
+        }
+
+        var top = Nms(raw, sep: Math.Max(12, pitch * 0.55), maxKeep: 200);
+        if (top.Count < need / 2)
+            top = light;
+
+        // Try θ≈0 and denser small rotations; keep best match (v3.1 robustness)
+        double[] thetas =
+        [
+            0,
+            -2 * Math.PI / 180, 2 * Math.PI / 180,
+            -4 * Math.PI / 180, 4 * Math.PI / 180,
+            -6 * Math.PI / 180, 6 * Math.PI / 180,
+            -8 * Math.PI / 180, 8 * Math.PI / 180,
+            -10 * Math.PI / 180, 10 * Math.PI / 180,
+            -11 * Math.PI / 180, 11 * Math.PI / 180,
+            -12 * Math.PI / 180, 12 * Math.PI / 180,
+            -13 * Math.PI / 180, 13 * Math.PI / 180,
+            -14 * Math.PI / 180, 14 * Math.PI / 180,
+            -15 * Math.PI / 180, 15 * Math.PI / 180,
+            -16 * Math.PI / 180, 16 * Math.PI / 180,
+            -18 * Math.PI / 180, 18 * Math.PI / 180
+        ];
+        // Pitch scale tweaks — also under non-zero θ (rotated boards often mis-estimate pitch).
+        double[] pitchScales = [1.0, 0.97, 1.03, 0.94, 1.06, 0.90, 1.10];
+        int bestMatched = -1;
+        double bestTheta = 0;
+        double bestPitch = pitch;
+        List<(double U, double V)> bestAccepted = [];
+
+        double cx = top.Take(Math.Min(need, top.Count)).Average(p => p.X);
+        double cy = top.Take(Math.Min(need, top.Count)).Average(p => p.Y);
+
+        bool perfect = false;
+        foreach (double theta in thetas)
+        {
+            if (perfect) break;
+            foreach (double pScale in pitchScales)
+            {
+                double usePitch = pitch * pScale;
+                double cth = Math.Cos(theta), sth = Math.Sin(theta);
+                // two-pass: seed from top centroid, then refine from matched points
+                double seedCx = cx, seedCy = cy;
+                List<(double U, double V)> accepted = [];
+                int matched = 0;
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    double ox = seedCx - ((innerCornersX - 1) * usePitch * 0.5) * cth + ((innerCornersY - 1) * usePitch * 0.5) * sth;
+                    double oy = seedCy - ((innerCornersX - 1) * usePitch * 0.5) * sth - ((innerCornersY - 1) * usePitch * 0.5) * cth;
+                    accepted = new List<(double U, double V)>(need);
+                    var used = new bool[top.Count];
+                    matched = 0;
+                    double matchRad = usePitch * (pass == 0 ? 0.48 : 0.42);
+                    var matchedPts = new List<(double X, double Y)>();
+
+                    for (int iy = 0; iy < innerCornersY; iy++)
+                    for (int ix = 0; ix < innerCornersX; ix++)
+                    {
+                        double tx = ox + ix * usePitch * cth - iy * usePitch * sth;
+                        double ty = oy + ix * usePitch * sth + iy * usePitch * cth;
+                        int bestIdx = -1;
+                        double bestD = matchRad;
+                        for (int i = 0; i < top.Count; i++)
+                        {
+                            if (used[i]) continue;
+                            double ddx = top[i].X - tx;
+                            double ddy = top[i].Y - ty;
+                            double d = Math.Sqrt(ddx * ddx + ddy * ddy);
+                            if (d < bestD) { bestD = d; bestIdx = i; }
+                        }
+                        if (bestIdx < 0)
+                        {
+                            accepted.Add((tx, ty));
+                        }
+                        else
+                        {
+                            used[bestIdx] = true;
+                            matched++;
+                            accepted.Add((top[bestIdx].X, top[bestIdx].Y));
+                            matchedPts.Add((top[bestIdx].X, top[bestIdx].Y));
+                        }
+                    }
+
+                    if (matchedPts.Count >= need / 3)
+                    {
+                        seedCx = matchedPts.Average(p => p.X);
+                        seedCy = matchedPts.Average(p => p.Y);
+                    }
+                    else break;
+                }
+
+                if (matched > bestMatched)
+                {
+                    bestMatched = matched;
+                    bestTheta = theta;
+                    bestPitch = usePitch;
+                    bestAccepted = accepted;
+                }
+                if (matched >= need)
+                {
+                    perfect = true;
+                    break;
+                }
+            }
+        }
+        pitch = bestPitch;
+
+        double score = bestMatched / (double)need;
+        bool ok = bestMatched >= need * 0.85;
         return new DroneChessboardDetectionResult
         {
             Success = ok,
             Summary = ok
-                ? $"Szachownica auto: {accepted.Count}/{need} narożników · pitch≈{pitch.ToString("F1", Inv)} px"
-                : $"Słaba detekcja: {accepted.Count}/{need} (pitch≈{pitch.ToString("F1", Inv)} px)",
+                ? $"Szachownica auto v3.1: {bestMatched}/{need} · pitch≈{pitch.ToString("F1", Inv)} px · θ≈{(bestTheta * 180 / Math.PI).ToString("F1", Inv)}°"
+                : $"Słaba detekcja v3.1: {bestMatched}/{need} (pitch≈{pitch.ToString("F1", Inv)} px)",
             InnerCornersX = innerCornersX,
             InnerCornersY = innerCornersY,
             SquareSizeM = squareSizeM,
-            CornersPx = accepted,
+            CornersPx = bestAccepted,
             FromManualMarks = false,
             DetectionScore = score
         };
+    }
+
+    static float Refine1D(float left, float center, float right)
+    {
+        double denom = left - 2 * center + right;
+        if (Math.Abs(denom) < 1e-6) return 0;
+        double delta = 0.5 * (left - right) / denom;
+        return (float)Math.Clamp(delta, -0.5, 0.5);
     }
 
     public static DroneChessboardDetectionResult DetectFromBitmap(
@@ -298,8 +474,8 @@ public static class DroneChessboardCalibration
             cx = 0.7 * cx + 0.3 * mu;
             cy = 0.7 * cy + 0.3 * mv;
 
-            // Reprojection residual vs ideal grid fitted by similarity
-            FitSimilarity(view, out double s, out double tx, out double ty);
+            // Reprojection residual vs ideal grid fitted by similarity (scale+rot+trans)
+            FitSimilarity(view, out double s, out double cth, out double sth, out double tx, out double ty);
             for (int iy = 0; iy < ny; iy++)
             for (int ix = 0; ix < nx; ix++)
             {
@@ -307,8 +483,8 @@ public static class DroneChessboardCalibration
                 if (idx >= view.CornersPx.Count) continue;
                 double ox = ix * sq;
                 double oy = iy * sq;
-                double pu = s * ox + tx;
-                double pv = s * oy + ty;
+                double pu = s * (cth * ox - sth * oy) + tx;
+                double pv = s * (sth * ox + cth * oy) + ty;
                 double du = view.CornersPx[idx].U - pu;
                 double dv = view.CornersPx[idx].V - pv;
                 residuals.Add(Math.Sqrt(du * du + dv * dv));
@@ -376,20 +552,55 @@ public static class DroneChessboardCalibration
         };
     }
 
-    static void FitSimilarity(DroneChessboardDetectionResult view, out double s, out double tx, out double ty)
+    /// <summary>2D similarity (Umeyama-lite): object grid → image corners.</summary>
+    static void FitSimilarity(
+        DroneChessboardDetectionResult view,
+        out double s, out double cth, out double sth, out double tx, out double ty)
     {
         int nx = view.InnerCornersX;
         int ny = view.InnerCornersY;
         double sq = view.SquareSizeM > 0 ? view.SquareSizeM : 0.05;
-        // Use first and last corner of first row for scale/translation
-        var p0 = view.CornersPx[0];
-        var p1 = view.CornersPx[Math.Min(nx - 1, view.CornersPx.Count - 1)];
-        double objLen = (nx - 1) * sq;
-        double imgLen = Math.Sqrt(Math.Pow(p1.U - p0.U, 2) + Math.Pow(p1.V - p0.V, 2));
-        s = objLen > 1e-9 ? imgLen / objLen : 1;
-        tx = p0.U;
-        ty = p0.V;
-        _ = ny;
+        int n = Math.Min(view.CornersPx.Count, nx * ny);
+        if (n < 2)
+        {
+            s = 1; cth = 1; sth = 0; tx = 0; ty = 0;
+            return;
+        }
+
+        double mx = 0, my = 0, mu = 0, mv = 0;
+        for (int i = 0; i < n; i++)
+        {
+            int ix = i % nx, iy = i / nx;
+            mx += ix * sq; my += iy * sq;
+            mu += view.CornersPx[i].U; mv += view.CornersPx[i].V;
+        }
+        mx /= n; my /= n; mu /= n; mv /= n;
+
+        double sxx = 0, sxy = 0, syx = 0, syy = 0, varObj = 0;
+        for (int i = 0; i < n; i++)
+        {
+            int ix = i % nx, iy = i / nx;
+            double ox = ix * sq - mx, oy = iy * sq - my;
+            double iu = view.CornersPx[i].U - mu, iv = view.CornersPx[i].V - mv;
+            sxx += ox * iu; sxy += ox * iv;
+            syx += oy * iu; syy += oy * iv;
+            varObj += ox * ox + oy * oy;
+        }
+
+        // R from covariance (2D): prefer rotation that maps obj→img
+        double a = sxx + syy;
+        double b = sxy - syx;
+        double norm = Math.Sqrt(a * a + b * b);
+        if (norm < 1e-12 || varObj < 1e-12)
+        {
+            s = 1; cth = 1; sth = 0; tx = mu - mx; ty = mv - my;
+            return;
+        }
+        cth = a / norm;
+        sth = b / norm;
+        s = norm / varObj;
+        tx = mu - s * (cth * mx - sth * my);
+        ty = mv - s * (sth * mx + cth * my);
     }
 
     static DroneChessboardDetectionResult FailDetect(string msg) => new()

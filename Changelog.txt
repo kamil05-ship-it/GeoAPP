@@ -1,3 +1,39 @@
+Nowości w wersji 0.8.5:
+• Makra 1-klik (whitelist MacroActionIds): katalog w Operaty / Modelowanie / Drony / Skanery + Shared smoke
+• MacroRunner: ObjectLib detect/automodel, batch BIM, szachownica→Zhang-lite, post-flight, classify Hybrid, export JSON katalogu
+• Detekcja ObjectLib v3: wall-gap door/window, cylindry, słupy, curb/floor/ceiling, roof/ramp/space, terrain/rail/mass/steel/platform, pojazdy/veg, tory
+• Szachownica v3.1: saddle + hist pitch + NMS + sub-pixel + gęstszy θ (±12°) + skala pitch ±3%; synth rotationDeg
+• GridCluster: oversample klas ASPRS (Building/Ground) + roof preferuje wysokie Z; column-v3.1 Building
+• Breakline-v3: grade≥8% + NMS duplikatów; ForModule sort UI; Zhang multi-view
+• Curb-v3.1: prefer Sidewalk/Road/Ground; MacroSmoke asserts Zhang views=2
+• Zhang-lite Umeyama 2D similarity (RMS≈0.6 px na synth multi-view)
+• Cylinder-v3.1: orientation horizontal/vertical + denser cells
+• Wall-v3.1 long façade strips + wall-gap mid-band (door kind on synth)
+• Makra: 21 built-ins (BIM/MEP/Mass/Szyny/Dach/Floor+Ceiling/Pojazdy/…); MacroSmoke
+• Space-v3.1: P90 clearHeight + kind (room/tall/hall); steel beam + platform synth asserts
+• Ramp-v3.1 access band; curb-v3.2 Road↔Sidewalk score (nie głodzony przez floor)
+• Mass-v3.1 storeys/size attrs; MacroSmoke Teren+Mass; column radius assert
+• Vehicle/veg-v3.1 kind (car/van, shrub/tree) + większa komórka pojazdów
+• Roof-v3.1 pitchPct + kind (low/medium/steep) + tilt assert ~25°
+• Terrain-v3.1 flatness (flat/gentle/sloped) + area assert
+• Horiz-plane-v3.1 floor/ceiling size band + DetectImproveSmoke ceil assert
+• Rail-v3.1 span band + większe komórki (nie split 40 m run)
+• Wall-v3.2 kind strip/plane + length; MacroSmoke Szyny+tory
+• Opening wall-gap-v3.2 heightM + door width/height smoke assert
+• Cylinder-v3.2: elevated strip seed + r≤0.45 + size/diameter attrs
+• Shared DetectImproveSmoke opis v3.2 (bogatsze atrybuty)
+• DetectImproveSmoke: vertical riser pipe (h/v orientation)
+• Steel-v3.1 bright×elongation; I≥220 beam / I≥180 col (mniej FP z rur)
+• Platform-v3.1 elev/area invariant attrs + smoke assert
+• Track chain zachowuje standardGauge; smoke assert
+• Chessboard: NN-median pitch; denser θ (±18°); MacroSmoke 12°/15°/18°
+• Breakline-v3.1: kind soft/moderate/hard + invariant attrs; DetectImproveSmoke TIN assert
+• Column-v3.2 size (slim/standard/wide); curb-v3.3 kind low/standard/high
+• Track gauge-v3.1 kind (standard/metre/narrow/broad); ramp-tin access attrs
+• Track pairing: mniejsze komórki XY (1.25 m) — szyny nie mergują się przed gauge
+• MacroCatalog: odświeżone opisy makr pod v3.2+/gauge-v3.1/column-v3.2/curb-v3.3
+• Wersja 0.8.5 (serial: 0.8.3=scan #163, 0.8.4=drone photo)
+
 Nowości w wersji 0.8.4:
 • Drony / fotogrametria (polish 0.8): ortofoto z reprojekcją zdjęć (bitmaps do końca BuildOrtho), nie tylko średnia RGB z dense
 • Align: RANSAC homografii na matchach, pary cross-strip (GNSS k-NN), Brown–Conrady + PP w ray/projekcji; Relative SfM z przesunięciem 2D

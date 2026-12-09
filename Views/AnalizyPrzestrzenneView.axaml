@@ -2842,6 +2842,14 @@
                                         <TextBlock Text="Wyczyść" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunMacroCommand}"
+                                        ToolTip.Tip="Makro Analizy (whitelist — np. Faza2 BIM-lite)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▶" FontSize="18" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Makro" FontSize="10" Foreground="#FFCC80" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                             <TextBlock Grid.Row="1" Text="Wyniki" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
@@ -2862,6 +2870,14 @@
                         <TextBlock Text="{Binding CrsText}" Foreground="Gray" FontSize="11"/>
                         <TextBlock Text="{Binding ScaleText}" Foreground="Gray" FontSize="11"/>
                         <TextBlock Text="{Binding SummaryText}" TextWrapping="Wrap" Foreground="#FFD54F" FontSize="12"/>
+                        <TextBlock Text="Makra" Foreground="#FFCC80" FontWeight="Bold"/>
+                        <ComboBox ItemsSource="{Binding MacroNames}" SelectedItem="{Binding SelectedMacroName}"
+                                  MinWidth="220" Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                        <ProgressBar Value="{Binding MacroProgress}" Minimum="0" Maximum="1" Height="6"
+                                     IsVisible="{Binding MacroBusy}"/>
+                        <TextBox Text="{Binding MacroLog}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                                 MinHeight="50" MaxHeight="100" FontFamily="Consolas,Courier New,monospace" FontSize="10"
+                                 Background="#12141A" Foreground="#FFE0B2"/>
                     </StackPanel>
                     <ListBox ItemsSource="{Binding Results}"
                              SelectedItem="{Binding SelectedResult}"
