@@ -19,6 +19,7 @@ Nowości w wersji 0.8.5:
 • Horiz-plane-v3.1 floor/ceiling size band + DetectImproveSmoke ceil assert
 • Rail-v3.1 span band + większe komórki (nie split 40 m run)
 • Wall-v3.2 kind strip/plane + length; MacroSmoke Szyny+tory
+• Opening wall-gap-v3.2 heightM + door width/height smoke assert
 • Wersja 0.8.5 (serial: 0.8.3=scan #163, 0.8.4=drone photo)
 
 Nowości w wersji 0.8.4:

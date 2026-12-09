@@ -575,6 +575,17 @@ public sealed class MacroRunner
             return Fail(MacroActionIds.DetectImproveSmoke, "Door kind missing on synth full-height opening.");
         if (windows == 0)
             return Fail(MacroActionIds.DetectImproveSmoke, "Window kind missing on synth sill opening.");
+        if (!openings.Items.Any(o =>
+                o.Attributes.GetValueOrDefault("kind") == "door"
+                && o.Attributes.TryGetValue("widthM", out var ow)
+                && double.TryParse(ow, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var doorW)
+                && doorW is >= 0.8 and <= 1.6
+                && o.Attributes.TryGetValue("heightM", out var oh)
+                && double.TryParse(oh, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var doorH)
+                && doorH >= 1.5))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Door widthM/heightM missing on synth opening.");
         return Ok(MacroActionIds.DetectImproveSmoke,
             $"{tracks.Summary} · walls={walls.Items.Count} openings={openings.Items.Count}" +
             $"(door={doors}/win={windows}) cols={columns.Items.Count} curbs={curbs.Items.Count} " +

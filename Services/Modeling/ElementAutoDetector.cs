@@ -1438,12 +1438,14 @@ public static class ElementAutoDetector
                         double ozLo = kind == "window" ? zWinLo : zDoorLo;
                         double ozHi = kind == "door" ? zDoorHi : zWinHi;
                         double conf = Math.Clamp(
-                            0.35 + (1.0 - gapMean / Math.Max(1.0, mean)) * 0.4 + w.Confidence * 0.2,
-                            0.3, 0.9);
+                            0.38 + (1.0 - gapMean / Math.Max(1.0, mean)) * 0.4 + w.Confidence * 0.2,
+                            0.3, 0.92);
+                        double openingH = Math.Max(0.4, ozHi - ozLo);
+                        var inv = System.Globalization.CultureInfo.InvariantCulture;
                         list.Add(new ObjectLibDetection
                         {
                             Category = ObjectLibCategory.Opening,
-                            Label = $"{kind} #{n} w={gapW:F1}m",
+                            Label = $"{kind} #{n} w={gapW.ToString("F1", inv)}m",
                             Contour =
                             [
                                 new(cx - dx * half - nx * 0.15, cy - dy * half - ny * 0.15),
@@ -1454,13 +1456,15 @@ public static class ElementAutoDetector
                             ZMin = ozLo,
                             ZMax = ozHi,
                             Confidence = conf,
-                            Method = $"wall-gap-v3.1 {kind}",
+                            Method = $"wall-gap-v3.2 {kind}",
                             Attributes =
                             {
                                 ["hostHint"] = w.Id,
-                                ["widthM"] = gapW.ToString("F2"),
-                                ["densityRatio"] = (gapMean / Math.Max(1.0, mean)).ToString("F2"),
-                                ["kind"] = kind
+                                ["widthM"] = gapW.ToString("F2", inv),
+                                ["heightM"] = openingH.ToString("F2", inv),
+                                ["densityRatio"] = (gapMean / Math.Max(1.0, mean)).ToString("F2", inv),
+                                ["kind"] = kind,
+                                ["hostKind"] = w.Attributes.GetValueOrDefault("kind", "wall")
                             }
                         });
                         if (n >= 16) return list;
