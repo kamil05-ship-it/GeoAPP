@@ -1263,7 +1263,12 @@ public static class ElementAutoDetector
                 iCount++;
             }
             if (iCount > 0) meanI /= iCount;
-            bool bright = meanI >= 175; // reflective steel often bright in MLS
+            // MLS steel is typically very bright; pipes/façades at ~200 still slip through at 175.
+            bool bright = meanI >= 220;
+            bool midBright = meanI >= 180;
+            // Horizontal beams need strong MLS brightness; columns accept mid-bright.
+            if (!vertical && !bright) continue;
+            if (vertical && !midBright) continue;
 
             n++;
             string kind = vertical ? "column" : "beam";
@@ -1281,7 +1286,7 @@ public static class ElementAutoDetector
                 ZMin = minZ,
                 ZMax = maxZ,
                 Confidence = Math.Clamp(
-                    0.40 + Math.Min(0.32, major / 12.0) + (bright ? 0.14 : 0) + lin.Linearity * 0.18,
+                    0.42 + Math.Min(0.32, major / 12.0) + (bright ? 0.14 : 0) + lin.Linearity * 0.18,
                     0.38, 0.95),
                 Method = $"steel-v3.1 {kind} L={major.ToString("F1", inv)} I={meanI.ToString("F0", inv)}",
                 Attributes =
@@ -1291,14 +1296,15 @@ public static class ElementAutoDetector
                     ["sectionM"] = minor.ToString("F3", inv),
                     ["linearity"] = lin.Linearity.ToString("F3", inv),
                     ["meanIntensity"] = meanI.ToString("F0", inv),
+                    ["bright"] = bright.ToString(),
                     ["material"] = "steel"
                 }
             });
-            if (n >= 16) break;
+            if (n >= 12) break;
         }
 
         if (list.Count >= 2)
-            list = MergeClose(list, distMeters: 1.2);
+            list = MergeClose(list, distMeters: 2.0);
 
         return list.Count > 0 ? list : DemoSteel();
     }
