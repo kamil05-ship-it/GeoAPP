@@ -1196,17 +1196,44 @@ public static class ElementAutoDetector
     }
 
     /// <summary>
-    /// Steel-v3: wąskie wydłużone klastry (belki/profile) + linearność + bonus intensywności MLS.
+    /// Steel-v3.1: score by brightness×elongation so dense façades don't starve MLS steel returns.
     /// </summary>
     public static List<ObjectLibDetection> DetectSteelElements(PointCloudBuffer? cloud)
     {
         var list = new List<ObjectLibDetection>();
         if (cloud is null || cloud.Count < 50) return DemoSteel();
 
-        var samples = SamplePointsWithIntensity(cloud, 6000);
-        var cells = SpatialCells(samples.Select(p => new P3(p.X, p.Y, p.Z)).ToList(), 1.6)
-            .Where(c => c.Count >= 14).Take(36);
+        var samples = SamplePointsWithIntensity(cloud, 8000);
+        // Prefer bright returns (MLS steel) when available.
+        var brightPts = samples.Where(s => s.I >= 200).ToList();
+        List<P3I> pool;
+        if (brightPts.Count >= 40)
+            pool = brightPts;
+        else
+        {
+            var midBright = samples.Where(s => s.I >= 160).ToList();
+            pool = midBright.Count >= 40 ? midBright : samples;
+        }
+
+        var cells = SpatialCells(pool.Select(p => new P3(p.X, p.Y, p.Z)).ToList(), 2.0)
+            .Where(c => c.Count >= 10)
+            .Select(c =>
+            {
+                double dx = c.Max(p => p.X) - c.Min(p => p.X);
+                double dy = c.Max(p => p.Y) - c.Min(p => p.Y);
+                double dz = c.Max(p => p.Z) - c.Min(p => p.Z);
+                double major = Math.Max(dx, Math.Max(dy, dz));
+                double minor = Math.Min(dx, Math.Min(dy, dz));
+                double score = major / Math.Max(0.05, minor) + Math.Min(2.0, major / 8.0);
+                return (c, score);
+            })
+            .OrderByDescending(t => t.score)
+            .Take(40)
+            .Select(t => t.c)
+            .ToList();
+
         int n = 0;
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
         foreach (var c in cells)
         {
             double minX = c.Min(p => p.X), maxX = c.Max(p => p.X);
@@ -1217,7 +1244,7 @@ public static class ElementAutoDetector
             double mid = Math.Max(Math.Min(dx, dy), Math.Min(Math.Max(dx, dy), dz));
             double minor = Math.Min(dx, Math.Min(dy, dz));
             // steel beam / profile: long + thin cross-section
-            if (major < 1.2 || minor > 0.5 || major / Math.Max(0.05, minor) < 4.2) continue;
+            if (major < 1.2 || minor > 0.55 || major / Math.Max(0.05, minor) < 4.0) continue;
             if (mid > major * 0.5 && dz < 1.2) continue; // blob-like
 
             var lin = LinearityXy(c);
@@ -1229,8 +1256,9 @@ public static class ElementAutoDetector
             int iCount = 0;
             foreach (var s in samples)
             {
-                if (s.X < minX - 0.01 || s.X > maxX + 0.01) continue;
-                if (s.Y < minY - 0.01 || s.Y > maxY + 0.01) continue;
+                if (s.X < minX - 0.05 || s.X > maxX + 0.05) continue;
+                if (s.Y < minY - 0.05 || s.Y > maxY + 0.05) continue;
+                if (s.Z < minZ - 0.05 || s.Z > maxZ + 0.05) continue;
                 meanI += s.I;
                 iCount++;
             }
@@ -1238,6 +1266,7 @@ public static class ElementAutoDetector
             bool bright = meanI >= 175; // reflective steel often bright in MLS
 
             n++;
+            string kind = vertical ? "column" : "beam";
             var contour = vertical
                 ? RectAround(c)
                 : (lin.LengthM >= 1
@@ -1247,21 +1276,21 @@ public static class ElementAutoDetector
             list.Add(new ObjectLibDetection
             {
                 Category = ObjectLibCategory.Steel,
-                Label = vertical ? $"Steel column #{n}" : $"Steel beam #{n}",
+                Label = $"Steel {kind} #{n}",
                 Contour = contour,
                 ZMin = minZ,
                 ZMax = maxZ,
                 Confidence = Math.Clamp(
-                    0.38 + Math.Min(0.32, major / 12.0) + (bright ? 0.12 : 0) + lin.Linearity * 0.18,
-                    0.38, 0.94),
-                Method = $"steel-v3 {(vertical ? "col" : "beam")} L={major:F1} I={meanI:F0}",
+                    0.40 + Math.Min(0.32, major / 12.0) + (bright ? 0.14 : 0) + lin.Linearity * 0.18,
+                    0.38, 0.95),
+                Method = $"steel-v3.1 {kind} L={major.ToString("F1", inv)} I={meanI.ToString("F0", inv)}",
                 Attributes =
                 {
-                    ["kind"] = vertical ? "column" : "beam",
-                    ["lengthM"] = major.ToString("F2"),
-                    ["sectionM"] = minor.ToString("F3"),
-                    ["linearity"] = lin.Linearity.ToString("F3"),
-                    ["meanIntensity"] = meanI.ToString("F0"),
+                    ["kind"] = kind,
+                    ["lengthM"] = major.ToString("F2", inv),
+                    ["sectionM"] = minor.ToString("F3", inv),
+                    ["linearity"] = lin.Linearity.ToString("F3", inv),
+                    ["meanIntensity"] = meanI.ToString("F0", inv),
                     ["material"] = "steel"
                 }
             });

@@ -401,6 +401,14 @@ public sealed class MacroRunner
             synth.AddWorldPoint(x, 50.05, 103.0, intensity: 225f, classification: AsprsClassification.Building);
             synth.AddWorldPoint(x, 50.0, 103.15, intensity: 228f, classification: AsprsClassification.Building);
         }
+        // bright vertical steel column
+        for (double z = 100.0; z <= 104.0; z += 0.1)
+        {
+            synth.AddWorldPoint(118.0, 55.0, z, intensity: 240f, classification: AsprsClassification.Building);
+            synth.AddWorldPoint(118.05, 55.0, z, intensity: 235f, classification: AsprsClassification.Building);
+            synth.AddWorldPoint(118.0, 55.05, z, intensity: 238f, classification: AsprsClassification.Building);
+            synth.AddWorldPoint(118.05, 55.05, z, intensity: 236f, classification: AsprsClassification.Building);
+        }
         // steel platform deck + 4 legs
         for (double x = 130; x <= 136; x += 0.25)
         for (double y = 20; y <= 24; y += 0.25)
@@ -575,6 +583,8 @@ public sealed class MacroRunner
             return Fail(MacroActionIds.DetectImproveSmoke, "Steel detect empty on synth beam.");
         if (!steel.Items.Any(s => s.Attributes.GetValueOrDefault("kind") == "beam"))
             return Fail(MacroActionIds.DetectImproveSmoke, "Steel beam kind missing on synth I-beam.");
+        if (!steel.Items.Any(s => s.Attributes.GetValueOrDefault("kind") == "column"))
+            return Fail(MacroActionIds.DetectImproveSmoke, "Steel column kind missing on synth bright column.");
         if (platforms.Items.Count == 0 || platforms.Items.All(p => p.Method == "demo"))
             return Fail(MacroActionIds.DetectImproveSmoke, "SteelPlatform detect empty on synth deck.");
         if (!platforms.Items.Any(p =>
@@ -587,6 +597,7 @@ public sealed class MacroRunner
         int pipesH = pipes.Items.Count(p => p.Attributes.GetValueOrDefault("orientation") == "horizontal");
         int pipesV = pipes.Items.Count(p => p.Attributes.GetValueOrDefault("orientation") == "vertical");
         int steelBeams = steel.Items.Count(s => s.Attributes.GetValueOrDefault("kind") == "beam");
+        int steelCols = steel.Items.Count(s => s.Attributes.GetValueOrDefault("kind") == "column");
         int rooms = spaces.Items.Count(s => s.Attributes.GetValueOrDefault("kind") == "room");
         if (doors == 0)
             return Fail(MacroActionIds.DetectImproveSmoke, "Door kind missing on synth full-height opening.");
@@ -611,7 +622,7 @@ public sealed class MacroRunner
             $"floors={floors.Items.Count} ceil={ceilings.Items.Count} veh={vehicles.Items.Count} veg={veg.Items.Count} " +
             $"roof={roofs.Items.Count} ramp={ramps.Items.Count} space={spaces.Items.Count}(room={rooms}) " +
             $"rail={rails.Items.Count} terrain={terrain.Items.Count} mass={mass.Items.Count} " +
-            $"pipe={pipes.Items.Count}(h={pipesH}/v={pipesV}) steel={steel.Items.Count}(beam={steelBeams}) " +
+            $"pipe={pipes.Items.Count}(h={pipesH}/v={pipesV}) steel={steel.Items.Count}(beam={steelBeams}/col={steelCols}) " +
             $"platform={platforms.Items.Count} · {chess.Summary}");
     }
 
