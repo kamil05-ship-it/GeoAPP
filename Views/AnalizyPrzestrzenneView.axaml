@@ -6,14 +6,15 @@
              x:Class="GeoAPP.Views.AnalizyPrzestrzenneView"
              x:DataType="vm:AnalizyPrzestrzenneViewModel">
 
-    <Grid RowDefinitions="Auto,*,Auto">
-        <!-- Wstążka -->
-        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
-            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+    <Grid RowDefinitions="Auto,*,Auto" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+        <!-- Wstążka: MaxHeight — overnight params (~1.2k px) nie mogą zjeść wiersza mapy -->
+        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5"
+                MaxHeight="148" MinHeight="96">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                 <StackPanel Orientation="Horizontal" Spacing="10">
 
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
-                        <Grid RowDefinitions="*,Auto">
+                        <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
                                 <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="ToolPan_Click" ToolTip.Tip="Pan / przesuwanie">
@@ -42,7 +43,7 @@
                     </Border>
 
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
-                        <Grid RowDefinitions="*,Auto">
+                        <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="MeasurePick_Click" ToolTip.Tip="Kliknij obiekt na mapie — długość / powierzchnia / obwód">
@@ -85,7 +86,7 @@
                     </Border>
 
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
-                        <Grid RowDefinitions="*,Auto">
+                        <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
                                 <Button Width="80" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="Nearest_Click" ToolTip.Tip="Najbliższy punkt projektu do klikniętego miejsca">
@@ -120,7 +121,7 @@
                     </Border>
 
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
-                        <Grid RowDefinitions="*,Auto">
+                        <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="4">
                                 <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="Buffer_Click" ToolTip.Tip="Bufor — jedna odległość wokół P/L/A (0.2.1)">
@@ -368,7 +369,7 @@
                     </Border>
 
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
-                        <Grid RowDefinitions="*,Auto">
+                        <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="4">
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="LayerStats_Click" ToolTip.Tip="Statystyki wybranej warstwy (jak Basic statistics QGIS)">
@@ -499,7 +500,7 @@
                     </Border>
 
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
-                        <Grid RowDefinitions="*,Auto">
+                        <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
                                 <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="Topology_Click" ToolTip.Tip="Topology checker (valid/overlap/gaps/dangles)">
@@ -731,7 +732,7 @@
                     </Border>
 
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
-                        <Grid RowDefinitions="*,Auto">
+                        <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
                                 <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="HexGrid_Click" ToolTip.Tip="Siatka heksagonalna (jak QGIS Create grid hex)">
@@ -2252,8 +2253,12 @@
                                         <TextBlock Text="LChar" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <StackPanel VerticalAlignment="Center" Margin="4,0,0,0" Spacing="2" MinWidth="160">
-                                    <TextBlock Text="Overnight QGIS" FontSize="10" Foreground="#90A4AE"/>
+                                <ScrollViewer MaxHeight="100" Width="380"
+                                              VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Auto"
+                                              VerticalAlignment="Top">
+                                <StackPanel VerticalAlignment="Top" Margin="4,0,0,0" Spacing="2" MinWidth="160">
+                                    <TextBlock Text="Overnight QGIS (scroll)" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="Hex r" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <NumericUpDown Width="56" Minimum="0.1" Maximum="1000000" Increment="1"
@@ -2648,13 +2653,14 @@
                                                        FormatString="0.##" Value="{Binding ContractToMaxCornerK}"/>
                                     </StackPanel>
                                 </StackPanel>
+                                </ScrollViewer>
                             </StackPanel>
                             <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…BA" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
-                        <Grid RowDefinitions="*,Auto">
+                        <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="3">
                                 <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="FieldCalc_Click" ToolTip.Tip="Field calculator — P, L, $x, $y">
@@ -2812,7 +2818,7 @@
                     </Border>
 
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
-                        <Grid RowDefinitions="*,Auto">
+                        <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="ExportCsv_Click" ToolTip.Tip="Eksport tabeli wyników do CSV">
@@ -2858,9 +2864,9 @@
             </ScrollViewer>
         </Border>
 
-        <Grid Grid.Row="1" ColumnDefinitions="*,340">
-            <Border Grid.Column="0" Background="#1A2430">
-                <ctrl:AnalysisMapCanvasControl x:Name="MapCanvas"/>
+        <Grid Grid.Row="1" ColumnDefinitions="*,340" MinHeight="220" VerticalAlignment="Stretch">
+            <Border Grid.Column="0" Background="#1A2430" VerticalAlignment="Stretch" HorizontalAlignment="Stretch">
+                <ctrl:AnalysisMapCanvasControl x:Name="MapCanvas" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"/>
             </Border>
 
             <Border Grid.Column="1" Background="#141416" BorderBrush="#333" BorderThickness="1,0,0,0" Padding="10">

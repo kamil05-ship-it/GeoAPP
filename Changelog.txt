@@ -1,3 +1,9 @@
+Nowości w wersji 0.8.11:
+• Analizy przestrzenne: naprawa layoutu UI — wstążka overnight (~1.2k px parametrów) zjadała wiersz mapy (czarny ekran + cienki pasek narzędzi)
+• Wstążka: MaxHeight + Auto,Auto w grupach; parametry Overnight w ScrollViewer (MaxHeight 100)
+• AnalizyUiSmoke: asercja wysokości MapCanvas po Measure/Arrange
+• Wersja 0.8.11
+
 Nowości w wersji 0.8.10:
 • Analizy przestrzenne: crash przy otwarciu modułu / projektu — Avalonia FormatException na notacji naukowej (1e6) w NumericUpDown
 • Naprawa: Minimum/Maximum/Increment w AnalizyPrzestrzenneView.axaml jako zwykłe liczby dziesiętne (63 atrybuty)
