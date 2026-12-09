@@ -104,7 +104,8 @@ public static class MlsEpochAligner
             multiScale: ms, trimmed: trim, huber: hub, normalConsistency: nrm);
         foreach (double vox in new[] { 0.16, 0.22, 0.28, 0.35 })
         {
-            var cand = PointCloudIcp.Align(preAligned, reference, maxIterations: 20, voxelSize: vox, pointToPlane: false, maxSamples: 5000,
+            bool p2p = robustIcp && vox <= 0.22;
+            var cand = PointCloudIcp.Align(preAligned, reference, maxIterations: 20, voxelSize: vox, pointToPlane: p2p, maxSamples: 5000,
                 multiScale: ms, trimmed: trim, huber: hub, normalConsistency: nrm);
             if (cand.Rmse < fine.Rmse)
                 fine = cand;
