@@ -8,15 +8,38 @@ using ACadSharp.IO;
 using ACadSharp.Tables;
 using CSMath;
 using GeoAPP.Models.Drawing;
+using GeoAPP.Models.Operaty;
 
 namespace GeoAPP.Services.Drawing;
 
 public static class DrawingDxfExchange
 {
+    public static (List<string> Layers, int HatchCount) Inspect(Stream stream, bool isDwg)
+    {
+        CadDocument document = isDwg ? DwgReader.Read(stream) : DxfReader.Read(stream);
+        var layers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        int hatches = 0;
+        foreach (Entity entity in document.Entities)
+        {
+            string layerName = string.IsNullOrWhiteSpace(entity.Layer?.Name) ? "0" : entity.Layer!.Name;
+            layers.Add(layerName);
+            if (entity is Hatch) hatches++;
+        }
+
+        foreach (Layer layer in document.Layers)
+        {
+            if (!string.IsNullOrWhiteSpace(layer.Name))
+                layers.Add(layer.Name);
+        }
+
+        return (layers.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList(), hatches);
+    }
+
     public static (List<DrawingEntity> Entities, List<string> SourceLayers) Import(
         Stream stream,
         bool isDwg,
-        IReadOnlyList<DrawingLayerMapping>? mappings = null)
+        IReadOnlyList<DrawingLayerMapping>? mappings = null,
+        bool importHatches = true)
     {
         CadDocument document = isDwg ? DwgReader.Read(stream) : DxfReader.Read(stream);
         var entities = new List<DrawingEntity>();
@@ -37,6 +60,17 @@ public static class DrawingDxfExchange
             string targetLayerId = mapBySource is not null && mapBySource.TryGetValue(layerName, out DrawingLayerMapping? m)
                 ? m.TargetLayerId
                 : layerName;
+
+            if (entity is Hatch hatch)
+            {
+                if (!importHatches) continue;
+                foreach (DrawingEntity convertedHatch in ConvertHatch(hatch, targetLayerId))
+                {
+                    convertedHatch.Attributes["sourceLayer"] = layerName;
+                    entities.Add(convertedHatch);
+                }
+                continue;
+            }
 
             DrawingEntity? converted = ConvertEntity(entity, targetLayerId);
             if (converted is not null)
@@ -180,6 +214,126 @@ public static class DrawingDxfExchange
                 };
             default:
                 return null;
+        }
+    }
+
+    /// <summary>HATCH → poligony szafury (zewnętrzne pierścienie boundary).</summary>
+    private static IEnumerable<DrawingEntity> ConvertHatch(Hatch hatch, string targetLayerId)
+    {
+        SzafurPattern pattern = MapHatchPattern(hatch);
+        foreach (Hatch.BoundaryPath path in hatch.Paths)
+        {
+            List<MapVertex>? ring = ExtractBoundaryRing(path);
+            if (ring is null || ring.Count < 3) continue;
+
+            var entity = new DrawingEntity
+            {
+                LayerId = targetLayerId,
+                Kind = DrawingEntityKind.Polygon,
+                Vertices = ring
+            };
+            DrawingSzafurService.SetPattern(entity, pattern);
+            entity.Attributes["fromCadHatch"] = "1";
+            if (!string.IsNullOrWhiteSpace(hatch.Pattern?.Name))
+                entity.Attributes["cadHatchPattern"] = hatch.Pattern!.Name;
+            yield return entity;
+        }
+    }
+
+    private static SzafurPattern MapHatchPattern(Hatch hatch)
+    {
+        if (hatch.IsSolid) return SzafurPattern.Solid;
+        string name = hatch.Pattern?.Name?.Trim() ?? "";
+        return DrawingSzafurService.ParsePattern(name) switch
+        {
+            SzafurPattern.Diagonal45 when name.Length == 0 =>
+                Math.Abs(hatch.PatternAngle % Math.PI) < 0.2 ? SzafurPattern.Horizontal :
+                Math.Abs(Math.Abs(hatch.PatternAngle % Math.PI) - Math.PI / 2) < 0.2 ? SzafurPattern.Vertical :
+                SzafurPattern.Diagonal45,
+            var p => string.IsNullOrEmpty(name) ? GuessFromAngle(hatch.PatternAngle) : p
+        };
+    }
+
+    private static SzafurPattern GuessFromAngle(double radians)
+    {
+        double deg = radians * 180.0 / Math.PI;
+        deg = ((deg % 180) + 180) % 180;
+        if (deg < 20 || deg > 160) return SzafurPattern.Horizontal;
+        if (Math.Abs(deg - 90) < 20) return SzafurPattern.Vertical;
+        if (deg is > 100 and < 160) return SzafurPattern.Diagonal135;
+        return SzafurPattern.Diagonal45;
+    }
+
+    private static List<MapVertex>? ExtractBoundaryRing(Hatch.BoundaryPath path)
+    {
+        foreach (Hatch.BoundaryPath.Edge edge in path.Edges)
+        {
+            if (edge is Hatch.BoundaryPath.Polyline poly && poly.Vertices.Count >= 3)
+            {
+                var verts = poly.Vertices
+                    .Select(v => new MapVertex(v.X, v.Y))
+                    .ToList();
+                // usuń duplikat zamknięcia
+                if (verts.Count >= 2 &&
+                    Math.Abs(verts[0].X - verts[^1].X) < 1e-9 &&
+                    Math.Abs(verts[0].Y - verts[^1].Y) < 1e-9)
+                    verts.RemoveAt(verts.Count - 1);
+                return verts.Count >= 3 ? verts : null;
+            }
+        }
+
+        // Złóż z odcinków Line
+        var lines = path.Edges.OfType<Hatch.BoundaryPath.Line>().ToList();
+        if (lines.Count >= 3)
+        {
+            var ring = new List<MapVertex> { new(lines[0].Start.X, lines[0].Start.Y) };
+            foreach (Hatch.BoundaryPath.Line line in lines)
+                ring.Add(new MapVertex(line.End.X, line.End.Y));
+            if (ring.Count >= 2 &&
+                Math.Abs(ring[0].X - ring[^1].X) < 1e-9 &&
+                Math.Abs(ring[0].Y - ring[^1].Y) < 1e-9)
+                ring.RemoveAt(ring.Count - 1);
+            return ring.Count >= 3 ? ring : null;
+        }
+
+        // Arc/Ellipse: próbka punktów
+        var sampled = new List<MapVertex>();
+        foreach (Hatch.BoundaryPath.Edge edge in path.Edges)
+        {
+            switch (edge)
+            {
+                case Hatch.BoundaryPath.Line ln:
+                    if (sampled.Count == 0)
+                        sampled.Add(new MapVertex(ln.Start.X, ln.Start.Y));
+                    sampled.Add(new MapVertex(ln.End.X, ln.End.Y));
+                    break;
+                case Hatch.BoundaryPath.Arc arc:
+                    AppendArcSamples(sampled, arc);
+                    break;
+            }
+        }
+
+        if (sampled.Count >= 2 &&
+            Math.Abs(sampled[0].X - sampled[^1].X) < 1e-9 &&
+            Math.Abs(sampled[0].Y - sampled[^1].Y) < 1e-9)
+            sampled.RemoveAt(sampled.Count - 1);
+        return sampled.Count >= 3 ? sampled : null;
+    }
+
+    private static void AppendArcSamples(List<MapVertex> sink, Hatch.BoundaryPath.Arc arc)
+    {
+        double start = arc.StartAngle;
+        double end = arc.EndAngle;
+        if (!arc.CounterClockWise && end > start)
+            (start, end) = (end, start);
+        if (end < start) end += Math.PI * 2;
+        int steps = Math.Max(8, (int)((end - start) / (Math.PI / 12)));
+        for (int i = 0; i <= steps; i++)
+        {
+            double a = start + (end - start) * i / steps;
+            sink.Add(new MapVertex(
+                arc.Center.X + arc.Radius * Math.Cos(a),
+                arc.Center.Y + arc.Radius * Math.Sin(a)));
         }
     }
 

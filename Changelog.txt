@@ -1,3 +1,11 @@
+Nowości w wersji 0.8.8:
+• CAD→GML (ośrodek): jeden DWG/DXF → heurystyki nazw warstw (jezdnia/chodnik/curb/…) + UI review
+• Mapowanie CAD→kod GML: potwierdzenie/override, zapis/odczyt presetów (%LocalAppData%/GeoAPP)
+• Paczka ośrodka po zatwierdzeniu: import do Rysowania z tagami GML + DXF/GML/CSV/manifest
+• Import HATCH z DXF/DWG jako szafury (boundary → poligon + wzór); przycisk „Import tylko szafur”
+• DrawingSmoke: heurystyki, preset, CAD→GML pack, HATCH→szafur
+• Wersja 0.8.8
+
 Nowości w wersji 0.8.7:
 • Rysowanie: szafury (kreskowanie) — narzędzie rysowania poligonu ze wzorem + panel wzorów
 • Edycja szafury: zastosowanie / zmiana / usunięcie wzoru na zaznaczonych poligonach

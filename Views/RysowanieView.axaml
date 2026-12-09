@@ -4,6 +4,7 @@
              xmlns:ctrl="using:GeoAPP.Views.Controls"
              xmlns:drawing="using:GeoAPP.Models.Drawing"
              x:Class="GeoAPP.Views.RysowanieView"
+             x:Name="RysowanieRoot"
              x:DataType="vm:RysowanieViewModel">
 
     <Grid RowDefinitions="Auto,*,Auto">
@@ -508,6 +509,53 @@
                                     Click="ClearSzafur_Click"
                                     ToolTip.Tip="Usuń atrybut szafury z zaznaczenia"/>
                         </StackPanel>
+
+                        <Separator/>
+                        <TextBlock Text="CAD → GML (ośrodek)" FontWeight="Bold" Foreground="#80CBC4"/>
+                        <TextBlock Text="{Binding CadGmlInspectSummary}" TextWrapping="Wrap" FontSize="11" Foreground="#90A4AE"/>
+                        <Button Content="1. Wczytaj DWG/DXF…"
+                                Click="CadGmlLoad_Click"
+                                ToolTip.Tip="Heurystyki nazw warstw (droga/chodnik/…) + review"/>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBox Width="120" PlaceholderText="preset"
+                                     Text="{Binding CadGmlPresetName}"/>
+                            <Button Content="Zapisz" Click="CadGmlSavePreset_Click"/>
+                            <Button Content="Wczytaj" Click="CadGmlLoadPreset_Click"/>
+                        </StackPanel>
+                        <Button Content="Heurystyki ponownie" Click="CadGmlHeuristics_Click"
+                                ToolTip.Tip="Nadpisz mapowanie domyślnymi heurystykami"/>
+                        <ItemsControl ItemsSource="{Binding CadGmlMappings}" MaxHeight="220">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="drawing:CadGmlLayerMapping">
+                                    <Border Margin="0,2" Padding="4" Background="#1A2228">
+                                        <StackPanel Spacing="2">
+                                            <DockPanel>
+                                                <CheckBox DockPanel.Dock="Left" IsChecked="{Binding Import}"
+                                                          ToolTip.Tip="Importuj warstwę"/>
+                                                <TextBlock Text="{Binding SourceLayer}" Foreground="White"
+                                                           FontWeight="SemiBold" Margin="6,0" TextTrimming="CharacterEllipsis"/>
+                                            </DockPanel>
+                                            <ComboBox ItemsSource="{Binding #RysowanieRoot.((vm:RysowanieViewModel)DataContext).CadGmlObjectCodeOptions}"
+                                                      SelectedItem="{Binding GmlObjectCode}"
+                                                      MinHeight="26" FontSize="11"
+                                                      ToolTip.Tip="Kod GML (puste = szkic)"/>
+                                            <DockPanel>
+                                                <CheckBox DockPanel.Dock="Left" IsChecked="{Binding ImportHatchesAsSzafur}"
+                                                          Content="HATCH→szafur" FontSize="10"/>
+                                                <TextBlock Text="{Binding HeuristicNote}" Foreground="#78909C"
+                                                           FontSize="10" Margin="8,0" TextTrimming="CharacterEllipsis"/>
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Content="2. Zastosuj + paczka ośrodka…"
+                                Click="CadGmlApply_Click"
+                                ToolTip.Tip="Import z mapowaniem GML do rysunku i zapis paczki ośrodka"/>
+                        <Button Content="Import tylko szafur (HATCH)…"
+                                Click="ImportHatchesCad_Click"
+                                ToolTip.Tip="Podkład szafur z warstw HATCH DXF/DWG"/>
 
                         <Separator/>
                         <TextBlock Text="Mapa z projektu" FontWeight="Bold" Foreground="#80CBC4"/>
