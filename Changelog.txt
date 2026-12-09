@@ -28,6 +28,7 @@ Nowości w wersji 0.8.3:
 • MLS epoki: fine-voxel polish v0.14 (grodzony RMSE)
 • Neighbor/map polish: fine catch-up + soft-α (nadal opt-in B5)
 • ALS ground ΔZ: soft-damp 0.76 po clamp ±1.25 (bez damp saturacja overshootuje) — G2↓↓
+• SoftProximity / PoseGraph: return pin α↑ (0.86→0.88) — F1/F2↓
 • Opcjonalne (off): constant-velocity seed, map pose-polish, soft IMU fallback, planar 4DOF ICP, adaptive damping, horizontalBias ICP
 • Wersja 0.8.3
 
