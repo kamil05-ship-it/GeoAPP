@@ -1090,8 +1090,8 @@ public static class ElementAutoDetector
                 Method = railPts.Count >= 30 ? "gauge-v3 ASPRS rail pair" : "gauge-v3 linear pair",
                 Attributes =
                 {
-                    ["gaugeM"] = gauge.ToString("F3"),
-                    ["railPoints"] = (a.Pts + mate.Pts).ToString(),
+                    ["gaugeM"] = gauge.ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
+                    ["railPoints"] = (a.Pts + mate.Pts).ToString(System.Globalization.CultureInfo.InvariantCulture),
                     ["standardGauge"] = (Math.Abs(gauge - StandardTrackGaugeM) <= TrackGaugeToleranceM).ToString()
                 }
             });
@@ -1181,8 +1181,11 @@ public static class ElementAutoDetector
                 Method = "gauge-pair + collinear-chain-v3",
                 Attributes =
                 {
-                    ["segments"] = group.Count.ToString(),
-                    ["gaugeM"] = group[0].Attributes.GetValueOrDefault("gaugeM", StandardTrackGaugeM.ToString("F3"))
+                    ["segments"] = group.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ["gaugeM"] = group[0].Attributes.GetValueOrDefault("gaugeM",
+                        StandardTrackGaugeM.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)),
+                    ["standardGauge"] = group[0].Attributes.GetValueOrDefault("standardGauge", "True"),
+                    ["chained"] = "true"
                 }
             });
         }

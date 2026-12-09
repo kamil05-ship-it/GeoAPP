@@ -25,6 +25,7 @@ Nowości w wersji 0.8.5:
 • DetectImproveSmoke: vertical riser pipe (h/v orientation)
 • Steel-v3.1 bright×elongation; I≥220 beam / I≥180 col (mniej FP z rur)
 • Platform-v3.1 elev/area invariant attrs + smoke assert
+• Track chain zachowuje standardGauge; smoke assert
 • Wersja 0.8.5 (serial: 0.8.3=scan #163, 0.8.4=drone photo)
 
 Nowości w wersji 0.8.4:
