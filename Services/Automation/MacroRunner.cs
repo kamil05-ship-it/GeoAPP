@@ -372,6 +372,14 @@ public sealed class MacroRunner
             synth.AddWorldPoint(x, 40 + r * Math.Cos(a), 101.5 + r * Math.Sin(a), intensity: 200f,
                 classification: AsprsClassification.Building);
         }
+        // vertical riser pipe
+        for (double z = 100.2; z <= 104.5; z += 0.12)
+        for (double a = 0; a < Math.PI * 2; a += 0.5)
+        {
+            double r = 0.10;
+            synth.AddWorldPoint(108 + r * Math.Cos(a), 45 + r * Math.Sin(a), z, intensity: 195f,
+                classification: AsprsClassification.Building);
+        }
         // ramp strip ~8% grade along X
         for (double x = 50; x <= 62; x += 0.25)
         for (double y = 4; y <= 6.5; y += 0.25)
@@ -577,6 +585,7 @@ public sealed class MacroRunner
         int doors = openings.Items.Count(o => o.Attributes.GetValueOrDefault("kind") == "door");
         int windows = openings.Items.Count(o => o.Attributes.GetValueOrDefault("kind") == "window");
         int pipesH = pipes.Items.Count(p => p.Attributes.GetValueOrDefault("orientation") == "horizontal");
+        int pipesV = pipes.Items.Count(p => p.Attributes.GetValueOrDefault("orientation") == "vertical");
         int steelBeams = steel.Items.Count(s => s.Attributes.GetValueOrDefault("kind") == "beam");
         int rooms = spaces.Items.Count(s => s.Attributes.GetValueOrDefault("kind") == "room");
         if (doors == 0)
@@ -594,13 +603,15 @@ public sealed class MacroRunner
                     System.Globalization.CultureInfo.InvariantCulture, out var doorH)
                 && doorH >= 1.5))
             return Fail(MacroActionIds.DetectImproveSmoke, "Door widthM/heightM missing on synth opening.");
+        if (pipesV == 0)
+            return Fail(MacroActionIds.DetectImproveSmoke, "Vertical pipe orientation missing on synth riser.");
         return Ok(MacroActionIds.DetectImproveSmoke,
             $"{tracks.Summary} · walls={walls.Items.Count} openings={openings.Items.Count}" +
             $"(door={doors}/win={windows}) cols={columns.Items.Count} curbs={curbs.Items.Count} " +
             $"floors={floors.Items.Count} ceil={ceilings.Items.Count} veh={vehicles.Items.Count} veg={veg.Items.Count} " +
             $"roof={roofs.Items.Count} ramp={ramps.Items.Count} space={spaces.Items.Count}(room={rooms}) " +
             $"rail={rails.Items.Count} terrain={terrain.Items.Count} mass={mass.Items.Count} " +
-            $"pipe={pipes.Items.Count}(h={pipesH}) steel={steel.Items.Count}(beam={steelBeams}) " +
+            $"pipe={pipes.Items.Count}(h={pipesH}/v={pipesV}) steel={steel.Items.Count}(beam={steelBeams}) " +
             $"platform={platforms.Items.Count} · {chess.Summary}");
     }
 
