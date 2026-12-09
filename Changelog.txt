@@ -23,7 +23,7 @@ Nowości w wersji 0.8.3:
 • ALS: fine-voxel ICP catch-up (v≈0.55, +normals) przed ground ΔZ — G1/G2↓
 • PoseGraphBatch: mid+closing LC + soft-α GlobalRefine + re-close — F2 returnErr↓
 • TLS: fine→ultra→micro polish (v0.15→0.10→0.08) + normals — E3 poseErr↓
-• SoftProximity / PoseGraph: return XY+yaw pin (α↑) — F1/F2↓
+• SoftProximity / PoseGraph: return XY+yaw pin (α↑↑) — F1/F2↓
 • Georef: potrójny Tukey (tighter cutoff) po Huber — C3/D1↓
 • MLS epoki: fine-voxel polish v0.14 (grodzony RMSE)
 • Neighbor/map polish: fine catch-up + soft-α (nadal opt-in B5)
