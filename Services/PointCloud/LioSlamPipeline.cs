@@ -372,6 +372,7 @@ public static class LioSlamPipeline
                 }
                 BatchSmooth(poses, log);
                 TryReturnPin(poses, trajectory, log, "PoseGraph");
+                TryReturnPin(poses, trajectory, log, "PoseGraph2");
                 break;
         }
     }
