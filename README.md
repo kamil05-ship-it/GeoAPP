@@ -40,12 +40,16 @@ dotnet run --project GeoAPP.csproj -c Release
 
 GeoAPP działa jako aplikacja desktopowa i pracuje na plikach wskazanych przez użytkownika. Przed otwieraniem obcych danych projektowych warto zachować standardową ostrożność operacyjną: pracować na kopiach, weryfikować źródło plików i nie publikować danych wrażliwych w zgłoszeniach błędów.
 
-## CAD (DXF / DWG)
+## CAD (DXF / DWG) i mapa (0.8.7–0.8.9)
 
 Moduł **Rysowanie → Wymiana** obsługuje import/eksport DXF/DWG oraz **konwersję** DWG↔DXF i DWG/DXF → GeoJSON/SHP.
 Używamy biblioteki [ACadSharp](https://github.com/DomCR/ACadSharp) (cross-platform) — **nie trzeba** instalować AutoCAD ani narzędzi ODA.
 
 Przy eksporcie / konwersji DXF/DWG wybierz wersję AutoCAD (panel boczny lub dialog eksportu punktów): m.in. **2015** (AC1027), **2018** / **2020** (AC1032). Zapis DWG w wersji 2007 (AC1021) nie jest wspierany przez ACadSharp — wtedy wybierz DXF albo inną wersję.
+
+Od **0.8.7**: **szafury** (kreskowanie poligonów — rysuj / zmień wzór / uchwyty kształtu) oraz **automatyczna mapa z projektu** (DXF + paczka ośrodka GML/CSV/manifest + GeoJSON/SHP/SVG).
+
+Od **0.8.8 / 0.8.9**: **CAD→GML (ośrodek)** — jeden DWG/DXF → propozycje kodów GML po **fragmentach nazw warstw** (DROG, KRAW, CHOD, BUD, …) + fuzzy, ręczny review i preset; konfigurowalny katalog `%LocalAppData%/GeoAPP/cad-gml-keywords.json`. Import **HATCH** → szafury; eksport szafur → prawdziwy HATCH (lepsze krawędzie łuk/elipsa/spline).
 
 ## Analizy przestrzenne (0.2.x)
 
@@ -71,6 +75,8 @@ Moduł **Drony** (`0.4.0`): import zdjęć JPG/TIFF/PNG z **EXIF** i **GNSS** (G
 
 Moduł **Operaty** (`0.5.0`): składanie dokumentacji technicznej z wyników Obliczeń / Rysowania / Analiz — szablony (osnowa, mapa, inwentaryzacja, fotogrametria), spis treści, wstawki protokołów G-7, tabele działek, załączniki, status obiegu i historia wersji w archiwum `.prj`. Eksport **PDF / DOCX / RTF**. Inspiracja C-Geo / Geonet — nie ogólny word-processor i nie port 1:1.
 
+Ośrodki **PODGiK**: katalog lokalny (listy dokumentów, zakresy 1/2/4, paczka ZIP). Od **0.8.9**: opcjonalne **live pobieranie** materiałów z WWW ośrodka (publiczne linki / bezpłatne pozycje katalogu — bez omijania e-usług i paywalli).
+
 ## Usługi sieciowe GUGiK / WFS (0.5.1+)
 
 W **Rysowaniu**: katalog wbudowanych usług Geoportal (WMS/WMTS/WFS), klient **WFS** (GetCapabilities / GetFeature → warstwy wektorowe), cache i limit zapytań, opcjonalny klucz API w ustawieniach, kontrola schematów/endpointów, eksport GML/GeoJSON. Inspiracja przeglądarki warstw QGIS — nie port 1:1.
@@ -91,16 +97,61 @@ Od **0.6.1**: **Monitoring epok** — rejestr pomiarów w czasie, wyrównanie ch
 
 ## Historia wydań
 
-Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bieżącej linii (**0.8.2**). Pełne wpisy techniczne: [`Changelog.txt`](Changelog.txt). Artefakty: [Releases](https://github.com/kamil05-ship-it/GeoAPP/releases).
+Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bieżącej linii (**0.8.9**). Pełne wpisy techniczne: [`Changelog.txt`](Changelog.txt). Artefakty: [Releases](https://github.com/kamil05-ship-it/GeoAPP/releases) — najnowsze: [v0.8.9](https://github.com/kamil05-ship-it/GeoAPP/releases/tag/v0.8.9).
 
-**★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` jest skondensowana — szczegóły fal w Changelogu.
+**★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
+
+### 0.8.9 ★ Release
+
+- CAD→GML: konfigurowalne **fragmenty/keywords** nazw warstw (DROG, KRAW, CHOD, BUD, …) + fuzzy; plik `cad-gml-keywords.json`
+- UI Rysowanie: **Keywords…** + nadal ręczny review / preset mapowania
+- Export DXF: szafury → prawdziwy **HATCH**; import HATCH z gęstszym samplingiem łuk/elipsa/spline
+- Operaty: **live PODGiK** (GET WWW ośrodka, publiczne linki / bezpłatne pozycje katalogu)
+- Wydanie GitHub v0.8.9 (win-x64 / win-arm64 / linux-x64)
+
+### 0.8.8 ★ Release
+
+- CAD→GML (ośrodek): DWG/DXF → heurystyki warstw + UI review + presety
+- Paczka ośrodka po zatwierdzeniu: import do Rysowania z tagami GML + DXF/GML/CSV/manifest
+- Import **HATCH** z CAD jako szafury („Import tylko szafur”)
+- Wydanie GitHub v0.8.8
+
+### 0.8.7 ★ Release
+
+- **Szafury** (kreskowanie): rysuj / wzór / kształt (uchwyty); canvas + SVG + GeoJSON
+- **Automatyczna mapa z projektu**: DXF + paczka ośrodka + GeoJSON/SHP/SVG; wybór ośrodka PODGiK
+- Wydanie GitHub v0.8.7
+
+### 0.8.6 ★ Release
+
+- Klasyfikacja urban hillclimb: Hybrid★ / Eigen* macroF1 ~92% na synth GT (bez regresji RF)
+- Specjaliści one-class: F1+ ≥ 90%; LinearFencePass / thinFenceNearFacade
+- Serial overnight po 0.8.3 (scan) / 0.8.4 (drony) / 0.8.5 (makra)
+- Wydanie GitHub v0.8.6
+
+### 0.8.5 ★ Release
+
+- Makra 1-klik (whitelist) w Operaty / Modelowanie / Drony / Skanery + Shared smoke
+- ObjectLib detect v3 + szachownica / Zhang-lite; ~21 built-in macros
+- Wydanie GitHub v0.8.5
+
+### 0.8.4 ★ Release
+
+- Drony polish: ortofoto z reprojekcją zdjęć, RANSAC/cross-strip align, Brown–Conrady, dense/QA/plan lotu
+- Wydanie GitHub v0.8.4
+
+### 0.8.3 ★ Release
+
+- Skanery / rejestracja polish: trimmed ICP + Huber, piramida, loop closure, georef GCP/GPS, TLS/ALS/MLS
+- HillclimbSmoke rozszerzony (traj / GCP / GPS / loop / epoki)
+- Wydanie GitHub v0.8.3
 
 ### 0.8.2
 
-- README GitHub: sekcja **Historia wydań** — czytelne opisy PL od pierwszego publicznego release **v0.0.11** do bieżącej linii (**0.8.2**)
-- Źródła: `Changelog.txt` + tagi/releases GitHub; ★ Release = artefakt na Releases; overnight 0.7.26–0.7.76 skondensowane z odsyłaczem do Changelogu
+- README GitHub: sekcja **Historia wydań** — czytelne opisy PL od pierwszego publicznego release **v0.0.11**
+- Źródła: `Changelog.txt` + tagi/releases GitHub; ★ Release = artefakt na Releases; overnight 0.7.26–0.7.76 skondensowane
 - Uzupełnienie opisu 0.7.89 (ObjectLib 76 / tory–stal–podesty) pod dokumentację publiczną
-- Po merge: tag `v0.8.2` (workflow `release.yml`); O programie czyta ten Changelog
+- Tag `v0.8.2` (workflow `release.yml`); O programie czyta Changelog
 
 ### 0.8.1 ★ Release
 
