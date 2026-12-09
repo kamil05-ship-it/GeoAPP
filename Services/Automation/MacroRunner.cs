@@ -589,8 +589,16 @@ public sealed class MacroRunner
             return Fail(MacroActionIds.DetectImproveSmoke, "SteelPlatform detect empty on synth deck.");
         if (!platforms.Items.Any(p =>
                 p.Attributes.TryGetValue("legs", out var legs)
-                && int.TryParse(legs, out var nLegs) && nLegs >= 2))
-            return Fail(MacroActionIds.DetectImproveSmoke, "SteelPlatform legs attribute missing on synth deck.");
+                && int.TryParse(legs, out var nLegs) && nLegs >= 2
+                && p.Attributes.TryGetValue("elevationM", out var em)
+                && double.TryParse(em, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var elev)
+                && elev is >= 0.8 and <= 3.0
+                && p.Attributes.TryGetValue("areaM2", out var pa)
+                && double.TryParse(pa, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var pArea)
+                && pArea >= 4.0))
+            return Fail(MacroActionIds.DetectImproveSmoke, "SteelPlatform elev/area/legs missing on synth deck.");
 
         int doors = openings.Items.Count(o => o.Attributes.GetValueOrDefault("kind") == "door");
         int windows = openings.Items.Count(o => o.Attributes.GetValueOrDefault("kind") == "window");

@@ -1378,15 +1378,15 @@ public static class ElementAutoDetector
                     + Math.Min(0.18, hullArea / 40.0)
                     + (1.0 - Math.Min(1.0, fit.ResidualRms / 0.25)) * 0.1,
                     0.4, 0.94),
-                Method = $"platform-v3 elev={elev:F1} legs={supportLegs} rms={fit.ResidualRms:F3}",
+                Method = $"platform-v3.1 elev={elev.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)} legs={supportLegs}",
                 Attributes =
                 {
-                    ["elevationM"] = elev.ToString("F2"),
-                    ["legs"] = supportLegs.ToString(),
-                    ["areaM2"] = hullArea.ToString("F1"),
-                    ["deckZ"] = zDeck.ToString("F2"),
-                    ["tiltDeg"] = tilt.ToString("F1"),
-                    ["residualRms"] = fit.ResidualRms.ToString("F3"),
+                    ["elevationM"] = elev.ToString("F2", System.Globalization.CultureInfo.InvariantCulture),
+                    ["legs"] = supportLegs.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ["areaM2"] = hullArea.ToString("F1", System.Globalization.CultureInfo.InvariantCulture),
+                    ["deckZ"] = zDeck.ToString("F2", System.Globalization.CultureInfo.InvariantCulture),
+                    ["tiltDeg"] = tilt.ToString("F1", System.Globalization.CultureInfo.InvariantCulture),
+                    ["residualRms"] = fit.ResidualRms.ToString("F3", System.Globalization.CultureInfo.InvariantCulture),
                     ["kind"] = "stage-platform"
                 }
             });
