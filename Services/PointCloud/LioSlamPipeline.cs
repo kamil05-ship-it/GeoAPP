@@ -662,6 +662,7 @@ public static class LioSlamPipeline
         double er = Math.Sqrt(edx * edx + edy * edy + edz * edz);
         if (er <= 0.05 || er >= 8.0) return;
         double pin = Math.Clamp(0.99 - 0.014 * er, 0.40, 0.99);
+        if (er < 0.80) pin = Math.Min(1.0, pin + 0.02); // near-return: snap harder
         double yawPin = pin * 0.65;
         double dyaw = start.Yaw - end.Yaw;
         while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
