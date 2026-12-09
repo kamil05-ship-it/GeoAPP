@@ -130,11 +130,37 @@ public static class TlsTargetAligner
             for (int i = 1; i < stations.Count; i++)
             {
                 var moved = TransformStation(stations[i], poses[i]);
-                var polish = PointCloudIcp.Align(moved, stations[0], maxIterations: 12, voxelSize: 0.2, maxSamples: 3000);
+                var polish = PointCloudIcp.Align(moved, stations[0], maxIterations: 12, voxelSize: 0.2, maxSamples: 3000,
+                    multiScale: true, trimmed: true, huber: true);
                 if (polish.Rmse < 0.25)
                 {
                     poses[i] = ComposeSimilarity(poses[i], FromRigid(polish));
                     log.Add($"TLS {i}: ICP polish RMSE={polish.Rmse:F4} m");
+                    // Fine-voxel catch-up (Hillclimb E3).
+                    var moved2 = TransformStation(stations[i], poses[i]);
+                    var fine = PointCloudIcp.Align(moved2, stations[0], maxIterations: 10, voxelSize: 0.12, maxSamples: 4000,
+                        multiScale: false, trimmed: true, huber: true);
+                    if (fine.Rmse <= polish.Rmse * 1.08)
+                    {
+                        poses[i] = ComposeSimilarity(poses[i], FromRigid(fine));
+                        log.Add($"TLS {i}: fine polish RMSE={fine.Rmse:F4} m");
+                        var moved3 = TransformStation(stations[i], poses[i]);
+                        var ultra = PointCloudIcp.Align(moved3, stations[0], maxIterations: 8, voxelSize: 0.10, maxSamples: 4500,
+                            multiScale: false, trimmed: true, huber: true, normalConsistency: true);
+                        if (ultra.Rmse <= fine.Rmse * 1.05)
+                        {
+                            poses[i] = ComposeSimilarity(poses[i], FromRigid(ultra));
+                            log.Add($"TLS {i}: ultra polish RMSE={ultra.Rmse:F4} m");
+                            var moved4 = TransformStation(stations[i], poses[i]);
+                            var micro = PointCloudIcp.Align(moved4, stations[0], maxIterations: 6, voxelSize: 0.08, maxSamples: 5000,
+                                multiScale: false, trimmed: true, huber: true, normalConsistency: true);
+                            if (micro.Rmse <= ultra.Rmse * 1.04)
+                            {
+                                poses[i] = ComposeSimilarity(poses[i], FromRigid(micro));
+                                log.Add($"TLS {i}: micro polish RMSE={micro.Rmse:F4} m");
+                            }
+                        }
+                    }
                 }
             }
             // przebuduj world

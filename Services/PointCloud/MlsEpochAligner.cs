@@ -39,7 +39,9 @@ public static class MlsEpochAligner
         PointCloudBuffer reference,
         PointCloudBuffer moving,
         IProgress<PointCloudJobProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        bool robustIcp = true,
+        bool symmetricPolish = false)
     {
         if (reference.Count < 100 || moving.Count < 100)
             throw new ArgumentException("Epoki MLS wymagają ≥ 100 punktów każda.");
@@ -97,29 +99,82 @@ public static class MlsEpochAligner
         preAligned.ScannerKind = ScannerKind.Mls;
 
         PointCloudProgress.Report(progress, "MLS epoki: ICP dopracowanie…", 0.55, "epochs");
-        // dobór voxela — zbyt duży bywa niestabilny na gęstych epokach
-        var fine = PointCloudIcp.Align(preAligned, reference, maxIterations: 30, voxelSize: 0.3, pointToPlane: true, maxSamples: 6000);
-        foreach (double vox in new[] { 0.22, 0.28, 0.35 })
+        bool ms = robustIcp, trim = robustIcp, hub = robustIcp, nrm = robustIcp;
+        var fine = PointCloudIcp.Align(preAligned, reference, maxIterations: 30, voxelSize: 0.3, pointToPlane: true, maxSamples: 6000,
+            multiScale: ms, trimmed: trim, huber: hub, normalConsistency: nrm);
+        foreach (double vox in new[] { 0.12, 0.16, 0.22, 0.28, 0.35 })
         {
-            var cand = PointCloudIcp.Align(preAligned, reference, maxIterations: 20, voxelSize: vox, pointToPlane: false, maxSamples: 5000);
+            bool p2p = robustIcp && vox <= 0.22;
+            var cand = PointCloudIcp.Align(preAligned, reference, maxIterations: 20, voxelSize: vox, pointToPlane: p2p, maxSamples: 5000,
+                multiScale: ms, trimmed: trim, huber: hub, normalConsistency: nrm);
             if (cand.Rmse < fine.Rmse)
                 fine = cand;
         }
 
-        PointCloudBuffer aligned;
-        // jeśli ICP pogarsza względem grubego (RMSE > 0.12 lub duży skok T) — zostaw coarse
-        double jump = Math.Abs(fine.Tx) + Math.Abs(fine.Ty) + Math.Abs(fine.Tz);
-        if (fine.Rmse > 0.12 || jump > 1.5)
+        // Fine-voxel catch-up (TLS E3 / ALS G1 analogue) on the current best.
+        if (robustIcp && fine.Rmse < 0.45)
         {
-            log.Add($"ICP odrzucony (RMSE={fine.Rmse:F4}, |T|={jump:F3}) — zostawiam coarse.");
+            var mid = PointCloudProcessingPipeline.TransformCopyPublic(preAligned, fine);
+            var polish = PointCloudIcp.Align(mid, reference, maxIterations: 12, voxelSize: 0.14, pointToPlane: true, maxSamples: 5000,
+                multiScale: false, trimmed: true, huber: true, normalConsistency: true);
+            if (polish.Rmse <= fine.Rmse * 1.08)
+            {
+                fine = PointCloudProcessingPipeline.ComposePublic(fine, polish);
+                log.Add($"ICP fine polish v0.14: RMSE={polish.Rmse:F4} m");
+            }
+        }
+
+        if (symmetricPolish)
+        {
+            // Symmetric polish: average forward (mov→ref) with inverse of back (ref→mov).
+            var fwd = fine;
+            var back = PointCloudIcp.Align(reference, preAligned, maxIterations: 12, voxelSize: 0.28, pointToPlane: true, maxSamples: 4500,
+                multiScale: ms, trimmed: trim, huber: hub, normalConsistency: nrm);
+            if (back.Rmse < 0.55 && fwd.Rmse < 0.55)
+            {
+                var avg = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                    0.5 * (fwd.Yaw - back.Yaw),
+                    0.5 * (fwd.Pitch - back.Pitch),
+                    0.5 * (fwd.Roll - back.Roll),
+                    0.5 * (fwd.Tx - back.Tx),
+                    0.5 * (fwd.Ty - back.Ty),
+                    0.5 * (fwd.Tz - back.Tz));
+                fine = new PointCloudIcp.RigidTransform
+                {
+                    Tx = avg.Tx, Ty = avg.Ty, Tz = avg.Tz,
+                    Yaw = avg.Yaw, Pitch = avg.Pitch, Roll = avg.Roll,
+                    Rmse = 0.5 * (fwd.Rmse + back.Rmse),
+                    Iterations = fwd.Iterations + back.Iterations
+                };
+                log.Add($"ICP symmetric polish: forward+back, RMSĒ={fine.Rmse:F4} m");
+            }
+        }
+
+        PointCloudBuffer aligned;
+        // Reject fine ICP if RMSE/jump look like divergence, or if the candidate
+        // does not improve centroid alignment vs the coarse pre-align (keeps canopy/clutter from pulling).
+        double jump = Math.Abs(fine.Tx) + Math.Abs(fine.Ty) + Math.Abs(fine.Tz);
+        double rmseGate = robustIcp ? 0.28 : 0.18;
+        double jumpGate = robustIcp ? 2.0 : 1.8;
+        var candidate = PointCloudProcessingPipeline.TransformCopyPublic(preAligned, fine);
+        candidate.RecalculateBounds();
+        preAligned.RecalculateBounds();
+        reference.RecalculateBounds();
+        double centPre = CentroidDelta(preAligned, reference);
+        double centFine = CentroidDelta(candidate, reference);
+        bool centroidImproved = centFine + 0.005 < centPre;
+        bool gateOk = fine.Rmse <= rmseGate && jump <= jumpGate;
+        if (!(gateOk && centroidImproved))
+        {
+            log.Add($"ICP odrzucony (RMSE={fine.Rmse:F4}, |T|={jump:F3}, Δcent={centFine:F3}/{centPre:F3}) — zostawiam coarse.");
             fine = PointCloudIcp.RigidTransform.Identity;
             aligned = preAligned;
             aligned.Name = moving.Name + "_epoch_aligned";
         }
         else
         {
-            log.Add($"ICP: RMSE={fine.Rmse:F4} m, iter={fine.Iterations}");
-            aligned = PointCloudProcessingPipeline.TransformCopyPublic(preAligned, fine);
+            log.Add($"ICP: RMSE={fine.Rmse:F4} m, iter={fine.Iterations}, Δcent {centPre:F3}→{centFine:F3} m");
+            aligned = candidate;
             aligned.Name = moving.Name + "_epoch_aligned";
         }
         aligned.ScannerKind = ScannerKind.Mls;
@@ -206,6 +261,16 @@ public static class MlsEpochAligner
         b.Name = "mls_epoch_B";
         b.ScannerKind = ScannerKind.Mls;
         return (a, b);
+    }
+
+    private static double CentroidDelta(PointCloudBuffer a, PointCloudBuffer b)
+    {
+        var sa = SampleWorld(a, 2000);
+        var sb = SampleWorld(b, 2000);
+        var (ax, ay, az) = Centroid(sa);
+        var (bx, by, bz) = Centroid(sb);
+        double dx = ax - bx, dy = ay - by, dz = az - bz;
+        return Math.Sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     private static List<(double X, double Y, double Z)> SampleWorld(PointCloudBuffer cloud, int max)

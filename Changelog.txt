@@ -1,3 +1,40 @@
+Nowości w wersji 0.8.3:
+• Składanie skanów / rejestracja: trimmed ICP (80% najlepszych korespondencji) + Huber w LS + 3-skalowa piramida przy clutter
+• Odometria: fallback na seed IMU gdy RMSE ICP przekracza gate / skok vs mediana (RejectBadIcpGate)
+• Georef GCP: adaptive LMedS + MAD — dociąganie progu RANSAC po konsensusie (odporność na średnie outliery)
+• GPS→trajektoria Similarity: domyślnie robust Umeyama (RANSAC+Huber+LMedS) na parach czasowych
+• Normals ICP: inverse iteration (najmniejszy wektor własny cov) — stabilniejszy point-to-plane
+• HillclimbSmoke B3/B3n/C3/D1/E1/F1/G1: traj (+normal consistency), GCP, GPS, TLS, loop, ALS
+• ICP: odrzut korespondencji o niskim |n·n′| (NormalConsistencyIcp, domyślnie on w odometrii)
+• Loop closure: world-frame robust ICP validate + soft-pull; SoftProximity second pass
+• Pose-graph BatchSmooth: Laplace też na yaw (3 przebiegi)
+• MLS epoki: domyślnie robust ICP (ms+trim+Huber+normals); symmetric polish tylko opt-in
+• MLS/TLS/ALS/LIO: multi-scale + trimmed + Huber w ścieżkach rejestracji
+• HillclimbSmoke H1: epoch fine KEEP (poseErr↓ / ICP↓); H1s symmetric = SKIP
+• ALS strip: ground ΔZ polish po ICP (mediana na dolnych 35% Z) — HillclimbSmoke G2
+• ICP: ciaśniejsza adaptive korespondencja przy trimmed/Huber (rmse×2.5) — B3n↓
+• MLS epoki: accept fine ICP tylko gdy poprawia centroid vs coarse (odrzut canopy-pull)
+• Loop soft-pull: adaptive pull/α vs ICP RMSE + yaw blend + normalConsistency — F1 returnErr↓
+• SoftProximity: earlier wide second pass + closing pass (r=24) na powrocie — F1↓↓
+• PoseGraphBatch: szersze LC (r=10) + closing pass przed Laplace — F2 returnErr↓
+• TLS: fine-voxel ICP polish po robust (v≈0.12–0.15) — HillclimbSmoke E3
+• Georef adaptive: Tukey biweight po Huber (LMedS path) — C3 checkRMSE↓, D1↓
+• Online LC: SoftProximity r=18 / PoseGraph r=12 (wcześniejszy pull)
+• ALS: fine-voxel ICP catch-up (v≈0.55, +normals) przed ground ΔZ — G1/G2↓
+• PoseGraphBatch: mid+closing LC + soft-α GlobalRefine + re-close — F2 returnErr↓
+• TLS: fine→ultra→micro polish (v0.15→0.10→0.08) + normals — E3 poseErr↓
+• SoftProximity / PoseGraph: return XY+yaw pin (α↑, |Δ|<8) — F1/F2↓
+• Georef: potrójny Tukey (tighter cutoff) po Huber — C3/D1↓
+• MLS epoki: fine-voxel polish v0.14 (grodzony RMSE)
+• Neighbor/map polish: fine catch-up + soft-α (nadal opt-in B5)
+• ALS ground ΔZ: soft-damp 0.76 po clamp ±1.25 (bez damp saturacja overshootuje) — G2↓↓
+• SoftProximity / PoseGraph: return pin α↑ (0.86→0.99, slope 0.014; +0.02 gdy |Δ|<0.8) — F1/F2↓
+• SoftProximity: ultra-close pass r=30 + multi-pass return pin (maxPasses=6) — F1 returnErr↓↓
+• PoseGraph: wielokrotny return pin (maxPasses=12); próg dolny |Δ|>0.001 — F2 returnErr↓↓
+• MLS epoki: gęstsze kandydaty voxel (v0.12–0.18…) + point-to-plane na drobnych — H1 poseErr↓↓
+• Opcjonalne (off): constant-velocity seed, map pose-polish, soft IMU fallback, planar 4DOF ICP, adaptive damping, horizontalBias ICP
+• Wersja 0.8.3
+
 Nowości w wersji 0.8.2:
 • README GitHub: sekcja **Historia wydań** — czytelne opisy PL od pierwszego publicznego release **v0.0.11** do bieżącej linii (**0.8.2**)
 • Źródła: `Changelog.txt` + tagi/releases GitHub; ★ Release = artefakt na Releases; overnight 0.7.26–0.7.76 skondensowane z odsyłaczem do Changelogu

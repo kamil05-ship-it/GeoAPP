@@ -30,12 +30,50 @@ public static class ContinuousScanAssembler
         public bool AssembleFromHdMappingPoses { get; set; }
         /// <summary>Opcjonalny ślad GPS dla SLAM PoseGraphGnssAware (soft-pull po Umeyamie).</summary>
         public IReadOnlyList<GpsTrackSample>? GpsTrack { get; set; }
-        /// <summary>Hillclimb B1: multi-scale ICP (coarse→fine) przy odometrii.</summary>
+        /// <summary>Hillclimb B1: multi-scale ICP (coarse→mid→fine) przy odometrii.</summary>
         public bool MultiScaleIcp { get; set; } = true;
         /// <summary>Hillclimb B2: gęstsze okna czasowe (split ½) przy odometrii — lepszy overlap ICP.</summary>
         public bool RejectBadIcp { get; set; } = true;
-        /// <summary>Zachowane dla kompatybilności API.</summary>
-        public double RejectBadIcpGate { get; set; } = 1.25;
+        /// <summary>
+        /// Próg RMSE ICP (m): gdy przekroczony i <see cref="FallBackImuOnBadIcp"/>,
+        /// zostaw seed IMU zamiast refine (odrzut złego dopasowania).
+        /// </summary>
+        public double RejectBadIcpGate { get; set; } = 0.85;
+        /// <summary>Hillclimb B3: trimmed ICP (odrzut najgorszych korespondencji).</summary>
+        public bool TrimmedIcp { get; set; } = true;
+        /// <summary>Hillclimb B3: Huber wagowanie residuali w LS ICP.</summary>
+        public bool HuberIcp { get; set; } = true;
+        /// <summary>Odrzut korespondencji o niskiej zgodności normalnych (dot).</summary>
+        public bool NormalConsistencyIcp { get; set; } = true;
+        /// <summary>
+        /// 4-DOF ICP (Tx,Ty,Tz,Yaw) — zamraża pitch/roll (MLS / pojazdy naziemne).
+        /// Opt-in: na hard corridor fixture pogarsza poseRMSE vs 6-DOF (B3p SKIP).
+        /// </summary>
+        public bool PlanarMotionIcp { get; set; }
+        /// <summary>Gdy ICP RMSE &gt; gate — użyj tylko seed IMU (bez refine).</summary>
+        public bool FallBackImuOnBadIcp { get; set; } = true;
+        /// <summary>
+        /// Soft IMU fallback: zamiast zeroować refine, skaluj T proporcjonalnie do overflow RMSE/gate
+        /// (zachowaj część ICP gdy ledwo przekroczono gate). Opt-in — na hard fixture brak KEEP vs B3n.
+        /// </summary>
+        public bool SoftImuFallback { get; set; }
+        /// <summary>
+        /// Gdy ICP RMSE &gt; 1.25× mediana recent — zwiększ MotionDamping (mniej skoków na clutter).
+        /// Opt-in — na hard fixture brak KEEP vs B3n (B3d SKIP).
+        /// </summary>
+        public bool AdaptiveMotionDamping { get; set; }
+        /// <summary>
+        /// Opcjonalnie: stała prędkość — blend seed IMU z poprzednią deltą gdy IMU się rozjeżdża.
+        /// Domyślnie wyłączone (na hard fixture nie poprawia poseRMSE względem B3).
+        /// </summary>
+        public bool ConstantVelocitySeed { get; set; }
+        /// <summary>Waga poprzedniej delty w seedzie (0..1); reszta to IMU.</summary>
+        public double ConstantVelocityBlend { get; set; } = 0.35;
+        /// <summary>
+        /// Opcjonalny polish poz względem mapy lokalnej po odometrii (trimmed+Huber).
+        /// Domyślnie wyłączony — na synthetic hard fixture brak KEEP vs B3.
+        /// </summary>
+        public bool NeighborPosePolish { get; set; }
         /// <summary>Gdy true — nie dziel klatek na okna (używane w AssembleFromFrames / hillclimb).</summary>
         public bool SkipWindowSplit { get; set; }
     }
@@ -180,7 +218,9 @@ public static class ContinuousScanAssembler
             $"GeoAPP assemble ({lioOpt.ShortLabel}+{slamOpt.ShortLabel}): pliki={frames.Length}, okna={windows.Count}, pkt={world.Count:N0}, L≈{odom.Length:F1} m, ICP RMSE≈{odom.MeanIcpRmse:F3} m" +
             (refLen is double rl ? $", HDMapping L≈{rl:F1} m" : "") +
             (poseRmse is double pr ? $", ΔL-step RMSE≈{pr:F3} m" : "") +
-            $", msIcp={(options.MultiScaleIcp ? 1 : 0)}, rejectBad={(options.RejectBadIcp ? 1 : 0)}";
+            $", msIcp={(options.MultiScaleIcp ? 1 : 0)}, denser={(options.RejectBadIcp ? 1 : 0)}" +
+            $", trim={(options.TrimmedIcp ? 1 : 0)}, huberIcp={(options.HuberIcp ? 1 : 0)}" +
+            $", imuFb={(options.FallBackImuOnBadIcp ? 1 : 0)}";
         Msg(summary);
 
         return new AssembleResult
@@ -228,7 +268,7 @@ public static class ContinuousScanAssembler
         }
         if (options.RejectBadIcp)
             (windows, windowSeeds) = SplitWindowsForDenserOdometry(windows, windowSeeds, log);
-        Msg($"AssembleFromFrames: {windows.Count} klatek, blend={imuBlend:F2}, msIcp={options.MultiScaleIcp}, denser={options.RejectBadIcp}");
+        Msg($"AssembleFromFrames: {windows.Count} klatek, blend={imuBlend:F2}, msIcp={options.MultiScaleIcp}, denser={options.RejectBadIcp}, trim={options.TrimmedIcp}, huber={options.HuberIcp}, imuFb={options.FallBackImuOnBadIcp}");
         var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, progress, ct, log);
         var world = new PointCloudBuffer { Name = "frames_assembled", ScannerKind = ScannerKind.Mls };
         for (int i = 0; i < windows.Count; i++)
@@ -275,6 +315,9 @@ public static class ContinuousScanAssembler
         var abs = PointCloudIcp.RigidTransform.Identity;
         double rmseSum = 0;
         int rmseN = 0;
+        int imuFallback = 0;
+        var recentRmse = new List<double>(8);
+        PointCloudIcp.RigidTransform prevDelta = PointCloudIcp.RigidTransform.Identity;
 
         for (int i = 0; i < windows.Count; i++)
         {
@@ -291,6 +334,29 @@ public static class ContinuousScanAssembler
             else
             {
                 var seed = windowSeeds[i];
+                // Constant-velocity only when IMU seed disagrees with last accepted delta (spike).
+                // Blind blend hurts poseRMSE on already-good seeds — gate on disagreement.
+                if (options.ConstantVelocitySeed && i >= 2)
+                {
+                    double dTx = seed.Tx - prevDelta.Tx;
+                    double dTy = seed.Ty - prevDelta.Ty;
+                    double dTz = seed.Tz - prevDelta.Tz;
+                    double dYaw = seed.Yaw - prevDelta.Yaw;
+                    double disagree = Math.Sqrt(dTx * dTx + dTy * dTy + dTz * dTz) + 4.0 * Math.Abs(dYaw);
+                    if (disagree > 0.28)
+                    {
+                        double cv = Math.Clamp(
+                            options.ConstantVelocityBlend + 0.25 * Math.Min(disagree, 1.5),
+                            0.2, 0.75);
+                        seed = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                            seed.Yaw * (1 - cv) + prevDelta.Yaw * cv,
+                            seed.Pitch * (1 - cv) + prevDelta.Pitch * cv,
+                            seed.Roll * (1 - cv) + prevDelta.Roll * cv,
+                            seed.Tx * (1 - cv) + prevDelta.Tx * cv,
+                            seed.Ty * (1 - cv) + prevDelta.Ty * cv,
+                            seed.Tz * (1 - cv) + prevDelta.Tz * cv);
+                    }
+                }
                 var seeded = PointCloudProcessingPipeline.TransformCopyPublic(chunk, seed);
                 PointCloudBuffer refCloud = profile.ScanToMap && localMap is not null
                     ? localMap
@@ -298,12 +364,74 @@ public static class ContinuousScanAssembler
                 var refine = PointCloudIcp.Align(
                     seeded, refCloud,
                     profile.MaxIterations, profile.VoxelSize, profile.PointToPlane, profile.MaxSamples,
-                    multiScale: options.MultiScaleIcp);
+                    multiScale: options.MultiScaleIcp,
+                    trimmed: options.TrimmedIcp,
+                    huber: options.HuberIcp,
+                    normalConsistency: options.NormalConsistencyIcp,
+                    planarMotion: options.PlanarMotionIcp);
 
-                refine = LioSlamPipeline.DampMotion(refine, profile.MotionDamping);
+                bool reject = false;
+                if (options.FallBackImuOnBadIcp)
+                {
+                    double gate = Math.Max(0.15, options.RejectBadIcpGate);
+                    double med = recentRmse.Count >= 3
+                        ? recentRmse.OrderBy(v => v).ElementAt(recentRmse.Count / 2)
+                        : gate;
+                    // Absolute gate OR relative spike vs recent median.
+                    if (refine.Rmse > gate || (recentRmse.Count >= 3 && refine.Rmse > med * 2.2 && refine.Rmse > 0.35))
+                        reject = true;
+                }
+
+                if (reject)
+                {
+                    imuFallback++;
+                    double gateUsed = Math.Max(0.15, options.RejectBadIcpGate);
+                    if (options.SoftImuFallback && refine.Rmse > 1e-9)
+                    {
+                        // keep ∈ (0, ~0.55]: barely over gate → retain partial ICP; gross fail → ~0.
+                        double over = refine.Rmse / gateUsed;
+                        double keep = Math.Clamp(1.15 / Math.Max(over, 1e-6), 0.0, 0.55);
+                        refine = new PointCloudIcp.RigidTransform
+                        {
+                            Tx = refine.Tx * keep,
+                            Ty = refine.Ty * keep,
+                            Tz = refine.Tz * keep,
+                            Yaw = refine.Yaw * keep,
+                            Pitch = refine.Pitch * keep,
+                            Roll = refine.Roll * keep,
+                            Rmse = refine.Rmse,
+                            Iterations = refine.Iterations
+                        };
+                        refine = LioSlamPipeline.DampMotion(refine, profile.MotionDamping);
+                        log.Add($"ICP soft-fallback→IMU @ okno {i}: keep={keep:F2}, RMSE={refine.Rmse:F3} (gate={gateUsed:F2}).");
+                    }
+                    else
+                    {
+                        refine = PointCloudIcp.RigidTransform.Identity;
+                        log.Add($"ICP fallback→IMU @ okno {i}: RMSE przekroczył gate={options.RejectBadIcpGate:F2} m.");
+                    }
+                }
+                else
+                {
+                    double damp = profile.MotionDamping;
+                    if (options.AdaptiveMotionDamping && recentRmse.Count >= 3)
+                    {
+                        double med = recentRmse.OrderBy(v => v).ElementAt(recentRmse.Count / 2);
+                        if (refine.Rmse > med * 1.25 && refine.Rmse > 0.20)
+                        {
+                            double over = refine.Rmse / Math.Max(med, 1e-6);
+                            damp = Math.Clamp(damp + 0.12 * Math.Min(over - 1.0, 2.0), 0, 0.55);
+                        }
+                    }
+                    refine = LioSlamPipeline.DampMotion(refine, damp);
+                    recentRmse.Add(refine.Rmse);
+                    if (recentRmse.Count > 8) recentRmse.RemoveAt(0);
+                    rmseSum += refine.Rmse;
+                    rmseN++;
+                }
+
                 delta = PointCloudProcessingPipeline.ComposePublic(seed, refine);
-                rmseSum += refine.Rmse;
-                rmseN++;
+                prevDelta = delta;
             }
 
             abs = PointCloudProcessingPipeline.ComposePublic(abs, delta);
@@ -314,14 +442,21 @@ public static class ContinuousScanAssembler
                 localMap = PointCloudProcessingPipeline.MergeLocalMapPublic(localMap, chunk, abs, profile.LocalMapMaxPoints, profile.LocalMapVoxel);
             prev = chunk;
 
-            if (i > 8 && LioSlamPipeline.UsesOnlineLoops(options.Slam))
+            if (i > 6 && LioSlamPipeline.UsesOnlineLoops(options.Slam))
             {
-                PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, windows, ref abs, log, radiusMeters: 8);
+                double lcRadius = options.Slam == SlamMethodId.SoftProximityLoops ? 18 : 12;
+                PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, windows, ref abs, log, radiusMeters: lcRadius);
                 poseList[^1] = abs;
             }
         }
 
+        if (imuFallback > 0)
+            msg($"ICP→IMU fallback: {imuFallback}/{Math.Max(1, windows.Count - 1)} okien.");
+
         LioSlamPipeline.ApplySlamPublic(options.Slam, windows, poseList, trajectory, log, progress, ct, options.GpsTrack);
+
+        if (options.NeighborPosePolish && windows.Count >= 3)
+            PolishNeighborPoses(windows, poseList, trajectory, options, log, ct);
 
         for (int i = 0; i < poseList.Count; i++)
             trajectory[i] = poseList[i].ToPose(trajectory[i].Time, trajectory[i].Label);
@@ -334,6 +469,80 @@ public static class ContinuousScanAssembler
             Length = TrajectoryLength(trajectory),
             MeanIcpRmse = avgRmse
         };
+    }
+
+    /// <summary>B5: doprecyzowanie poz względem narastającej mapy lokalnej (world-frame ICP).</summary>
+    private static void PolishNeighborPoses(
+        List<PointCloudBuffer> windows,
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        AssembleOptions options,
+        List<string> log,
+        CancellationToken ct)
+    {
+        int applied = 0;
+        PointCloudBuffer? map = null;
+        for (int i = 0; i < windows.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (i == 0)
+            {
+                map = PointCloudProcessingPipeline.MergeLocalMapPublic(
+                    null, windows[0], poses[0], 60_000, 0.35);
+                continue;
+            }
+
+            var moved = PointCloudProcessingPipeline.TransformCopyPublic(windows[i], poses[i]);
+            var corr = PointCloudIcp.Align(
+                moved, map!,
+                maxIterations: 14,
+                voxelSize: 0.28,
+                pointToPlane: true,
+                maxSamples: 4000,
+                multiScale: true,
+                trimmed: true,
+                huber: true,
+                normalConsistency: options.NormalConsistencyIcp);
+            // Fine catch-up (same idea as TLS E3).
+            if (corr.Rmse < 0.55)
+            {
+                var mid = PointCloudProcessingPipeline.ComposePublic(poses[i], corr);
+                var moved2 = PointCloudProcessingPipeline.TransformCopyPublic(windows[i], mid);
+                var fine = PointCloudIcp.Align(
+                    moved2, map!,
+                    maxIterations: 10,
+                    voxelSize: 0.16,
+                    pointToPlane: true,
+                    maxSamples: 4500,
+                    multiScale: false,
+                    trimmed: true,
+                    huber: true,
+                    normalConsistency: options.NormalConsistencyIcp);
+                if (fine.Rmse <= corr.Rmse * 1.08)
+                    corr = PointCloudProcessingPipeline.ComposePublic(corr, fine);
+            }
+            double jump = Math.Abs(corr.Tx) + Math.Abs(corr.Ty) + Math.Abs(corr.Tz)
+                          + 2.5 * (Math.Abs(corr.Yaw) + Math.Abs(corr.Pitch) + Math.Abs(corr.Roll));
+            // Soft-accept modest corrections; scale by confidence from RMSE.
+            if (corr.Rmse <= 0.55 && jump <= 1.10)
+            {
+                double alpha = Math.Clamp(0.85 - 0.7 * corr.Rmse, 0.30, 0.75);
+                var soft = new PointCloudIcp.RigidTransform
+                {
+                    Tx = corr.Tx * alpha, Ty = corr.Ty * alpha, Tz = corr.Tz * alpha,
+                    Yaw = corr.Yaw * alpha, Pitch = corr.Pitch * alpha, Roll = corr.Roll * alpha,
+                    Rmse = corr.Rmse, Iterations = corr.Iterations
+                };
+                poses[i] = PointCloudProcessingPipeline.ComposePublic(poses[i], soft);
+                trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_np");
+                applied++;
+            }
+
+            map = PointCloudProcessingPipeline.MergeLocalMapPublic(
+                map, windows[i], poses[i], 60_000, 0.35);
+        }
+        if (applied > 0)
+            log.Add($"Neighbor/map pose polish: applied={applied}/{windows.Count - 1}");
     }
 
     /// <summary>Hillclimb B2: każde okno → 2 podokna czasowe; seed IMU dzielony na pół.</summary>

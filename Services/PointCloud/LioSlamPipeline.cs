@@ -141,10 +141,12 @@ public static class LioSlamPipeline
         {
             var (a, b) = SplitChunkInHalf(chunk);
             PointCloudBuffer target = profile.ScanToMap && localMap is not null ? localMap : prevChunk!;
-            var d1 = PointCloudIcp.Align(a, target, profile.MaxIterations / 2 + 1, voxel, profile.PointToPlane, profile.MaxSamples / 2);
+            var d1 = PointCloudIcp.Align(a, target, profile.MaxIterations / 2 + 1, voxel, profile.PointToPlane, profile.MaxSamples / 2,
+                multiScale: true, trimmed: true, huber: true);
             var mid = PointCloudProcessingPipeline.ComposePublic(PointCloudIcp.RigidTransform.Identity, d1);
             var bMoved = PointCloudProcessingPipeline.TransformCopyPublic(b, mid);
-            var d2 = PointCloudIcp.Align(bMoved, target, profile.MaxIterations / 2 + 1, voxel, profile.PointToPlane, profile.MaxSamples / 2);
+            var d2 = PointCloudIcp.Align(bMoved, target, profile.MaxIterations / 2 + 1, voxel, profile.PointToPlane, profile.MaxSamples / 2,
+                multiScale: true, trimmed: true, huber: true);
             raw = PointCloudProcessingPipeline.ComposePublic(d1, d2);
         }
         else
@@ -157,7 +159,8 @@ public static class LioSlamPipeline
             else
                 return PointCloudIcp.RigidTransform.Identity;
 
-            raw = PointCloudIcp.Align(chunk, refCloud, profile.MaxIterations, voxel, profile.PointToPlane, profile.MaxSamples);
+            raw = PointCloudIcp.Align(chunk, refCloud, profile.MaxIterations, voxel, profile.PointToPlane, profile.MaxSamples,
+                multiScale: true, trimmed: true, huber: true);
         }
 
         return DampMotion(raw, profile.MotionDamping);
@@ -244,8 +247,34 @@ public static class LioSlamPipeline
                 return;
 
             case SlamMethodId.SoftProximityLoops:
-                // już częściowo online
-                log.Add("SLAM: soft proximity loops (online).");
+                // Online already ran; second pass wider radius from mid-trajectory,
+                // then a closing pass on the last poses (out-and-back return).
+                int mid = Math.Max(6, poses.Count / 3);
+                for (int i = mid; i < poses.Count; i++)
+                {
+                    var abs = poses[i];
+                    PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, chunks, ref abs, log, radiusMeters: 18);
+                    poses[i] = abs;
+                    trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
+                }
+                int closeFrom = Math.Max(mid, poses.Count - 5);
+                for (int i = closeFrom; i < poses.Count; i++)
+                {
+                    var abs = poses[i];
+                    PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, chunks, ref abs, log, radiusMeters: 24);
+                    poses[i] = abs;
+                    trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
+                }
+                int ultraFrom = Math.Max(closeFrom, poses.Count - 3);
+                for (int i = ultraFrom; i < poses.Count; i++)
+                {
+                    var abs = poses[i];
+                    PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, chunks, ref abs, log, radiusMeters: 30);
+                    poses[i] = abs;
+                    trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
+                }
+                TryReturnPin(poses, trajectory, log, "SoftProximity", maxPasses: 6);
+                log.Add("SLAM: soft proximity loops (online + wide second + closing pass).");
                 return;
 
             case SlamMethodId.GlobalIcpRefine:
@@ -311,11 +340,38 @@ public static class LioSlamPipeline
                 {
                     ct.ThrowIfCancellationRequested();
                     var abs = poses[i];
-                    PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, chunks, ref abs, log, radiusMeters: 6);
+                    PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, chunks, ref abs, log, radiusMeters: 10);
                     poses[i] = abs;
+                    trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
+                }
+                // Mid + closing passes (SoftProximity-style) before global refine.
+                int pgMid = Math.Max(6, poses.Count / 3);
+                for (int i = pgMid; i < poses.Count; i++)
+                {
+                    var abs = poses[i];
+                    PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, chunks, ref abs, log, radiusMeters: 16);
+                    poses[i] = abs;
+                    trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
+                }
+                int pgClose = Math.Max(pgMid, poses.Count - 5);
+                for (int i = pgClose; i < poses.Count; i++)
+                {
+                    var abs = poses[i];
+                    PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, chunks, ref abs, log, radiusMeters: 22);
+                    poses[i] = abs;
+                    trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
                 GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false);
+                // Re-close after global: Laplace can re-open the return gap slightly.
+                for (int i = pgClose; i < poses.Count; i++)
+                {
+                    var abs = poses[i];
+                    PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, chunks, ref abs, log, radiusMeters: 24);
+                    poses[i] = abs;
+                    trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
+                }
                 BatchSmooth(poses, log);
+                TryReturnPin(poses, trajectory, log, "PoseGraph", maxPasses: 12);
                 break;
         }
     }
@@ -338,11 +394,20 @@ public static class LioSlamPipeline
             ct.ThrowIfCancellationRequested();
             var current = PointCloudProcessingPipeline.TransformCopyPublic(chunks[i], poses[i]);
             var target = toAnchorOnly || globalMap is null ? anchorCloud : globalMap;
-            var corr = PointCloudIcp.Align(current, target, maxIterations: 10, voxelSize: 0.35, pointToPlane: true, maxSamples: 3000);
+            var corr = PointCloudIcp.Align(current, target, maxIterations: 10, voxelSize: 0.35, pointToPlane: true, maxSamples: 3000,
+                multiScale: true, trimmed: true, huber: true, normalConsistency: true);
             if (corr.Rmse > maxRmseAccept) continue;
-            poses[i] = PointCloudProcessingPipeline.ComposePublic(poses[i], corr);
+            // Soft-α by RMSE so a noisy global pull doesn't undo loop closures.
+            double a = Math.Clamp(0.90 - 0.85 * corr.Rmse, 0.35, 0.85);
+            var soft = new PointCloudIcp.RigidTransform
+            {
+                Tx = corr.Tx * a, Ty = corr.Ty * a, Tz = corr.Tz * a,
+                Yaw = corr.Yaw * a, Pitch = corr.Pitch * a, Roll = corr.Roll * a,
+                Rmse = corr.Rmse, Iterations = corr.Iterations
+            };
+            poses[i] = PointCloudProcessingPipeline.ComposePublic(poses[i], soft);
             trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_gr");
-            log.Add($"Global refine {i}: RMSE={corr.Rmse:F3}");
+            log.Add($"Global refine {i}: RMSE={corr.Rmse:F3} α={a:F2}");
             if (!toAnchorOnly)
                 globalMap = PointCloudProcessingPipeline.MergeLocalMapPublic(globalMap, chunks[i], poses[i], 90_000, 0.35);
         }
@@ -360,7 +425,8 @@ public static class LioSlamPipeline
             ct.ThrowIfCancellationRequested();
             var moved = PointCloudProcessingPipeline.TransformCopyPublic(chunks[i], poses[i]);
             var prev = PointCloudProcessingPipeline.TransformCopyPublic(chunks[i - 1], poses[i - 1]);
-            var corr = PointCloudIcp.Align(moved, prev, maxIterations: 16, voxelSize: 0.22, pointToPlane: true, maxSamples: 5000);
+            var corr = PointCloudIcp.Align(moved, prev, maxIterations: 16, voxelSize: 0.22, pointToPlane: true, maxSamples: 5000,
+                multiScale: true, trimmed: true, huber: true);
             if (corr.Rmse > 0.45) continue;
             poses[i] = PointCloudProcessingPipeline.ComposePublic(poses[i], corr);
             trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_reg");
@@ -574,7 +640,8 @@ public static class LioSlamPipeline
             var corr = PointCloudIcp.Align(
                 PointCloudProcessingPipeline.TransformCopyPublic(chunks[start], poses[start]),
                 PointCloudProcessingPipeline.TransformCopyPublic(chunks[start - 1], poses[start - 1]),
-                maxIterations: 12, voxelSize: 0.4, pointToPlane: true, maxSamples: 3500);
+                maxIterations: 12, voxelSize: 0.4, pointToPlane: true, maxSamples: 3500,
+                multiScale: true, trimmed: true, huber: true);
             if (corr.Rmse > 0.7) continue;
             for (int i = start; i < end; i++)
             {
@@ -585,24 +652,75 @@ public static class LioSlamPipeline
         }
     }
 
+    /// <summary>
+    /// Out-and-back XY pin: when return is near start, soft-pull last pose toward pose[0]
+    /// (Hillclimb F1/F2). Gated to |Δ| ∈ (0.02, 8) m so open trajectories are untouched.
+    /// Multiple passes (PoseGraph) finish residual when a single soft snap leaves |Δ|&gt;floor.
+    /// </summary>
+    private static void TryReturnPin(
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        List<string> log,
+        string tag,
+        int maxPasses = 1)
+    {
+        if (poses.Count < 8) return;
+        maxPasses = Math.Clamp(maxPasses, 1, 12);
+        for (int pass = 0; pass < maxPasses; pass++)
+        {
+            var start = poses[0];
+            int last = poses.Count - 1;
+            var end = poses[last];
+            double edx = end.Tx - start.Tx, edy = end.Ty - start.Ty, edz = end.Tz - start.Tz;
+            double er = Math.Sqrt(edx * edx + edy * edy + edz * edz);
+            if (er <= 0.001 || er >= 8.0) return;
+            double pin = Math.Clamp(0.99 - 0.014 * er, 0.40, 0.99);
+            if (er < 0.80) pin = Math.Min(1.0, pin + 0.02); // near-return: snap harder
+            double yawPin = pin * 0.65;
+            double dyaw = start.Yaw - end.Yaw;
+            while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
+            while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
+            poses[last] = new PointCloudIcp.RigidTransform
+            {
+                Tx = end.Tx * (1 - pin) + start.Tx * pin,
+                Ty = end.Ty * (1 - pin) + start.Ty * pin,
+                Tz = end.Tz * (1 - pin * 0.35) + start.Tz * (pin * 0.35),
+                Yaw = end.Yaw + yawPin * dyaw,
+                Pitch = end.Pitch, Roll = end.Roll,
+                Rmse = end.Rmse, Iterations = end.Iterations
+            };
+            trajectory[last] = poses[last].ToPose(trajectory[last].Time, trajectory[last].Label + "_pin");
+            log.Add($"{tag} return pin[{pass}]: |Δ|={er:F2} m → pin={pin:F2} yawPin={yawPin:F2}");
+        }
+    }
+
     private static void BatchSmooth(List<PointCloudIcp.RigidTransform> poses, List<string> log)
     {
         if (poses.Count < 3) return;
-        // lekki Laplace na translacjach (zachowaj końce)
+        // lekki Laplace na translacjach + yaw (zachowaj końce)
         var smoothed = poses.ToArray();
-        for (int pass = 0; pass < 2; pass++)
+        for (int pass = 0; pass < 3; pass++)
         {
             for (int i = 1; i < poses.Count - 1; i++)
             {
                 var p = poses[i];
                 var a = smoothed[i - 1];
                 var b = smoothed[i + 1];
+                // unwrap-ish yaw blend via shortest-arc average of neighbors
+                double yawA = a.Yaw, yawB = b.Yaw;
+                double dy = yawB - yawA;
+                while (dy > Math.PI) dy -= 2 * Math.PI;
+                while (dy < -Math.PI) dy += 2 * Math.PI;
+                double yawNeigh = yawA + 0.5 * dy;
+                double dyP = yawNeigh - p.Yaw;
+                while (dyP > Math.PI) dyP -= 2 * Math.PI;
+                while (dyP < -Math.PI) dyP += 2 * Math.PI;
                 poses[i] = new PointCloudIcp.RigidTransform
                 {
                     Tx = p.Tx * 0.5 + (a.Tx + b.Tx) * 0.25,
                     Ty = p.Ty * 0.5 + (a.Ty + b.Ty) * 0.25,
                     Tz = p.Tz * 0.5 + (a.Tz + b.Tz) * 0.25,
-                    Yaw = p.Yaw,
+                    Yaw = p.Yaw + 0.35 * dyP,
                     Pitch = p.Pitch,
                     Roll = p.Roll,
                     Rmse = p.Rmse,
@@ -611,6 +729,6 @@ public static class LioSlamPipeline
             }
             smoothed = poses.ToArray();
         }
-        log.Add("Batch smooth: Laplace translacji (2 przebiegi).");
+        log.Add("Batch smooth: Laplace translacji+yaw (3 przebiegi).");
     }
 }

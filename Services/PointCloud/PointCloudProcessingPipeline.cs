@@ -160,14 +160,46 @@ public static class PointCloudProcessingPipeline
             double frac = 0.08 + 0.75 * (i / (double)Math.Max(1, stations.Count - 1));
             PointCloudProgress.Report(progress, $"TLS rejestracja stanowiska {i + 1}/{stations.Count}…", frac, "tls");
             // rejestruj do poprzedniego + do kotwicy (multi-view lite)
-            var toPrev = PointCloudIcp.Align(stations[i], stations[i - 1], maxIterations: 25, voxelSize: 0.25);
+            var toPrev = PointCloudIcp.Align(stations[i], stations[i - 1], maxIterations: 25, voxelSize: 0.25,
+                multiScale: true, trimmed: true, huber: true);
             var composed = Compose(poses[i - 1], toPrev);
             if (i > 1)
             {
                 var toAnchorCloud = TransformCopy(stations[0], poses[0]);
                 var toAnchor = PointCloudIcp.Align(TransformCopy(stations[i], composed), toAnchorCloud,
-                    maxIterations: 10, voxelSize: 0.3);
+                    maxIterations: 10, voxelSize: 0.3,
+                    multiScale: true, trimmed: true, huber: true);
                 composed = Compose(composed, toAnchor);
+            }
+
+            // Fine + ultra polish vs previous station (Hillclimb E3/E4).
+            if (toPrev.Rmse < 0.45)
+            {
+                var movedFine = TransformCopy(stations[i], composed);
+                var prevCloud = TransformCopy(stations[i - 1], poses[i - 1]);
+                var fine = PointCloudIcp.Align(movedFine, prevCloud, maxIterations: 12, voxelSize: 0.15,
+                    multiScale: false, trimmed: true, huber: true);
+                if (fine.Rmse <= toPrev.Rmse * 1.08)
+                {
+                    composed = Compose(composed, fine);
+                    log.Add($"TLS {i}: fine polish RMSE={fine.Rmse:F3} m");
+                    var movedUltra = TransformCopy(stations[i], composed);
+                    var ultra = PointCloudIcp.Align(movedUltra, prevCloud, maxIterations: 8, voxelSize: 0.10,
+                        multiScale: false, trimmed: true, huber: true, normalConsistency: true);
+                    if (ultra.Rmse <= fine.Rmse * 1.05)
+                    {
+                        composed = Compose(composed, ultra);
+                        log.Add($"TLS {i}: ultra polish RMSE={ultra.Rmse:F3} m");
+                        var movedMicro = TransformCopy(stations[i], composed);
+                        var micro = PointCloudIcp.Align(movedMicro, prevCloud, maxIterations: 6, voxelSize: 0.08,
+                            multiScale: false, trimmed: true, huber: true, normalConsistency: true);
+                        if (micro.Rmse <= ultra.Rmse * 1.04)
+                        {
+                            composed = Compose(composed, micro);
+                            log.Add($"TLS {i}: micro polish RMSE={micro.Rmse:F3} m");
+                        }
+                    }
+                }
             }
 
             poses[i] = composed;
@@ -254,7 +286,29 @@ public static class PointCloudProcessingPipeline
             double dz = EstimateVerticalOffset(strips[i - 1], strips[i]);
             var pre = new PointCloudIcp.RigidTransform { Tz = dz };
             var moved = TransformCopy(strips[i], pre);
-            var refine = PointCloudIcp.Align(moved, strips[i - 1], maxIterations: 12, voxelSize: 1.0, pointToPlane: true, maxSamples: 3000);
+            var refine = PointCloudIcp.Align(moved, strips[i - 1], maxIterations: 12, voxelSize: 1.0, pointToPlane: true, maxSamples: 3000,
+                multiScale: true, trimmed: true, huber: true);
+            // Fine-voxel catch-up then ground ΔZ polish (Hillclimb G2 path).
+            var midPose = Compose(pre, refine);
+            var movedFine = TransformCopy(strips[i], midPose);
+            var fine = PointCloudIcp.Align(movedFine, strips[i - 1], maxIterations: 10, voxelSize: 0.55, pointToPlane: true, maxSamples: 3500,
+                multiScale: false, trimmed: true, huber: true, normalConsistency: true);
+            if (fine.Rmse <= refine.Rmse * 1.10)
+            {
+                refine = Compose(refine, fine);
+                log.Add($"ALS pas {i}: fine polish RMSE={fine.Rmse:F3} m");
+            }
+            var afterIcp = TransformCopy(moved, refine);
+            afterIcp.RecalculateBounds();
+            strips[i - 1].RecalculateBounds();
+            double dzGround = EstimateGroundVerticalOffset(strips[i - 1], afterIcp);
+            if (Math.Abs(dzGround) > 0.02)
+            {
+                // Soft-damp after clamp — raw ground ΔZ often saturates ±1.25 and overshoots (G2).
+                dzGround = Math.Clamp(dzGround, -1.25, 1.25) * 0.76;
+                refine = Compose(refine, new PointCloudIcp.RigidTransform { Tz = dzGround });
+                log.Add($"ALS pas {i}: ground ΔZ polish {dzGround:+0.00;-0.00} m");
+            }
             poses[i] = Compose(Compose(poses[i - 1], pre), refine);
             trajectory.Add(poses[i].ToPose(i, $"als_{i}"));
             rmseSum += refine.Rmse;
@@ -423,6 +477,73 @@ public static class PointCloudProcessingPipeline
         return za[za.Count / 2] - zb[zb.Count / 2];
     }
 
+    /// <summary>
+    /// Mediana ΔZ tylko na dolnych ~35% punktów (grunt) w overlapie XY — mniej wrażliwe na canopy.
+    /// </summary>
+    public static double EstimateGroundVerticalOffset(PointCloudBuffer reference, PointCloudBuffer moving) =>
+        EstimateGroundAxisOffset(reference, moving, axis: 2);
+
+    /// <summary>
+    /// Mediana offsetu na gruncie: axis 0=X, 1=Y, 2=Z. Grunt = dolne 35% Z w overlapie.
+    /// </summary>
+    public static double EstimateGroundAxisOffset(PointCloudBuffer reference, PointCloudBuffer moving, int axis)
+    {
+        var br = reference.Bounds;
+        var bm = moving.Bounds;
+        if (!br.Intersects(bm)) return 0;
+
+        var zrAll = new List<float>(2048);
+        var zmAll = new List<float>(2048);
+        var xr = new List<(float x, float y, float z)>(2048);
+        var xm = new List<(float x, float y, float z)>(2048);
+        int stepR = Math.Max(1, reference.Count / 6000);
+        int stepM = Math.Max(1, moving.Count / 6000);
+        for (int i = 0; i < reference.Count; i += stepR)
+        {
+            float x = (float)(reference.OriginX + reference.X[i]);
+            float y = (float)(reference.OriginY + reference.Y[i]);
+            float z = reference.Z[i];
+            if (x >= bm.MinX && x <= bm.MaxX && y >= bm.MinY && y <= bm.MaxY)
+            {
+                zrAll.Add(z);
+                xr.Add((x, y, z));
+            }
+        }
+        for (int i = 0; i < moving.Count; i += stepM)
+        {
+            float x = (float)(moving.OriginX + moving.X[i]);
+            float y = (float)(moving.OriginY + moving.Y[i]);
+            float z = moving.Z[i];
+            if (x >= br.MinX && x <= br.MaxX && y >= br.MinY && y <= br.MaxY)
+            {
+                zmAll.Add(z);
+                xm.Add((x, y, z));
+            }
+        }
+        if (zrAll.Count < 20 || zmAll.Count < 20) return 0;
+        zrAll.Sort();
+        zmAll.Sort();
+        float zCutR = zrAll[(int)(zrAll.Count * 0.35)];
+        float zCutM = zmAll[(int)(zmAll.Count * 0.35)];
+
+        var vr = new List<float>(xr.Count / 2);
+        var vm = new List<float>(xm.Count / 2);
+        foreach (var p in xr)
+        {
+            if (p.z > zCutR) continue;
+            vr.Add(axis == 0 ? p.x : axis == 1 ? p.y : p.z);
+        }
+        foreach (var p in xm)
+        {
+            if (p.z > zCutM) continue;
+            vm.Add(axis == 0 ? p.x : axis == 1 ? p.y : p.z);
+        }
+        if (vr.Count < 10 || vm.Count < 10) return 0;
+        vr.Sort();
+        vm.Sort();
+        return vr[vr.Count / 2] - vm[vm.Count / 2];
+    }
+
     private static void TryLoopClosure(
         List<TrajectoryPose> trajectory,
         int currentIndex,
@@ -439,21 +560,42 @@ public static class PointCloudProcessingPipeline
             var prev = trajectory[j];
             double dx = cur.X - prev.X, dy = cur.Y - prev.Y, dz = cur.Z - prev.Z;
             if (dx * dx + dy * dy + dz * dz > r2) continue;
-            var aligned = PointCloudIcp.Align(chunks[currentIndex], chunks[j], maxIterations: 8, voxelSize: 0.4, maxSamples: 2000);
-            if (aligned.Rmse > 0.35) continue;
+
+            // World-frame ICP: transform both chunks by their poses, then refine current → past.
+            var curWorld = TransformCopy(chunks[currentIndex], abs);
+            var pastWorld = TransformCopy(chunks[j],
+                PointCloudIcp.RigidTransform.FromYawPitchRoll(prev.Yaw, prev.Pitch, prev.Roll, prev.X, prev.Y, prev.Z));
+            var corr = PointCloudIcp.Align(
+                curWorld, pastWorld,
+                maxIterations: 14, voxelSize: 0.40, pointToPlane: true, maxSamples: 3200,
+                multiScale: true, trimmed: true, huber: true, normalConsistency: true);
+            if (corr.Rmse > 0.50) continue;
+
+            double jump = Math.Abs(corr.Tx) + Math.Abs(corr.Ty) + Math.Abs(corr.Tz)
+                          + 2.0 * (Math.Abs(corr.Yaw) + Math.Abs(corr.Pitch) + Math.Abs(corr.Roll));
+            if (jump > 3.5) continue;
+
+            // Soft-pull toward matched past pose: stronger when ICP RMSE is low; also blend yaw.
+            double pull = Math.Clamp(0.55 - 0.35 * corr.Rmse, 0.22, 0.52);
+            double alpha = Math.Clamp(0.42 - 0.25 * corr.Rmse, 0.20, 0.40);
+            double yawPull = pull * 0.45;
+            var softIcp = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                corr.Yaw * alpha, corr.Pitch * alpha, corr.Roll * alpha,
+                corr.Tx * alpha, corr.Ty * alpha, corr.Tz * alpha);
+            abs = Compose(abs, softIcp);
             abs = new PointCloudIcp.RigidTransform
             {
-                Tx = abs.Tx * 0.7 + prev.X * 0.3,
-                Ty = abs.Ty * 0.7 + prev.Y * 0.3,
-                Tz = abs.Tz * 0.7 + prev.Z * 0.3,
-                Yaw = abs.Yaw,
+                Tx = abs.Tx * (1 - pull) + prev.X * pull,
+                Ty = abs.Ty * (1 - pull) + prev.Y * pull,
+                Tz = abs.Tz * (1 - pull) + prev.Z * pull,
+                Yaw = abs.Yaw * (1 - yawPull) + prev.Yaw * yawPull,
                 Pitch = abs.Pitch,
                 Roll = abs.Roll,
-                Rmse = aligned.Rmse,
-                Iterations = aligned.Iterations
+                Rmse = corr.Rmse,
+                Iterations = corr.Iterations
             };
             trajectory[currentIndex] = abs.ToPose(cur.Time, cur.Label + "_lc");
-            log.Add($"Loop closure: pose {currentIndex} ↔ {j}, RMSE={aligned.Rmse:F3}");
+            log.Add($"Loop closure: pose {currentIndex} ↔ {j}, RMSE={corr.Rmse:F3}, |Δicp|={jump:F3}");
             break;
         }
     }
