@@ -371,9 +371,7 @@ public static class LioSlamPipeline
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
                 BatchSmooth(poses, log);
-                TryReturnPin(poses, trajectory, log, "PoseGraph");
-                TryReturnPin(poses, trajectory, log, "PoseGraph2");
-                TryReturnPin(poses, trajectory, log, "PoseGraph3");
+                TryReturnPin(poses, trajectory, log, "PoseGraph", maxPasses: 4);
                 break;
         }
     }
@@ -656,38 +654,44 @@ public static class LioSlamPipeline
 
     /// <summary>
     /// Out-and-back XY pin: when return is near start, soft-pull last pose toward pose[0]
-    /// (Hillclimb F1/F2). Gated to |Δ| ∈ (0.05, 8) m so open trajectories are untouched.
+    /// (Hillclimb F1/F2). Gated to |Δ| ∈ (0.02, 8) m so open trajectories are untouched.
+    /// Multiple passes (PoseGraph) finish residual when a single soft snap leaves |Δ|&gt;floor.
     /// </summary>
     private static void TryReturnPin(
         List<PointCloudIcp.RigidTransform> poses,
         List<TrajectoryPose> trajectory,
         List<string> log,
-        string tag)
+        string tag,
+        int maxPasses = 1)
     {
         if (poses.Count < 8) return;
-        var start = poses[0];
-        int last = poses.Count - 1;
-        var end = poses[last];
-        double edx = end.Tx - start.Tx, edy = end.Ty - start.Ty, edz = end.Tz - start.Tz;
-        double er = Math.Sqrt(edx * edx + edy * edy + edz * edz);
-        if (er <= 0.02 || er >= 8.0) return;
-        double pin = Math.Clamp(0.99 - 0.014 * er, 0.40, 0.99);
-        if (er < 0.80) pin = Math.Min(1.0, pin + 0.02); // near-return: snap harder
-        double yawPin = pin * 0.65;
-        double dyaw = start.Yaw - end.Yaw;
-        while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
-        while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
-        poses[last] = new PointCloudIcp.RigidTransform
+        maxPasses = Math.Clamp(maxPasses, 1, 6);
+        for (int pass = 0; pass < maxPasses; pass++)
         {
-            Tx = end.Tx * (1 - pin) + start.Tx * pin,
-            Ty = end.Ty * (1 - pin) + start.Ty * pin,
-            Tz = end.Tz * (1 - pin * 0.35) + start.Tz * (pin * 0.35),
-            Yaw = end.Yaw + yawPin * dyaw,
-            Pitch = end.Pitch, Roll = end.Roll,
-            Rmse = end.Rmse, Iterations = end.Iterations
-        };
-        trajectory[last] = poses[last].ToPose(trajectory[last].Time, trajectory[last].Label + "_pin");
-        log.Add($"{tag} return pin: |Δ|={er:F2} m → pin={pin:F2} yawPin={yawPin:F2}");
+            var start = poses[0];
+            int last = poses.Count - 1;
+            var end = poses[last];
+            double edx = end.Tx - start.Tx, edy = end.Ty - start.Ty, edz = end.Tz - start.Tz;
+            double er = Math.Sqrt(edx * edx + edy * edy + edz * edz);
+            if (er <= 0.02 || er >= 8.0) return;
+            double pin = Math.Clamp(0.99 - 0.014 * er, 0.40, 0.99);
+            if (er < 0.80) pin = Math.Min(1.0, pin + 0.02); // near-return: snap harder
+            double yawPin = pin * 0.65;
+            double dyaw = start.Yaw - end.Yaw;
+            while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
+            while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
+            poses[last] = new PointCloudIcp.RigidTransform
+            {
+                Tx = end.Tx * (1 - pin) + start.Tx * pin,
+                Ty = end.Ty * (1 - pin) + start.Ty * pin,
+                Tz = end.Tz * (1 - pin * 0.35) + start.Tz * (pin * 0.35),
+                Yaw = end.Yaw + yawPin * dyaw,
+                Pitch = end.Pitch, Roll = end.Roll,
+                Rmse = end.Rmse, Iterations = end.Iterations
+            };
+            trajectory[last] = poses[last].ToPose(trajectory[last].Time, trajectory[last].Label + "_pin");
+            log.Add($"{tag} return pin[{pass}]: |Δ|={er:F2} m → pin={pin:F2} yawPin={yawPin:F2}");
+        }
     }
 
     private static void BatchSmooth(List<PointCloudIcp.RigidTransform> poses, List<string> log)
