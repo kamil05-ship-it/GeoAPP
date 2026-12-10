@@ -65,7 +65,9 @@ ContinuousScanAssembler.AssembleOptions TrajOpts(
     ConstantVelocityBlend = 0.35,
     NeighborPosePolish = polish,
     NormalConsistencyIcp = nrm,
-    PlanarMotionIcp = planar
+    PlanarMotionIcp = planar,
+    // Otwarty korytarz B*: bez return-pin / first↔last (★ CharacteristicPoint psuje poseRMSE).
+    ClosedLoop = ClosedLoopPolicy.Off
 };
 
 var b0 = HillclimbBenchmarks.RunTrajectoryRegistration("B0 baseline (ms=0 denser=0)", TrajOpts(false, false));

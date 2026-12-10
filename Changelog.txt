@@ -1,3 +1,11 @@
+Nowości w wersji 0.8.24:
+• MLS closed-loop jakość (chmura/trajektoria): ICP map start↔koniec (coarse→fine) + rozkład luki + pin + polish/re-close
+• LC: próg RMSE 0.50→0.68/0.85 — wcześniej residual ~0.51 m zabijał pętle (brak realnego zamknięcia)
+• Global refine przy pętli: maxRmseAccept 0.78; first↔last |Δ| w summary; bez hardcodu skanów
+• Znane XYH = Georef PO składaniu (ApplyKnownXyHAfterAssemble) — nie mieszać z IMU/odometrią
+• Smoke: Phase1Cycles --closed-loop-pin; Hillclimb F1/F2 returnErr KEEP
+• Wersja 0.8.24
+
 Nowości w wersji 0.8.23:
 • ETA na joby: JobEtaManual (parametry s/okno, s/klatka, s/Mpkt, s/zdjęcie, TIN…) + blend z wall-clock
 • Składanie continuousScanning: prawdziwy progress+ETA (bez capu 85% bez ETA); SLAM pose-graph raportuje pętle / global refine co pozę

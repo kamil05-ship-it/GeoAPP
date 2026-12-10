@@ -636,7 +636,9 @@ public static class HillclimbBenchmarks
             HuberIcp = true,
             FallBackImuOnBadIcp = true,
             NeighborPosePolish = false,
-            ConstantVelocitySeed = false
+            ConstantVelocitySeed = false,
+            // F0 open-loop: Off. F1/F2: ★ CharacteristicPoint (out-and-back).
+            ClosedLoop = enableLoops ? ClosedLoopPolicy.CharacteristicPoint : ClosedLoopPolicy.Off
         };
         var result = ContinuousScanAssembler.AssembleFromFrames(framesList, seeds, opts);
 

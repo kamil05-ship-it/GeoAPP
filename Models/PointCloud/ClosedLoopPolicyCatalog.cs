@@ -33,8 +33,9 @@ public static class ClosedLoopPolicyCatalog
             Label = "★ Zamknięta / pkt charakterystyczny",
             Tip =
                 "Zalecane MLS: koniec na tym samym / charakterystycznym punkcie (osnowa). " +
-                "Pin pozycji first↔last, yaw słaby. Alternatywy (plan): znane XYH końca, " +
-                "przecięcie wcześniejszej pętli; TLS/ALS — tarczki / tarcze / łącznik nalotu."
+                "ICP first↔last + rozkład luki + pin pozycji (yaw słaby). " +
+                "Znane XYH = Georef PO składaniu (Import GCP) — nie mieszać z odometrią/IMU. " +
+                "TLS/ALS: tarczki / tarcze / łącznik nalotu."
         }
     ];
 

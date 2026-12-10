@@ -3,7 +3,7 @@ namespace GeoAPP.Models.PointCloud;
 /// <summary>
 /// Polityka zamykania pętli MLS na punkcie charakterystycznym (zalecane: koniec = start / osnowa).
 /// Domyślnie <see cref="CharacteristicPoint"/> — nie hardcoduj pojedynczych skanów.
-/// Alternatywy (kolejne iteracje): znane XYH końca, przecięcie wcześniejszej pętli;
+/// Znane XYH końca = georef PO składaniu (nie seed odometrii).
 /// TLS/ALS: tarczki / tarcze kalibracyjne / łącznik przy nalocie.
 /// </summary>
 public enum ClosedLoopPolicy
