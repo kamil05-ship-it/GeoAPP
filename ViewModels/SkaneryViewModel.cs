@@ -480,11 +480,14 @@ public partial class SkaneryViewModel : ViewModelBase
         }
 
         if (IsBusy) return;
-        if (!string.IsNullOrWhiteSpace(AssembleSummary) && _lastTrajectory.Count >= 3)
+        bool fromAssemble = !string.IsNullOrWhiteSpace(AssembleSummary) && _lastTrajectory.Count >= 3;
+        var assembleCloud = fromAssemble ? (_processedCloud ?? _rawCloud) : null;
+        var assembleTraj = fromAssemble ? _lastTrajectory.ToList() : null;
+        if (fromAssemble)
         {
             AppendLog(
                 "Uwaga: chmura pochodzi ze Składaj (trajektoria już jest). Ponowne „Przetwórz” może rozjechać wynik — " +
-                "lepiej Export LAZ / Fit. Kontynuuję na żądanie…");
+                "przy FAIL/Inf RMSE zostawię wynik Składaj. Kontynuuję…");
         }
         _processCts?.Cancel();
         _processCts = new CancellationTokenSource();
@@ -531,31 +534,51 @@ public partial class SkaneryViewModel : ViewModelBase
                 .ProcessAsync(_rawCloud, kind, lio, slam, SelectedTlsMode,
                     _tlsTargets.Count >= 3 ? _tlsTargets : null, progress, ct, gpsForSlam)
                 .ConfigureAwait(true);
-            _processedCloud = result.AlignedCloud;
-            SetTrajectory(result.Trajectory);
-            PipelineSummary = result.Summary;
-            if (!string.IsNullOrWhiteSpace(result.LioDisplayName) || !string.IsNullOrWhiteSpace(result.SlamDisplayName))
-                AppendLog($"Użyto: {result.LioDisplayName} | {result.SlamDisplayName}");
-            ShowProcessed = true;
-            await BuildOctreeAndShowAsync(result.AlignedCloud, ct).ConfigureAwait(true);
-            StatusText = result.Summary;
-            foreach (var line in result.LogLines)
-                AppendLog(line);
 
-            // zapisz trajektorię obok źródła jeśli możliwe
-            try
+            // Po Składaj: Inf/FAIL refine nie nadpisuje dobrej trajektorii assemble.
+            if (fromAssemble && assembleCloud is not null && assembleTraj is not null
+                && (result.RefineRejected || !double.IsFinite(result.Rmse)))
             {
-                string dir = string.IsNullOrWhiteSpace(_rawCloud.SourcePath)
-                    ? Path.GetTempPath()
-                    : Path.GetDirectoryName(_rawCloud.SourcePath) ?? Path.GetTempPath();
-                string trajPath = Path.Combine(dir, $"{result.AlignedCloud.Name}_trajectory.csv");
-                await PointCloudIo.SaveTrajectoryCsvAsync(result.Trajectory, trajPath, ct).ConfigureAwait(true);
-                ProcessingTempCleanup.Remember(_processingTempPaths, trajPath);
-                AppendLog("Trajektoria: " + trajPath);
+                AppendLog(
+                    "Przetwórz: refine odrzucony (RMSE FAIL/Inf) — zostawiam chmurę i trajektorię ze Składaj.");
+                _processedCloud = assembleCloud;
+                _rawCloud = assembleCloud;
+                SetTrajectory(assembleTraj);
+                PipelineSummary = AssembleSummary + " · Przetwórz FAIL→Składaj";
+                ShowProcessed = true;
+                await BuildOctreeAndShowAsync(assembleCloud, ct).ConfigureAwait(true);
+                StatusText = PipelineSummary;
+                foreach (var line in result.LogLines)
+                    AppendLog(line);
             }
-            catch (Exception ex)
+            else
             {
-                AppendLog("Nie zapisano trajektorii: " + ex.Message);
+                _processedCloud = result.AlignedCloud;
+                SetTrajectory(result.Trajectory);
+                PipelineSummary = result.Summary;
+                if (!string.IsNullOrWhiteSpace(result.LioDisplayName) || !string.IsNullOrWhiteSpace(result.SlamDisplayName))
+                    AppendLog($"Użyto: {result.LioDisplayName} | {result.SlamDisplayName}");
+                ShowProcessed = true;
+                await BuildOctreeAndShowAsync(result.AlignedCloud, ct).ConfigureAwait(true);
+                StatusText = result.Summary;
+                foreach (var line in result.LogLines)
+                    AppendLog(line);
+
+                // zapisz trajektorię obok źródła jeśli możliwe
+                try
+                {
+                    string dir = string.IsNullOrWhiteSpace(_rawCloud.SourcePath)
+                        ? Path.GetTempPath()
+                        : Path.GetDirectoryName(_rawCloud.SourcePath) ?? Path.GetTempPath();
+                    string trajPath = Path.Combine(dir, $"{result.AlignedCloud.Name}_trajectory.csv");
+                    await PointCloudIo.SaveTrajectoryCsvAsync(result.Trajectory, trajPath, ct).ConfigureAwait(true);
+                    ProcessingTempCleanup.Remember(_processingTempPaths, trajPath);
+                    AppendLog("Trajektoria: " + trajPath);
+                }
+                catch (Exception ex)
+                {
+                    AppendLog("Nie zapisano trajektorii: " + ex.Message);
+                }
             }
 
         }

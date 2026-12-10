@@ -204,9 +204,12 @@ public static class PointCloudProcessingPipeline
 
             poses[i] = composed;
             trajectory.Add(composed.ToPose(i, $"tls_{i}"));
-            rmseSum += toPrev.Rmse;
-            rmseN++;
-            log.Add($"TLS {i}: ICP RMSE={toPrev.Rmse:F3} m, iter={toPrev.Iterations}");
+            if (double.IsFinite(toPrev.Rmse))
+            {
+                rmseSum += toPrev.Rmse;
+                rmseN++;
+            }
+            log.Add($"TLS {i}: ICP RMSE={(double.IsFinite(toPrev.Rmse) ? toPrev.Rmse.ToString("F3") : "FAIL")} m, iter={toPrev.Iterations}");
         }
 
         var slamOpt = PipelineMethodCatalog.FindSlam(slamMethod);
@@ -311,9 +314,12 @@ public static class PointCloudProcessingPipeline
             }
             poses[i] = Compose(Compose(poses[i - 1], pre), refine);
             trajectory.Add(poses[i].ToPose(i, $"als_{i}"));
-            rmseSum += refine.Rmse;
-            rmseN++;
-            log.Add($"ALS pas {i}: ΔZ≈{dz:F2} m, RMSE={refine.Rmse:F3} m");
+            if (double.IsFinite(refine.Rmse))
+            {
+                rmseSum += refine.Rmse;
+                rmseN++;
+            }
+            log.Add($"ALS pas {i}: ΔZ≈{dz:F2} m, RMSE={(double.IsFinite(refine.Rmse) ? refine.Rmse.ToString("F3") : "FAIL")} m");
         }
 
         var slamOpt = PipelineMethodCatalog.FindSlam(slamMethod);

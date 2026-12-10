@@ -410,7 +410,8 @@ public static class ContinuousScanAssembler
                 {
                     imuFallback++;
                     double gateUsed = Math.Max(0.15, options.RejectBadIcpGate);
-                    if (options.SoftImuFallback && refine.Rmse > 1e-9 && rejectReason.StartsWith("RMSE", StringComparison.Ordinal))
+                    if (options.SoftImuFallback && double.IsFinite(refine.Rmse) && refine.Rmse > 1e-9
+                        && rejectReason.StartsWith("RMSE", StringComparison.Ordinal))
                     {
                         // keep ∈ (0, ~0.55]: barely over gate → retain partial ICP; gross fail → ~0.
                         double over = refine.Rmse / gateUsed;
@@ -448,10 +449,19 @@ public static class ContinuousScanAssembler
                         }
                     }
                     refine = LioSlamPipeline.DampMotion(refine, damp);
-                    recentRmse.Add(refine.Rmse);
-                    if (recentRmse.Count > 8) recentRmse.RemoveAt(0);
-                    rmseSum += refine.Rmse;
-                    rmseN++;
+                    if (double.IsFinite(refine.Rmse))
+                    {
+                        recentRmse.Add(refine.Rmse);
+                        if (recentRmse.Count > 8) recentRmse.RemoveAt(0);
+                        rmseSum += refine.Rmse;
+                        rmseN++;
+                    }
+                    else
+                    {
+                        // Inf bez gate'a — nie karm MeanIcpRmse ani soft-LC z fałszywą jakością.
+                        refine = PointCloudIcp.RigidTransform.Identity;
+                        log.Add($"ICP FAIL (RMSE non-finite) @ okno {i} — Identity.");
+                    }
                 }
 
                 delta = PointCloudProcessingPipeline.ComposePublic(seed, refine);

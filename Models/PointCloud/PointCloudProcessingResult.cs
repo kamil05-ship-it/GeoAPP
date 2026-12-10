@@ -15,4 +15,6 @@ public sealed class PointCloudProcessingResult
     public SlamMethodId? SlamMethod { get; init; }
     public string LioDisplayName { get; init; } = "";
     public string SlamDisplayName { get; init; } = "";
+    /// <summary>True gdy odometria ICP zbyt często Inf/NaN — SLAM global refine pominięty.</summary>
+    public bool RefineRejected { get; init; }
 }
