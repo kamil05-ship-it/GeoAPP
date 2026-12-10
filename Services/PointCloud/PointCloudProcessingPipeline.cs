@@ -82,8 +82,9 @@ public static class PointCloudProcessingPipeline
         List<PointCloudBuffer> chunks,
         ref PointCloudIcp.RigidTransform abs,
         List<string> log,
-        double radiusMeters = 5) =>
-        TryLoopClosure(trajectory, currentIndex, chunks, ref abs, log, radiusMeters);
+        double radiusMeters = 5,
+        bool allowReturnToStart = false) =>
+        TryLoopClosure(trajectory, currentIndex, chunks, ref abs, log, radiusMeters, allowReturnToStart);
 
     public static ScannerKind DetectKind(PointCloudBuffer cloud)
     {
@@ -556,14 +557,15 @@ public static class PointCloudProcessingPipeline
         List<PointCloudBuffer> chunks,
         ref PointCloudIcp.RigidTransform abs,
         List<string> log,
-        double radiusMeters = 5)
+        double radiusMeters = 5,
+        bool allowReturnToStart = false)
     {
         if (currentIndex < 0 || currentIndex >= trajectory.Count || currentIndex >= chunks.Count) return;
         var cur = trajectory[currentIndex];
         double r2 = radiusMeters * radiusMeters;
-        // Nie spinaj końca trasy z początkiem (first≠last). Szukaj pętli bocznych, nie return-to-start.
+        // Domyślnie nie spinaj końca z początkiem (otwarte MLS). Przy zamkniętej pętli — pozwól first↔last.
         int jMin = 0;
-        if (currentIndex >= trajectory.Count * 3 / 4)
+        if (!allowReturnToStart && currentIndex >= trajectory.Count * 3 / 4)
             jMin = Math.Max(0, currentIndex / 3);
         for (int j = jMin; j < currentIndex - 5; j++)
         {
