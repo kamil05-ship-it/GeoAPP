@@ -584,11 +584,15 @@ public static class PointCloudProcessingPipeline
                 maxIterations: 14, voxelSize: 0.40, pointToPlane: true, maxSamples: 3200,
                 multiScale: true, trimmed: true, huber: true, normalConsistency: true);
             // Inf/NaN = brak korespondencji; ~0 + zerowy Δ = degeneracja (wcześniej mylone z perfect match).
-            if (!double.IsFinite(corr.Rmse) || corr.Rmse > 0.50) continue;
+            // Próg 0.50 zabijał LC przy typowym mean ICP ≈0.51 m (0193-like) — pętla nigdy nie domykała.
+            // Zamknięta pętla: luźniej (0.85); otwarta: 0.68.
+            double maxLcRmse = allowReturnToStart ? 0.85 : 0.68;
+            if (!double.IsFinite(corr.Rmse) || corr.Rmse > maxLcRmse) continue;
 
             double jump = Math.Abs(corr.Tx) + Math.Abs(corr.Ty) + Math.Abs(corr.Tz)
                           + 2.0 * (Math.Abs(corr.Yaw) + Math.Abs(corr.Pitch) + Math.Abs(corr.Roll));
-            if (jump > 3.5) continue;
+            double maxJump = allowReturnToStart ? 5.0 : 3.5;
+            if (jump > maxJump) continue;
             if (jump < 1e-6 && corr.Rmse < 1e-6) continue;
 
             // Soft-pull toward matched past pose: stronger when ICP RMSE is low; also blend yaw.

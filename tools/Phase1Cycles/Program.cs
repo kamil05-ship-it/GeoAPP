@@ -340,15 +340,38 @@ if (Has(args, "--closed-loop-pin"))
         SlamMethodId.None, chunks, posesStar, trajStar, logStar,
         (IProgress<PointCloudJobProgress>?)null, default, null,
         ClosedLoopPolicy.CharacteristicPoint);
-    double gapStar = Math.Sqrt(
-        Math.Pow(posesStar[^1].Tx - posesStar[0].Tx, 2) +
-        Math.Pow(posesStar[^1].Ty - posesStar[0].Ty, 2) +
-        Math.Pow(posesStar[^1].Tz - posesStar[0].Tz, 2));
+    double gapStar = LioSlamPipeline.FirstLastGapMeters(posesStar);
     Console.WriteLine($"★ CharacteristicPoint gap {gap0:F3}→{gapStar:F3} m");
-    if (gapStar > 0.35)
+    if (gapStar > 0.25)
     {
         Console.WriteLine("FAIL: ★ CharacteristicPoint (default MLS) must close position gap");
         return 7;
+    }
+    bool sawClose = logStar.Any(l =>
+        l.Contains("first↔last", StringComparison.OrdinalIgnoreCase) ||
+        l.Contains("distribute gap", StringComparison.OrdinalIgnoreCase) ||
+        l.Contains("return pin", StringComparison.OrdinalIgnoreCase) ||
+        l.Contains("closed-loop", StringComparison.OrdinalIgnoreCase));
+    if (!sawClose)
+    {
+        Console.WriteLine("FAIL: ★ expected first↔last / distribute / pin log");
+        return 8;
+    }
+
+    // LC gate: residual ~0.55 m must not be hard-rejected when allowReturn (closed-loop).
+    // Synth: ApplyClosedLoopPublic na luzie po sztucznym rozjechaniu końca.
+    var posesRe = poses.Select(p => p).ToList();
+    posesRe[^1] = PointCloudIcp.RigidTransform.FromYawPitchRoll(0.1, 0, 0, 3.5, 1.2, 0.2);
+    var trajRe = traj.ToList();
+    var logRe = new List<string>();
+    LioSlamPipeline.ApplyClosedLoopPublic(
+        chunks, posesRe, trajRe, logRe, ClosedLoopPolicy.CharacteristicPoint, "SmokeRe");
+    double gapRe = LioSlamPipeline.FirstLastGapMeters(posesRe);
+    Console.WriteLine($"ReClose after drift gap→{gapRe:F3} m");
+    if (gapRe > 0.30)
+    {
+        Console.WriteLine("FAIL: ApplyClosedLoopPublic must shrink drifted first↔last");
+        return 9;
     }
 
     // Otwarta trasa: duże |Δ| — Auto nie pinuje.
@@ -375,20 +398,21 @@ if (Has(args, "--closed-loop-pin"))
             FallBackImuOnBadIcp = true,
             ClosedLoop = ClosedLoopPolicy.CharacteristicPoint
         }, ct: default);
-        var tp = assembled.Trajectory;
-        if (tp.Count >= 8)
+        if (assembled.Trajectory.Count >= 8)
         {
-            double flx = tp[^1].X - tp[0].X, fly = tp[^1].Y - tp[0].Y, flz = tp[^1].Z - tp[0].Z;
-            double flGap = Math.Sqrt(flx * flx + fly * fly + flz * flz);
-            Console.WriteLine($"  assemble L≈{assembled.TrajectoryLengthMeters:F1} m first↔last |Δ|={flGap:F3} m");
+            double flGap = assembled.FirstLastGapMeters;
+            Console.WriteLine($"  assemble L≈{assembled.TrajectoryLengthMeters:F1} m first↔last |Δ|={flGap:F3} m ICP̄odom={assembled.MeanIcpRmse:F3} m");
             Console.WriteLine("  " + assembled.Summary);
             foreach (var line in assembled.Log.Where(l =>
                          l.Contains("ClosedLoop", StringComparison.OrdinalIgnoreCase) ||
-                         l.Contains("return pin", StringComparison.OrdinalIgnoreCase)))
+                         l.Contains("first↔last", StringComparison.OrdinalIgnoreCase) ||
+                         l.Contains("return pin", StringComparison.OrdinalIgnoreCase) ||
+                         l.Contains("distribute gap", StringComparison.OrdinalIgnoreCase)))
                 Console.WriteLine("  " + line);
-            // Soft GT: przy zamkniętej pętli Auto gap nie powinien zostać duży vs L.
-            if (assembled.TrajectoryLengthMeters > 30 && flGap > 12)
-                Console.WriteLine("WARN: first↔last gap still large — sprawdź ★ CharacteristicPoint lub IMU gate na PC");
+            // Soft GT: przy zamkniętej pętli gap nie powinien zostać duży vs L.
+            // ICP̄odom ~0.5 m to residual odometrii — nie mylić z luką first↔last.
+            if (assembled.TrajectoryLengthMeters > 30 && flGap > 8)
+                Console.WriteLine("WARN: first↔last gap still large — sprawdź ★ CharacteristicPoint / first↔last ICP na PC");
         }
     }
 

@@ -855,9 +855,18 @@ public partial class SkaneryViewModel : ViewModelBase
                 ? PointCloudProcessingPipeline.DetectKind(cloud)
                 : SelectedScannerKind;
             var progress = CreateJobProgress();
-            var result = await PointCloudGeoreferencer
-                .ApplyAsync(cloud, _gcps, kind, progress: progress, ct: ct)
-                .ConfigureAwait(true);
+            // Znane XYH / GCP: zawsze po składaniu — nie seed odometrii / IMU.
+            bool afterAssemble = !string.IsNullOrWhiteSpace(AssembleSummary)
+                                 || kind == ScannerKind.Mls;
+            if (afterAssemble)
+                AppendLog("Georef znane XYH: PO składaniu (nie mieszać z odometrią continuousScanning).");
+            var result = afterAssemble
+                ? await PointCloudGeoreferencer
+                    .ApplyKnownXyHAfterAssembleAsync(cloud, _gcps, kind, progress, ct)
+                    .ConfigureAwait(true)
+                : await PointCloudGeoreferencer
+                    .ApplyAsync(cloud, _gcps, kind, progress: progress, ct: ct)
+                    .ConfigureAwait(true);
             _processedCloud = result.GeoreferencedCloud;
             ShowProcessed = true;
             GeorefSummary = result.Summary + " · " + result.QualityNote;
@@ -1905,12 +1914,15 @@ public partial class SkaneryViewModel : ViewModelBase
                     : null
             };
             if (opts.GpsTrack is not null)
-                AppendLog($"Continuous + PG+GNSS: ślad GPS {opts.GpsTrack.Count} próbek.");
+            {
+                AppendLog($"Continuous + PG+GNSS: ślad GPS {opts.GpsTrack.Count} próbek " +
+                          "(soft-pull — to NIE znane XYH osnowy; XYH → Georef po Składaj).");
+            }
             if (imuAngle > 0)
                 AppendLog($"IMU angle gate: odrzut ICP gdy |kąt| > {imuAngle:0}° względem seeda IMU.");
             AppendLog(
                 $"ClosedLoop={AssembleClosedLoop} — {AssembleClosedLoopOption?.Label ?? AssembleClosedLoop.ToString()} " +
-                "(★ zalecane MLS: koniec na pkt charakterystycznym / osnowie).");
+                "(★ ICP first↔last + pin; znane XYH = Georef po składaniu).");
             var result = await ContinuousScanAssembler.AssembleAsync(folder, opts, progress, ct).ConfigureAwait(true);
             LastAssembleFolder = folder;
             _lastAssembleFromHdMapping = fromHdMappingPoses;

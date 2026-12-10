@@ -288,6 +288,22 @@ public static class LioSlamPipeline
         ApplySlam(slamId, chunks, poses, trajectory, log, progress, ct, gpsTrack, closedLoop);
 
     /// <summary>
+    /// Domknięcie first↔last (ICP + rozkład luki + pin) — np. po NeighborPosePolish.
+    /// No-op gdy polityka Off / Auto bez wykrytego powrotu.
+    /// </summary>
+    public static void ApplyClosedLoopPublic(
+        List<PointCloudBuffer> chunks,
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        List<string> log,
+        ClosedLoopPolicy closedLoop,
+        string tag = "ReClose")
+    {
+        if (!ResolveClosedLoop(closedLoop, poses, log)) return;
+        CloseLoopFirstLast(chunks, poses, trajectory, log, tag);
+    }
+
+    /// <summary>
     /// Heurystyka powrotu: start≈end względem długości trasy (nie hard-pin globalnie).
     /// </summary>
     public static bool LooksLikeClosedLoop(
@@ -355,7 +371,7 @@ public static class LioSlamPipeline
             case SlamMethodId.None:
                 log.Add("SLAM: pominięty (sama odometria).");
                 if (closeLoop)
-                    TryReturnPin(poses, trajectory, log, "OdomOnly", maxPasses: 8, positionPriority: true);
+                    CloseLoopFirstLast(chunks, poses, trajectory, log, "OdomOnly");
                 return;
 
             case SlamMethodId.SoftProximityLoops:
@@ -393,9 +409,9 @@ public static class LioSlamPipeline
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
                 if (closeLoop)
-                    TryReturnPin(poses, trajectory, log, "SoftProximity", maxPasses: 6, positionPriority: true);
+                    CloseLoopFirstLast(chunks, poses, trajectory, log, "SoftProximity");
                 log.Add(closeLoop
-                    ? "SLAM: soft proximity loops + closed-loop position pin."
+                    ? "SLAM: soft proximity loops + first↔last ICP + closed-loop pin."
                     : "SLAM: soft proximity loops (online + wide second; bez return-pin first≠last).");
                 PointCloudProgress.Report(progress, "SLAM: soft proximity gotowy", 0.915, "slam",
                     poses.Count * JobEtaManual.Assemble.MergePerWindowSec);
@@ -429,7 +445,7 @@ public static class LioSlamPipeline
                 }
                 GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false, progress: progress);
                 if (closeLoop)
-                    TryReturnPin(poses, trajectory, log, "HDM-Session", maxPasses: 6, positionPriority: true);
+                    CloseLoopFirstLast(chunks, poses, trajectory, log, "HDM-Session");
                 break;
 
             case SlamMethodId.MultiSessionHdmStyle:
@@ -446,7 +462,7 @@ public static class LioSlamPipeline
                 }
                 GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false, progress: progress);
                 if (closeLoop)
-                    TryReturnPin(poses, trajectory, log, "HDM-Multi", maxPasses: 8, positionPriority: true);
+                    CloseLoopFirstLast(chunks, poses, trajectory, log, "HDM-Multi");
                 log.Add("Multi-session: hierarchia + soft loops + global (bez Laplace).");
                 break;
 
@@ -456,7 +472,7 @@ public static class LioSlamPipeline
                 HighOverlapPairwise(chunks, poses, trajectory, log, ct, progress);
                 GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false, maxRmseAccept: 0.35, progress: progress);
                 if (closeLoop)
-                    TryReturnPin(poses, trajectory, log, "LeicaREGISTER", maxPasses: 8, positionPriority: true);
+                    CloseLoopFirstLast(chunks, poses, trajectory, log, "LeicaREGISTER");
                 log.Add("Leica REGISTER-like: pairwise overlap + strict global (bez Laplace).");
                 break;
 
@@ -479,7 +495,7 @@ public static class LioSlamPipeline
                     JobEtaManual.Assemble.SlamFinishSec);
                 BatchSmooth(poses, log);
                 if (closeLoop)
-                    TryReturnPin(poses, trajectory, log, "PG+GNSS", maxPasses: 8, positionPriority: true);
+                    CloseLoopFirstLast(chunks, poses, trajectory, log, "PG+GNSS");
                 break;
 
             default: // PoseGraphBatch ★
@@ -521,7 +537,9 @@ public static class LioSlamPipeline
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
                 // Global refine = główny koszt przy ~85% — raportuj co pozę.
-                GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false, progress: progress,
+                // Przy zamkniętej pętli akceptuj residual ~0.5–0.7 m (wcześniej 0.6 gubił refine).
+                GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false,
+                    maxRmseAccept: closeLoop ? 0.78 : 0.60, progress: progress,
                     fracFrom: 0.81, fracTo: 0.90);
                 // Re-close after global: Laplace can re-open the return gap slightly.
                 PointCloudProgress.Report(progress, "SLAM: pose-graph re-close…", 0.90, "slam",
@@ -537,9 +555,9 @@ public static class LioSlamPipeline
                 BatchSmooth(poses, log);
                 if (closeLoop)
                 {
-                    // Pin po Laplace — pozycja first≈last; yaw tylko lekko (delikatny obrót OK).
-                    TryReturnPin(poses, trajectory, log, "PoseGraph", maxPasses: 12, positionPriority: true);
-                    log.Add("PoseGraph: closed-loop position pin (Auto/★ CharacteristicPoint).");
+                    // ICP first↔last + rozkład luki + pin pozycji (yaw słaby).
+                    CloseLoopFirstLast(chunks, poses, trajectory, log, "PoseGraph");
+                    log.Add("PoseGraph: first↔last ICP + closed-loop pin (Auto/★ CharacteristicPoint).");
                 }
                 else
                 {
@@ -881,6 +899,150 @@ public static class LioSlamPipeline
     }
 
     /// <summary>
+    /// Zamknięcie pętli: ICP first↔last → rozkład residualnej luki wzdłuż trajektorii → pin pozycji.
+    /// Nie hardcoduje skanów; wywoływane gdy <see cref="ClosedLoopPolicy"/> ≠ Off.
+    /// </summary>
+    private static void CloseLoopFirstLast(
+        List<PointCloudBuffer> chunks,
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        List<string> log,
+        string tag)
+    {
+        if (poses.Count < 8) return;
+        double gapBefore = FirstLastGapMeters(poses);
+        TryFirstLastIcpAlign(chunks, poses, trajectory, log, tag);
+        DistributeReturnGap(poses, trajectory, log, tag, maxGapMeters: 40);
+        TryReturnPin(poses, trajectory, log, tag, maxPasses: 10, positionPriority: true, maxGapMeters: 40);
+        double gapAfter = FirstLastGapMeters(poses);
+        log.Add($"{tag} closed-loop: first↔last |Δ| {gapBefore:F3}→{gapAfter:F3} m");
+    }
+
+    /// <summary>|pozycja last − first| [m].</summary>
+    public static double FirstLastGapMeters(IReadOnlyList<PointCloudIcp.RigidTransform> poses)
+    {
+        if (poses.Count < 2) return 0;
+        var a = poses[0];
+        var b = poses[^1];
+        double dx = b.Tx - a.Tx, dy = b.Ty - a.Ty, dz = b.Tz - a.Tz;
+        return Math.Sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /// <summary>
+    /// ICP mapa końca → mapa początku (kilka okien, nie single-frame) w world-frame;
+    /// korekta rozłożona wzdłuż trajektorii (krawędź zamykająca). Yaw słaby.
+    /// Cel: ostrojsze obiekty na powrocie, nie tylko pin pozycji.
+    /// </summary>
+    private static bool TryFirstLastIcpAlign(
+        List<PointCloudBuffer> chunks,
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        List<string> log,
+        string tag)
+    {
+        if (chunks.Count < 8 || chunks.Count != poses.Count) return false;
+        int last = poses.Count - 1;
+        int span = Math.Clamp(poses.Count / 8, 2, 5); // 2–5 okien na końcach
+
+        PointCloudBuffer? startMap = null;
+        for (int i = 0; i < span; i++)
+            startMap = PointCloudProcessingPipeline.MergeLocalMapPublic(
+                startMap, chunks[i], poses[i], 80_000, 0.25);
+        PointCloudBuffer? endMap = null;
+        for (int i = last - span + 1; i <= last; i++)
+            endMap = PointCloudProcessingPipeline.MergeLocalMapPublic(
+                endMap, chunks[i], poses[i], 80_000, 0.25);
+        if (startMap is null || endMap is null) return false;
+
+        // Coarse → fine na mapach powrotu (więcej overlap niż single window).
+        var corr = PointCloudIcp.Align(
+            endMap, startMap,
+            maxIterations: 20, voxelSize: 0.32, pointToPlane: true, maxSamples: 6000,
+            multiScale: true, trimmed: true, huber: true, normalConsistency: true);
+        if (double.IsFinite(corr.Rmse) && corr.Rmse < 0.85)
+        {
+            var endMoved = PointCloudProcessingPipeline.TransformCopyPublic(endMap, corr);
+            var fine = PointCloudIcp.Align(
+                endMoved, startMap,
+                maxIterations: 14, voxelSize: 0.18, pointToPlane: true, maxSamples: 7000,
+                multiScale: true, trimmed: true, huber: true, normalConsistency: true);
+            if (double.IsFinite(fine.Rmse) && fine.Rmse <= corr.Rmse * 1.12)
+                corr = PointCloudProcessingPipeline.ComposePublic(corr, fine);
+        }
+
+        if (!double.IsFinite(corr.Rmse) || corr.Rmse > 0.90)
+        {
+            log.Add($"{tag} first↔last ICP skip: RMSE={(double.IsFinite(corr.Rmse) ? corr.Rmse.ToString("F3") : "FAIL")}");
+            return false;
+        }
+
+        double jump = Math.Abs(corr.Tx) + Math.Abs(corr.Ty) + Math.Abs(corr.Tz)
+                      + 2.0 * (Math.Abs(corr.Yaw) + Math.Abs(corr.Pitch) + Math.Abs(corr.Roll));
+        if (jump > 8.0 || jump < 1e-6)
+        {
+            log.Add($"{tag} first↔last ICP skip: |Δicp|={jump:F3} (RMSE={corr.Rmse:F3})");
+            return false;
+        }
+
+        // Pełna korekta na końcu; wcześniej proporcjonalnie (start nieruchomy). Yaw ×0.18.
+        double aMax = Math.Clamp(0.95 - 0.40 * corr.Rmse, 0.45, 0.95);
+        for (int i = 1; i <= last; i++)
+        {
+            double t = i / (double)last;
+            // Mocniej w drugiej połowie trasy (gdzie dryf narasta).
+            double a = aMax * (0.35 * t + 0.65 * t * t);
+            double yawA = a * 0.18;
+            var soft = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                corr.Yaw * yawA, corr.Pitch * yawA * 0.30, corr.Roll * yawA * 0.30,
+                corr.Tx * a, corr.Ty * a, corr.Tz * a * 0.88);
+            poses[i] = PointCloudProcessingPipeline.ComposePublic(poses[i], soft);
+            trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_fl");
+        }
+
+        log.Add($"{tag} first↔last ICP(maps×{span}): RMSE={corr.Rmse:F3} |Δicp|={jump:F3} αmax={aMax:F2}");
+        return true;
+    }
+
+    /// <summary>
+    /// Liniowy rozkład residualnej luki translacji first←last wzdłuż poz (start nieruchomy).
+    /// </summary>
+    private static void DistributeReturnGap(
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        List<string> log,
+        string tag,
+        double maxGapMeters = 40)
+    {
+        if (poses.Count < 8) return;
+        var start = poses[0];
+        int last = poses.Count - 1;
+        var end = poses[last];
+        double gx = start.Tx - end.Tx, gy = start.Ty - end.Ty, gz = start.Tz - end.Tz;
+        double gap = Math.Sqrt(gx * gx + gy * gy + gz * gz);
+        if (gap < 0.02 || gap > maxGapMeters) return;
+
+        for (int i = 1; i <= last; i++)
+        {
+            double w = i / (double)last;
+            var p = poses[i];
+            poses[i] = new PointCloudIcp.RigidTransform
+            {
+                Tx = p.Tx + w * gx,
+                Ty = p.Ty + w * gy,
+                Tz = p.Tz + w * gz * 0.85,
+                Yaw = p.Yaw,
+                Pitch = p.Pitch,
+                Roll = p.Roll,
+                Rmse = p.Rmse,
+                Iterations = p.Iterations
+            };
+            trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label);
+        }
+
+        log.Add($"{tag} distribute gap: {gap:F2} m wzdłuż {last} poz (start fixed)");
+    }
+
+    /// <summary>
     /// Soft-pull last pose toward pose[0] when return is near start.
     /// Gated to |Δ| ∈ (0.001, maxGap) m so open trajectories stay untouched.
     /// <paramref name="positionPriority"/>: mocny pin XY/Z, bardzo słaby yaw (delikatny obrót start/end OK).
@@ -897,7 +1059,7 @@ public static class LioSlamPipeline
         if (poses.Count < 8) return;
         // CharacteristicPoint: większy próg (dryf odometrii zanim pin domknie osnowę).
         if (maxGapMeters <= 0)
-            maxGapMeters = positionPriority ? 35.0 : 18.0;
+            maxGapMeters = positionPriority ? 40.0 : 18.0;
         maxPasses = Math.Clamp(maxPasses, 1, 12);
         for (int pass = 0; pass < maxPasses; pass++)
         {
@@ -907,11 +1069,11 @@ public static class LioSlamPipeline
             double edx = end.Tx - start.Tx, edy = end.Ty - start.Ty, edz = end.Tz - start.Tz;
             double er = Math.Sqrt(edx * edx + edy * edy + edz * edz);
             if (er <= 0.001 || er >= maxGapMeters) return;
-            double pin = Math.Clamp(0.99 - 0.014 * er, 0.40, 0.99);
-            if (er < 0.80) pin = Math.Min(1.0, pin + 0.02); // near-return: snap harder
+            double pin = Math.Clamp(0.99 - 0.012 * er, 0.45, 0.995);
+            if (er < 0.80) pin = Math.Min(1.0, pin + 0.03); // near-return: snap harder
             // Survey closed-loop: pozycja musi się stykać; yaw tylko lekko (start/end może mieć obrót).
-            double yawPin = positionPriority ? pin * 0.12 : pin * 0.65;
-            double zPin = positionPriority ? pin * 0.85 : pin * 0.35;
+            double yawPin = positionPriority ? pin * 0.10 : pin * 0.65;
+            double zPin = positionPriority ? pin * 0.90 : pin * 0.35;
             double dyaw = start.Yaw - end.Yaw;
             while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
             while (dyaw < -Math.PI) dyaw += 2 * Math.PI;

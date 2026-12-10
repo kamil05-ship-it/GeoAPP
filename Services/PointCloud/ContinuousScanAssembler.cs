@@ -98,7 +98,10 @@ public static class ContinuousScanAssembler
         public double? ReferenceLengthMeters { get; init; }
         public double? PoseRmseVsReferenceMeters { get; init; }
         public int FramesUsed { get; init; }
+        /// <summary>Średni residual ICP odometrii (scan-to-map) — nie luka first↔last.</summary>
         public double MeanIcpRmse { get; init; }
+        /// <summary>|pozycja last − first| po SLAM/closed-loop [m].</summary>
+        public double FirstLastGapMeters { get; init; }
     }
 
     public static Task<AssembleResult> AssembleAsync(
@@ -276,10 +279,12 @@ public static class ContinuousScanAssembler
 
         TryCompareToHdMapping(folder, odom.Trajectory, out double? refLen, out double? poseRmse, log);
 
+        double firstLastGap = LioSlamPipeline.FirstLastGapMeters(odom.Poses);
         var lioOpt = PipelineMethodCatalog.FindLio(options.Lio);
         var slamOpt = PipelineMethodCatalog.FindSlam(options.Slam);
         string summary =
             $"GeoAPP assemble ({lioOpt.ShortLabel}+{slamOpt.ShortLabel}): pliki={frames.Length}, okna={windows.Count}, pkt={world.Count:N0}, L≈{odom.Length:F1} m, ICP RMSE≈{odom.MeanIcpRmse:F3} m" +
+            $", first↔last≈{firstLastGap:F3} m, pętla={options.ClosedLoop}" +
             (refLen is double rl ? $", HDMapping L≈{rl:F1} m" : "") +
             (poseRmse is double pr ? $", ΔL-step RMSE≈{pr:F3} m" : "") +
             $", msIcp={(options.MultiScaleIcp ? 1 : 0)}, denser={(options.RejectBadIcp ? 1 : 0)}" +
@@ -298,7 +303,8 @@ public static class ContinuousScanAssembler
             ReferenceLengthMeters = refLen,
             PoseRmseVsReferenceMeters = poseRmse,
             FramesUsed = windows.Count,
-            MeanIcpRmse = odom.MeanIcpRmse
+            MeanIcpRmse = odom.MeanIcpRmse,
+            FirstLastGapMeters = firstLastGap
         };
     }
 
@@ -341,8 +347,9 @@ public static class ContinuousScanAssembler
             PointCloudProcessingPipeline.AppendTransformedPublic(world, windows[i], odom.Poses[i]);
         world.Trim();
         world.RecalculateBounds();
+        double flGap = LioSlamPipeline.FirstLastGapMeters(odom.Poses);
         string summary =
-            $"AssembleFromFrames: okna={windows.Count}, pkt={world.Count:N0}, L≈{odom.Length:F1} m, ICP̄={odom.MeanIcpRmse:F4} m";
+            $"AssembleFromFrames: okna={windows.Count}, pkt={world.Count:N0}, L≈{odom.Length:F1} m, ICP̄odom={odom.MeanIcpRmse:F4} m, first↔last≈{flGap:F3} m";
         Msg(summary);
         return new AssembleResult
         {
@@ -352,7 +359,8 @@ public static class ContinuousScanAssembler
             Log = log,
             TrajectoryLengthMeters = odom.Length,
             FramesUsed = windows.Count,
-            MeanIcpRmse = odom.MeanIcpRmse
+            MeanIcpRmse = odom.MeanIcpRmse,
+            FirstLastGapMeters = flGap
         };
     }
 
@@ -582,13 +590,25 @@ public static class ContinuousScanAssembler
             options.Slam, windows, poseList, trajectory, log, progress, ct, options.GpsTrack,
             options.ClosedLoop);
 
-        if (options.NeighborPosePolish && windows.Count >= 3)
+        // ★ CharacteristicPoint: polish poz względem mapy lokalnej, potem ponowne domknięcie
+        // (polish może lekko otworzyć lukę first↔last).
+        bool polish = options.NeighborPosePolish
+                      || options.ClosedLoop == ClosedLoopPolicy.CharacteristicPoint;
+        if (polish && windows.Count >= 3)
+        {
             PolishNeighborPoses(windows, poseList, trajectory, options, log, ct);
+            if (options.ClosedLoop != ClosedLoopPolicy.Off)
+                LioSlamPipeline.ApplyClosedLoopPublic(
+                    windows, poseList, trajectory, log, options.ClosedLoop, "PostPolish");
+        }
 
         for (int i = 0; i < poseList.Count; i++)
             trajectory[i] = poseList[i].ToPose(trajectory[i].Time, trajectory[i].Label);
 
         double avgRmse = rmseN > 0 ? rmseSum / rmseN : 0;
+        double flGap = LioSlamPipeline.FirstLastGapMeters(poseList);
+        if (options.ClosedLoop != ClosedLoopPolicy.Off)
+            log.Add($"Closed-loop first↔last |Δ|≈{flGap:F3} m (ICP̄ odom={avgRmse:F3} m — metryka odometrii, nie luki pętli).");
         return new OdometryRun
         {
             Poses = poseList,
@@ -744,7 +764,13 @@ public static class ContinuousScanAssembler
             TrajectoryLengthMeters = length,
             ReferenceLengthMeters = length,
             FramesUsed = traj.Count,
-            MeanIcpRmse = 0
+            MeanIcpRmse = 0,
+            FirstLastGapMeters = traj.Count >= 2
+                ? Math.Sqrt(
+                    Math.Pow(traj[^1].X - traj[0].X, 2) +
+                    Math.Pow(traj[^1].Y - traj[0].Y, 2) +
+                    Math.Pow(traj[^1].Z - traj[0].Z, 2))
+                : 0
         };
     }
 

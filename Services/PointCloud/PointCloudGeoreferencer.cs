@@ -39,6 +39,51 @@ public static class PointCloudGeoreferencer
             "Brak EPSG/CRS na chmurze po georef — współrzędne geo bez tagu układu (tor CRS).";
     }
 
+    /// <summary>
+    /// Znane XYH punktów osnowy (start/koniec pętli, GCP) — wyłącznie <b>po składaniu</b>.
+    /// Nie mieszać z IMU prior / odometrią continuousScanning; to osobny krok georef.
+    /// </summary>
+    public static Result ApplyKnownXyHAfterAssemble(
+        PointCloudBuffer assembledCloud,
+        IReadOnlyList<GroundControlPoint> knownXyH,
+        ScannerKind kind = ScannerKind.Mls,
+        IProgress<PointCloudJobProgress>? progress = null,
+        CancellationToken ct = default)
+    {
+        if (assembledCloud.Count == 0)
+            throw new ArgumentException("Pusta chmura assembled — najpierw Składaj, potem znane XYH.");
+        if (knownXyH.Count < 3)
+            throw new ArgumentException("Znane XYH: ≥ 3 punkty (local↔geo) po składaniu.");
+
+        PointCloudProgress.Report(progress, "Georef znane XYH (po składaniu)…", 0.04, "georef");
+        var result = Apply(assembledCloud, knownXyH, kind, gnssAnchors: null, allowScale: true, progress, ct);
+        var log = result.LogLines.ToList();
+        log.Insert(0, "Znane XYH: georef PO składaniu (nie seed odometrii / IMU).");
+        return new Result
+        {
+            GeoreferencedCloud = result.GeoreferencedCloud,
+            Transform = result.Transform,
+            ScannerKind = result.ScannerKind,
+            Trajectory = result.Trajectory,
+            Summary = "Po składaniu · " + result.Summary,
+            LogLines = log,
+            Residuals = result.Residuals,
+            MeanResidualMeters = result.MeanResidualMeters,
+            MaxResidualMeters = result.MaxResidualMeters,
+            ResidualsOk = result.ResidualsOk,
+            QualityNote = result.QualityNote,
+            CrsGapNote = result.CrsGapNote
+        };
+    }
+
+    public static Task<Result> ApplyKnownXyHAfterAssembleAsync(
+        PointCloudBuffer assembledCloud,
+        IReadOnlyList<GroundControlPoint> knownXyH,
+        ScannerKind kind = ScannerKind.Mls,
+        IProgress<PointCloudJobProgress>? progress = null,
+        CancellationToken ct = default) =>
+        Task.Run(() => ApplyKnownXyHAfterAssemble(assembledCloud, knownXyH, kind, progress, ct), ct);
+
     public static async Task<Result> ApplyAsync(
         PointCloudBuffer cloud,
         IReadOnlyList<GroundControlPoint> gcps,
