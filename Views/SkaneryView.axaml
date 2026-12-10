@@ -143,7 +143,7 @@
                                     <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding ProbeBestLioMethod}">
                                         <TextBlock Text="klatek" Foreground="Gray" FontSize="10" VerticalAlignment="Center"/>
                                         <NumericUpDown Value="{Binding ProbeFrameCount}" Minimum="3" Maximum="16"
-                                                       Increment="1" FormatString="0" Width="56" Height="24"
+                                                       Increment="1" FormatString="0" MinWidth="84" Height="24"
                                                        Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                                     </StackPanel>
                                 </StackPanel>
@@ -621,16 +621,16 @@
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <StackPanel Spacing="2" Width="90">
+                                <StackPanel Spacing="2" MinWidth="100">
                                     <TextBlock Text="Max klatek" Foreground="Gray" FontSize="10"/>
                                     <NumericUpDown Value="{Binding AssembleMaxFrames}" Minimum="2" Maximum="200"
-                                                   Increment="2" FormatString="0" Height="28"
+                                                   Increment="2" FormatString="0" Height="28" MinWidth="96"
                                                    Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                                 </StackPanel>
-                                <StackPanel Spacing="2" Width="90">
+                                <StackPanel Spacing="2" MinWidth="100">
                                     <TextBlock Text="Co n-ty pkt" Foreground="Gray" FontSize="10"/>
                                     <NumericUpDown Value="{Binding AssembleEveryNth}" Minimum="1" Maximum="500"
-                                                   Increment="5" FormatString="0" Height="28"
+                                                   Increment="5" FormatString="0" Height="28" MinWidth="96"
                                                    Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                                 </StackPanel>
                                 <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
@@ -871,11 +871,11 @@
                                                   Foreground="LightGray" FontSize="10"/>
                                         <StackPanel Orientation="Horizontal" Spacing="4">
                                             <TextBlock Text="głęb." Foreground="Gray" FontSize="9" VerticalAlignment="Center"/>
-                                            <NumericUpDown Value="{Binding DenoiseWindowDepthMeters}" Width="64" Height="24"
+                                            <NumericUpDown Value="{Binding DenoiseWindowDepthMeters}" MinWidth="84" Height="24"
                                                            Minimum="0.5" Maximum="30" Increment="0.5" FormatString="0.0"
                                                            Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                                             <TextBlock Text="n≤" Foreground="Gray" FontSize="9" VerticalAlignment="Center"/>
-                                            <NumericUpDown Value="{Binding DenoiseWindowMaxNeighbors}" Width="52" Height="24"
+                                            <NumericUpDown Value="{Binding DenoiseWindowMaxNeighbors}" MinWidth="84" Height="24"
                                                            Minimum="0" Maximum="32" Increment="1" FormatString="0"
                                                            Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                                         </StackPanel>
@@ -884,7 +884,7 @@
                                         <StackPanel Orientation="Horizontal" Spacing="4">
                                             <CheckBox Content="HAG" IsChecked="{Binding DenoiseHighUseHag}"
                                                       Foreground="Gray" FontSize="9"/>
-                                            <NumericUpDown Value="{Binding DenoiseHighHagMeters}" Width="64" Height="24"
+                                            <NumericUpDown Value="{Binding DenoiseHighHagMeters}" MinWidth="84" Height="24"
                                                            Minimum="2" Maximum="200" Increment="1" FormatString="0.0"
                                                            Background="#1E1E1E" Foreground="White" BorderBrush="#333333"
                                                            IsEnabled="{Binding DenoiseHighUseHag}"/>
@@ -899,7 +899,7 @@
                                         <StackPanel Orientation="Horizontal" Spacing="4">
                                             <CheckBox Content="HAG" IsChecked="{Binding DenoiseLowUseHag}"
                                                       Foreground="Gray" FontSize="9"/>
-                                            <NumericUpDown Value="{Binding DenoiseLowHagMeters}" Width="64" Height="24"
+                                            <NumericUpDown Value="{Binding DenoiseLowHagMeters}" MinWidth="84" Height="24"
                                                            Minimum="-20" Maximum="0" Increment="0.1" FormatString="0.00"
                                                            Background="#1E1E1E" Foreground="White" BorderBrush="#333333"
                                                            IsEnabled="{Binding DenoiseLowUseHag}"/>
@@ -914,13 +914,13 @@
                                                   ToolTip.Tip="Siatka gęstych obiektów → wierzchołek + bufor → usuń punkty powyżej (szum nad dachami/drzewami)"/>
                                         <StackPanel Orientation="Horizontal" Spacing="4">
                                             <TextBlock Text="bufor" Foreground="Gray" FontSize="9" VerticalAlignment="Center"/>
-                                            <NumericUpDown Value="{Binding DenoiseObjectNmptBufferMeters}" Width="64" Height="24"
+                                            <NumericUpDown Value="{Binding DenoiseObjectNmptBufferMeters}" MinWidth="84" Height="24"
                                                            Minimum="0.05" Maximum="20" Increment="0.1" FormatString="0.00"
                                                            Background="#1E1E1E" Foreground="White" BorderBrush="#333333"
                                                            ToolTip.Tip="Offset powyżej wierzchołka gęstego obiektu (m), domyślnie 0.5"/>
                                             <TextBlock Text="m" Foreground="Gray" FontSize="9" VerticalAlignment="Center"/>
                                             <TextBlock Text="kom." Foreground="Gray" FontSize="9" VerticalAlignment="Center"/>
-                                            <NumericUpDown Value="{Binding DenoiseObjectNmptCellMeters}" Width="56" Height="24"
+                                            <NumericUpDown Value="{Binding DenoiseObjectNmptCellMeters}" MinWidth="84" Height="24"
                                                            Minimum="0.25" Maximum="10" Increment="0.25" FormatString="0.00"
                                                            Background="#1E1E1E" Foreground="White" BorderBrush="#333333"
                                                            ToolTip.Tip="Rozmiar komórki XY siatki obiektów (m)"/>
@@ -1047,7 +1047,7 @@
 
         <Border Grid.Row="3" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Foreground="DimGray" FontSize="11"
-                       Text="0.8.18: IMU CSV ≠ XYZ import · Fit robust bbox · continuousScanning→Składaj · job EndJob."/>
+                       Text="0.8.19: Export LAZ czyści temp · ICP Inf≠0 LC · continuous→★ Hybrid · MaxFrames 64."/>
         </Border>
     </Grid>
 </UserControl>

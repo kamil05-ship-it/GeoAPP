@@ -555,11 +555,17 @@ public static class PointCloudProcessingPipeline
         if (currentIndex < 0 || currentIndex >= trajectory.Count || currentIndex >= chunks.Count) return;
         var cur = trajectory[currentIndex];
         double r2 = radiusMeters * radiusMeters;
-        for (int j = 0; j < currentIndex - 5; j++)
+        // Nie spinaj końca trasy z początkiem (first≠last). Szukaj pętli bocznych, nie return-to-start.
+        int jMin = 0;
+        if (currentIndex >= trajectory.Count * 3 / 4)
+            jMin = Math.Max(0, currentIndex / 3);
+        for (int j = jMin; j < currentIndex - 5; j++)
         {
             var prev = trajectory[j];
             double dx = cur.X - prev.X, dy = cur.Y - prev.Y, dz = cur.Z - prev.Z;
             if (dx * dx + dy * dy + dz * dz > r2) continue;
+            // Duży skok ΔZ przy LC zwykle = degeneracja / zły match (warstwy w pionie).
+            if (Math.Abs(dz) > Math.Max(2.5, radiusMeters * 0.35)) continue;
 
             // World-frame ICP: transform both chunks by their poses, then refine current → past.
             var curWorld = TransformCopy(chunks[currentIndex], abs);
@@ -569,11 +575,13 @@ public static class PointCloudProcessingPipeline
                 curWorld, pastWorld,
                 maxIterations: 14, voxelSize: 0.40, pointToPlane: true, maxSamples: 3200,
                 multiScale: true, trimmed: true, huber: true, normalConsistency: true);
-            if (corr.Rmse > 0.50) continue;
+            // Inf/NaN = brak korespondencji; ~0 + zerowy Δ = degeneracja (wcześniej mylone z perfect match).
+            if (!double.IsFinite(corr.Rmse) || corr.Rmse > 0.50) continue;
 
             double jump = Math.Abs(corr.Tx) + Math.Abs(corr.Ty) + Math.Abs(corr.Tz)
                           + 2.0 * (Math.Abs(corr.Yaw) + Math.Abs(corr.Pitch) + Math.Abs(corr.Roll));
             if (jump > 3.5) continue;
+            if (jump < 1e-6 && corr.Rmse < 1e-6) continue;
 
             // Soft-pull toward matched past pose: stronger when ICP RMSE is low; also blend yaw.
             double pull = Math.Clamp(0.55 - 0.35 * corr.Rmse, 0.22, 0.52);

@@ -273,8 +273,8 @@ public static class LioSlamPipeline
                     poses[i] = abs;
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
-                TryReturnPin(poses, trajectory, log, "SoftProximity", maxPasses: 6);
-                log.Add("SLAM: soft proximity loops (online + wide second + closing pass).");
+                // Brak return-pin: MLS continuous zwykle first≠last (trajektoria otwarta).
+                log.Add("SLAM: soft proximity loops (online + wide second; bez return-pin first≠last).");
                 return;
 
             case SlamMethodId.GlobalIcpRefine:
@@ -371,7 +371,8 @@ public static class LioSlamPipeline
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
                 BatchSmooth(poses, log);
-                TryReturnPin(poses, trajectory, log, "PoseGraph", maxPasses: 12);
+                // Bez TryReturnPin — nakładanie ostatniej na pierwszą psuje otwarte trasy MLS.
+                log.Add("PoseGraph: bez return-pin (założenie: first≠last / trajektoria otwarta).");
                 break;
         }
     }
@@ -396,7 +397,10 @@ public static class LioSlamPipeline
             var target = toAnchorOnly || globalMap is null ? anchorCloud : globalMap;
             var corr = PointCloudIcp.Align(current, target, maxIterations: 10, voxelSize: 0.35, pointToPlane: true, maxSamples: 3000,
                 multiScale: true, trimmed: true, huber: true, normalConsistency: true);
-            if (corr.Rmse > maxRmseAccept) continue;
+            if (!double.IsFinite(corr.Rmse) || corr.Rmse > maxRmseAccept) continue;
+            if (corr.Rmse < 1e-6
+                && Math.Abs(corr.Tx) + Math.Abs(corr.Ty) + Math.Abs(corr.Tz) < 1e-6)
+                continue; // degeneracja Align (brak matchy → kiedyś RMSE=0)
             // Soft-α by RMSE so a noisy global pull doesn't undo loop closures.
             double a = Math.Clamp(0.90 - 0.85 * corr.Rmse, 0.35, 0.85);
             var soft = new PointCloudIcp.RigidTransform

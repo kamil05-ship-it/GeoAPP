@@ -127,10 +127,11 @@ public static class ScannerDeviceCatalog
             LioMethodId.FastLioStyle, SlamMethodId.PoseGraphGnssAware),
 
         // —— HDMapping continuousScanning (generic folder pattern) ——
+        // Prefer ★ Hybrid+PoseGraph: LI0*+Multi-session na real MLS dawał L≈4 km / 24 klatki i rozjechane klastry.
         P("hdmapping-continuous", "HDMapping continuousScanning", "MapsHD", ScannerKind.Mls,
             ["continuousscanning", "continousscanning", "lidar_", "imu.csv", "poses.reg", "scan_lio"],
-            LioMethodId.HdMappingLi0Style, SlamMethodId.MultiSessionHdmStyle,
-            "Sesja continuousScanning (lidar*.laz + imu) — HDM LI0* + Multi-session."),
+            LioMethodId.GeoAppHybrid, SlamMethodId.PoseGraphBatch,
+            "Sesja continuousScanning (lidar*.laz + imu) — ★ Hybrid LIO + Pose-graph (LI0* jako probe/alt)."),
 
         // —— Generic kind fallbacks (low-score tokens) ——
         P("generic-tls", "TLS (ogólny)", "Generic", ScannerKind.Tls,

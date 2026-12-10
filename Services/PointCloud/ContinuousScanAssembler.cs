@@ -431,6 +431,8 @@ public static class ContinuousScanAssembler
                 }
 
                 delta = PointCloudProcessingPipeline.ComposePublic(seed, refine);
+                // Twardy limit kroku — jeden zły ICP/IMU nie wystrzeliwa trajektorii w nieskończoność.
+                delta = ClampStepDelta(delta, maxTransMeters: 4.0, maxYawRad: 0.45, log, i);
                 prevDelta = delta;
             }
 
@@ -445,8 +447,17 @@ public static class ContinuousScanAssembler
             if (i > 6 && LioSlamPipeline.UsesOnlineLoops(options.Slam))
             {
                 double lcRadius = options.Slam == SlamMethodId.SoftProximityLoops ? 18 : 12;
+                var before = abs;
                 PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, windows, ref abs, log, radiusMeters: lcRadius);
+                // LC też może dać skok — odrzuć jeśli |Δ| > 6 m od pozycji przed LC.
+                double ldx = abs.Tx - before.Tx, ldy = abs.Ty - before.Ty, ldz = abs.Tz - before.Tz;
+                if (ldx * ldx + ldy * ldy + ldz * ldz > 36.0)
+                {
+                    log.Add($"LC odrzucony @ okno {i}: skok {Math.Sqrt(ldx * ldx + ldy * ldy + ldz * ldz):F1} m.");
+                    abs = before;
+                }
                 poseList[^1] = abs;
+                trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
             }
         }
 
@@ -822,6 +833,46 @@ public static class ContinuousScanAssembler
         }
         filtered.Trim();
         return filtered;
+    }
+
+    private static PointCloudIcp.RigidTransform ClampStepDelta(
+        PointCloudIcp.RigidTransform d,
+        double maxTransMeters,
+        double maxYawRad,
+        List<string> log,
+        int windowIndex)
+    {
+        double t = Math.Sqrt(d.Tx * d.Tx + d.Ty * d.Ty + d.Tz * d.Tz);
+        double yaw = d.Yaw;
+        while (yaw > Math.PI) yaw -= 2 * Math.PI;
+        while (yaw < -Math.PI) yaw += 2 * Math.PI;
+        bool hit = false;
+        double scaleT = 1.0;
+        if (t > maxTransMeters && t > 1e-9)
+        {
+            scaleT = maxTransMeters / t;
+            hit = true;
+        }
+        double yawScale = 1.0;
+        if (Math.Abs(yaw) > maxYawRad)
+        {
+            yawScale = maxYawRad / Math.Abs(yaw);
+            hit = true;
+        }
+        if (!hit) return d;
+        log.Add(
+            $"Clamp kroku @{windowIndex}: |T|={t:F2} m → {t * scaleT:F2}, |yaw|={yaw * 180 / Math.PI:F1}°.");
+        return new PointCloudIcp.RigidTransform
+        {
+            Tx = d.Tx * scaleT,
+            Ty = d.Ty * scaleT,
+            Tz = d.Tz * scaleT,
+            Yaw = yaw * yawScale,
+            Pitch = d.Pitch * yawScale,
+            Roll = d.Roll * yawScale,
+            Rmse = d.Rmse,
+            Iterations = d.Iterations
+        };
     }
 
     private static double TrajectoryLength(IReadOnlyList<TrajectoryPose> traj)

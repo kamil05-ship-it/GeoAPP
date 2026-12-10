@@ -34,6 +34,8 @@ public partial class SkaneryViewModel : ViewModelBase
     private ClassificationModel? _userModel;
     private IReadOnlyList<ClassificationModel>? _specialistPack;
     private OssClassificationBridge.BridgeContext? _activeOssBridge;
+    /// <summary>Ścieżki artefaktów pośrednich (geoapp_assemble, *_trajectory.csv) — kasowane po Export LAZ.</summary>
+    private readonly List<string> _processingTempPaths = new();
 
     public ObservableCollection<string> LogLines { get; } = new();
     public ObservableCollection<RemoteClassificationModelItem> RemoteClassificationModels { get; } = new();
@@ -121,7 +123,7 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private bool _trainStratifyByClass = true;
     [ObservableProperty] private bool _trainSkipUnlabeled = true;
     [ObservableProperty] private int _trainMaxDepth = 6;
-    [ObservableProperty] private int _assembleMaxFrames = 24;
+    [ObservableProperty] private int _assembleMaxFrames = 64;
     [ObservableProperty] private int _assembleEveryNth = 25;
     [ObservableProperty] private SceneAiModelItem? _selectedSceneAiModel;
     [ObservableProperty] private string _sceneAiCatalogSummary = "Scene AI: katalog nie załadowany";
@@ -471,6 +473,12 @@ public partial class SkaneryViewModel : ViewModelBase
         }
 
         if (IsBusy) return;
+        if (!string.IsNullOrWhiteSpace(AssembleSummary) && _lastTrajectory.Count >= 3)
+        {
+            AppendLog(
+                "Uwaga: chmura pochodzi ze Składaj (trajektoria już jest). Ponowne „Przetwórz” może rozjechać wynik — " +
+                "lepiej Export LAZ / Fit. Kontynuuję na żądanie…");
+        }
         _processCts?.Cancel();
         _processCts = new CancellationTokenSource();
         BeginJob(_processCts, out var ct);
@@ -535,6 +543,7 @@ public partial class SkaneryViewModel : ViewModelBase
                     : Path.GetDirectoryName(_rawCloud.SourcePath) ?? Path.GetTempPath();
                 string trajPath = Path.Combine(dir, $"{result.AlignedCloud.Name}_trajectory.csv");
                 await PointCloudIo.SaveTrajectoryCsvAsync(result.Trajectory, trajPath, ct).ConfigureAwait(true);
+                ProcessingTempCleanup.Remember(_processingTempPaths, trajPath);
                 AppendLog("Trajektoria: " + trajPath);
             }
             catch (Exception ex)
@@ -1863,6 +1872,7 @@ public partial class SkaneryViewModel : ViewModelBase
                     for (int i = 0; i < result.Cloud.Count; i += step)
                         w.WriteLine($"{result.Cloud.OriginX + result.Cloud.X[i]:G} {result.Cloud.OriginY + result.Cloud.Y[i]:G} {result.Cloud.OriginZ + result.Cloud.Z[i]:G}");
                 }, ct).ConfigureAwait(true);
+                ProcessingTempCleanup.Remember(_processingTempPaths, outDir);
                 AppendLog("Wynik: " + outDir);
             }
             catch (Exception ex)
@@ -1904,6 +1914,10 @@ public partial class SkaneryViewModel : ViewModelBase
             await PointCloudLazIo.SaveLazAsync(cloud, path, compress: true).ConfigureAwait(true);
             StatusText = "Zapisano LAZ: " + path;
             AppendLog(StatusText);
+            // Po trwałym eksporcie LAZ — posprzątaj podgląd/trajektorie tymczasowe (jeśli były).
+            int n = ProcessingTempCleanup.TryDeleteAll(_processingTempPaths, AppendLog);
+            if (n > 0)
+                AppendLog($"Po eksporcie LAZ usunięto {n} artefakt(ów) tymczasowych przetwarzania.");
         }
         catch (Exception ex)
         {

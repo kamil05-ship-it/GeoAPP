@@ -168,7 +168,10 @@ public static class PointCloudIcp
         var src = VoxelDownsample(source, voxelSize, maxSamples);
         var dst = VoxelDownsample(target, voxelSize, maxSamples * 2);
         if (src.Count < 10 || dst.Count < 10)
-            return seed;
+        {
+            // Brak próbek ≠ idealne dopasowanie (RMSE 0). Identity+0 powodowało fałszywe loop closure.
+            return seed with { Rmse = double.PositiveInfinity, Iterations = 0 };
+        }
 
         double cell = Math.Max(voxelSize * 2, 0.5);
         var grid = BuildGrid(dst, cell);
@@ -430,12 +433,14 @@ public static class PointCloudIcp
             }
         }
 
+        // Bez udanej iteracji (za mało korespondencji) → Inf, nie 0 (0 = „idealny match” w LC/global refine).
+        double outRmse = double.IsFinite(lastRmse) ? lastRmse : double.PositiveInfinity;
         return new RigidTransform
         {
             Tx = tx, Ty = ty, Tz = tz, Yaw = yaw,
             Pitch = planarMotion ? seed.Pitch : pitch,
             Roll = planarMotion ? seed.Roll : roll,
-            Rmse = double.IsFinite(lastRmse) ? lastRmse : 0,
+            Rmse = outRmse,
             Iterations = iters
         };
     }
