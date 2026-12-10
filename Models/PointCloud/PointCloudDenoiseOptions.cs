@@ -1,6 +1,6 @@
 namespace GeoAPP.Models.PointCloud;
 
-/// <summary>Trzy niezależne narzędzia czyszczenia chmury TLS/MLS (nie jeden „blob”).</summary>
+/// <summary>Niezależne narzędzia czyszczenia chmury TLS/MLS (nie jeden „blob”): okna / wysoko / nisko / obiekt-NMPT.</summary>
 public sealed class PointCloudDenoiseOptions
 {
     public bool EnableWindowReflection { get; set; }
@@ -25,6 +25,21 @@ public sealed class PointCloudDenoiseOptions
     /// <summary>HAG poniżej którego punkt = szum niski (np. −0.4).</summary>
     public double ClipLowHagMeters { get; set; } = -0.40;
     public double ClipLowAbsoluteZ { get; set; } = double.NaN;
+
+    /// <summary>
+    /// 4) Obiekt / NMPT-buffer: siatka gęstych regionów → wierzchołek obiektu + bufor → usuń punkty powyżej.
+    /// </summary>
+    public bool EnableObjectNmptBuffer { get; set; }
+    /// <summary>Offset powyżej wierzchołka gęstego obiektu (m); domyślnie 0.5.</summary>
+    public double ObjectNmptBufferMeters { get; set; } = 0.5;
+    /// <summary>Rozmiar komórki XY siatki obiektów (m). ≤0 = auto z gęstości chmury.</summary>
+    public double ObjectNmptCellMeters { get; set; } = 0;
+    /// <summary>Min. punktów w komórce, by uznać ją za gęsty obiekt (dach/korona/…).</summary>
+    public int ObjectNmptMinPointsPerCell { get; set; } = 8;
+    /// <summary>Wysokość binu pionowego (m) przy szukaniu najwyższej gęstej warstwy.</summary>
+    public double ObjectNmptVerticalBinMeters { get; set; } = 0.25;
+    /// <summary>Min. punktów w binie Z uznawanym za „gęsty” (wierzchołek obiektu).</summary>
+    public int ObjectNmptMinPointsPerBin { get; set; } = 3;
 
     /// <summary>Gdy true — usuń punkty; false — oznacz ASPRS HighNoise / LowPointNoise.</summary>
     public bool RemovePoints { get; set; } = true;
