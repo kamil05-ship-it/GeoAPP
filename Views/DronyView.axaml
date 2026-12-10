@@ -6,11 +6,22 @@
              x:Class="GeoAPP.Views.DronyView"
              x:DataType="vm:DronyViewModel">
 
-    <Grid RowDefinitions="Auto,*,Auto">
-        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
-            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                <StackPanel Orientation="Horizontal" Spacing="10">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="8,4">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <ToggleButton Content="Dane" IsChecked="{Binding IsToolbarDane, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="SfM" IsChecked="{Binding IsToolbarSfm, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="GCP / GPS" IsChecked="{Binding IsToolbarGeoref, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Dense / QA" IsChecked="{Binding IsToolbarDense, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Plan / mesh" IsChecked="{Binding IsToolbarPlan, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="MS / LiDAR" IsChecked="{Binding IsToolbarSensory, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Job" IsChecked="{Binding IsToolbarJob, Mode=TwoWay}" Padding="12,6"/>
+            </StackPanel>
+        </Border>
 
+        <Border Grid.Row="1" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
+            <Grid>
+                <StackPanel IsVisible="{Binding IsToolbarDane}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -51,6 +62,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarSfm}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -100,6 +113,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarGeoref}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -166,6 +181,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarDense}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -301,6 +318,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarPlan}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -349,6 +368,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarSensory}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -429,6 +450,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarJob}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,0,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" Margin="8,0">
@@ -446,10 +469,10 @@
                         </Grid>
                     </Border>
                 </StackPanel>
-            </ScrollViewer>
+            </Grid>
         </Border>
 
-        <Grid Grid.Row="1" ColumnDefinitions="300,*,300">
+        <Grid Grid.Row="2" ColumnDefinitions="300,*,Auto">
             <!-- Lista zdjęć + GCP -->
             <Border Grid.Column="0" Background="#121417" BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="8">
                 <Grid RowDefinitions="*,Auto,*">
@@ -584,10 +607,11 @@
             </Border>
 
             <!-- Raport / log -->
-            <Border Grid.Column="2" Background="#121417" BorderBrush="#333333" BorderThickness="1,0,0,0" Padding="8">
+                        <ctrl:CollapsibleSidePanel Grid.Column="2" Title="Raport" ExpandedWidth="300"
+                                       PanelBackground="#121417">
+                <ctrl:CollapsibleSidePanel.Body>
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
-                        <TextBlock Text="Raport" Foreground="White" FontSize="13" FontWeight="SemiBold"/>
                         <TextBlock Text="{Binding AlignSummary}" Foreground="#AED581" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding GpsTrackSummary}" Foreground="#A5D6A7" FontSize="11" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding GpsTrackCount, StringFormat=GPS ślad: {0} próbek}" Foreground="#81C784" FontSize="11"/>
@@ -624,10 +648,11 @@
                                  FontSize="11" Foreground="#B0BEC5"/>
                     </DockPanel>
                 </DockPanel>
-            </Border>
+                </ctrl:CollapsibleSidePanel.Body>
+            </ctrl:CollapsibleSidePanel>
         </Grid>
 
-        <Border Grid.Row="2" Background="#18181A" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="8,4">
+        <Border Grid.Row="3" Background="#18181A" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="8,4">
             <TextBlock Foreground="#607D8B" FontSize="11"
                        Text="0.7.88: Toolkit Drony (24) · GSD/hull/scale-bar/ODM/ΔDSM · dense→produkty · cam.calib · MS/LiDAR · GCP/QA"/>
         </Border>

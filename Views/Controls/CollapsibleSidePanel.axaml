@@ -1,0 +1,82 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="GeoAPP.Views.Controls.CollapsibleSidePanel"
+             HorizontalAlignment="Stretch"
+             VerticalAlignment="Stretch">
+    <Border x:Name="RootBorder"
+            Background="#18181A"
+            BorderBrush="#333333"
+            BorderThickness="1,0,0,0"
+            VerticalAlignment="Stretch"
+            HorizontalAlignment="Stretch">
+        <Grid>
+            <!-- Expanded: header + scrollable body -->
+            <DockPanel x:Name="ExpandedRoot" LastChildFill="True">
+                <Border DockPanel.Dock="Top"
+                        Background="#1C1C1F"
+                        BorderBrush="#333333"
+                        BorderThickness="0,0,0,1"
+                        Padding="8,6">
+                    <DockPanel>
+                        <Button x:Name="CollapseButton"
+                                DockPanel.Dock="Right"
+                                Width="28" Height="28"
+                                Padding="0"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Click="Toggle_Click"
+                                ToolTip.Tip="Zwiń panel statusu">
+                            <TextBlock x:Name="CollapseGlyph"
+                                       Text="›"
+                                       FontSize="20"
+                                       FontWeight="Bold"
+                                       Foreground="#B0BEC5"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"/>
+                        </Button>
+                        <TextBlock x:Name="TitleText"
+                                   Text="Status"
+                                   Foreground="White"
+                                   FontSize="14"
+                                   FontWeight="Bold"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,8,0"/>
+                    </DockPanel>
+                </Border>
+                <ScrollViewer x:Name="BodyScroller"
+                              HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto"
+                              Padding="12,10,12,12">
+                    <ContentPresenter x:Name="BodyHost"/>
+                </ScrollViewer>
+            </DockPanel>
+
+            <!-- Collapsed: one icon strip -->
+            <Border x:Name="CollapsedRoot"
+                    IsVisible="False"
+                    Background="#1C1C1F"
+                    VerticalAlignment="Stretch"
+                    HorizontalAlignment="Stretch">
+                <Button x:Name="ExpandButton"
+                        Width="28" Height="28"
+                        Padding="0"
+                        Margin="0,8,0,0"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Top"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="Toggle_Click"
+                        ToolTip.Tip="Rozwiń panel statusu">
+                    <TextBlock x:Name="ExpandGlyph"
+                               Text="‹"
+                               FontSize="20"
+                               FontWeight="Bold"
+                               Foreground="#B0BEC5"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"/>
+                </Button>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

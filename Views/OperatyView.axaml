@@ -4,12 +4,22 @@
              x:Class="GeoAPP.Views.OperatyView"
              x:DataType="vm:OperatyViewModel">
 
-    <Grid RowDefinitions="Auto,*,Auto">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
         <!-- WSTĄŻKA -->
-        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
-            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                <StackPanel Orientation="Horizontal" Spacing="10">
+        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="8,4">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <ToggleButton Content="Dokument" IsChecked="{Binding IsToolbarDokument, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Wstawki" IsChecked="{Binding IsToolbarWstawki, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Eksport" IsChecked="{Binding IsToolbarEksport, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Szablony" IsChecked="{Binding IsToolbarSzablony, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="PODGiK" IsChecked="{Binding IsToolbarPodgik, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Automatyzacja" IsChecked="{Binding IsToolbarAuto, Mode=TwoWay}" Padding="12,6"/>
+            </StackPanel>
+        </Border>
 
+        <Border Grid.Row="1" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
+            <Grid>
+                <StackPanel IsVisible="{Binding IsToolbarDokument}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -42,6 +52,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarWstawki}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -74,6 +86,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarEksport}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -110,6 +124,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarSzablony}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -126,6 +142,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarPodgik}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -206,6 +224,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarAuto}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,0,0" Padding="0,0,0,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -244,11 +264,11 @@
                         </Grid>
                     </Border>
                 </StackPanel>
-            </ScrollViewer>
+            </Grid>
         </Border>
 
         <!-- TREŚĆ -->
-        <Grid Grid.Row="1" ColumnDefinitions="280,*,320" Background="#1E222D">
+        <Grid Grid.Row="2" ColumnDefinitions="280,*,320" Background="#1E222D">
             <!-- Lista operatów + kreator -->
             <Border Grid.Column="0" BorderBrush="#333" BorderThickness="0,0,1,0" Padding="8">
                 <ScrollViewer>
@@ -415,7 +435,7 @@
         </Grid>
 
         <!-- STATUS -->
-        <Border Grid.Row="2" Background="#14161C" Padding="10,6" BorderBrush="#333" BorderThickness="0,1,0,0">
+        <Border Grid.Row="3" Background="#14161C" Padding="10,6" BorderBrush="#333" BorderThickness="0,1,0,0">
             <TextBlock Text="{Binding StatusText}" Foreground="#B0BEC5" FontSize="12" TextWrapping="Wrap"/>
         </Border>
     </Grid>

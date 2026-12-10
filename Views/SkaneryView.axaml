@@ -6,11 +6,25 @@
              x:Class="GeoAPP.Views.SkaneryView"
              x:DataType="vm:SkaneryViewModel">
 
-    <Grid RowDefinitions="Auto,*,Auto">
-        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
-            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                <StackPanel Orientation="Horizontal" Spacing="10">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="8,4">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <ToggleButton Content="Dane" IsChecked="{Binding IsToolbarDane, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Pipeline" IsChecked="{Binding IsToolbarPipeline, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Georef" IsChecked="{Binding IsToolbarGeoref, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Klasyfikacja" IsChecked="{Binding IsToolbarKlasyfikacja, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Trening" IsChecked="{Binding IsToolbarTrening, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Składanie" IsChecked="{Binding IsToolbarSkladanie, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Widok" IsChecked="{Binding IsToolbarWidok, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="RGB / AI" IsChecked="{Binding IsToolbarRgbAi, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Toolkit" IsChecked="{Binding IsToolbarToolkit, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Wyświetlanie" IsChecked="{Binding IsToolbarWyswietlanie, Mode=TwoWay}" Padding="12,6"/>
+            </StackPanel>
+        </Border>
 
+        <Border Grid.Row="1" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
+            <Grid>
+                <StackPanel IsVisible="{Binding IsToolbarDane}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -49,6 +63,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarPipeline}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -194,6 +210,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarGeoref}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -316,6 +334,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarKlasyfikacja}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -454,6 +474,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarTrening}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -594,6 +616,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarSkladanie}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -630,6 +654,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarWidok}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -693,6 +719,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarRgbAi}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -807,6 +835,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarToolkit}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -912,6 +942,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarWyswietlanie}" Orientation="Horizontal" Spacing="10">
                     <Border Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
@@ -936,17 +968,18 @@
                         </Grid>
                     </Border>
                 </StackPanel>
-            </ScrollViewer>
+            </Grid>
         </Border>
 
-        <Grid Grid.Row="1" ColumnDefinitions="*,300">
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
             <Border Grid.Column="0" Background="#15120F" BorderBrush="#333333" BorderThickness="0,0,1,0">
                 <ctrl:PointCloudViewportControl x:Name="Viewport" />
             </Border>
-            <Border Grid.Column="1" Background="#18181A" Padding="12">
+                        <ctrl:CollapsibleSidePanel Grid.Column="1" Title="Skanery 3D" ExpandedWidth="300"
+                                       PanelBackground="#18181A">
+                <ctrl:CollapsibleSidePanel.Body>
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Spacing="8">
-                        <TextBlock Text="Skanery 3D" Foreground="White" FontSize="16" FontWeight="Bold"/>
                         <Border Background="#1E2A1E" BorderBrush="#2E7D32" BorderThickness="1" CornerRadius="6" Padding="8">
                             <TextBlock Text="{Binding MethodHint}" Foreground="#C8E6C9" TextWrapping="Wrap" FontSize="11"/>
                         </Border>
@@ -1007,12 +1040,14 @@
                     <ListBox ItemsSource="{Binding LogLines}" Background="Transparent" BorderThickness="0"
                              Margin="0,12,0,0" FontSize="11" Foreground="#AAAAAA"/>
                 </DockPanel>
-            </Border>
+                </ctrl:CollapsibleSidePanel.Body>
+            </ctrl:CollapsibleSidePanel>
+
         </Grid>
 
-        <Border Grid.Row="2" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
+        <Border Grid.Row="3" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Foreground="DimGray" FontSize="11"
-                       Text="0.8.13: denoise×4 (+obiekt/NMPT-buffer) · toolkit 30 · klasyfikacja pojazd/drzewa · progress+ETA."/>
+                       Text="0.8.16: panel statusu scroll+zwiń · wstążka w kategoriach (bez H-scroll) · denoise×4 · toolkit 30."/>
         </Border>
     </Grid>
 </UserControl>

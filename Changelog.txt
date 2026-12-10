@@ -1,9 +1,15 @@
-Nowości w wersji 0.8.16:
+Nowości w wersji 0.8.17:
 • Rysowanie GML: obiekty jako przyciski (nie ComboBox); kategorie = grupy (klik → przyciski obiektów)
 • Wybór przycisku obiektu auto-ustawia narzędzie (poligony / polilinia / punkt)
 • Enter lub PPM po narysowaniu → potwierdzenie zapisu → dialog atrybutów → Insert GML
 • Edycja kształtu / atrybutów / szafury zaznaczonego obiektu bazy → modyfikacja GML (U)
 • DrawingSmoke: kategorie, mapowanie GeometryKind→ToolMode, edycja→U
+• Wersja 0.8.17
+
+Nowości w wersji 0.8.16:
+• Wspólny CollapsibleSidePanel: prawy pasek statusu/logu ze ScrollViewer + jedna ikona zwijania/rozwijania
+• Skanery / Modelowanie 3D / Drony / Analizy / Rysowanie — panel statusu scrollowalny i zwijany (bez ucinania tekstu)
+• Wstążki modułów: kategorie jak w Obliczeniach (ToggleButton) zamiast poziomego scrolla — Skanery, Drony, Modelowanie, Analizy, Rysowanie, Operaty, Geoportale; Obliczenia: H-scroll wyłączony
 • Wersja 0.8.16
 
 Nowości w wersji 0.8.15:

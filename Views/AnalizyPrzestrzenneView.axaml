@@ -6,13 +6,28 @@
              x:Class="GeoAPP.Views.AnalizyPrzestrzenneView"
              x:DataType="vm:AnalizyPrzestrzenneViewModel">
 
-    <Grid RowDefinitions="Auto,*,Auto" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+    <Grid RowDefinitions="Auto,Auto,*,Auto" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
         <!-- Wstążka: MaxHeight — overnight params (~1.2k px) nie mogą zjeść wiersza mapy -->
-        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5"
-                MaxHeight="148" MinHeight="96">
-            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                <StackPanel Orientation="Horizontal" Spacing="10">
+        <!-- Wstążka kategorii (bez poziomego scrolla) -->
+        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="8,4">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <ToggleButton Content="Widok" IsChecked="{Binding IsToolbarWidok, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Pomiary" IsChecked="{Binding IsToolbarPomiary, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Zapytania" IsChecked="{Binding IsToolbarZapytania, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Geoprocessing" IsChecked="{Binding IsToolbarGeoproc, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Statystyki" IsChecked="{Binding IsToolbarStatystyki, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="GIS deep" IsChecked="{Binding IsToolbarFaza6, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Wrap-up" IsChecked="{Binding IsToolbarWrapup, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Overnight" IsChecked="{Binding IsToolbarOvernight, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Atrybuty" IsChecked="{Binding IsToolbarAtrybuty, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Wyniki" IsChecked="{Binding IsToolbarWyniki, Mode=TwoWay}" Padding="12,6"/>
+            </StackPanel>
+        </Border>
 
+        <Border Grid.Row="1" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5"
+                MaxHeight="148" MinHeight="96">
+            <Grid>
+                <StackPanel IsVisible="{Binding IsToolbarWidok}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -42,6 +57,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarPomiary}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -85,6 +102,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarZapytania}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -120,6 +139,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarGeoproc}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="4">
@@ -368,6 +389,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarStatystyki}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="4">
@@ -499,6 +522,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarFaza6}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -707,6 +732,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarWrapup}" Orientation="Horizontal" Spacing="10">
                     <Border Background="#1A1A1A" BorderBrush="#333" BorderThickness="1" CornerRadius="4" Padding="6">
                         <StackPanel Spacing="4">
                             <TextBlock Text="Faza 9 / wrap-up P1" FontSize="10" Foreground="#90A4AE"/>
@@ -731,6 +758,8 @@
                         </StackPanel>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarOvernight}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -2659,6 +2688,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarAtrybuty}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="3">
@@ -2817,6 +2848,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarWyniki}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -2861,18 +2894,19 @@
                         </Grid>
                     </Border>
                 </StackPanel>
-            </ScrollViewer>
+            </Grid>
         </Border>
 
-        <Grid Grid.Row="1" ColumnDefinitions="*,340" MinHeight="220" VerticalAlignment="Stretch">
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" MinHeight="220" VerticalAlignment="Stretch">
             <Border Grid.Column="0" Background="#1A2430" VerticalAlignment="Stretch" HorizontalAlignment="Stretch">
                 <ctrl:AnalysisMapCanvasControl x:Name="MapCanvas" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"/>
             </Border>
 
-            <Border Grid.Column="1" Background="#141416" BorderBrush="#333" BorderThickness="1,0,0,0" Padding="10">
+            <ctrl:CollapsibleSidePanel Grid.Column="1" Title="Wyniki analiz" ExpandedWidth="340"
+                                       PanelBackground="#141416">
+                <ctrl:CollapsibleSidePanel.Body>
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top" Spacing="6" Margin="0,0,0,8">
-                        <TextBlock Text="Wyniki analiz" FontWeight="Bold" Foreground="White"/>
                         <TextBlock Text="{Binding CrsText}" Foreground="Gray" FontSize="11"/>
                         <TextBlock Text="{Binding ScaleText}" Foreground="Gray" FontSize="11"/>
                         <TextBlock Text="{Binding SummaryText}" TextWrapping="Wrap" Foreground="#FFD54F" FontSize="12"/>
@@ -2908,10 +2942,11 @@
                         </ListBox.ItemTemplate>
                     </ListBox>
                 </DockPanel>
-            </Border>
+                </ctrl:CollapsibleSidePanel.Body>
+            </ctrl:CollapsibleSidePanel>
         </Grid>
 
-        <Border Grid.Row="2" Background="#121214" BorderBrush="#333" BorderThickness="0,1,0,0" Padding="10,6">
+        <Border Grid.Row="3" Background="#121214" BorderBrush="#333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Text="{Binding StatusMessage}" Foreground="#B0BEC5" FontSize="12"/>
         </Border>
     </Grid>
