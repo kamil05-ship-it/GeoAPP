@@ -71,7 +71,12 @@ public sealed class MapCanvasControl : Control
 
         if (props.IsRightButtonPressed)
         {
-            Vm.CancelCurrentTool();
+            // PPM: przy wystarczającej liczbie wierzchołków → zakończ / zapisz (jak Enter);
+            // inaczej anuluj bieżący rubber-band.
+            if (Vm.CanFinishCurrentTool())
+                _ = Vm.FinishCurrentToolAsync();
+            else
+                Vm.CancelCurrentTool();
             e.Handled = true;
             InvalidateVisual();
             return;
@@ -201,7 +206,7 @@ public sealed class MapCanvasControl : Control
         }
         else if (e.Key == Key.Enter)
         {
-            Vm.FinishCurrentTool();
+            _ = Vm.FinishCurrentToolAsync();
             e.Handled = true;
         }
 

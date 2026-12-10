@@ -11,6 +11,7 @@ using Avalonia.Platform.Storage;
 using GeoAPP.Models.Drawing;
 using GeoAPP.Models.Ekw;
 using GeoAPP.ViewModels;
+using GeoAPP.Views.Dialogs;
 
 namespace GeoAPP.Views;
 
@@ -37,6 +38,90 @@ public partial class RysowanieView : UserControl
             rtb.Render(MapCanvas);
             return rtb;
         };
+        Vm.PromptGmlDrawFinishAsync = PromptGmlDrawFinishAsync;
+    }
+
+    private async Task<IReadOnlyDictionary<string, string>?> PromptGmlDrawFinishAsync(
+        DrawingEntity draft,
+        GmlObjectDefinition? def)
+    {
+        if (TopLevel.GetTopLevel(this) is not Window owner)
+            return null;
+
+        string label = def is null
+            ? (string.IsNullOrWhiteSpace(draft.ObjectCode) ? draft.Kind.ToString() : draft.ObjectCode)
+            : $"{def.ShortLabel} [{def.Code}]";
+
+        var confirm = new GmlSaveConfirmDialog(
+            $"Zakończyć rysowanie i zapisać obiekt „{label}”?");
+        bool? save = await confirm.ShowDialog<bool?>(owner);
+        if (save != true)
+            return null;
+
+        Dictionary<string, string> seed = new(StringComparer.OrdinalIgnoreCase);
+        if (def is not null)
+        {
+            foreach ((string k, string v) in def.DefaultAttributes)
+                seed[k] = v;
+        }
+        else
+        {
+            foreach ((string k, string v) in draft.Attributes)
+                seed[k] = v;
+        }
+
+        if (!seed.ContainsKey("kodObiektu") && def is not null)
+            seed["kodObiektu"] = def.Code;
+
+        var attrsDlg = new GmlObjectAttributesDialog($"Atrybuty: {label}", seed);
+        bool? ok = await attrsDlg.ShowDialog<bool?>(owner);
+        if (ok != true)
+            return null;
+
+        return attrsDlg.GetAttributes();
+    }
+
+    private void GmlCategory_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null || sender is not Button { DataContext: GmlObjectCategory cat }) return;
+        Vm.SelectGmlCategory(cat);
+    }
+
+    private void GmlObject_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null || sender is not Button { DataContext: GmlObjectDefinition def }) return;
+        Vm.SelectGmlObject(def);
+    }
+
+    private async void EditSelectedGmlAttributes_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        DrawingEntity? entity = Vm.Document.Entities.FirstOrDefault(ent => ent.IsSelected);
+        if (entity is null)
+        {
+            ShowStatus("Zaznacz obiekt GML do edycji atrybutów.");
+            return;
+        }
+
+        var seed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach ((string k, string v) in entity.Attributes)
+            seed[k] = v;
+        if (!string.IsNullOrWhiteSpace(entity.ObjectCode) && !seed.ContainsKey("kodObiektu"))
+            seed["kodObiektu"] = entity.ObjectCode;
+
+        if (TopLevel.GetTopLevel(this) is not Window owner)
+        {
+            ShowStatus("Brak okna nadrzędnego do dialogu atrybutów.");
+            return;
+        }
+
+        var dlg = new GmlObjectAttributesDialog(
+            $"Edycja atrybutów [{entity.ObjectCode}]", seed);
+        bool? ok = await dlg.ShowDialog<bool?>(owner);
+        if (ok != true) return;
+
+        if (!Vm.ApplyGmlAttributeEdits(entity, dlg.GetAttributes()))
+            ShowStatus("Zaznaczony obiekt nie jest obiektem bazy GML.");
     }
 
     private void ToolSelect_Click(object? sender, RoutedEventArgs e) => Vm?.SetTool(MapToolMode.Select);
@@ -159,19 +244,7 @@ public partial class RysowanieView : UserControl
     private void AddGroup_Click(object? sender, RoutedEventArgs e) =>
         Vm?.AddLayerGroup("Grupa " + DateTime.Now.ToString("HHmmss"));
 
-    private void ObjectDatabase_SelectionChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (Vm is null || sender is not ComboBox cb) return;
-        Vm.ObjectDatabaseFilter = cb.SelectedIndex switch
-        {
-            1 => GmlDatabaseKind.Gesut,
-            2 => GmlDatabaseKind.Egib,
-            3 => GmlDatabaseKind.Dzialki,
-            4 => GmlDatabaseKind.Custom,
-            _ => GmlDatabaseKind.Bdot
-        };
-        Vm.DrawAsGmlObject = cb.SelectedIndex != 4;
-    }
+    // Kategorie GML: GmlCategory_Click / GmlObject_Click (przyciski zamiast ComboBox).
 
     private void SymbolCatalog_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {

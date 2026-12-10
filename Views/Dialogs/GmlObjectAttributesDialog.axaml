@@ -1,0 +1,33 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:drawing="using:GeoAPP.Models.Drawing"
+        x:Class="GeoAPP.Views.Dialogs.GmlObjectAttributesDialog"
+        Title="Atrybuty obiektu GML"
+        Width="480" Height="420"
+        WindowStartupLocation="CenterOwner"
+        CanResize="True"
+        Background="#1E2D24">
+  <DockPanel Margin="16" LastChildFill="True">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
+      <Button Content="Anuluj" MinWidth="90" Click="Cancel_Click"/>
+      <Button Content="Zapisz obiekt" MinWidth="120" Click="Save_Click"/>
+    </StackPanel>
+    <StackPanel Spacing="8">
+      <TextBlock x:Name="HeaderText" TextWrapping="Wrap" Foreground="#ECEFF1" FontSize="13"/>
+      <TextBlock Text="Przypisz / popraw atrybuty rozporządzenia przed zapisem:"
+                 Foreground="#90A4AE" FontSize="11" TextWrapping="Wrap"/>
+      <ScrollViewer MaxHeight="280" VerticalScrollBarVisibility="Auto">
+        <ItemsControl x:Name="AttrList">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="drawing:GmlAttributeEditRow">
+              <Grid ColumnDefinitions="140,*" Margin="0,2">
+                <TextBlock Text="{Binding Key}" Foreground="#B0BEC5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBox Grid.Column="1" Text="{Binding Value}" MinHeight="28"/>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </StackPanel>
+  </DockPanel>
+</Window>

@@ -41,6 +41,8 @@ public enum MapToolMode
     Parcel,
     Offset,
     Symbol,
+    /// <summary>Pojedynczy punkt (obiekt GML punktowy).</summary>
+    Point,
     /// <summary>Rysowanie poligonu ze szafurą (kreskowaniem).</summary>
     Szafur,
     /// <summary>Edycja kształtu zaznaczonej szafury (przeciąganie wierzchołków).</summary>

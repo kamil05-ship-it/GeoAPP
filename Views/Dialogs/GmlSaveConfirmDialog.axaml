@@ -1,0 +1,19 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="GeoAPP.Views.Dialogs.GmlSaveConfirmDialog"
+        Title="Zapis obiektu GML"
+        Width="420" Height="160"
+        WindowStartupLocation="CenterOwner"
+        CanResize="False"
+        Background="#1E2D24">
+  <DockPanel Margin="16" LastChildFill="True">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,12,0,0">
+      <Button Content="Odrzuć" MinWidth="90" Click="Discard_Click"
+              ToolTip.Tip="Anuluj rysunek (bez zapisu)"/>
+      <Button Content="Zapisz…" MinWidth="100" Click="Save_Click"
+              ToolTip.Tip="Przejdź do przypisania atrybutów i zapisz obiekt"/>
+    </StackPanel>
+    <TextBlock x:Name="MessageText" TextWrapping="Wrap" Foreground="#ECEFF1" FontSize="13"
+               VerticalAlignment="Center"/>
+  </DockPanel>
+</Window>

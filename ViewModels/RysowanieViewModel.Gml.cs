@@ -12,7 +12,15 @@ namespace GeoAPP.ViewModels;
 public partial class RysowanieViewModel
 {
     public ObservableCollection<GmlObjectDefinition> ObjectCatalogItems { get; } = new();
+    public ObservableCollection<GmlObjectCategory> ObjectCategories { get; } = new();
     public ObservableCollection<MapSymbolDefinition> SymbolCatalogItems { get; } = new();
+
+    /// <summary>
+    /// UI: Enter/RMB kończy rysunek → potwierdzenie zapisu → dialog atrybutów.
+    /// Zwraca null = odrzuć; słownik = atrybuty do zastosowania przed Commit.
+    /// </summary>
+    public Func<DrawingEntity, GmlObjectDefinition?, Task<IReadOnlyDictionary<string, string>?>>?
+        PromptGmlDrawFinishAsync { get; set; }
 
     private GmlDatabaseKind _objectDatabaseFilter = GmlDatabaseKind.Bdot;
     public GmlDatabaseKind ObjectDatabaseFilter
@@ -26,6 +34,27 @@ public partial class RysowanieViewModel
         }
     }
 
+    private GmlObjectCategory? _selectedObjectCategory;
+    public GmlObjectCategory? SelectedObjectCategory
+    {
+        get => _selectedObjectCategory;
+        set
+        {
+            if (!SetProperty(ref _selectedObjectCategory, value)) return;
+            RebuildObjectCatalog();
+            OnPropertyChanged(nameof(SelectedCategoryTitle));
+            OnPropertyChanged(nameof(HasObjectButtons));
+        }
+    }
+
+    public string SelectedCategoryTitle =>
+        SelectedObjectCategory is null
+            ? "Wybierz kategorię"
+            : $"Obiekty: {SelectedObjectCategory.DisplayName}";
+
+    public bool HasObjectButtons =>
+        SelectedObjectCategory is { IsSketch: false } && ObjectCatalogItems.Count > 0;
+
     private GmlObjectDefinition? _selectedObjectDefinition;
     public GmlObjectDefinition? SelectedObjectDefinition
     {
@@ -35,8 +64,14 @@ public partial class RysowanieViewModel
             if (!SetProperty(ref _selectedObjectDefinition, value)) return;
             PendingObjectCode = value?.Code ?? "";
             OnPropertyChanged(nameof(PendingObjectCode));
+            OnPropertyChanged(nameof(SelectedObjectButtonLabel));
         }
     }
+
+    public string SelectedObjectButtonLabel =>
+        SelectedObjectDefinition is null
+            ? "(brak obiektu)"
+            : $"{SelectedObjectDefinition.ShortLabel} → {ToolModeFor(SelectedObjectDefinition)}";
 
     private string _pendingObjectCode = "";
     public string PendingObjectCode
@@ -115,23 +150,106 @@ public partial class RysowanieViewModel
     {
         foreach (MapSymbolDefinition s in MapSymbolCatalog.All)
             SymbolCatalogItems.Add(s);
-        RebuildObjectCatalog();
-        SelectedObjectDefinition = ObjectCatalogItems.FirstOrDefault();
+        ObjectCategories.Clear();
+        foreach (GmlObjectCategory cat in GmlObjectCatalog.Categories)
+            ObjectCategories.Add(cat);
+        SelectedObjectCategory = ObjectCategories.FirstOrDefault();
         _ = CheckGmlSchemaOnOpenAsync();
     }
 
     private void RebuildObjectCatalog()
     {
         ObjectCatalogItems.Clear();
-        IEnumerable<GmlObjectDefinition> items = ObjectDatabaseFilter == GmlDatabaseKind.Custom
-            ? []
-            : GmlObjectCatalog.ForDatabase(ObjectDatabaseFilter);
+        if (SelectedObjectCategory is { IsSketch: true })
+        {
+            SetObjectDatabaseFilterSilent(GmlDatabaseKind.Custom);
+            DrawAsGmlObject = false;
+            SelectedObjectDefinition = null;
+            OnPropertyChanged(nameof(HasObjectButtons));
+            OnPropertyChanged(nameof(SelectedCategoryTitle));
+            return;
+        }
+
+        IEnumerable<GmlObjectDefinition> items;
+        if (SelectedObjectCategory is not null)
+        {
+            items = GmlObjectCatalog.ForCategory(SelectedObjectCategory.Id);
+            SetObjectDatabaseFilterSilent(SelectedObjectCategory.Database);
+        }
+        else if (_objectDatabaseFilter == GmlDatabaseKind.Custom)
+            items = [];
+        else
+            items = GmlObjectCatalog.ForDatabase(_objectDatabaseFilter);
+
         foreach (GmlObjectDefinition def in items)
             ObjectCatalogItems.Add(def);
+
         if (SelectedObjectDefinition is null ||
             ObjectCatalogItems.All(o => o.Code != SelectedObjectDefinition.Code))
-            SelectedObjectDefinition = ObjectCatalogItems.FirstOrDefault();
+            SelectedObjectDefinition = null;
+
+        OnPropertyChanged(nameof(HasObjectButtons));
+        OnPropertyChanged(nameof(SelectedCategoryTitle));
     }
+
+    private void SetObjectDatabaseFilterSilent(GmlDatabaseKind kind)
+    {
+        if (_objectDatabaseFilter == kind) return;
+        _objectDatabaseFilter = kind;
+        OnPropertyChanged(nameof(ObjectDatabaseFilter));
+    }
+
+    /// <summary>
+    /// Przycisk obiektu GML: wybór kodu + automatyczne narzędzie rysowania wg GeometryKind.
+    /// </summary>
+    public void SelectGmlObject(GmlObjectDefinition def)
+    {
+        ArgumentNullException.ThrowIfNull(def);
+        DrawAsGmlObject = true;
+        if (SelectedObjectCategory is null ||
+            !SelectedObjectCategory.Id.Equals(def.Category, StringComparison.OrdinalIgnoreCase))
+        {
+            SelectedObjectCategory = ObjectCategories.FirstOrDefault(c =>
+                c.Id.Equals(def.Category, StringComparison.OrdinalIgnoreCase))
+                ?? ObjectCategories.FirstOrDefault(c => c.Database == def.Database && !c.IsSketch);
+        }
+
+        SetObjectDatabaseFilterSilent(def.Database);
+        SelectedObjectDefinition = def;
+        PendingObjectCode = def.Code;
+        ActivateLayerForDatabase(def.Database);
+        MapToolMode tool = ToolModeFor(def);
+        SetTool(tool);
+        StatusMessage =
+            $"Rysuj: {def.ShortLabel} [{def.Code}] — narzędzie {tool}. Enter/PPM = zapisz + atrybuty.";
+        OnPropertyChanged(nameof(SelectedObjectButtonLabel));
+        RequestMapInvalidate();
+    }
+
+    public void SelectGmlCategory(GmlObjectCategory category)
+    {
+        ArgumentNullException.ThrowIfNull(category);
+        SelectedObjectCategory = category;
+        if (category.IsSketch)
+        {
+            DrawAsGmlObject = false;
+            ActivateLayerForDatabase(GmlDatabaseKind.Custom);
+            StatusMessage = "Szkic — linie/tekst bez obiektu bazy GML.";
+            return;
+        }
+
+        DrawAsGmlObject = true;
+        ActivateLayerForDatabase(category.Database);
+        StatusMessage = $"Kategoria: {category.DisplayName} — wybierz obiekt (przycisk).";
+    }
+
+    public static MapToolMode ToolModeFor(GmlObjectDefinition def) => def.GeometryKind switch
+    {
+        DrawingGeometryKind.Area => MapToolMode.Polygon,
+        DrawingGeometryKind.Line => MapToolMode.Polyline,
+        DrawingGeometryKind.Point => MapToolMode.Point,
+        _ => MapToolMode.Polyline
+    };
 
     private void ActivateLayerForDatabase(GmlDatabaseKind kind)
     {
@@ -323,7 +441,9 @@ public partial class RysowanieViewModel
     }
 
     /// <summary>Dołącza atrybuty obiektu rozporządzenia albo zostawia geometrię „wolną”.</summary>
-    internal void ApplyObjectMetadata(DrawingEntity entity)
+    internal void ApplyObjectMetadata(
+        DrawingEntity entity,
+        IReadOnlyDictionary<string, string>? attributeOverrides = null)
     {
         DrawingLayer? layer = Document.FindLayer(entity.LayerId);
         bool regulatory = layer is { GmlDatabase: GmlDatabaseKind.Bdot or GmlDatabaseKind.Gesut
@@ -348,6 +468,7 @@ public partial class RysowanieViewModel
             entity.ObjectCode = PendingObjectCode.Trim();
             entity.Attributes["kodObiektu"] = entity.ObjectCode;
             entity.Attributes["baza"] = (layer?.GmlDatabase ?? ObjectDatabaseFilter).ToString();
+            ApplyAttributeOverrides(entity, attributeOverrides);
             GmlChangeTracking.MarkInsert(entity);
             RefreshGmlDiffStatus();
             return;
@@ -362,6 +483,7 @@ public partial class RysowanieViewModel
         if (!string.IsNullOrWhiteSpace(def.NamespaceUri))
             entity.Attributes["gmlNamespace"] = def.NamespaceUri;
         entity.Attributes["baza"] = def.Database.ToString();
+        ApplyAttributeOverrides(entity, attributeOverrides);
         GmlChangeTracking.MarkInsert(entity);
 
         if (layer is null || layer.GmlDatabase != def.Database)
@@ -372,5 +494,43 @@ public partial class RysowanieViewModel
         }
 
         RefreshGmlDiffStatus();
+    }
+
+    private static void ApplyAttributeOverrides(
+        DrawingEntity entity,
+        IReadOnlyDictionary<string, string>? attributeOverrides)
+    {
+        if (attributeOverrides is null) return;
+        foreach ((string k, string v) in attributeOverrides)
+        {
+            if (string.IsNullOrWhiteSpace(k)) continue;
+            entity.Attributes[k] = v ?? "";
+        }
+    }
+
+    /// <summary>
+    /// Edycja atrybutów istniejącego obiektu bazy — każda zmiana to modyfikacja GML (U).
+    /// </summary>
+    public bool ApplyGmlAttributeEdits(
+        DrawingEntity entity,
+        IReadOnlyDictionary<string, string> attributes)
+    {
+        if (!GmlChangeTracking.IsRegulatoryEntity(entity, Document))
+            return false;
+
+        PushUndo();
+        foreach ((string k, string v) in attributes)
+        {
+            if (string.IsNullOrWhiteSpace(k)) continue;
+            entity.Attributes[k.Trim()] = v ?? "";
+            if (k.Equals("kodObiektu", StringComparison.OrdinalIgnoreCase))
+                entity.ObjectCode = v ?? "";
+        }
+
+        MarkGmlEntityEdited(entity);
+        StatusMessage =
+            $"Zaktualizowano atrybuty [{entity.ObjectCode}] — GML {GmlChangeTracking.PolishLabel(GmlChangeTracking.GetOperation(entity))}.";
+        RequestMapInvalidate();
+        return true;
     }
 }
