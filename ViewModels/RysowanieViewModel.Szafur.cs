@@ -56,6 +56,8 @@ public partial class RysowanieViewModel
 
         PushUndo();
         var result = DrawingSzafurService.ApplyToSelected(Document, SelectedSzafurPattern.Pattern);
+        foreach (DrawingEntity e in Document.Entities.Where(e => e.IsSelected))
+            MarkGmlEntityEdited(e);
         StatusMessage = result.Summary;
         RequestMapInvalidate();
     }
@@ -70,6 +72,8 @@ public partial class RysowanieViewModel
 
         PushUndo();
         int n = DrawingSzafurService.ClearSelected(Document);
+        foreach (DrawingEntity e in Document.Entities.Where(e => e.IsSelected))
+            MarkGmlEntityEdited(e);
         StatusMessage = $"Usunięto wzór szafury z {n} obiekt(ów).";
         RequestMapInvalidate();
     }
@@ -146,8 +150,14 @@ public partial class RysowanieViewModel
 
     public void EndSzafurShapeEdit()
     {
-        if (ShapeEditDragging)
-            StatusMessage = "Zapisano edycję kształtu szafury.";
+        if (ShapeEditDragging && ShapeEditEntityId is not null)
+        {
+            DrawingEntity? entity = Document.Entities.FirstOrDefault(e => e.Id == ShapeEditEntityId);
+            if (entity is not null)
+                MarkGmlEntityEdited(entity);
+            StatusMessage = "Zapisano edycję kształtu szafury (modyfikacja GML, jeśli obiekt bazy).";
+        }
+
         ShapeEditDragging = false;
         ShapeEditVertexIndex = -1;
         RequestMapInvalidate();

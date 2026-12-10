@@ -484,25 +484,49 @@
                                 ToolTip.Tip="Oznacza bieżące obiekty jako bez zmian i czyści listę usunięć D"/>
                         <CheckBox Content="Rysuj jako obiekt bazy (kody rozporządzenia)"
                                   IsChecked="{Binding DrawAsGmlObject}"/>
-                        <TextBlock Text="Baza" Foreground="Gray" FontSize="11"/>
-                        <ComboBox SelectedIndex="0" SelectionChanged="ObjectDatabase_SelectionChanged">
-                            <ComboBoxItem Content="BDOT"/>
-                            <ComboBoxItem Content="GESUT"/>
-                            <ComboBoxItem Content="EGiB"/>
-                            <ComboBoxItem Content="Działki"/>
-                            <ComboBoxItem Content="Szkic (bez obiektu)"/>
-                        </ComboBox>
-                        <TextBlock Text="Kod obiektu" Foreground="Gray" FontSize="11"/>
-                        <ComboBox ItemsSource="{Binding ObjectCatalogItems}"
-                                  SelectedItem="{Binding SelectedObjectDefinition}"
-                                  MinHeight="28">
-                            <ComboBox.ItemTemplate>
-                                <DataTemplate x:DataType="drawing:GmlObjectDefinition">
-                                    <TextBlock Text="{Binding Label}" Foreground="White"/>
+                        <TextBlock Text="Kategorie (grupy)" Foreground="Gray" FontSize="11"/>
+                        <ItemsControl ItemsSource="{Binding ObjectCategories}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="drawing:GmlObjectCategory">
+                                    <Button Content="{Binding DisplayName}"
+                                            Margin="0,0,4,4"
+                                            Padding="8,4"
+                                            MinHeight="28"
+                                            Click="GmlCategory_Click"
+                                            ToolTip.Tip="Kategoria — pokazuje przyciski obiektów"/>
                                 </DataTemplate>
-                            </ComboBox.ItemTemplate>
-                        </ComboBox>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding SelectedCategoryTitle}" Foreground="#A5D6A7" FontSize="11" TextWrapping="Wrap"/>
+                        <ItemsControl ItemsSource="{Binding ObjectCatalogItems}"
+                                      IsVisible="{Binding HasObjectButtons}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="drawing:GmlObjectDefinition">
+                                    <Button Content="{Binding ShortLabel}"
+                                            Margin="0,0,4,4"
+                                            Padding="8,4"
+                                            MinHeight="28"
+                                            Click="GmlObject_Click"
+                                            ToolTip.Tip="{Binding Label}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding SelectedObjectButtonLabel}" Foreground="#90A4AE" FontSize="11" TextWrapping="Wrap"/>
+                        <TextBlock Text="Enter / PPM po narysowaniu → zapis + atrybuty" Foreground="#78909C" FontSize="10" TextWrapping="Wrap"/>
                         <TextBox PlaceholderText="Kod obiektu (ręcznie)" Text="{Binding PendingObjectCode}"/>
+                        <Button Content="Edytuj atrybuty zaznaczonego…"
+                                Click="EditSelectedGmlAttributes_Click"
+                                ToolTip.Tip="Modyfikacja atrybutów istniejącego obiektu GML (operacja U)"/>
                         <TextBlock Text="Kod symbolu" Foreground="Gray" FontSize="11"/>
                         <ComboBox ItemsSource="{Binding SymbolCatalogItems}"
                                   SelectionChanged="SymbolCatalog_SelectionChanged"

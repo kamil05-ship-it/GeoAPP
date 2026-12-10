@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia;
 using GeoAPP.Models;
 using GeoAPP.Models.Drawing;
@@ -93,6 +94,13 @@ public partial class RysowanieViewModel
             case MapToolMode.Symbol:
                 CommitSymbol(world);
                 break;
+            case MapToolMode.Point:
+                RubberBandVertices.Clear();
+                RubberBandVertices.Add(world.Clone());
+                RubberBandClosed = false;
+                StatusMessage = "Punkt GML: Enter/PPM = zapisz + atrybuty.";
+                _ = FinishCurrentToolAsync();
+                break;
             case MapToolMode.Szafur:
                 RubberBandVertices.Add(world.Clone());
                 RubberBandClosed = true;
@@ -107,49 +115,119 @@ public partial class RysowanieViewModel
         RequestMapInvalidate();
     }
 
-    public void FinishCurrentTool()
+    public bool CanFinishCurrentTool()
+    {
+        return ToolMode switch
+        {
+            MapToolMode.Polyline => RubberBandVertices.Count >= 2,
+            MapToolMode.Polygon => RubberBandVertices.Count >= 3,
+            MapToolMode.Szafur => RubberBandVertices.Count >= 3,
+            MapToolMode.Parcel => RubberBandVertices.Count >= 3,
+            MapToolMode.Point => RubberBandVertices.Count >= 1,
+            _ => false
+        };
+    }
+
+    /// <summary>
+    /// Enter / PPM: dla obiektu GML → potwierdzenie zapisu + dialog atrybutów; inaczej commit jak wcześniej.
+    /// </summary>
+    public async Task FinishCurrentToolAsync()
+    {
+        if (!CanFinishCurrentTool())
+        {
+            StatusMessage = "Brak wystarczającej liczby punktów do zakończenia.";
+            RequestMapInvalidate();
+            return;
+        }
+
+        if (ToolMode == MapToolMode.Parcel)
+        {
+            CommitParcel();
+            RequestMapInvalidate();
+            return;
+        }
+
+        DrawingEntity? draft = BuildDraftEntityFromRubber();
+        if (draft is null)
+        {
+            StatusMessage = "Brak wystarczającej liczby punktów do zakończenia.";
+            RequestMapInvalidate();
+            return;
+        }
+
+        bool wantsGmlPrompt = DrawAsGmlObject &&
+                              PromptGmlDrawFinishAsync is not null &&
+                              ToolMode is MapToolMode.Polyline or MapToolMode.Polygon or MapToolMode.Point;
+
+        if (wantsGmlPrompt)
+        {
+            IReadOnlyDictionary<string, string>? attrs =
+                await PromptGmlDrawFinishAsync!(draft, SelectedObjectDefinition).ConfigureAwait(true);
+            if (attrs is null)
+            {
+                ClearRubber();
+                StatusMessage = "Odrzucono zapis obiektu GML.";
+                RequestMapInvalidate();
+                return;
+            }
+
+            CommitEntity(draft, attrs);
+            ClearRubber();
+            RequestMapInvalidate();
+            return;
+        }
+
+        CommitEntity(draft);
+        ClearRubber();
+        if (ToolMode == MapToolMode.Szafur)
+            StatusMessage = $"Dodano szafurę: {SelectedSzafurPattern.Label}";
+        RequestMapInvalidate();
+    }
+
+    public void FinishCurrentTool() => _ = FinishCurrentToolAsync();
+
+    private DrawingEntity? BuildDraftEntityFromRubber()
     {
         if (ToolMode == MapToolMode.Polyline && RubberBandVertices.Count >= 2)
         {
-            CommitEntity(new DrawingEntity
+            return new DrawingEntity
             {
                 LayerId = RequireActiveLayerId(),
                 Kind = DrawingEntityKind.Polyline,
                 Vertices = RubberBandVertices.Select(v => v.Clone()).ToList()
-            });
-            ClearRubber();
+            };
         }
-        else if (ToolMode == MapToolMode.Polygon && RubberBandVertices.Count >= 3)
+
+        if (ToolMode == MapToolMode.Polygon && RubberBandVertices.Count >= 3)
         {
-            CommitEntity(new DrawingEntity
+            return new DrawingEntity
             {
                 LayerId = RequireActiveLayerId(),
                 Kind = DrawingEntityKind.Polygon,
                 Vertices = RubberBandVertices.Select(v => v.Clone()).ToList()
-            });
-            ClearRubber();
+            };
         }
-        else if (ToolMode == MapToolMode.Szafur && RubberBandVertices.Count >= 3)
+
+        if (ToolMode == MapToolMode.Point && RubberBandVertices.Count >= 1)
+        {
+            return new DrawingEntity
+            {
+                LayerId = RequireActiveLayerId(),
+                Kind = DrawingEntityKind.Point,
+                Vertices = [RubberBandVertices[0].Clone()]
+            };
+        }
+
+        if (ToolMode == MapToolMode.Szafur && RubberBandVertices.Count >= 3)
         {
             EnsureSzafuryLayer();
-            DrawingEntity entity = DrawingSzafurService.CreateEntity(
+            return DrawingSzafurService.CreateEntity(
                 RequireActiveLayerId(preferName: "Szafury"),
                 RubberBandVertices,
                 SelectedSzafurPattern.Pattern);
-            CommitEntity(entity);
-            ClearRubber();
-            StatusMessage = $"Dodano szafurę: {SelectedSzafurPattern.Label}";
-        }
-        else if (ToolMode == MapToolMode.Parcel && RubberBandVertices.Count >= 3)
-        {
-            CommitParcel();
-        }
-        else
-        {
-            StatusMessage = "Brak wystarczającej liczby punktów do zakończenia.";
         }
 
-        RequestMapInvalidate();
+        return null;
     }
 
     public void CancelCurrentTool(bool keepMode = false)
@@ -674,9 +752,11 @@ public partial class RysowanieViewModel
         StatusMessage = $"Dodano działkę {PendingParcelNumber}.{topo}";
     }
 
-    private void CommitEntity(DrawingEntity entity)
+    private void CommitEntity(
+        DrawingEntity entity,
+        IReadOnlyDictionary<string, string>? attributeOverrides = null)
     {
-        ApplyObjectMetadata(entity);
+        ApplyObjectMetadata(entity, attributeOverrides);
         PushUndo();
         Document.Entities.Add(entity);
         string suffix = string.IsNullOrWhiteSpace(entity.ObjectCode)

@@ -6,6 +6,7 @@ using CSMath;
 using GeoAPP.Models.Drawing;
 using GeoAPP.Models.Operaty;
 using GeoAPP.Services.Drawing;
+using GeoAPP.ViewModels;
 
 static void Log(string m) => Console.WriteLine(m);
 static void Fail(string m) => throw new Exception("FAIL: " + m);
@@ -69,6 +70,25 @@ if (!ParcelTopology.TryValidateParcelRing(doc.Parcels[0].Vertices, out string er
     Fail(err);
 Log("OK topologia działki");
 
+// —— GML UX: kategorie → przyciski obiektów + auto narzędzie + modyfikacja ——
+if (GmlObjectCatalog.Categories.Count < 5)
+    Fail($"za mało kategorii GML: {GmlObjectCatalog.Categories.Count}");
+var jezdnia = GmlObjectCatalog.Find("OT_Jezdnia")
+    ?? throw new Exception("brak OT_Jezdnia w katalogu");
+if (jezdnia.Category != GmlObjectCatalog.CatBdotKomunikacja)
+    Fail($"OT_Jezdnia kategoria={jezdnia.Category}");
+if (RysowanieViewModel.ToolModeFor(jezdnia) != MapToolMode.Polygon)
+    Fail("OT_Jezdnia powinno ustawić Polygon");
+var ogrodzenie = GmlObjectCatalog.Find("OT_Ogrodzenie")!;
+if (RysowanieViewModel.ToolModeFor(ogrodzenie) != MapToolMode.Polyline)
+    Fail("OT_Ogrodzenie powinno ustawić Polyline");
+var pkt = GmlObjectCatalog.Find("OT_PunktOOkreslonejWysokosci")!;
+if (RysowanieViewModel.ToolModeFor(pkt) != MapToolMode.Point)
+    Fail("punkt GML powinien ustawić Point");
+int catObjs = GmlObjectCatalog.ForCategory(GmlObjectCatalog.CatBdotKomunikacja).Count();
+if (catObjs < 3) Fail($"kategoria komunikacja: {catObjs}");
+Log($"OK GML kategorie/przyciski: cats={GmlObjectCatalog.Categories.Count}, komunikacja={catObjs}");
+
 // —— GML różnicowe (I/U/D, cykl życia GUGiK) ——
 string bdotLayer = doc.Layers.First(l => l.GmlDatabase == GmlDatabaseKind.Bdot).Id;
 var baseEntity = new DrawingEntity
@@ -110,6 +130,16 @@ if (GmlChangeTracking.GetOperation(baseEntity) != GmlChangeOperation.Update)
     Fail("oczekiwano Update na bazowym obiekcie");
 if (GmlChangeTracking.GetOperation(inserted) != GmlChangeOperation.Insert)
     Fail("oczekiwano Insert");
+// Edycja geometrii / atrybutów = nadal modyfikacja GML (U); Insert zostaje I
+baseEntity.Vertices[1] = new MapVertex(225, 301);
+GmlChangeTracking.MarkUpdate(baseEntity);
+if (GmlChangeTracking.GetOperation(baseEntity) != GmlChangeOperation.Update)
+    Fail("ponowna edycja powinna zostać Update");
+inserted.Attributes["status"] = "istniejacy";
+GmlChangeTracking.MarkUpdate(inserted);
+if (GmlChangeTracking.GetOperation(inserted) != GmlChangeOperation.Insert)
+    Fail("edycja nowego obiektu nie może zmienić Insert→Update");
+Log("OK GML edycja → modyfikacja (U) / Insert zachowany");
 
 string fullGml = Path.Combine(dir, "baza_full.gml");
 DrawingGmlExchange.Export(fullGml, doc, GmlDatabaseKind.Bdot);
