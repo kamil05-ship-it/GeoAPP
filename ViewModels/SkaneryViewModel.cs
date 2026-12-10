@@ -130,10 +130,11 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private double _assembleImuMaxAngleDeg = 20;
     /// <summary>Włącz odrzut poprawek ICP przekraczających kąt IMU (auto ON przy składaniu).</summary>
     [ObservableProperty] private bool _assembleImuAngleGateEnabled = true;
-    /// <summary>Off / Auto (wykryj powrót) / Force — bez globalnego hard return-pin.</summary>
-    [ObservableProperty] private ClosedLoopPolicy _assembleClosedLoop = ClosedLoopPolicy.Auto;
-    public IReadOnlyList<ClosedLoopPolicy> ClosedLoopPolicies { get; } =
-        [ClosedLoopPolicy.Off, ClosedLoopPolicy.Auto, ClosedLoopPolicy.Force];
+    /// <summary>MLS: Off / Auto / ★ CharacteristicPoint (domyślnie ON — zalecane zamknięcie).</summary>
+    [ObservableProperty] private ClosedLoopPolicyCatalog.Item _assembleClosedLoopOption =
+        ClosedLoopPolicyCatalog.Find(ClosedLoopPolicy.CharacteristicPoint);
+    public IReadOnlyList<ClosedLoopPolicyCatalog.Item> ClosedLoopOptions { get; } = ClosedLoopPolicyCatalog.All;
+    public ClosedLoopPolicy AssembleClosedLoop => AssembleClosedLoopOption?.Policy ?? ClosedLoopPolicy.CharacteristicPoint;
     [ObservableProperty] private string _lastAssembleFolder = "";
     [ObservableProperty] private bool _canReassembleLast;
     [ObservableProperty] private SceneAiModelItem? _selectedSceneAiModel;
@@ -1895,7 +1896,9 @@ public partial class SkaneryViewModel : ViewModelBase
                 AppendLog($"Continuous + PG+GNSS: ślad GPS {opts.GpsTrack.Count} próbek.");
             if (imuAngle > 0)
                 AppendLog($"IMU angle gate: odrzut ICP gdy |kąt| > {imuAngle:0}° względem seeda IMU.");
-            AppendLog($"ClosedLoop={AssembleClosedLoop} (Off=otwarta, Auto=wykryj powrót, Force=pin pozycji first↔last).");
+            AppendLog(
+                $"ClosedLoop={AssembleClosedLoop} — {AssembleClosedLoopOption?.Label ?? AssembleClosedLoop.ToString()} " +
+                "(★ zalecane MLS: koniec na pkt charakterystycznym / osnowie).");
             var result = await ContinuousScanAssembler.AssembleAsync(folder, opts, progress, ct).ConfigureAwait(true);
             LastAssembleFolder = folder;
             _lastAssembleFromHdMapping = fromHdMappingPoses;

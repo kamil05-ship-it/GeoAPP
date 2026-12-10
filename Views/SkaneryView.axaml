@@ -646,14 +646,14 @@
                                                        IsEnabled="{Binding AssembleImuAngleGateEnabled}"/>
                                     </StackPanel>
                                 </StackPanel>
-                                <StackPanel Spacing="2" MinWidth="120">
-                                    <TextBlock Text="Pętla" Foreground="Gray" FontSize="10"
-                                               ToolTip.Tip="Zamknięta pętla start≈end (osnowa). Auto wykrywa powrót; Force tylko gdy wiesz że first=last. Nie hard-pin globalnie."/>
-                                    <ComboBox ItemsSource="{Binding ClosedLoopPolicies}"
-                                              SelectedItem="{Binding AssembleClosedLoop}"
-                                              MinWidth="110" Height="28"
+                                <StackPanel Spacing="2" MinWidth="200">
+                                    <TextBlock Text="Pętla MLS ★" Foreground="Gray" FontSize="10"
+                                               ToolTip.Tip="Zalecane: koniec skanu na tym samym / charakterystycznym punkcie (osnowa). Alternatywy (plan): znane XYH, przecięcie wcześniejszej pętli; TLS/ALS — tarczki / tarcze / łącznik nalotu."/>
+                                    <ComboBox ItemsSource="{Binding ClosedLoopOptions}"
+                                              SelectedItem="{Binding AssembleClosedLoopOption}"
+                                              MinWidth="190" Height="28"
                                               Background="#1E1E1E" Foreground="White" BorderBrush="#333333"
-                                              ToolTip.Tip="Off / Auto / Force — pin pozycji (yaw słaby)"/>
+                                              ToolTip.Tip="{Binding AssembleClosedLoopOption.Tip}"/>
                                 </StackPanel>
                                 <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="AssembleFolder_Click"

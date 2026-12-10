@@ -2,7 +2,8 @@ Nowości w wersji 0.8.22:
 • Skanery „Przetwórz” po Składaj: nie MLS refine na chmurze world (bez IMU → Inf ICP → FAIL→Składaj dla Hybrid/Leica/HDM i Probe→best)
 • Zamiast tego Ponów składanie z LastAssembleFolder (lidar+IMU); Probe→best używa ProbeContinuousAsync na klatkach
 • Brak folderu continuous → zostaw Składaj bez etykiety FAIL
-• Closed-loop: Off/Auto/Force — return-pin pozycji first↔last tylko gdy Auto wykryje powrót albo Force (nie hard-pin globalnie); yaw słaby
+• MLS Closed-loop: Off / Auto / ★ CharacteristicPoint (domyślnie ON) — zalecane zamknięcie na pkt charakterystycznym / osnowie; pin pozycji, yaw słaby
+• Nie hardcoduj pojedynczych skanów; Off gdy trasa otwarta. Plan: XYH końca, przecięcie wcześniejszej pętli; TLS/ALS tarczki/łącznik
 • Smoke: Phase1Cycles --closed-loop-pin (+ opcjonalnie --continuous 0193 jako GT)
 • Wersja 0.8.22
 

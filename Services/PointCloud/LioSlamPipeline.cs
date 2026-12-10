@@ -269,7 +269,7 @@ public static class LioSlamPipeline
         IProgress<string>? progress,
         CancellationToken ct,
         IReadOnlyList<GpsTrackSample>? gpsTrack = null,
-        ClosedLoopPolicy closedLoop = ClosedLoopPolicy.Auto)
+        ClosedLoopPolicy closedLoop = ClosedLoopPolicy.CharacteristicPoint)
     {
         IProgress<PointCloudJobProgress>? adapted = progress is null
             ? null
@@ -316,9 +316,9 @@ public static class LioSlamPipeline
             log.Add("ClosedLoop=Off — bez return-pin first↔last.");
             return false;
         }
-        if (policy == ClosedLoopPolicy.Force)
+        if (policy == ClosedLoopPolicy.CharacteristicPoint)
         {
-            log.Add("ClosedLoop=Force — pin pozycji first↔last (yaw słaby).");
+            log.Add("ClosedLoop=★ CharacteristicPoint — zakładaj zamknięcie (pin pozycji, yaw słaby).");
             return true;
         }
         bool hit = LooksLikeClosedLoop(poses, out double gap, out double len);
@@ -337,7 +337,7 @@ public static class LioSlamPipeline
         IProgress<PointCloudJobProgress>? progress,
         CancellationToken ct,
         IReadOnlyList<GpsTrackSample>? gpsTrack = null,
-        ClosedLoopPolicy closedLoop = ClosedLoopPolicy.Auto)
+        ClosedLoopPolicy closedLoop = ClosedLoopPolicy.CharacteristicPoint)
     {
         bool closeLoop = ResolveClosedLoop(closedLoop, poses, log);
         switch (slamId)
@@ -498,7 +498,7 @@ public static class LioSlamPipeline
                 {
                     // Pin po Laplace — pozycja first≈last; yaw tylko lekko (delikatny obrót OK).
                     TryReturnPin(poses, trajectory, log, "PoseGraph", maxPasses: 12, positionPriority: true);
-                    log.Add("PoseGraph: closed-loop position pin (Auto/Force).");
+                    log.Add("PoseGraph: closed-loop position pin (Auto/★ CharacteristicPoint).");
                 }
                 else
                 {
@@ -799,9 +799,12 @@ public static class LioSlamPipeline
         string tag,
         int maxPasses = 1,
         bool positionPriority = false,
-        double maxGapMeters = 18.0)
+        double maxGapMeters = 0)
     {
         if (poses.Count < 8) return;
+        // CharacteristicPoint: większy próg (dryf odometrii zanim pin domknie osnowę).
+        if (maxGapMeters <= 0)
+            maxGapMeters = positionPriority ? 35.0 : 18.0;
         maxPasses = Math.Clamp(maxPasses, 1, 12);
         for (int pass = 0; pass < maxPasses; pass++)
         {

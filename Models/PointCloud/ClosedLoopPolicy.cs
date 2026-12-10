@@ -1,15 +1,22 @@
 namespace GeoAPP.Models.PointCloud;
 
 /// <summary>
-/// Polityka zamykania pętli MLS (first↔last). Domyślnie Auto — nie spinaj otwartych tras.
-/// Force tylko gdy użytkownik wie, że start i koniec to ten sam punkt osnowy.
+/// Polityka zamykania pętli MLS na punkcie charakterystycznym (zalecane: koniec = start / osnowa).
+/// Domyślnie <see cref="CharacteristicPoint"/> — nie hardcoduj pojedynczych skanów.
+/// Alternatywy (kolejne iteracje): znane XYH końca, przecięcie wcześniejszej pętli;
+/// TLS/ALS: tarczki / tarcze kalibracyjne / łącznik przy nalocie.
 /// </summary>
 public enum ClosedLoopPolicy
 {
-    /// <summary>Nigdy return-pin / first↔last (założenie: trajektoria otwarta).</summary>
+    /// <summary>Otwarta trasa — bez return-pin first↔last.</summary>
     Off = 0,
-    /// <summary>Wykryj powrót (start≈end względem długości trasy) → miękki pin pozycji.</summary>
+
+    /// <summary>Wykryj powrót (start≈end względem L) → miękki pin pozycji.</summary>
     Auto = 1,
-    /// <summary>Wymuś pin pozycji first↔last (yaw słaby — delikatny obrót OK).</summary>
-    Force = 2
+
+    /// <summary>
+    /// ★ Zalecane MLS: zakładaj zamknięcie na punkcie charakterystycznym
+    /// (ten sam punkt osnowy / start≈end). Pin pozycji, yaw słaby.
+    /// </summary>
+    CharacteristicPoint = 2
 }

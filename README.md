@@ -103,7 +103,7 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 
 ### 0.8.22
 - Skanery Przetwórz po Składaj: Ponów z lidar+IMU (nie MLS world-refine → FAIL→Składaj); Probe→best na klatkach continuous
-- Closed-loop Off/Auto/Force: pin pozycji start≈end tylko przy wykrytym powrocie lub Force (nie globalnie)
+- MLS Closed-loop Off/Auto/★ CharacteristicPoint (domyślnie ON): zamknięcie na pkt charakterystycznym / osnowie
 
 ### 0.8.21
 - Skanery Przetwórz (Hybrid★ / HDM* / Leica*): RMSE Inf nie w UI; zepsuty refine nie warpuje mapy; po Składaj FAIL → zostaw assemble

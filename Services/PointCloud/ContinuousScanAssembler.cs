@@ -82,10 +82,10 @@ public static class ContinuousScanAssembler
         /// <summary>Gdy true — nie dziel klatek na okna (używane w AssembleFromFrames / hillclimb).</summary>
         public bool SkipWindowSplit { get; set; }
         /// <summary>
-        /// Zamknięta pętla (start≈end na osnowie). Domyślnie Auto — pin tylko gdy wykryty powrót.
-        /// Force tylko gdy użytkownik wie, że first=last (pozycja); yaw pin słaby.
+        /// MLS: zamknięta pętla / punkt charakterystyczny. Domyślnie ★ CharacteristicPoint (zalecane).
+        /// Off = otwarta; Auto = wykryj powrót. Pin pozycji, yaw słaby.
         /// </summary>
-        public ClosedLoopPolicy ClosedLoop { get; set; } = ClosedLoopPolicy.Auto;
+        public ClosedLoopPolicy ClosedLoop { get; set; } = ClosedLoopPolicy.CharacteristicPoint;
     }
 
     public sealed class AssembleResult
@@ -490,8 +490,8 @@ public static class ContinuousScanAssembler
             {
                 double lcRadius = options.Slam == SlamMethodId.SoftProximityLoops ? 18 : 12;
                 var before = abs;
-                // Force: pozwól first↔last już online. Auto: detekcja + pin dopiero w ApplySlam.
-                bool allowRet = options.ClosedLoop == ClosedLoopPolicy.Force;
+                // ★ CharacteristicPoint: pozwól first↔last już online. Auto: pin w ApplySlam.
+                bool allowRet = options.ClosedLoop == ClosedLoopPolicy.CharacteristicPoint;
                 PointCloudProcessingPipeline.TryLoopClosurePublic(
                     trajectory, i, windows, ref abs, log, radiusMeters: lcRadius, allowReturnToStart: allowRet);
                 // LC też może dać skok — odrzuć jeśli |Δ| > 6 m od pozycji przed LC.

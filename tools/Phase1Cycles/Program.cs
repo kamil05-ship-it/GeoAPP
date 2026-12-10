@@ -288,6 +288,23 @@ if (Has(args, "--closed-loop-pin"))
         return 4;
     }
 
+    var logStar = new List<string>();
+    var posesStar = poses.Select(p => p).ToList();
+    var trajStar = traj.ToList();
+    LioSlamPipeline.ApplySlamPublic(
+        SlamMethodId.None, chunks, posesStar, trajStar, logStar, null, default, null,
+        ClosedLoopPolicy.CharacteristicPoint);
+    double gapStar = Math.Sqrt(
+        Math.Pow(posesStar[^1].Tx - posesStar[0].Tx, 2) +
+        Math.Pow(posesStar[^1].Ty - posesStar[0].Ty, 2) +
+        Math.Pow(posesStar[^1].Tz - posesStar[0].Tz, 2));
+    Console.WriteLine($"★ CharacteristicPoint gap {gap0:F3}→{gapStar:F3} m");
+    if (gapStar > 0.35)
+    {
+        Console.WriteLine("FAIL: ★ CharacteristicPoint (default MLS) must close position gap");
+        return 7;
+    }
+
     // Otwarta trasa: duże |Δ| — Auto nie pinuje.
     var open = poses.Select(p => p).ToList();
     open[^1] = PointCloudIcp.RigidTransform.FromYawPitchRoll(0.2, 0, 0, 55, 3, 0);
@@ -310,7 +327,7 @@ if (Has(args, "--closed-loop-pin"))
             Slam = SlamMethodId.PoseGraphBatch,
             UseImuPrior = true,
             FallBackImuOnBadIcp = true,
-            ClosedLoop = ClosedLoopPolicy.Auto
+            ClosedLoop = ClosedLoopPolicy.CharacteristicPoint
         }, null, default);
         var tp = assembled.Trajectory;
         if (tp.Count >= 8)
@@ -325,9 +342,18 @@ if (Has(args, "--closed-loop-pin"))
                 Console.WriteLine("  " + line);
             // Soft GT: przy zamkniętej pętli Auto gap nie powinien zostać duży vs L.
             if (assembled.TrajectoryLengthMeters > 30 && flGap > 12)
-                Console.WriteLine("WARN: first↔last gap still large — sprawdź Force lub IMU gate na PC");
+                Console.WriteLine("WARN: first↔last gap still large — sprawdź ★ CharacteristicPoint lub IMU gate na PC");
         }
     }
+
+    // Domyślna polityka MLS = CharacteristicPoint (zalecane), nie Off/Auto.
+    if (ClosedLoopPolicyCatalog.Find(ClosedLoopPolicy.CharacteristicPoint).Policy
+        != ClosedLoopPolicy.CharacteristicPoint)
+    {
+        Console.WriteLine("FAIL: catalog must expose CharacteristicPoint");
+        return 6;
+    }
+    Console.WriteLine("default MLS policy label: " + ClosedLoopPolicyCatalog.Find(ClosedLoopPolicy.CharacteristicPoint).Label);
 
     Console.WriteLine("CLOSED_LOOP_PIN_OK");
     return 0;
