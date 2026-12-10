@@ -24,7 +24,7 @@
         </Border>
 
         <Border Grid.Row="1" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
-            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled">
                 <Grid>
                     <StackPanel IsVisible="{Binding IsPunktyTab}" Orientation="Horizontal" Spacing="4">
                         <Button Click="ListaPunktow_Click" Background="Transparent" BorderThickness="0" Width="86" Height="68">

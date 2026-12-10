@@ -7,12 +7,20 @@
              x:Name="GeoportaleRoot"
              x:DataType="vm:GeoportaleViewModel">
 
-    <Grid RowDefinitions="Auto,*,Auto">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
         <!-- Wstążka: Panel obsługi wykonawcy (primary) -->
-        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
-            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                <StackPanel Orientation="Horizontal" Spacing="10">
+        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="8,4">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <ToggleButton Content="Roboty" IsChecked="{Binding IsToolbarRoboty, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Portal Geodety" IsChecked="{Binding IsToolbarPortal, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Sesja" IsChecked="{Binding IsToolbarSesja, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Podkład" IsChecked="{Binding IsToolbarPodklad, Mode=TwoWay}" Padding="12,6"/>
+            </StackPanel>
+        </Border>
 
+        <Border Grid.Row="1" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
+            <Grid>
+                <StackPanel IsVisible="{Binding IsToolbarRoboty}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -53,6 +61,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarPortal}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -109,6 +119,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarSesja}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -141,6 +153,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarPodklad}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,0,0" Padding="0,0,0,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -189,10 +203,10 @@
                         </Grid>
                     </Border>
                 </StackPanel>
-            </ScrollViewer>
+            </Grid>
         </Border>
 
-        <Grid Grid.Row="1" ColumnDefinitions="300,*,300" Margin="8">
+        <Grid Grid.Row="2" ColumnDefinitions="300,*,300" Margin="8">
             <!-- Lista robót (primary) -->
             <Border Grid.Column="0" Background="#141416" BorderBrush="#333" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,6,0">
                 <DockPanel>
@@ -349,7 +363,7 @@
             </Border>
         </Grid>
 
-        <Border Grid.Row="2" Background="#18181A" Padding="10,6" BorderBrush="#333" BorderThickness="0,1,0,0">
+        <Border Grid.Row="3" Background="#18181A" Padding="10,6" BorderBrush="#333" BorderThickness="0,1,0,0">
             <TextBlock Text="{Binding StatusText}" Foreground="#B0BEC5" FontSize="12" TextWrapping="Wrap"/>
         </Border>
 

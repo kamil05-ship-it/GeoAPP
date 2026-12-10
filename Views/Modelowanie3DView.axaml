@@ -7,10 +7,23 @@
              x:Class="GeoAPP.Views.Modelowanie3DView"
              x:DataType="vm:Modelowanie3DViewModel">
 
-    <Grid RowDefinitions="Auto,*,Auto">
-        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
-            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                <StackPanel Orientation="Horizontal" Spacing="10">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="8,4">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <ToggleButton Content="Wejście / TIN" IsChecked="{Binding IsToolbarWejscie, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="AI" IsChecked="{Binding IsToolbarAi, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="As-built" IsChecked="{Binding IsToolbarAsBuilt, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Analiza" IsChecked="{Binding IsToolbarAnaliza, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Eksport" IsChecked="{Binding IsToolbarEksport, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="CAD / ObjectLib" IsChecked="{Binding IsToolbarCadLib, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Monitoring" IsChecked="{Binding IsToolbarMonitoring, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Wyświetlanie" IsChecked="{Binding IsToolbarWyswietlanie, Mode=TwoWay}" Padding="12,6"/>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="1" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
+            <Grid>
+                <StackPanel IsVisible="{Binding IsToolbarWejscie}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -66,6 +79,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarAi}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -116,6 +131,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarAsBuilt}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -138,6 +155,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarAnaliza}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -174,6 +193,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarEksport}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -210,6 +231,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarCadLib}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -266,6 +289,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarMonitoring}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -323,6 +348,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarWyswietlanie}" Orientation="Horizontal" Spacing="10">
                     <Border Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
@@ -354,16 +381,16 @@
                         </Grid>
                     </Border>
                 </StackPanel>
-            </ScrollViewer>
+            </Grid>
         </Border>
 
-        <Border Grid.Row="1" Background="#15180F">
-            <Grid ColumnDefinitions="*,300">
+        <Border Grid.Row="2" Background="#15180F">
+            <Grid ColumnDefinitions="*,Auto">
                 <ctrl:PointCloudViewportControl x:Name="Viewport" Grid.Column="0"/>
-                <Border Grid.Column="1" Background="#18181A" Padding="12">
-                    <ScrollViewer>
-                        <StackPanel Spacing="8">
-                            <TextBlock Text="Modelowanie 3D" Foreground="White" FontSize="16" FontWeight="Bold"/>
+                                <ctrl:CollapsibleSidePanel Grid.Column="1" Title="Modelowanie 3D" ExpandedWidth="300"
+                                           PanelBackground="#18181A">
+                <ctrl:CollapsibleSidePanel.Body>
+                    <StackPanel Spacing="8">
                             <TextBlock Text="{Binding CloudStats}" Foreground="#27C93F" TextWrapping="Wrap"/>
                             <TextBlock Text="{Binding SurfaceSummary}" Foreground="#81C784" TextWrapping="Wrap" FontSize="12"/>
                             <TextBlock Text="{Binding StatusText}" Foreground="Gray" TextWrapping="Wrap" FontSize="12"/>
@@ -451,12 +478,12 @@
                             <TextBlock Text="Inspiracja Metashape/ODM/QGIS TIN — własny pipeline, nie port 1:1."
                                        Foreground="DimGray" TextWrapping="Wrap" FontSize="11" Margin="0,8,0,0"/>
                         </StackPanel>
-                    </ScrollViewer>
-                </Border>
+                    </ctrl:CollapsibleSidePanel.Body>
+            </ctrl:CollapsibleSidePanel>
             </Grid>
         </Border>
 
-        <Border Grid.Row="2" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
+        <Border Grid.Row="3" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Foreground="DimGray" FontSize="11"
                        Text="Modelowanie 3D: chmura/DEM→TIN→AI→as-built→Extra CAD→CAD/MS→ObjectLib76 (BIM/IFC/detekcja/auto+tory/stal)→przekrój→ΔV→OBJ/PLY · modeling/ w .prj"/>
         </Border>
