@@ -458,6 +458,54 @@ public sealed class PointCloudBuffer
         _bounds = b.IsValid ? b : new PointCloudBounds(OriginX, OriginY, OriginZ, OriginX, OriginY, OriginZ);
     }
 
+    /// <summary>
+    /// Percentile AABB for camera Fit when raw <see cref="Bounds"/> are ruined by outliers
+    /// (e.g. continuousScanning imu*.csv imported as XYZ — timestamp as X).
+    /// </summary>
+    public PointCloudBounds ComputeRobustBounds(double lowPercentile = 0.02, double highPercentile = 0.98, int maxSamples = 250_000)
+    {
+        int n = _count;
+        if (n <= 0)
+            return Bounds.IsValid ? Bounds : new PointCloudBounds(OriginX, OriginY, OriginZ, OriginX, OriginY, OriginZ);
+
+        lowPercentile = Math.Clamp(lowPercentile, 0, 0.49);
+        highPercentile = Math.Clamp(highPercentile, 0.51, 1);
+        int sampleCount = Math.Min(n, Math.Max(64, maxSamples));
+        int step = Math.Max(1, n / sampleCount);
+        int kept = (n + step - 1) / step;
+        var xs = new float[kept];
+        var ys = new float[kept];
+        var zs = new float[kept];
+        int w = 0;
+        for (int i = 0; i < n && w < kept; i += step, w++)
+        {
+            xs[w] = _x[i];
+            ys[w] = _y[i];
+            zs[w] = _z[i];
+        }
+        if (w == 0)
+            return Bounds;
+
+        Array.Sort(xs, 0, w);
+        Array.Sort(ys, 0, w);
+        Array.Sort(zs, 0, w);
+        int i0 = Math.Clamp((int)(lowPercentile * (w - 1)), 0, w - 1);
+        int i1 = Math.Clamp((int)(highPercentile * (w - 1)), i0, w - 1);
+        return new PointCloudBounds(
+            OriginX + xs[i0], OriginY + ys[i0], OriginZ + zs[i0],
+            OriginX + xs[i1], OriginY + ys[i1], OriginZ + zs[i1]);
+    }
+
+    /// <summary>Bounds used for camera Fit — robust percentiles when raw diagonal is absurd.</summary>
+    public PointCloudBounds BoundsForFit()
+    {
+        var b = Bounds;
+        if (!b.IsValid || !b.IsAbsurdSurveySpan)
+            return b;
+        var robust = ComputeRobustBounds();
+        return robust.IsValid && !robust.IsAbsurdSurveySpan ? robust : b;
+    }
+
     public PointCloudBuffer CloneTransformed(Func<double, double, double, (double X, double Y, double Z)> transform)
     {
         var clone = new PointCloudBuffer

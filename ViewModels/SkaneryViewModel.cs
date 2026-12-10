@@ -175,7 +175,12 @@ public partial class SkaneryViewModel : ViewModelBase
     partial void OnDisplayThinningNChanged(int value) => ApplyRenderSettings();
     partial void OnMaxPointsPerFrameChanged(int value) => ApplyRenderSettings();
     partial void OnShowTrajectoryPathChanged(bool value) => ApplyRenderSettings();
-    partial void OnShowProcessedChanged(bool value) => PushActiveCloudToViewport();
+    partial void OnShowProcessedChanged(bool value)
+    {
+        // Podczas joba rodzic sam woła BuildOctreeAndShowAsync — drugi rebuild (194M pkt) dławi UI / IsBusy.
+        if (IsBusy) return;
+        PushActiveCloudToViewport();
+    }
     partial void OnSelectedLioMethodChanged(PipelineMethodOption value) => RefreshMethodHint();
     partial void OnSelectedSlamMethodChanged(PipelineMethodOption value) => RefreshMethodHint();
     partial void OnSelectedClassificationMethodChanged(ClassificationMethodOption value) => RefreshMethodHint();
@@ -302,7 +307,10 @@ public partial class SkaneryViewModel : ViewModelBase
         JobProgress = 0;
         JobProgressText = "0%";
         _jobStartedUtc = DateTime.UtcNow;
+        OnPropertyChanged(nameof(JobBusyLabel));
     }
+
+    partial void OnJobProgressChanged(double value) => OnPropertyChanged(nameof(JobBusyLabel));
 
     private void EndJob()
     {
@@ -310,7 +318,12 @@ public partial class SkaneryViewModel : ViewModelBase
         CanCancelWork = false;
         JobProgress = 0;
         JobProgressText = "";
+        OnPropertyChanged(nameof(JobBusyLabel));
     }
+
+    /// <summary>Etykieta paska joba — przy 100% nie mówimy „w toku”, gdy octree już gotowe.</summary>
+    public string JobBusyLabel =>
+        JobProgress >= 0.999 ? "Job kończy…" : "Job w toku…";
 
     private Progress<PointCloudJobProgress> CreateJobProgress(bool logMessages = true) =>
         new(p =>
@@ -364,20 +377,45 @@ public partial class SkaneryViewModel : ViewModelBase
     public async Task ImportFilesAsync(string[] paths)
     {
         if (paths.Length == 0 || IsBusy) return;
+
+        // continuousScanning: lidar*.laz + imu*.csv → LIO assemble (CSV to IMU prior, nie XYZ).
+        if (PointCloudIo.TryGetContinuousScanFolder(paths, out string continuousFolder))
+        {
+            AppendLog(
+                $"Wykryto continuousScanning ({Path.GetFileName(continuousFolder)}): " +
+                $"{paths.Count(p => p.EndsWith(".laz", StringComparison.OrdinalIgnoreCase))} LAZ + " +
+                $"{paths.Count(p => Path.GetFileName(p).StartsWith("imu", StringComparison.OrdinalIgnoreCase))} IMU CSV → Składaj raw.");
+            StatusText = "ContinuousScanning: składanie LIO zamiast importu CSV jako chmury…";
+            await AssembleContinuousFolderAsync(continuousFolder, fromHdMappingPoses: false).ConfigureAwait(true);
+            return;
+        }
+
+        string[] cloudPaths = paths
+            .Where(p => !PointCloudIo.IsPointCloudSidecar(p))
+            .ToArray();
+        int skipped = paths.Length - cloudPaths.Length;
+        if (skipped > 0)
+            AppendLog($"Pominięto {skipped} sidecar(ów) IMU/GNSS (nie są chmurą XYZ) — użyj „Składaj raw” dla continuousScanning.");
+        if (cloudPaths.Length == 0)
+        {
+            StatusText = "Brak plików chmury po odfiltrowaniu IMU/GNSS. Wybierz lidar*.laz albo folder „Składaj raw”.";
+            return;
+        }
+
         _loadCts?.Cancel();
         _loadCts = new CancellationTokenSource();
         BeginJob(_loadCts, out var ct);
         try
         {
             PointCloudBuffer? merged = null;
-            for (int fi = 0; fi < paths.Length; fi++)
+            for (int fi = 0; fi < cloudPaths.Length; fi++)
             {
-                var path = paths[fi];
+                var path = cloudPaths[fi];
                 StatusText = $"Wczytywanie {Path.GetFileName(path)}…";
                 var loadProgress = PointCloudProgress.AdaptLoad(new Progress<PointCloudJobProgress>(p =>
                 {
-                    double fileBase = fi / (double)paths.Length;
-                    double fileSpan = 1.0 / paths.Length;
+                    double fileBase = fi / (double)cloudPaths.Length;
+                    double fileSpan = 1.0 / cloudPaths.Length;
                     JobProgress = fileBase + p.ClampedFraction * fileSpan * 0.85;
                     JobProgressText = $"{JobProgress * 100:0}%";
                     StatusText = p.Message;
@@ -534,7 +572,11 @@ public partial class SkaneryViewModel : ViewModelBase
         var engine = GetEngine?.Invoke();
         var cloud = engine?.Cloud;
         if (engine is null || cloud is null) return;
-        engine.Camera.Fit(cloud.Bounds);
+        var fitBounds = cloud.BoundsForFit();
+        if (cloud.Bounds.IsAbsurdSurveySpan)
+            AppendLog(
+                $"Fit: surowy bbox diag={cloud.Bounds.Diagonal:G4} m (outlier/CRS) → robust diag={fitBounds.Diagonal:F1} m.");
+        engine.Camera.Fit(fitBounds);
         engine.MarkCameraDirty();
         RequestViewportRefresh?.Invoke();
     }
@@ -1748,13 +1790,19 @@ public partial class SkaneryViewModel : ViewModelBase
     public async Task AssembleContinuousFolderAsync(string folder, bool fromHdMappingPoses = false)
     {
         if (IsBusy) return;
-        IsBusy = true;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
         try
         {
-            _processCts?.Cancel();
-            _processCts = new CancellationTokenSource();
-            var ct = _processCts.Token;
-            var progress = new Progress<string>(msg => { StatusText = msg; AppendLog(msg); });
+            var progress = new Progress<string>(msg =>
+            {
+                StatusText = msg;
+                AppendLog(msg);
+                if (JobProgress < 0.9)
+                    JobProgress = Math.Min(0.85, JobProgress + 0.01);
+                JobProgressText = $"{JobProgress * 100:0}%";
+            });
 
             await DetectScannerFromPathAsync(folder).ConfigureAwait(true);
 
@@ -1797,15 +1845,17 @@ public partial class SkaneryViewModel : ViewModelBase
             AssembleSummary = result.Summary;
             PipelineSummary = result.Summary;
             ShowProcessed = true;
-            await BuildOctreeAndShowAsync(result.Cloud).ConfigureAwait(true);
+            await BuildOctreeAndShowAsync(result.Cloud, ct).ConfigureAwait(true);
+            if (result.Cloud.Bounds.IsAbsurdSurveySpan)
+                AppendLog($"UWAGA: bbox diag={result.Cloud.Bounds.Diagonal:G4} m — Fit użyje robust bounds.");
             try
             {
+                StatusText = "Zapis trajektorii / podglądu XYZ…";
                 string outDir = Path.Combine(folder, "geoapp_assemble");
                 Directory.CreateDirectory(outDir);
                 string trajPath = Path.Combine(outDir, "trajectory_geoapp.csv");
                 await PointCloudIo.SaveTrajectoryCsvAsync(result.Trajectory, trajPath, ct).ConfigureAwait(true);
                 string xyzPath = Path.Combine(outDir, "assembled_preview.xyz");
-                // zapis próbki do XYZ (szybki podgląd)
                 await Task.Run(() =>
                 {
                     using var w = new StreamWriter(xyzPath);
@@ -1820,6 +1870,8 @@ public partial class SkaneryViewModel : ViewModelBase
                 AppendLog("Zapis wyniku: " + ex.Message);
             }
             StatusText = result.Summary;
+            JobProgress = 1;
+            JobProgressText = "100%";
         }
         catch (OperationCanceledException)
         {
@@ -1832,7 +1884,7 @@ public partial class SkaneryViewModel : ViewModelBase
         }
         finally
         {
-            IsBusy = false;
+            EndJob();
         }
 
         if (RunEndToEndMacro && _processedCloud is not null

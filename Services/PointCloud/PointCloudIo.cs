@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -27,6 +28,13 @@ public static class PointCloudIo
         int maxPoints = 0)
     {
         string ext = Path.GetExtension(path).ToLowerInvariant();
+        if (IsPointCloudSidecar(path) || (ext is ".csv" or ".txt" && LooksLikeImuCsv(path)))
+        {
+            throw new InvalidDataException(
+                "Plik wygląda na IMU/GNSS continuousScanning (imu*.csv), nie na chmurę XYZ. " +
+                "Użyj „Składaj raw” na folderze lidar*.laz+imu*.csv — nie Import z CSV.");
+        }
+
         return ext switch
         {
             ".laz" => await PointCloudLazIo.LoadAsync(path, progress, ct, onChunk, everyNth, maxPoints).ConfigureAwait(false),
@@ -35,6 +43,79 @@ public static class PointCloudIo
             ".xyz" or ".pts" or ".txt" or ".csv" => await LoadTextAsync(path, progress, ct, onChunk).ConfigureAwait(false),
             _ => await LoadTextAsync(path, progress, ct, onChunk).ConfigureAwait(false)
         };
+    }
+
+    /// <summary>
+    /// Sidecar continuousScanning / HDMapping — nie wolno mergować jako XYZ (timestamp IMU ≈ 4e10 → bbox 1e12 m).
+    /// </summary>
+    public static bool IsPointCloudSidecar(string path)
+    {
+        string name = Path.GetFileName(path);
+        if (string.IsNullOrEmpty(name)) return false;
+        if (name.StartsWith("imu", StringComparison.OrdinalIgnoreCase) &&
+            name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (name.StartsWith("gnss", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (name.Equals("poses.reg", StringComparison.OrdinalIgnoreCase))
+            return true;
+        string ext = Path.GetExtension(name);
+        return ext.Equals(".gnss", StringComparison.OrdinalIgnoreCase)
+               || ext.Equals(".imu", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Wykrywa wiersze HDMapping IMU: <c>t_ns ax ay az gx gy gz</c> (t często &gt; 1e10).</summary>
+    public static bool LooksLikeImuCsv(string path)
+    {
+        try
+        {
+            foreach (var line in File.ReadLines(path).Take(12))
+            {
+                if (string.IsNullOrWhiteSpace(line) || line[0] == '#' || line.StartsWith("//", StringComparison.Ordinal))
+                    continue;
+                var p = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                if (p.Length < 7) return false;
+                if (!long.TryParse(p[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out long t)) return false;
+                if (t < 1_000_000_000L) return false; // ns-ish timestamp
+                for (int i = 1; i < 7; i++)
+                {
+                    if (!double.TryParse(p[i], NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) return false;
+                    if (!double.IsFinite(v) || Math.Abs(v) > 200) return false; // accel/gyro, not meters-CRS
+                }
+                return true;
+            }
+        }
+        catch
+        {
+            return false;
+        }
+        return false;
+    }
+
+    /// <summary>Zaznaczenie lidar*.laz + imu*.csv z jednego folderu continuousScanning.</summary>
+    public static bool TryGetContinuousScanFolder(IReadOnlyList<string> paths, out string folder)
+    {
+        folder = "";
+        if (paths.Count < 2) return false;
+        int laz = 0, imu = 0;
+        string? dir = null;
+        foreach (var path in paths)
+        {
+            string name = Path.GetFileName(path);
+            string? d = Path.GetDirectoryName(path);
+            if (string.IsNullOrEmpty(d)) return false;
+            dir ??= d;
+            if (!string.Equals(dir, d, StringComparison.OrdinalIgnoreCase)) return false;
+            if (name.StartsWith("lidar", StringComparison.OrdinalIgnoreCase) &&
+                name.EndsWith(".laz", StringComparison.OrdinalIgnoreCase))
+                laz++;
+            else if (name.StartsWith("imu", StringComparison.OrdinalIgnoreCase) &&
+                     name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+                imu++;
+        }
+        if (laz < 2 || imu < 1) return false;
+        folder = dir!;
+        return Directory.Exists(folder);
     }
 
     /// <summary>

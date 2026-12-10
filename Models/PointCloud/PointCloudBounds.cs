@@ -47,4 +47,12 @@ public readonly struct PointCloudBounds
         MinX <= other.MaxX && MaxX >= other.MinX &&
         MinY <= other.MaxY && MaxY >= other.MinY &&
         MinZ <= other.MaxZ && MaxZ >= other.MinZ;
+
+    /// <summary>
+    /// True when span looks like CRS/outlier blow-up (e.g. IMU timestamp parsed as X ≈ 1e10 m),
+    /// not a real survey extent.
+    /// </summary>
+    public bool IsAbsurdSurveySpan => IsValid && Diagonal > AbsurdDiagonalMeters;
+
+    public const double AbsurdDiagonalMeters = 1e6; // 1000 km
 }
