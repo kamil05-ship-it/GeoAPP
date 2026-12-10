@@ -38,7 +38,7 @@
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="ComputeSharp" Version="3.2.0" Condition="'$(GeoAppGpuDx12)' == 'true'" />
-    <PackageReference Include="MaxRev.Gdal.Universal" Version="3.13.3.583" />
+    <PackageReference Include="MaxRev.Gdal.Universal" Version="3.13.3.661" />
     <PackageReference Include="MetadataExtractor" Version="2.9.3" />
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.23.2" />
     <PackageReference Include="SharpCompress" Version="0.50.5" />
