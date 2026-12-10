@@ -71,6 +71,8 @@ public static class PointCloudClassifier
                     jobProgress),
             ClassificationMethodId.TreesOnly =>
                 ClassifyTreesOnly(cloud, model, specialists, cellSizeMeters, ct, jobProgress),
+            ClassificationMethodId.VehiclesOnly =>
+                ClassifyVehiclesOnly(cloud, model, specialists, cellSizeMeters, ct, jobProgress),
             _ => ClassifyGeoAppHybrid(cloud, cellSizeMeters, clothResolution, rigidness, ct, jobProgress)
         };
 
@@ -1322,6 +1324,10 @@ public static class PointCloudClassifier
         if (model is { IsSpecialist: true }
             && model.SpecialistPositiveClass == AsprsClassification.HighVegetation)
             return model;
+        // Multi-class user model with HighVegetation support also OK for TreesOnly.
+        if (model is not null && model.IsSpecialist == false
+            && model.PerClassF1.ContainsKey(AsprsClassification.HighVegetation.ToString()))
+            return model;
         if (specialists is not null)
         {
             foreach (var s in specialists)
@@ -1330,12 +1336,170 @@ public static class PointCloudClassifier
                     return s;
             }
         }
+
+        // Prefer locally trained trees-only from user library (self-hosted GT).
+        try
+        {
+            string userTrees = UserClassificationModelLibrary.PathForId("trees-only-v1");
+            if (File.Exists(userTrees))
+                return ClassificationModel.LoadAsync(userTrees).GetAwaiter().GetResult();
+        }
+        catch
+        {
+            /* fall through to bundled */
+        }
+
         string pack = SpecialistClassification.ResolveBundledPackDir();
         string path = Path.Combine(pack, "geoapp-spec-trees-v1.geoapp-cls.json");
         if (File.Exists(path))
             return ClassificationModel.LoadAsync(path).GetAwaiter().GetResult();
         throw new InvalidOperationException(
-            "Brak specjalisty drzew — wczytaj geoapp-spec-trees-v1 lub wytrenuj --train-trees-only.");
+            "Brak specjalisty drzew — wczytaj geoapp-spec-trees-v1, trees-only-v1 z biblioteki, albo --tree-only-train.");
+    }
+
+    /// <summary>
+    /// Tylko pojazdy (ASPRS 19): one-class specialist + maska HAG/zwartość.
+    /// Wszystko inne → Unclassified.
+    /// </summary>
+    private static Result ClassifyVehiclesOnly(
+        PointCloudBuffer cloud,
+        ClassificationModel? model,
+        IReadOnlyList<ClassificationModel>? specialists,
+        double cellSize,
+        CancellationToken ct,
+        IProgress<PointCloudJobProgress>? job = null)
+    {
+        ClassificationModel cars = ResolveVehiclesSpecialist(model, specialists);
+        PointCloudProgress.Report(job, "Tylko pojazdy: inferencja…", 0.05, "cls");
+        double oldThr = cars.DecisionThreshold;
+        // Nieco wyższy próg → mniej FP (fasady/krzewy jako auta)
+        cars.DecisionThreshold = Math.Max(oldThr, 0.55);
+        try
+        {
+            var r = ClassifyWithModel(cloud, cars, cellSize, ct, job);
+            ApplyVehicleOnlyMask(cloud, cellSize, ct);
+            var counts = CountClasses(cloud);
+            int carN = counts.GetValueOrDefault(AsprsClassification.Vehicle);
+            return new Result
+            {
+                Counts = counts,
+                GroundFraction = 0,
+                AgreementWithExisting = r.AgreementWithExisting,
+                Summary = $"Tylko pojazdy: Vehicle={carN:N0}/{cloud.Count:N0} (reszta Unclassified) · {cars.Name}"
+            };
+        }
+        finally
+        {
+            cars.DecisionThreshold = oldThr;
+        }
+    }
+
+    /// <summary>
+    /// Zostawia wyłącznie Vehicle o geometrii samochodu; reszta → Unclassified.
+    /// </summary>
+    public static int ApplyVehicleOnlyMask(
+        PointCloudBuffer cloud,
+        double cellSizeMeters = 2.0,
+        CancellationToken ct = default)
+    {
+        if (!cloud.HasClassification) return 0;
+        var dem = BuildMinZDem(cloud, Math.Max(0.5, cellSizeMeters));
+        var maxDem = BuildMaxZDem(cloud, Math.Max(1.0, cellSizeMeters));
+        var eigen = ComputeEigenFeatures(cloud, neighborCell: Math.Max(1.0, cellSizeMeters * 0.75), ct);
+        int kept = 0;
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (cloud.Classification[i] != AsprsClassification.Vehicle)
+            {
+                cloud.Classification[i] = AsprsClassification.Unclassified;
+                continue;
+            }
+
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
+            if (!TrySampleDem(dem, x, y, out double gz))
+            {
+                cloud.Classification[i] = AsprsClassification.Unclassified;
+                continue;
+            }
+            double hag = z - gz;
+            float plan = eigen.Planarity[i];
+            float lin = eigen.Linearity[i];
+            float scat = eigen.Scattering[i];
+            double localExtent = 0;
+            if (TrySampleDem(maxDem, x, y, out double mz))
+                localExtent = Math.Max(0, mz - gz);
+
+            bool carLike =
+                hag is >= 0.35 and <= 2.55
+                && plan >= 0.12f
+                && scat <= 0.42f
+                && lin <= 0.55f
+                && localExtent is >= 0.45 and <= 3.2;
+            bool facadeOrFence = localExtent > 3.5 || (lin >= 0.50f && plan < 0.22f) || hag > 2.55;
+            if (!carLike || facadeOrFence)
+            {
+                cloud.Classification[i] = AsprsClassification.Unclassified;
+                continue;
+            }
+            cloud.Classification[i] = AsprsClassification.Vehicle;
+            kept++;
+        }
+        return kept;
+    }
+
+    private static ClassificationModel ResolveVehiclesSpecialist(
+        ClassificationModel? model, IReadOnlyList<ClassificationModel>? specialists)
+    {
+        if (model is { IsSpecialist: true }
+            && model.SpecialistPositiveClass == AsprsClassification.Vehicle)
+            return model;
+        // Multi-class / CAR RF (0 vs 19) — promote as vehicle specialist if needed
+        if (model is not null && !model.IsSpecialist)
+        {
+            model.SpecialistPositiveClass ??= AsprsClassification.Vehicle;
+            model.SpecialistRestClass = AsprsClassification.Unclassified;
+            if (model.DecisionThreshold <= 0) model.DecisionThreshold = 0.5;
+            return model;
+        }
+        if (specialists is not null)
+        {
+            foreach (var s in specialists)
+            {
+                if (s.IsSpecialist && s.SpecialistPositiveClass == AsprsClassification.Vehicle)
+                    return s;
+            }
+        }
+
+        try
+        {
+            string userCars = UserClassificationModelLibrary.PathForId("vehicles-only-v1");
+            if (File.Exists(userCars))
+                return ClassificationModel.LoadAsync(userCars).GetAwaiter().GetResult();
+            // Legacy overnight CAR models
+            foreach (var id in new[] { "politechnika-car-v2", "politechnika-car-overnight", "politechnika-car" })
+            {
+                string p = UserClassificationModelLibrary.PathForId(id);
+                if (!File.Exists(p)) continue;
+                var m = ClassificationModel.LoadAsync(p).GetAwaiter().GetResult();
+                m.SpecialistPositiveClass ??= AsprsClassification.Vehicle;
+                m.SpecialistRestClass = AsprsClassification.Unclassified;
+                return m;
+            }
+        }
+        catch
+        {
+            /* fall through */
+        }
+
+        string pack = SpecialistClassification.ResolveBundledPackDir();
+        string path = Path.Combine(pack, "geoapp-spec-vehicle-v1.geoapp-cls.json");
+        if (File.Exists(path))
+            return ClassificationModel.LoadAsync(path).GetAwaiter().GetResult();
+        throw new InvalidOperationException(
+            "Brak specjalisty pojazdów — wczytaj geoapp-spec-vehicle-v1, vehicles-only-v1, albo --vehicle-only-train.");
     }
 
     /// <summary>

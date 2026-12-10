@@ -97,9 +97,22 @@ Od **0.6.1**: **Monitoring epok** — rejestr pomiarów w czasie, wyrównanie ch
 
 ## Historia wydań
 
-Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bieżącej linii (**0.8.11**). Pełne wpisy techniczne: [`Changelog.txt`](Changelog.txt). Artefakty: [Releases](https://github.com/kamil05-ship-it/GeoAPP/releases) — najnowsze: [v0.8.10](https://github.com/kamil05-ship-it/GeoAPP/releases/tag/v0.8.10).
+Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bieżącej linii (**0.8.14**). Pełne wpisy techniczne: [`Changelog.txt`](Changelog.txt). Artefakty: [Releases](https://github.com/kamil05-ship-it/GeoAPP/releases) — najnowsze: [v0.8.12](https://github.com/kamil05-ship-it/GeoAPP/releases/tag/v0.8.12).
 
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
+
+### 0.8.14
+- Skanery: metoda **Tylko pojazdy** (ASPRS 19) + trening `--vehicle-only-train` na CAR_*
+
+### 0.8.13 ★ Release
+
+- **TreesOnly lokalny GT**: `FDriveSmoke --tree-only-train` (bobcat + CAR) → `%LocalAppData%/GeoAPP/UserClassificationModels/trees-only-v1`
+- Class-biased LAS load (ASPRS 4/5), checkerboard holdout; UI auto-wczytuje `trees-only-v1`
+
+### 0.8.12 ★ Release
+
+- Skanery: TreesOnly, denoise×3, widoczność klas, progress+ETA, reclaim pojazd↔zieleń
+- Trening: `--train-trees-only --labeled-dir`; smoke `--trees-only-smoke` / `--denoise-smoke`
 
 ### 0.8.11
 

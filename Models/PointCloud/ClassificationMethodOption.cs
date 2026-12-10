@@ -123,6 +123,16 @@ public static class ClassificationMethodCatalog
                 "One-class drzewa (ASPRS 5): ekstrahuje wyłącznie korony/pnie. Wszystko inne → Unclassified. " +
                 "Surowszy próg + bramka geometryczna (HAG/scattering) — bez zrzucania aut/fasad w zieleń. " +
                 "Trening z ręcznego GT: FDriveSmoke --train-trees-only --labeled-dir …"
+        },
+        new ClassificationMethodOption
+        {
+            Id = ClassificationMethodId.VehiclesOnly,
+            Key = "cls-vehicles-only",
+            ShortLabel = "Tylko auta",
+            DisplayName = "Tylko pojazdy (reszta nieklasyfikowana)",
+            Description =
+                "One-class pojazdy (ASPRS 19): tylko samochody. Wszystko inne → Unclassified. " +
+                "Maska HAG/zwartość odcina fasady, krzewy i płoty. Trening: FDriveSmoke --vehicle-only-train."
         }
     ];
 

@@ -37,6 +37,181 @@ public static class PointCloudIo
         };
     }
 
+    /// <summary>
+    /// LAS: gęściej trzymaj wskazane klasy (np. ASPRS 4/5 drzewa), rzadziej resztę —
+    /// trening minority-class bez jitter-oversample psującego cechy geometryczne.
+    /// </summary>
+    public static async Task<PointCloudBuffer> LoadLasPreferClassesAsync(
+        string path,
+        IReadOnlyCollection<byte> preferClasses,
+        IProgress<PointCloudLoadProgress>? progress = null,
+        CancellationToken ct = default,
+        int preferEveryNth = 1,
+        int restEveryNth = 40,
+        int maxPreferPoints = 80_000,
+        int maxRestPoints = 120_000)
+    {
+        if (preferClasses is null || preferClasses.Count == 0)
+            return await LoadAsync(path, progress, ct, everyNth: restEveryNth,
+                maxPoints: maxPreferPoints + maxRestPoints).ConfigureAwait(false);
+
+        string ext = Path.GetExtension(path).ToLowerInvariant();
+        if (ext != ".las")
+        {
+            // LAZ / inne: gęstszy uniform subsample (brak stream-filter w LAZ IO).
+            return await LoadAsync(path, progress, ct, everyNth: Math.Max(1, preferEveryNth),
+                maxPoints: maxPreferPoints + maxRestPoints).ConfigureAwait(false);
+        }
+
+        preferEveryNth = Math.Max(1, preferEveryNth);
+        restEveryNth = Math.Max(1, restEveryNth);
+        var preferSet = preferClasses is HashSet<byte> hs
+            ? hs
+            : new HashSet<byte>(preferClasses);
+
+        await using var fs = File.OpenRead(path);
+        var header = new byte[375];
+        int headerRead = await fs.ReadAsync(header.AsMemory(0, 375), ct).ConfigureAwait(false);
+        if (headerRead < 227 || header[0] != (byte)'L' || header[1] != (byte)'A'
+            || header[2] != (byte)'S' || header[3] != (byte)'F')
+            throw new InvalidDataException("Nieprawidłowy nagłówek LAS.");
+
+        ushort pointOffset = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(96, 2));
+        byte pointFormat = header[104];
+        ushort pointLen = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(105, 2));
+        uint legacyCount = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(107, 4));
+        double xScale = BinaryPrimitives.ReadDoubleLittleEndian(header.AsSpan(131, 8));
+        double yScale = BinaryPrimitives.ReadDoubleLittleEndian(header.AsSpan(139, 8));
+        double zScale = BinaryPrimitives.ReadDoubleLittleEndian(header.AsSpan(147, 8));
+        double xOffset = BinaryPrimitives.ReadDoubleLittleEndian(header.AsSpan(155, 8));
+        double yOffset = BinaryPrimitives.ReadDoubleLittleEndian(header.AsSpan(163, 8));
+        double zOffset = BinaryPrimitives.ReadDoubleLittleEndian(header.AsSpan(171, 8));
+
+        ulong pointCount = legacyCount;
+        byte verMajor = header[24];
+        byte verMinor = header[25];
+        if (verMajor == 1 && verMinor >= 4 && headerRead >= 375)
+            pointCount = BinaryPrimitives.ReadUInt64LittleEndian(header.AsSpan(247, 8));
+
+        if (pointFormat >= 128)
+            return await PointCloudLazIo.LoadAsync(path, progress, ct, null, preferEveryNth,
+                maxPreferPoints + maxRestPoints).ConfigureAwait(false);
+
+        var cloud = new PointCloudBuffer
+        {
+            Name = Path.GetFileNameWithoutExtension(path),
+            SourcePath = path
+        };
+        cloud.EnsureCapacity(Math.Min(maxPreferPoints + maxRestPoints + 1024, 512_000));
+        cloud.EnableClassificationChannel();
+        fs.Seek(pointOffset, SeekOrigin.Begin);
+
+        var pointBuf = new byte[pointLen];
+        bool hasRgb = pointFormat is 2 or 3 or 5 or 7 or 8;
+        bool hasGps = pointFormat is 1 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 10;
+        int preferKept = 0, restKept = 0;
+        long preferSeen = 0, restSeen = 0;
+
+        for (ulong i = 0; i < pointCount; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            int got = await fs.ReadAsync(pointBuf.AsMemory(0, pointLen), ct).ConfigureAwait(false);
+            if (got < pointLen) break;
+
+            byte returnFlags = pointBuf[14];
+            byte clsByte = pointBuf[15];
+            byte classification = (byte)(clsByte & 0x1F);
+            if (pointFormat >= 6 && pointLen > 16)
+                classification = pointBuf[16];
+
+            bool prefer = preferSet.Contains(classification);
+            if (prefer)
+            {
+                preferSeen++;
+                if (preferKept >= maxPreferPoints) continue;
+                if ((preferSeen - 1) % preferEveryNth != 0) continue;
+            }
+            else
+            {
+                restSeen++;
+                if (restKept >= maxRestPoints) continue;
+                if ((restSeen - 1) % restEveryNth != 0) continue;
+            }
+
+            int xi = BinaryPrimitives.ReadInt32LittleEndian(pointBuf.AsSpan(0, 4));
+            int yi = BinaryPrimitives.ReadInt32LittleEndian(pointBuf.AsSpan(4, 4));
+            int zi = BinaryPrimitives.ReadInt32LittleEndian(pointBuf.AsSpan(8, 4));
+            ushort inten = BinaryPrimitives.ReadUInt16LittleEndian(pointBuf.AsSpan(12, 2));
+            byte returnNumber;
+            float scanAngleDeg = 0f;
+            ushort pointSource = 0;
+            if (pointFormat >= 6)
+            {
+                returnNumber = (byte)(returnFlags & 0x0F);
+                if (pointLen >= 20)
+                    scanAngleDeg = BinaryPrimitives.ReadInt16LittleEndian(pointBuf.AsSpan(18, 2)) * 0.006f;
+                if (pointLen >= 22)
+                    pointSource = BinaryPrimitives.ReadUInt16LittleEndian(pointBuf.AsSpan(20, 2));
+            }
+            else
+            {
+                returnNumber = (byte)(returnFlags & 0x07);
+                if (pointLen >= 17)
+                    scanAngleDeg = (sbyte)pointBuf[16];
+                if (pointLen >= 20)
+                    pointSource = BinaryPrimitives.ReadUInt16LittleEndian(pointBuf.AsSpan(18, 2));
+            }
+
+            double x = xi * xScale + xOffset;
+            double y = yi * yScale + yOffset;
+            double z = zi * zScale + zOffset;
+            byte r = 200, g = 200, b = 200;
+            if (hasRgb)
+            {
+                int rgbOff = pointFormat is 2 or 3 ? 20 : 30;
+                if (rgbOff + 6 <= pointLen)
+                {
+                    ushort rr = BinaryPrimitives.ReadUInt16LittleEndian(pointBuf.AsSpan(rgbOff, 2));
+                    ushort gg = BinaryPrimitives.ReadUInt16LittleEndian(pointBuf.AsSpan(rgbOff + 2, 2));
+                    ushort bb = BinaryPrimitives.ReadUInt16LittleEndian(pointBuf.AsSpan(rgbOff + 4, 2));
+                    r = (byte)(rr > 255 ? rr >> 8 : rr);
+                    g = (byte)(gg > 255 ? gg >> 8 : gg);
+                    b = (byte)(bb > 255 ? bb >> 8 : bb);
+                }
+            }
+
+            double? gps = null;
+            if (hasGps && pointLen >= 28)
+            {
+                int gpsOff = pointFormat is 1 or 3 ? 20 : 22;
+                if (gpsOff + 8 <= pointLen)
+                    gps = BinaryPrimitives.ReadDoubleLittleEndian(pointBuf.AsSpan(gpsOff, 8));
+            }
+
+            cloud.AddWorldPoint(
+                x, y, z, inten, r, g, b, gps, classification,
+                station: pointSource,
+                returnNumber: returnNumber == 0 ? null : returnNumber,
+                scanAngleDeg: scanAngleDeg);
+
+            if (prefer) preferKept++; else restKept++;
+            int kept = preferKept + restKept;
+            if ((kept % DefaultChunkSize) == 0)
+            {
+                progress?.Report(new PointCloudLoadProgress(cloud.Count,
+                    pointCount > 0 ? i / (double)pointCount : 0, path));
+                await Task.Yield();
+            }
+
+            if (preferKept >= maxPreferPoints && restKept >= maxRestPoints)
+                break;
+        }
+
+        cloud.Trim();
+        progress?.Report(new PointCloudLoadProgress(cloud.Count, 1, path));
+        return cloud;
+    }
+
     public static async Task SaveXyzAsync(PointCloudBuffer cloud, string path, CancellationToken ct = default)
     {
         await using var writer = new StreamWriter(path, false, Encoding.UTF8);

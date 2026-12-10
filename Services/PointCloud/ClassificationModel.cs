@@ -1051,13 +1051,34 @@ public static class ClassificationModelTrainer
     private static (double Ox, double Oy, double Cell, int W, int H, double[] Z, bool[] Has) BuildQuickMinZ(PointCloudBuffer cloud, double cell)
     {
         var b = cloud.Bounds;
-        int w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);
-        int h = Math.Max(1, (int)Math.Ceiling((b.MaxY - b.MinY) / cell) + 1);
-        while (w * h > 2_000_000)
+        double spanX = Math.Max(0, b.MaxX - b.MinX);
+        double spanY = Math.Max(0, b.MaxY - b.MinY);
+        // Guard: mixed CRS / outlier world coords can make w*h overflow int before the area check.
+        cell = Math.Max(0.25, cell);
+        int w = Math.Max(1, (int)Math.Min(int.MaxValue / 4.0, Math.Ceiling(spanX / cell) + 1));
+        int h = Math.Max(1, (int)Math.Min(int.MaxValue / 4.0, Math.Ceiling(spanY / cell) + 1));
+        long area = (long)w * h;
+        int guard = 0;
+        while (area > 2_000_000 && guard++ < 64)
         {
             cell *= 1.5;
-            w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);
-            h = Math.Max(1, (int)Math.Ceiling((b.MaxY - b.MinY) / cell) + 1);
+            w = Math.Max(1, (int)Math.Min(int.MaxValue / 4.0, Math.Ceiling(spanX / cell) + 1));
+            h = Math.Max(1, (int)Math.Min(int.MaxValue / 4.0, Math.Ceiling(spanY / cell) + 1));
+            area = (long)w * h;
+        }
+        if (area > 2_000_000 || area <= 0)
+        {
+            // Last resort: coarse DEM so training never crashes on absolute CS2000 + synth mix.
+            cell = Math.Max(cell, Math.Max(spanX, spanY) / 500.0 + 1.0);
+            w = Math.Max(1, (int)Math.Ceiling(spanX / cell) + 1);
+            h = Math.Max(1, (int)Math.Ceiling(spanY / cell) + 1);
+            area = (long)w * h;
+            if (area > 2_000_000 || area <= 0)
+            {
+                w = 512;
+                h = 512;
+                cell = Math.Max(spanX, spanY) / 511.0 + 1e-3;
+            }
         }
         var z = new double[w * h];
         var has = new bool[w * h];
