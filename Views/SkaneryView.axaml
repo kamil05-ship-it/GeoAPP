@@ -633,12 +633,33 @@
                                                    Increment="5" FormatString="0" Height="28" MinWidth="96"
                                                    Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                                 </StackPanel>
+                                <StackPanel Spacing="2" MinWidth="110">
+                                    <TextBlock Text="IMU max °" Foreground="Gray" FontSize="10"
+                                               ToolTip.Tip="Odrzut poprawki ICP gdy kąt względem IMU > N°. Auto 20°."/>
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <CheckBox IsChecked="{Binding AssembleImuAngleGateEnabled}"
+                                                  ToolTip.Tip="Włącz bramkę kątową vs IMU (auto ON przy składaniu)"
+                                                  VerticalAlignment="Center"/>
+                                        <NumericUpDown Value="{Binding AssembleImuMaxAngleDeg}" Minimum="1" Maximum="90"
+                                                       Increment="1" FormatString="0" Height="28" MinWidth="84"
+                                                       Background="#1E1E1E" Foreground="White" BorderBrush="#333333"
+                                                       IsEnabled="{Binding AssembleImuAngleGateEnabled}"/>
+                                    </StackPanel>
+                                </StackPanel>
                                 <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="AssembleFolder_Click"
                                         ToolTip.Tip="Składaj continuousScanning (lidar+IMU → LIO GeoAPP)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="🧩" FontSize="18" HorizontalAlignment="Center"/>
                                         <TextBlock Text="Składaj raw" FontSize="10" Foreground="#81C784" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ReassembleLastCommand}"
+                                        ToolTip.Tip="Ponów ostatnie składanie z bieżącym kątem IMU / MaxFrames (bez wyboru folderu)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="↻" FontSize="18" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Ponów" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
@@ -1047,7 +1068,7 @@
 
         <Border Grid.Row="3" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Foreground="DimGray" FontSize="11"
-                       Text="0.8.19: Export LAZ czyści temp · ICP Inf≠0 LC · continuous→★ Hybrid · MaxFrames 64."/>
+                       Text="0.8.19: IMU gate 20° · Ponów składanie · Export LAZ temp cleanup · Hybrid default."/>
         </Border>
     </Grid>
 </UserControl>

@@ -103,6 +103,7 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 
 ### 0.8.19
 - Export LAZ czyści temp (`geoapp_assemble`, traj CSV); ICP bez matchy → Inf RMSE (koniec fałszywych LC); continuousScanning → ★ Hybrid
+- IMU angle gate auto ON @ **20°** (odrzut ICP gdy kąt vs seed IMU > N); guzik **Ponów** na ostatni folder; clamp kroku + LC jump reject
 
 ### 0.8.18
 - Skanery: `imu*.csv` continuousScanning nie jest importowane jako chmura XYZ (timestamp → bbox ~1e12 m → pusty Fit)

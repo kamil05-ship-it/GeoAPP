@@ -53,6 +53,11 @@ public static class ContinuousScanAssembler
         /// <summary>Gdy ICP RMSE &gt; gate — użyj tylko seed IMU (bez refine).</summary>
         public bool FallBackImuOnBadIcp { get; set; } = true;
         /// <summary>
+        /// Max kąt poprawki ICP względem seeda IMU (°). 0 = wyłączone.
+        /// Gdy |yaw|/|pitch|/|roll| refine przekracza próg — odrzuć ICP, zostaw IMU.
+        /// </summary>
+        public double ImuMaxCorrectionAngleDeg { get; set; } = 20;
+        /// <summary>
         /// Soft IMU fallback: zamiast zeroować refine, skaluj T proporcjonalnie do overflow RMSE/gate
         /// (zachowaj część ICP gdy ledwo przekroczono gate). Opt-in — na hard fixture brak KEEP vs B3n.
         /// </summary>
@@ -371,6 +376,7 @@ public static class ContinuousScanAssembler
                     planarMotion: options.PlanarMotionIcp);
 
                 bool reject = false;
+                string rejectReason = "";
                 if (options.FallBackImuOnBadIcp)
                 {
                     double gate = Math.Max(0.15, options.RejectBadIcpGate);
@@ -379,14 +385,32 @@ public static class ContinuousScanAssembler
                         : gate;
                     // Absolute gate OR relative spike vs recent median.
                     if (refine.Rmse > gate || (recentRmse.Count >= 3 && refine.Rmse > med * 2.2 && refine.Rmse > 0.35))
+                    {
                         reject = true;
+                        rejectReason = $"RMSE={refine.Rmse:F3} m (gate={gate:F2})";
+                    }
+                }
+
+                // Przemielenie po IMU: odrzuć poprawkę ICP gdy kąt względem seeda IMU > próg użytkownika.
+                double maxCorrDeg = options.ImuMaxCorrectionAngleDeg;
+                if (!reject && maxCorrDeg > 0)
+                {
+                    double maxAbsRad = Math.Max(
+                        Math.Abs(NormalizeAngle(refine.Yaw)),
+                        Math.Max(Math.Abs(NormalizeAngle(refine.Pitch)), Math.Abs(NormalizeAngle(refine.Roll))));
+                    double maxAbsDeg = maxAbsRad * 180.0 / Math.PI;
+                    if (maxAbsDeg > maxCorrDeg)
+                    {
+                        reject = true;
+                        rejectReason = $"kąt ICP vs IMU {maxAbsDeg:F1}° > {maxCorrDeg:F0}°";
+                    }
                 }
 
                 if (reject)
                 {
                     imuFallback++;
                     double gateUsed = Math.Max(0.15, options.RejectBadIcpGate);
-                    if (options.SoftImuFallback && refine.Rmse > 1e-9)
+                    if (options.SoftImuFallback && refine.Rmse > 1e-9 && rejectReason.StartsWith("RMSE", StringComparison.Ordinal))
                     {
                         // keep ∈ (0, ~0.55]: barely over gate → retain partial ICP; gross fail → ~0.
                         double over = refine.Rmse / gateUsed;
@@ -403,12 +427,12 @@ public static class ContinuousScanAssembler
                             Iterations = refine.Iterations
                         };
                         refine = LioSlamPipeline.DampMotion(refine, profile.MotionDamping);
-                        log.Add($"ICP soft-fallback→IMU @ okno {i}: keep={keep:F2}, RMSE={refine.Rmse:F3} (gate={gateUsed:F2}).");
+                        log.Add($"ICP soft-fallback→IMU @ okno {i}: keep={keep:F2}, {rejectReason}.");
                     }
                     else
                     {
                         refine = PointCloudIcp.RigidTransform.Identity;
-                        log.Add($"ICP fallback→IMU @ okno {i}: RMSE przekroczył gate={options.RejectBadIcpGate:F2} m.");
+                        log.Add($"ICP→IMU @ okno {i}: {rejectReason}.");
                     }
                 }
                 else
@@ -432,7 +456,10 @@ public static class ContinuousScanAssembler
 
                 delta = PointCloudProcessingPipeline.ComposePublic(seed, refine);
                 // Twardy limit kroku — jeden zły ICP/IMU nie wystrzeliwa trajektorii w nieskończoność.
-                delta = ClampStepDelta(delta, maxTransMeters: 4.0, maxYawRad: 0.45, log, i);
+                double yawCap = options.ImuMaxCorrectionAngleDeg > 0
+                    ? options.ImuMaxCorrectionAngleDeg * Math.PI / 180.0
+                    : 0.45;
+                delta = ClampStepDelta(delta, maxTransMeters: 4.0, maxYawRad: yawCap, log, i);
                 prevDelta = delta;
             }
 
@@ -835,6 +862,13 @@ public static class ContinuousScanAssembler
         return filtered;
     }
 
+    private static double NormalizeAngle(double a)
+    {
+        while (a > Math.PI) a -= 2 * Math.PI;
+        while (a < -Math.PI) a += 2 * Math.PI;
+        return a;
+    }
+
     private static PointCloudIcp.RigidTransform ClampStepDelta(
         PointCloudIcp.RigidTransform d,
         double maxTransMeters,
@@ -843,9 +877,7 @@ public static class ContinuousScanAssembler
         int windowIndex)
     {
         double t = Math.Sqrt(d.Tx * d.Tx + d.Ty * d.Ty + d.Tz * d.Tz);
-        double yaw = d.Yaw;
-        while (yaw > Math.PI) yaw -= 2 * Math.PI;
-        while (yaw < -Math.PI) yaw += 2 * Math.PI;
+        double yaw = NormalizeAngle(d.Yaw);
         bool hit = false;
         double scaleT = 1.0;
         if (t > maxTransMeters && t > 1e-9)

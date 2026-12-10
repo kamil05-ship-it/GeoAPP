@@ -30,6 +30,7 @@ public partial class SkaneryViewModel : ViewModelBase
     private List<GroundControlPoint> _gcps = new();
     private List<TlsSurveyTarget> _tlsTargets = new();
     private List<TrajectoryPose> _lastTrajectory = new();
+    private bool _lastAssembleFromHdMapping;
     private List<GpsTrackSample> _gpsTrack = new();
     private ClassificationModel? _userModel;
     private IReadOnlyList<ClassificationModel>? _specialistPack;
@@ -125,6 +126,12 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private int _trainMaxDepth = 6;
     [ObservableProperty] private int _assembleMaxFrames = 64;
     [ObservableProperty] private int _assembleEveryNth = 25;
+    /// <summary>Max kąt poprawki ICP vs IMU (°). Domyślnie 20 — powyżej algorytm zwykle się gubi.</summary>
+    [ObservableProperty] private double _assembleImuMaxAngleDeg = 20;
+    /// <summary>Włącz odrzut poprawek ICP przekraczających kąt IMU (auto ON przy składaniu).</summary>
+    [ObservableProperty] private bool _assembleImuAngleGateEnabled = true;
+    [ObservableProperty] private string _lastAssembleFolder = "";
+    [ObservableProperty] private bool _canReassembleLast;
     [ObservableProperty] private SceneAiModelItem? _selectedSceneAiModel;
     [ObservableProperty] private string _sceneAiCatalogSummary = "Scene AI: katalog nie załadowany";
     [ObservableProperty] private string _sceneAiLicenseSummary = "";
@@ -1831,7 +1838,14 @@ public partial class SkaneryViewModel : ViewModelBase
                 ApplyMethodPair(probe.Winner);
             }
 
+            // Domyślnie bramka ON @ 20° — powyżej tego ICP zwykle gubi trajektorię.
+            if (AssembleImuAngleGateEnabled && AssembleImuMaxAngleDeg <= 0)
+                AssembleImuMaxAngleDeg = 20;
+
             var slamId = SelectedSlamMethod.SlamId ?? SlamMethodId.PoseGraphBatch;
+            double imuAngle = AssembleImuAngleGateEnabled
+                ? Math.Clamp(AssembleImuMaxAngleDeg, 1, 90)
+                : 0;
             var opts = new ContinuousScanAssembler.AssembleOptions
             {
                 MaxFrames = Math.Clamp(AssembleMaxFrames, 2, 200),
@@ -1841,13 +1855,19 @@ public partial class SkaneryViewModel : ViewModelBase
                 Slam = slamId,
                 UseImuPrior = true,
                 AssembleFromHdMappingPoses = fromHdMappingPoses,
+                ImuMaxCorrectionAngleDeg = imuAngle,
                 GpsTrack = slamId == SlamMethodId.PoseGraphGnssAware && _gpsTrack.Count >= 3
                     ? _gpsTrack
                     : null
             };
             if (opts.GpsTrack is not null)
                 AppendLog($"Continuous + PG+GNSS: ślad GPS {opts.GpsTrack.Count} próbek.");
+            if (imuAngle > 0)
+                AppendLog($"IMU angle gate: odrzut ICP gdy |kąt| > {imuAngle:0}° względem seeda IMU.");
             var result = await ContinuousScanAssembler.AssembleAsync(folder, opts, progress, ct).ConfigureAwait(true);
+            LastAssembleFolder = folder;
+            _lastAssembleFromHdMapping = fromHdMappingPoses;
+            CanReassembleLast = Directory.Exists(folder);
             _processedCloud = result.Cloud;
             _rawCloud = result.Cloud;
             SetTrajectory(result.Trajectory);
@@ -1904,6 +1924,22 @@ public partial class SkaneryViewModel : ViewModelBase
             catch (Exception ex) { AppendLog("Makro E2E: " + ex.Message); }
         }
     }
+
+    /// <summary>Ponów składanie ostatniego folderu (po zmianie kąta IMU / MaxFrames) — bez pickera.</summary>
+    [RelayCommand(CanExecute = nameof(CanReassembleLast))]
+    public async Task ReassembleLastAsync()
+    {
+        if (string.IsNullOrWhiteSpace(LastAssembleFolder) || !Directory.Exists(LastAssembleFolder))
+        {
+            StatusText = "Brak ostatniego folderu continuousScanning — użyj „Składaj raw”.";
+            CanReassembleLast = false;
+            return;
+        }
+        AppendLog($"Ponowne składanie: {LastAssembleFolder} (IMU gate {(AssembleImuAngleGateEnabled ? $"{AssembleImuMaxAngleDeg:0}°" : "off")}).");
+        await AssembleContinuousFolderAsync(LastAssembleFolder, _lastAssembleFromHdMapping).ConfigureAwait(true);
+    }
+
+    partial void OnCanReassembleLastChanged(bool value) => ReassembleLastCommand.NotifyCanExecuteChanged();
 
     public async Task ExportClassifiedLazAsync(string path)
     {
