@@ -24,4 +24,6 @@ public enum ClassificationMethodId
     SpecialistEnsemble = 9,
     /// <summary>Tylko drzewa (ASPRS 5): reszta → Unclassified. One-class + geometry scrub.</summary>
     TreesOnly = 10,
+    /// <summary>Tylko pojazdy (ASPRS 19): reszta → Unclassified. One-class + HAG/zwartość mask.</summary>
+    VehiclesOnly = 11,
 }

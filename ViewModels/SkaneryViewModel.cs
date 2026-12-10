@@ -1051,6 +1051,54 @@ public partial class SkaneryViewModel : ViewModelBase
             StatusText = "Brak pakietu specjalistów — wczytaj Specjaliści (urban F1≥90%).";
             return;
         }
+        if (methodId == ClassificationMethodId.TreesOnly
+            && (_specialistPack is null || _specialistPack.Count == 0)
+            && (_userModel is null
+                || (!_userModel.IsSpecialist
+                    && !_userModel.PerClassF1.ContainsKey(AsprsClassification.HighVegetation.ToString()))
+                || (_userModel.IsSpecialist
+                    && _userModel.SpecialistPositiveClass != AsprsClassification.HighVegetation)))
+        {
+            // Auto-pick local GT model if present; Classify also falls back to bundled trees specialist.
+            try
+            {
+                string treesId = "trees-only-v1";
+                if (File.Exists(UserClassificationModelLibrary.PathForId(treesId)))
+                {
+                    _userModel = await UserClassificationModelLibrary.LoadAsync(treesId).ConfigureAwait(true);
+                    await RefreshUserModelLibraryAsync().ConfigureAwait(true);
+                    SelectUserModelById(UserClassificationModelLibrary.SanitizeId(treesId));
+                    AppendLog("Tylko drzewa: wczytano trees-only-v1 z biblioteki użytkownika.");
+                }
+            }
+            catch (Exception ex)
+            {
+                AppendLog("Tylko drzewa: nie udało się wczytać trees-only-v1 — " + ex.Message);
+            }
+        }
+        if (methodId == ClassificationMethodId.VehiclesOnly
+            && (_specialistPack is null || _specialistPack.Count == 0)
+            && (_userModel is null
+                || (_userModel.IsSpecialist
+                    && _userModel.SpecialistPositiveClass != AsprsClassification.Vehicle)))
+        {
+            try
+            {
+                foreach (var id in new[] { "vehicles-only-v1", "politechnika-car-v2", "politechnika-car-overnight" })
+                {
+                    if (!File.Exists(UserClassificationModelLibrary.PathForId(id))) continue;
+                    _userModel = await UserClassificationModelLibrary.LoadAsync(id).ConfigureAwait(true);
+                    await RefreshUserModelLibraryAsync().ConfigureAwait(true);
+                    SelectUserModelById(UserClassificationModelLibrary.SanitizeId(id));
+                    AppendLog($"Tylko pojazdy: wczytano {id} z biblioteki użytkownika.");
+                    break;
+                }
+            }
+            catch (Exception ex)
+            {
+                AppendLog("Tylko pojazdy: nie udało się wczytać modelu — " + ex.Message);
+            }
+        }
         _processCts?.Cancel();
         _processCts = new CancellationTokenSource();
         BeginJob(_processCts, out var ct);
@@ -1076,6 +1124,8 @@ public partial class SkaneryViewModel : ViewModelBase
                     => " · one-class F1≥90%: grunt/pojazd/niska roślinność/drzewa/budynek/chodnik/płot",
                 ClassificationMethodId.TreesOnly
                     => " · tylko ASPRS 5 (Tree); reszta Unclassified",
+                ClassificationMethodId.VehiclesOnly
+                    => " · tylko ASPRS 19 (Pojazd); reszta Unclassified",
                 _ => ""
             };
             ClassificationSummary = result.Summary + urbanHint;

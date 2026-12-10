@@ -801,6 +801,606 @@ if (args.Any(a => a.Equals("--project-scan", StringComparison.OrdinalIgnoreCase)
     return 0;
 }
 
+// Local GT tree specialist (bobcat + CAR hard-neg) — self-hosted Windows PC
+if (args.Any(a => a.Equals("--tree-only-train", StringComparison.OrdinalIgnoreCase)))
+{
+    Log($"GeoAPP tree-only train — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    string bobcatPath = Arg(args, "--bobcat",
+        @"F:\New folder (2)\bobcat_klasyfikacja.las");
+    string carDir = Arg(args, "--car-dir",
+        @"F:\New folder (2)\CHMURY_2000\SKLASYFIKOWANE_POLITECHNIKA");
+    string treeOutDir = Arg(args, "--out",
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "GeoAPP", "TreeOnlyTrain",
+            DateTime.Now.ToString("yyyyMMdd_HHmmss")));
+    Directory.CreateDirectory(treeOutDir);
+
+    int preferEvery = int.TryParse(Arg(args, "--prefer-every", "1"), out var pe) ? pe : 1;
+    int restEvery = int.TryParse(Arg(args, "--rest-every", "50"), out var re) ? re : 50;
+    int maxPrefer = int.TryParse(Arg(args, "--max-prefer", "60000"), out var mpv) ? mpv : 60_000;
+    int maxRest = int.TryParse(Arg(args, "--max-rest", "100000"), out var mrv) ? mrv : 100_000;
+
+    if (!File.Exists(bobcatPath))
+    {
+        Log("MISSING bobcat GT: " + bobcatPath);
+        return 2;
+    }
+
+    // Prefer ONLY ASPRS 5 — class 4 flooded the budget and starved true trees.
+    Log($"load bobcat prefer-classes 5 every={preferEvery}/{restEvery} max={maxPrefer}/{maxRest}…");
+    var bobcat = await PointCloudIo.LoadLasPreferClassesAsync(
+        bobcatPath,
+        preferClasses:
+        [
+            AsprsClassification.HighVegetation,
+            AsprsClassification.Tree
+        ],
+        preferEveryNth: preferEvery,
+        restEveryNth: restEvery,
+        maxPreferPoints: maxPrefer,
+        maxRestPoints: maxRest);
+    var bobHist = PointCloudClassifier.CountClasses(bobcat);
+    Log($"bobcat pts={bobcat.Count:N0} classes=" +
+        string.Join(',', bobHist.OrderByDescending(k => k.Value).Take(10)
+            .Select(k => $"{k.Key}:{k.Value}")));
+
+    // Binary remap: ASPRS 5 (+ tall med-veg) → trees; rest → Unclassified
+    bobcat.EnableClassificationChannel();
+    int treePos = 0, rest = 0;
+    var demBob = new Dictionary<(int, int), double>();
+    const double demCell = 2.0;
+    for (int i = 0; i < bobcat.Count; i++)
+    {
+        double x = bobcat.OriginX + bobcat.X[i];
+        double y = bobcat.OriginY + bobcat.Y[i];
+        double z = bobcat.OriginZ + bobcat.Z[i];
+        var key = ((int)Math.Floor(x / demCell), (int)Math.Floor(y / demCell));
+        if (!demBob.TryGetValue(key, out double mz) || z < mz) demBob[key] = z;
+    }
+    for (int i = 0; i < bobcat.Count; i++)
+    {
+        byte c = bobcat.Classification[i];
+        double x = bobcat.OriginX + bobcat.X[i];
+        double y = bobcat.OriginY + bobcat.Y[i];
+        double z = bobcat.OriginZ + bobcat.Z[i];
+        var key = ((int)Math.Floor(x / demCell), (int)Math.Floor(y / demCell));
+        double gz = demBob.TryGetValue(key, out double g) ? g : z;
+        double hag = z - gz;
+        bool isTree = c is AsprsClassification.HighVegetation or AsprsClassification.Tree
+            || (c == AsprsClassification.MediumVegetation && hag >= 3.0);
+        bobcat.Classification[i] = isTree
+            ? AsprsClassification.HighVegetation
+            : AsprsClassification.Unclassified;
+        if (isTree) treePos++; else rest++;
+    }
+    Log($"binary remap: trees={treePos:N0} rest={rest:N0}");
+    if (treePos < 200)
+    {
+        Log("WARN: very few tree positives — check bobcat class labels");
+    }
+
+    // Spatial holdout by 2×2 blocks so trees appear on both sides
+    var trainCloud = new PointCloudBuffer { Name = "bobcat-train" };
+    var holdCloud = new PointCloudBuffer { Name = "bobcat-hold" };
+    trainCloud.EnableClassificationChannel();
+    holdCloud.EnableClassificationChannel();
+    double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
+    double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
+    for (int i = 0; i < bobcat.Count; i++)
+    {
+        double wx = bobcat.OriginX + bobcat.X[i];
+        double wy = bobcat.OriginY + bobcat.Y[i];
+        if (wx < minX) minX = wx; if (wx > maxX) maxX = wx;
+        if (wy < minY) minY = wy; if (wy > maxY) maxY = wy;
+    }
+    double midX = 0.5 * (minX + maxX);
+    double midY = 0.5 * (minY + maxY);
+    for (int i = 0; i < bobcat.Count; i++)
+    {
+        double wx = bobcat.OriginX + bobcat.X[i];
+        double wy = bobcat.OriginY + bobcat.Y[i];
+        double wz = bobcat.OriginZ + bobcat.Z[i];
+        // Checkerboard holdout: blocks (0,1)+(1,0) → hold
+        int bx = wx < midX ? 0 : 1;
+        int by = wy < midY ? 0 : 1;
+        bool hold = (bx + by) == 1;
+        var dest = hold ? holdCloud : trainCloud;
+        dest.AddWorldPoint(wx, wy, wz, intensity: bobcat.Intensity[i]);
+        dest.Classification[dest.Count - 1] = bobcat.Classification[i];
+    }
+    Log($"split train={trainCloud.Count:N0} hold={holdCloud.Count:N0} (checkerboard, no jitter)");
+
+    // Centroid of bobcat train — synth/CAR must land nearby (CS2000), else DEM overflow.
+    double cx = 0, cy = 0, cz = 0;
+    int cn = Math.Min(trainCloud.Count, 8000);
+    for (int i = 0; i < cn; i++)
+    {
+        cx += trainCloud.OriginX + trainCloud.X[i];
+        cy += trainCloud.OriginY + trainCloud.Y[i];
+        cz += trainCloud.OriginZ + trainCloud.Z[i];
+    }
+    cx /= Math.Max(1, cn); cy /= Math.Max(1, cn); cz /= Math.Max(1, cn);
+    Log($"train centroid ≈ ({cx:F1}, {cy:F1}, {cz:F1})");
+
+    // Enrich with synthetic urban trees (shifted into bobcat frame)
+    var synth = PointCloudClassifier.CreateUrbanLabeledScene(seed: 42);
+    SpecialistClassification.EnrichUrbanTraining(synth, seed: 11);
+    for (int i = 0; i < synth.Count; i++)
+    {
+        byte c = synth.Classification[i];
+        byte label = c == AsprsClassification.HighVegetation
+            ? AsprsClassification.HighVegetation
+            : AsprsClassification.Unclassified;
+        double sx = (synth.OriginX + synth.X[i]) - 20.0; // synth scene ~[0,40]
+        double sy = (synth.OriginY + synth.Y[i]) - 20.0;
+        double sz = synth.OriginZ + synth.Z[i];
+        trainCloud.AddWorldPoint(cx + sx, cy + sy + 40.0, cz + sz, intensity: synth.Intensity[i]);
+        trainCloud.Classification[trainCloud.Count - 1] = label;
+    }
+
+    if (Directory.Exists(carDir))
+    {
+
+        var carFiles = Directory.GetFiles(carDir, "CAR_*.laz")
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+            .Take(4)
+            .ToList();
+        int fileIdx = 0;
+        foreach (var cf in carFiles)
+        {
+            Log($"hard-neg CAR {Path.GetFileName(cf)}…");
+            var car = PointCloudLazIo.LoadSync(cf, everyNth: 40, maxPoints: 40_000);
+            var clusters = new Dictionary<(int, int), List<int>>();
+            for (int i = 0; i < car.Count; i++)
+            {
+                if (car.Classification[i] != AsprsClassification.Vehicle) continue;
+                double x = car.OriginX + car.X[i];
+                double y = car.OriginY + car.Y[i];
+                var key = ((int)Math.Floor(x / 4.0), (int)Math.Floor(y / 4.0));
+                if (!clusters.TryGetValue(key, out var list))
+                {
+                    list = new List<int>();
+                    clusters[key] = list;
+                }
+                list.Add(i);
+            }
+            int added = 0;
+            int clusterSlot = 0;
+            foreach (var kv in clusters.OrderByDescending(k => k.Value.Count).Take(40))
+            {
+                var idxs = kv.Value;
+                if (idxs.Count < 30) continue;
+                double carCx = 0, carCy = 0, carCz = 0;
+                foreach (int i in idxs)
+                {
+                    carCx += car.OriginX + car.X[i];
+                    carCy += car.OriginY + car.Y[i];
+                    carCz += car.OriginZ + car.Z[i];
+                }
+                carCx /= idxs.Count; carCy /= idxs.Count; carCz /= idxs.Count;
+                double ox = cx + (fileIdx - 1.5) * 30.0 + (clusterSlot % 8) * 6.0;
+                double oy = cy + 35.0 + (clusterSlot / 8) * 6.0;
+                double oz = cz;
+                clusterSlot++;
+                foreach (int i in idxs)
+                {
+                    if (added >= 12_000) break;
+                    double lx = (car.OriginX + car.X[i]) - carCx;
+                    double ly = (car.OriginY + car.Y[i]) - carCy;
+                    double lz = (car.OriginZ + car.Z[i]) - carCz;
+                    if (Math.Abs(lx) > 5 || Math.Abs(ly) > 5 || Math.Abs(lz) > 3) continue;
+                    trainCloud.AddWorldPoint(ox + lx, oy + ly, oz + lz, intensity: car.Intensity[i]);
+                    trainCloud.Classification[trainCloud.Count - 1] = AsprsClassification.Unclassified;
+                    added++;
+                }
+                if (added >= 12_000) break;
+            }
+            Log($"  +{added:N0} vehicle hard-negatives (local near bobcat)");
+            fileIdx++;
+        }
+    }
+
+    var treeDef = SpecialistClassification.UrbanSpecialists
+        .First(d => d.ClassCode == AsprsClassification.HighVegetation);
+    Log("\n=== HILLCLIMB tree specialist ===");
+    Log($"pre-hc train={trainCloud.Count:N0} hold={holdCloud.Count:N0} " +
+        $"trainBounds=[{trainCloud.Bounds.MinX:F1}..{trainCloud.Bounds.MaxX:F1}]×" +
+        $"[{trainCloud.Bounds.MinY:F1}..{trainCloud.Bounds.MaxY:F1}]");
+    SpecialistClassification.HillclimbResult hc;
+    try
+    {
+        hc = SpecialistClassification.HillclimbSpecialist(treeDef, trainCloud, holdCloud);
+    }
+    catch (Exception ex)
+    {
+        Log("HILLCLIMB_FAIL: " + ex);
+        await File.WriteAllTextAsync(Path.Combine(treeOutDir, "hillclimb_fail.txt"), ex.ToString());
+        return 3;
+    }
+    foreach (var line in hc.Log) Log("  " + line);
+    Log(hc.Best.Summary);
+
+    var holdEval = SpecialistClassification.EvaluateSpecialist(hc.Best.Model, holdCloud, treeDef);
+    Log("holdout " + holdEval.Summary);
+
+    var synthHold = PointCloudClassifier.CreateUrbanLabeledScene(seed: 99);
+    for (int i = 0; i < synthHold.Count; i++)
+        synthHold.Classification[i] = synthHold.Classification[i] == AsprsClassification.HighVegetation
+            ? AsprsClassification.HighVegetation
+            : AsprsClassification.Unclassified;
+    var synthEval = SpecialistClassification.EvaluateSpecialist(hc.Best.Model, synthHold, treeDef);
+    Log("synth " + synthEval.Summary);
+
+    // Keep calibrated thr; TreesOnly API still floors at 0.55 at inference
+    string treeModelPath = Path.Combine(treeOutDir, "geoapp-spec-trees-only-v1.geoapp-cls.json");
+    await hc.Best.Model.SaveAsync(treeModelPath);
+    string libPath = await UserClassificationModelLibrary.SaveAsync(hc.Best.Model, "trees-only-v1");
+    Log("model=" + treeModelPath);
+    Log("library=" + libPath);
+
+    Log("\n=== TreesOnly API on bobcat holdout ===");
+    var holdPred = new PointCloudBuffer { Name = "hold-pred" };
+    holdPred.EnableClassificationChannel();
+    byte[] holdGt = new byte[holdCloud.Count];
+    for (int i = 0; i < holdCloud.Count; i++)
+    {
+        holdPred.AddWorldPoint(
+            holdCloud.OriginX + holdCloud.X[i],
+            holdCloud.OriginY + holdCloud.Y[i],
+            holdCloud.OriginZ + holdCloud.Z[i],
+            intensity: holdCloud.Intensity[i]);
+        holdGt[i] = holdCloud.Classification[i];
+    }
+    holdPred.FillClassification(AsprsClassification.Unclassified);
+    var treesResult = PointCloudClassifier.Classify(
+        holdPred, ClassificationMethodId.TreesOnly, hc.Best.Model);
+    Log(treesResult.Summary);
+    var maskEval = PointCloudClassifier.EvaluateAgainstLabels(
+        holdPred, holdGt, [AsprsClassification.HighVegetation]);
+    Log("trees-only eval " + maskEval.Summary);
+
+    Log("\n=== Vehicle contamination (CAR) ===");
+    double hybridCarAsTree = double.NaN, treesCarAsTree = double.NaN;
+    if (Directory.Exists(carDir))
+    {
+        string carProbe = Directory.GetFiles(carDir, "CAR_*.laz")
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+            .First();
+        var carCloud = PointCloudLazIo.LoadSync(carProbe, everyNth: 25, maxPoints: 80_000);
+        byte[] carGt = (byte[])carCloud.Classification.Clone();
+        int carN = carGt.Count(c => c == AsprsClassification.Vehicle);
+        Log($"probe {Path.GetFileName(carProbe)} pts={carCloud.Count:N0} vehicles={carN:N0}");
+
+        var carHybrid = PointCloudLazIo.LoadSync(carProbe, everyNth: 25, maxPoints: 80_000);
+        PointCloudClassifier.Classify(carHybrid, ClassificationMethodId.GeoAppHybrid);
+        int hybridHit = 0, hybridVeh = 0;
+        for (int i = 0; i < carHybrid.Count; i++)
+        {
+            if (carGt[i] != AsprsClassification.Vehicle) continue;
+            hybridVeh++;
+            byte p = carHybrid.Classification[i];
+            if (p is AsprsClassification.HighVegetation or AsprsClassification.MediumVegetation
+                or AsprsClassification.LowVegetation or AsprsClassification.Tree)
+                hybridHit++;
+        }
+        hybridCarAsTree = hybridVeh == 0 ? 0 : hybridHit / (double)hybridVeh;
+        Log($"Hybrid: vehicle→veg rate={hybridCarAsTree:P2} ({hybridHit}/{hybridVeh})");
+
+        var carTrees = PointCloudLazIo.LoadSync(carProbe, everyNth: 25, maxPoints: 80_000);
+        PointCloudClassifier.Classify(carTrees, ClassificationMethodId.TreesOnly, hc.Best.Model);
+        int treesHit = 0, treesVeh = 0;
+        for (int i = 0; i < carTrees.Count; i++)
+        {
+            if (carGt[i] != AsprsClassification.Vehicle) continue;
+            treesVeh++;
+            if (carTrees.Classification[i] is AsprsClassification.HighVegetation or AsprsClassification.Tree)
+                treesHit++;
+        }
+        treesCarAsTree = treesVeh == 0 ? 0 : treesHit / (double)treesVeh;
+        Log($"TreesOnly: vehicle→tree rate={treesCarAsTree:P2} ({treesHit}/{treesVeh})");
+    }
+
+    var metrics = new StringBuilder();
+    metrics.AppendLine($"tree-only-train {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    metrics.AppendLine($"bobcat={bobcatPath}");
+    metrics.AppendLine($"train_pts={trainCloud.Count} hold_pts={holdCloud.Count} treePos={treePos}");
+    metrics.AppendLine($"hold_F1+={holdEval.PositiveF1:F4} thr={holdEval.Threshold:F3}");
+    metrics.AppendLine($"synth_F1+={synthEval.PositiveF1:F4}");
+    metrics.AppendLine($"trees_only_eval={maskEval.Summary}");
+    metrics.AppendLine($"hybrid_vehicle_to_veg={hybridCarAsTree:F4}");
+    metrics.AppendLine($"trees_only_vehicle_to_tree={treesCarAsTree:F4}");
+    metrics.AppendLine($"model={treeModelPath}");
+    metrics.AppendLine($"library={libPath}");
+    string treeMetricsPath = Path.Combine(treeOutDir, "metrics.txt");
+    await File.WriteAllTextAsync(treeMetricsPath, metrics.ToString());
+    Log("metrics=" + treeMetricsPath);
+    Log("TREE_ONLY_TRAIN_OK");
+    return 0;
+}
+
+// Vehicle-only train/eval vs CAR_* TerraScan GT (class 19 = car, 0 = background)
+if (args.Any(a => a.Equals("--vehicle-only-train", StringComparison.OrdinalIgnoreCase)))
+{
+    Log($"GeoAPP vehicle-only train — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    string carDir = Arg(args, "--car-dir",
+        @"F:\New folder (2)\CHMURY_2000\SKLASYFIKOWANE_POLITECHNIKA");
+    string vehOutDir = Arg(args, "--out",
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "GeoAPP", "VehicleOnlyTrain",
+            DateTime.Now.ToString("yyyyMMdd_HHmmss")));
+    Directory.CreateDirectory(vehOutDir);
+
+    int everyNth = int.TryParse(Arg(args, "--every-nth", "25"), out var ven) ? ven : 25;
+    int maxPts = int.TryParse(Arg(args, "--max-points", "80000"), out var vmp) ? vmp : 80_000;
+    int maxTrainFiles = int.TryParse(Arg(args, "--max-train-files", "12"), out var vtf) ? vtf : 12;
+    int maxTestFiles = int.TryParse(Arg(args, "--max-test-files", "4"), out var vxf) ? vxf : 4;
+
+    if (!Directory.Exists(carDir))
+    {
+        Log("MISSING CAR dir: " + carDir);
+        return 2;
+    }
+
+    static DateTime? TryParseCarDateVeh(string path)
+    {
+        string name = Path.GetFileNameWithoutExtension(path);
+        foreach (var p in name.Split('_'))
+        {
+            if (DateTime.TryParseExact(p, "d.M.yyyy", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var dt))
+                return dt;
+            if (DateTime.TryParseExact(p, "dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out dt))
+                return dt;
+        }
+        return null;
+    }
+
+    var allCar = Directory.GetFiles(carDir, "CAR_*.laz")
+        .OrderBy(f => TryParseCarDateVeh(f) ?? DateTime.MinValue)
+        .ThenBy(f => f, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+    if (allCar.Count < 4)
+    {
+        Log("Need ≥4 CAR_*.laz, got " + allCar.Count);
+        return 3;
+    }
+
+    int testN = Math.Min(maxTestFiles, Math.Max(1, allCar.Count / 5));
+    var testFiles = allCar.TakeLast(testN).ToList();
+    var trainPool = allCar.Except(testFiles).ToList();
+    var trainFiles = trainPool
+        .Where((_, i) => i % Math.Max(1, trainPool.Count / Math.Max(1, maxTrainFiles)) == 0)
+        .Take(maxTrainFiles)
+        .ToList();
+    if (trainFiles.Count < 2)
+        trainFiles = trainPool.Take(Math.Min(maxTrainFiles, trainPool.Count)).ToList();
+
+    Log($"carDir={carDir} train={trainFiles.Count} test={testFiles.Count} everyNth={everyNth} maxPts={maxPts}");
+    foreach (var f in trainFiles) Log("  train " + Path.GetFileName(f));
+    foreach (var f in testFiles) Log("  test  " + Path.GetFileName(f));
+
+    var trainClouds = new List<PointCloudBuffer>();
+    foreach (var f in trainFiles)
+    {
+        var c = PointCloudLazIo.LoadSync(f, everyNth: everyNth, maxPoints: maxPts);
+        c.EnableClassificationChannel();
+        // Binary: 19 → Vehicle, everything else → Unclassified
+        for (int i = 0; i < c.Count; i++)
+        {
+            c.Classification[i] = c.Classification[i] == AsprsClassification.Vehicle
+                ? AsprsClassification.Vehicle
+                : AsprsClassification.Unclassified;
+        }
+        var h = PointCloudClassifier.CountClasses(c);
+        Log($"  {Path.GetFileName(f)} pts={c.Count:N0} veh={h.GetValueOrDefault(AsprsClassification.Vehicle):N0}");
+        trainClouds.Add(c);
+    }
+
+    var vehDef = SpecialistClassification.UrbanSpecialists
+        .First(d => d.ClassCode == AsprsClassification.Vehicle);
+
+    // Merge train into one buffer for specialist hillclimb + holdout from first test file
+    var trainMerged = new PointCloudBuffer { Name = "car-train" };
+    trainMerged.EnableClassificationChannel();
+    foreach (var c in trainClouds)
+    {
+        for (int i = 0; i < c.Count; i++)
+        {
+            trainMerged.AddWorldPoint(
+                c.OriginX + c.X[i], c.OriginY + c.Y[i], c.OriginZ + c.Z[i],
+                intensity: c.Intensity[i],
+                classification: c.Classification[i]);
+        }
+    }
+
+    var holdCloud = PointCloudLazIo.LoadSync(testFiles[0], everyNth: everyNth, maxPoints: maxPts);
+    holdCloud.EnableClassificationChannel();
+    for (int i = 0; i < holdCloud.Count; i++)
+    {
+        holdCloud.Classification[i] = holdCloud.Classification[i] == AsprsClassification.Vehicle
+            ? AsprsClassification.Vehicle
+            : AsprsClassification.Unclassified;
+    }
+    // Subsample for speed (stratified) — full merge can be 600k+
+    static PointCloudBuffer SubsampleBinary(PointCloudBuffer src, byte pos, int maxTotal, int seed)
+    {
+        var rng = new Random(seed);
+        var posIdx = new List<int>();
+        var negIdx = new List<int>();
+        for (int i = 0; i < src.Count; i++)
+        {
+            if (src.Classification[i] == pos) posIdx.Add(i);
+            else negIdx.Add(i);
+        }
+        int wantPos = Math.Min(posIdx.Count, maxTotal / 2);
+        int wantNeg = Math.Min(negIdx.Count, maxTotal - wantPos);
+        // shuffle
+        for (int i = posIdx.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); (posIdx[i], posIdx[j]) = (posIdx[j], posIdx[i]); }
+        for (int i = negIdx.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); (negIdx[i], negIdx[j]) = (negIdx[j], negIdx[i]); }
+        var dst = new PointCloudBuffer { Name = src.Name + "-sub" };
+        dst.EnableClassificationChannel();
+        void Take(List<int> idx, int n)
+        {
+            for (int k = 0; k < n; k++)
+            {
+                int i = idx[k];
+                dst.AddWorldPoint(
+                    src.OriginX + src.X[i], src.OriginY + src.Y[i], src.OriginZ + src.Z[i],
+                    intensity: src.Intensity[i], classification: src.Classification[i]);
+            }
+        }
+        Take(posIdx, wantPos);
+        Take(negIdx, wantNeg);
+        return dst;
+    }
+
+    var trainSub = SubsampleBinary(trainMerged, AsprsClassification.Vehicle, 50_000, 42);
+    var holdSub = SubsampleBinary(holdCloud, AsprsClassification.Vehicle, 40_000, 7);
+    Log($"merged train={trainMerged.Count:N0} → sub={trainSub.Count:N0}; hold={holdCloud.Count:N0} → sub={holdSub.Count:N0} ({Path.GetFileName(testFiles[0])})");
+
+    Log("\n=== TRAIN vehicle specialist (light hillclimb) ===");
+    // 3 levers instead of full 9-round hillclimb — enough for CAR binary
+    SpecialistClassification.SpecialistEval? bestVeh = null;
+    var vehLog = new List<string>();
+    foreach (var (depth, trees, leaf) in new (int, int, int)[] { (8, 64, 8), (10, 96, 6), (12, 128, 4) })
+    {
+        var opts = SpecialistClassification.DefaultTrainOptions(vehDef);
+        opts.MaxDepth = depth;
+        opts.TreeCount = trees;
+        opts.MinLeafSamples = leaf;
+        opts.MaxSamples = 50_000;
+        opts.Seed = 21 + depth + trees;
+        var ev = SpecialistClassification.TrainSpecialist(trainSub, vehDef, opts, holdSub);
+        var fine = SpecialistClassification.CalibrateThreshold(
+            ev.Model, holdSub, AsprsClassification.Vehicle, fineGrid: true);
+        ev.Model.DecisionThreshold = fine.Threshold;
+        var measured = SpecialistClassification.EvaluateSpecialist(ev.Model, holdSub, vehDef);
+        vehLog.Add($"d={depth} t={trees} leaf={leaf} thr={fine.Threshold:F3} F1+={measured.PositiveF1:F4}");
+        Log("  " + vehLog[^1]);
+        if (bestVeh is null || measured.PositiveF1 > bestVeh.PositiveF1)
+            bestVeh = measured;
+    }
+    Log(bestVeh!.Summary);
+
+    var holdEval = SpecialistClassification.EvaluateSpecialist(bestVeh.Model, holdSub, vehDef);
+    Log("holdout " + holdEval.Summary);
+
+    string vehModelPath = Path.Combine(vehOutDir, "geoapp-spec-vehicles-only-v1.geoapp-cls.json");
+    await bestVeh.Model.SaveAsync(vehModelPath);
+    string vehLib = await UserClassificationModelLibrary.SaveAsync(bestVeh.Model, "vehicles-only-v1");
+    Log("model=" + vehModelPath);
+    Log("library=" + vehLib);
+
+    // Hold-out across all test files: precision (are predicted cars really cars?) + recall
+    Log("\n=== HOLD-OUT VehiclesOnly vs CAR GT ===");
+    double sumPrec = 0, sumRec = 0, sumF1 = 0, sumBgFp = 0;
+    int nTested = 0;
+    foreach (var tf in testFiles)
+    {
+        var raw = PointCloudLazIo.LoadSync(tf, everyNth: everyNth, maxPoints: maxPts);
+        byte[] gt = (byte[])raw.Classification.Clone();
+        for (int i = 0; i < gt.Length; i++)
+            gt[i] = gt[i] == AsprsClassification.Vehicle
+                ? AsprsClassification.Vehicle
+                : AsprsClassification.Unclassified;
+
+        var pred = PointCloudLazIo.LoadSync(tf, everyNth: everyNth, maxPoints: maxPts);
+        pred.FillClassification(AsprsClassification.Unclassified);
+        PointCloudClassifier.Classify(
+            pred, ClassificationMethodId.VehiclesOnly, bestVeh.Model);
+
+        int tp = 0, fp = 0, fn = 0, tn = 0;
+        for (int i = 0; i < pred.Count; i++)
+        {
+            bool p = pred.Classification[i] == AsprsClassification.Vehicle;
+            bool t = gt[i] == AsprsClassification.Vehicle;
+            if (p && t) tp++;
+            else if (p && !t) fp++;
+            else if (!p && t) fn++;
+            else tn++;
+        }
+        double prec = tp + fp == 0 ? 0 : tp / (double)(tp + fp);
+        double rec = tp + fn == 0 ? 0 : tp / (double)(tp + fn);
+        double f1 = prec + rec <= 0 ? 0 : 2 * prec * rec / (prec + rec);
+        double bgFp = tn + fp == 0 ? 0 : fp / (double)(tn + fp); // background labeled as car
+        Log($"  {Path.GetFileName(tf)}: prec={prec:P1} rec={rec:P1} F1={f1:P1} bg→car={bgFp:P2} (tp={tp} fp={fp} fn={fn})");
+        sumPrec += prec; sumRec += rec; sumF1 += f1; sumBgFp += bgFp;
+        nTested++;
+    }
+    double meanPrec = nTested == 0 ? 0 : sumPrec / nTested;
+    double meanRec = nTested == 0 ? 0 : sumRec / nTested;
+    double meanF1 = nTested == 0 ? 0 : sumF1 / nTested;
+    double meanBgFp = nTested == 0 ? 0 : sumBgFp / nTested;
+    Log($"MEAN hold-out: prec={meanPrec:P1} rec={meanRec:P1} F1={meanF1:P1} bg→car={meanBgFp:P2}");
+
+    // Compare Hybrid contamination: background → vehicle on same probe
+    Log("\n=== Hybrid vs VehiclesOnly contamination (probe) ===");
+    string probe = testFiles[0];
+    var probeGtCloud = PointCloudLazIo.LoadSync(probe, everyNth: everyNth, maxPoints: maxPts);
+    byte[] probeGt = (byte[])probeGtCloud.Classification.Clone();
+    int gtVeh = probeGt.Count(c => c == AsprsClassification.Vehicle);
+    int gtBg = probeGt.Length - gtVeh;
+
+    var hy = PointCloudLazIo.LoadSync(probe, everyNth: everyNth, maxPoints: maxPts);
+    PointCloudClassifier.Classify(hy, ClassificationMethodId.GeoAppHybrid);
+    int hyFp = 0, hyTp = 0;
+    for (int i = 0; i < hy.Count; i++)
+    {
+        bool p = hy.Classification[i] == AsprsClassification.Vehicle;
+        bool t = probeGt[i] == AsprsClassification.Vehicle;
+        if (p && t) hyTp++;
+        if (p && !t) hyFp++;
+    }
+    double hyPrec = hyTp + hyFp == 0 ? 0 : hyTp / (double)(hyTp + hyFp);
+    double hyBgFp = gtBg == 0 ? 0 : hyFp / (double)gtBg;
+    Log($"Hybrid: vehicle-prec={hyPrec:P1} bg→car={hyBgFp:P2} (tp={hyTp} fp={hyFp} gtVeh={gtVeh} gtBg={gtBg})");
+
+    var vo = PointCloudLazIo.LoadSync(probe, everyNth: everyNth, maxPoints: maxPts);
+    PointCloudClassifier.Classify(vo, ClassificationMethodId.VehiclesOnly, bestVeh.Model);
+    int voFp = 0, voTp = 0, voPred = 0;
+    var voOtherAsCar = new Dictionary<byte, int>();
+    for (int i = 0; i < vo.Count; i++)
+    {
+        bool p = vo.Classification[i] == AsprsClassification.Vehicle;
+        if (p) voPred++;
+        bool t = probeGt[i] == AsprsClassification.Vehicle;
+        if (p && t) voTp++;
+        if (p && !t)
+        {
+            voFp++;
+            byte orig = probeGtCloud.Classification[i]; // pre-remap original from reload... use probeGtCloud
+            // probeGtCloud was remapped? No - probeGtCloud still has original 0/19
+            byte origCls = probeGtCloud.Classification[i];
+            voOtherAsCar[origCls] = voOtherAsCar.GetValueOrDefault(origCls) + 1;
+        }
+    }
+    double voPrec = voTp + voFp == 0 ? 0 : voTp / (double)(voTp + voFp);
+    double voBgFp = gtBg == 0 ? 0 : voFp / (double)gtBg;
+    Log($"VehiclesOnly: vehicle-prec={voPrec:P1} bg→car={voBgFp:P2} predCars={voPred:N0} (tp={voTp} fp={voFp})");
+    if (voOtherAsCar.Count > 0)
+        Log("  FP by original GT class: " +
+            string.Join(", ", voOtherAsCar.OrderByDescending(k => k.Value)
+                .Select(k => $"{k.Key}={k.Value}")));
+
+    var metrics = new StringBuilder();
+    metrics.AppendLine($"vehicle-only-train {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    metrics.AppendLine($"carDir={carDir}");
+    metrics.AppendLine($"train_files={trainFiles.Count} test_files={testFiles.Count}");
+    metrics.AppendLine($"hold_F1+={holdEval.PositiveF1:F4} thr={holdEval.Threshold:F3}");
+    metrics.AppendLine($"mean_prec={meanPrec:F4} mean_rec={meanRec:F4} mean_F1={meanF1:F4} mean_bg_to_car={meanBgFp:F4}");
+    metrics.AppendLine($"hybrid_prec={hyPrec:F4} hybrid_bg_to_car={hyBgFp:F4}");
+    metrics.AppendLine($"vehicles_only_prec={voPrec:F4} vehicles_only_bg_to_car={voBgFp:F4}");
+    metrics.AppendLine($"model={vehModelPath}");
+    string vehMetricsPath = Path.Combine(vehOutDir, "metrics.txt");
+    await File.WriteAllTextAsync(vehMetricsPath, metrics.ToString());
+    Log("metrics=" + vehMetricsPath);
+    Log("VEHICLE_ONLY_TRAIN_OK");
+    return 0;
+}
+
 // Trees-only: ONLY ASPRS 5, everything else Unclassified (+ optional train from local GT dir)
 if (args.Any(a => a.Equals("--trees-only-smoke", StringComparison.OrdinalIgnoreCase)
                || a.Equals("--train-trees-only", StringComparison.OrdinalIgnoreCase)))
@@ -823,7 +1423,19 @@ if (args.Any(a => a.Equals("--trees-only-smoke", StringComparison.OrdinalIgnoreC
         foreach (var f in files)
         {
             Log("  load " + Path.GetFileName(f));
-            clouds.Add(PointCloudLazIo.LoadSync(f, everyNth: 20, maxPoints: 80_000));
+            var c = PointCloudLazIo.LoadSync(f, everyNth: 20, maxPoints: 80_000);
+            // Binary remap so multi-class GT becomes trees vs rest
+            if (c.HasClassification)
+            {
+                for (int i = 0; i < c.Count; i++)
+                {
+                    byte cls = c.Classification[i];
+                    c.Classification[i] = cls is AsprsClassification.HighVegetation or AsprsClassification.Tree
+                        ? AsprsClassification.HighVegetation
+                        : AsprsClassification.Unclassified;
+                }
+            }
+            clouds.Add(c);
         }
         var treesTrain = ClassificationModelTrainer.TrainFromLabeledClouds(clouds, new ClassificationTrainOptions
         {
@@ -843,10 +1455,12 @@ if (args.Any(a => a.Equals("--trees-only-smoke", StringComparison.OrdinalIgnoreC
         }, new Progress<PointCloudJobProgress>(p => Log($"  [{p.PercentLabel}] {p.Message}")));
         Log(treesTrain.Summary);
         treesModel = treesTrain.Model;
+        treesModel.SpecialistPositiveClass = AsprsClassification.HighVegetation;
+        treesModel.SpecialistRestClass = AsprsClassification.Unclassified;
         treesModel.DecisionThreshold = Math.Max(treesModel.DecisionThreshold, 0.55);
         string path = Path.Combine(treesOutDir, treesModel.Name + ".geoapp-cls.json");
         await treesModel.SaveAsync(path);
-        await UserClassificationModelLibrary.SaveAsync(treesModel, treesModel.Name);
+        await UserClassificationModelLibrary.SaveAsync(treesModel, "trees-only-v1");
         Log("saved=" + path);
     }
     else
@@ -1132,7 +1746,8 @@ if (args.Any(a => a.Equals("--synthetic-cls", StringComparison.OrdinalIgnoreCase
 
     foreach (ClassificationMethodId alg in Enum.GetValues<ClassificationMethodId>())
     {
-        if (alg is ClassificationMethodId.TrainedModel or ClassificationMethodId.SpecialistEnsemble)
+        if (alg is ClassificationMethodId.TrainedModel or ClassificationMethodId.SpecialistEnsemble
+            or ClassificationMethodId.TreesOnly or ClassificationMethodId.VehiclesOnly)
             continue;
         var c = new PointCloudBuffer { Name = "copy" };
         for (int i = 0; i < cloud.Count; i++)

@@ -1,3 +1,16 @@
+Nowości w wersji 0.8.14:
+• Klasyfikacja: metoda „Tylko pojazdy” (ASPRS 19) — specjalista + maska HAG/zwartość; reszta → nieklasyfikowane
+• Trening lokalny: FDriveSmoke --vehicle-only-train na CAR_* (TerraScan 0/19) — precision/recall + bg→car vs Hybrid
+• Model vehicles-only-v1 → %LocalAppData%\GeoAPP\UserClassificationModels\
+• Wersja 0.8.14
+Nowości w wersji 0.8.13:
+• Trening lokalny trees-only: FDriveSmoke --tree-only-train (bobcat LAS + CAR hard-neg) — class-biased load, checkerboard holdout, bez jitter
+• Fix OverflowException w BuildQuickMinZ (w*h int) przy mieszance CS2000 + synth; synth/CAR przesuwane do centroidu bobcat
+• TreesOnly: auto trees-only-v1 z %LocalAppData%/GeoAPP/UserClassificationModels; ResolveTreesSpecialist preferuje lokalny GT
+• PointCloudIo.LoadLasPreferClassesAsync — gęstsze ASPRS 5 przy treningu minority-class
+• --train-trees-only: binary remap HighVegetation + zapis jako trees-only-v1
+• Wersja 0.8.13
+
 Nowości w wersji 0.8.12:
 • Skanery: lepsze rozróżnienie pojazd vs roślinność (urban TLS/MLS) — reclaim aut z zieleni przy drodze
 • Kolor „Klasyfikacja”: przełączniki widoczności klas (All/None + checkboxy)
