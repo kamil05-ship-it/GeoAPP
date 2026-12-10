@@ -1,3 +1,9 @@
+Nowości w wersji 0.8.20:
+• Paczki GitHub Release: w korzeniu archiwum tylko launcher GeoAPP(.exe) + README-URUCHOM.txt; runtime/DLL/native/config w bin/
+• packaging/GeoAPP.Launcher — lekki self-contained stub (WorkingDirectory=bin, bez zmian ścieżek AppContext w aplikacji)
+• release.yml: arrange-release-layout.sh po publish (win-x64 / win-arm64 / linux-x64)
+• Wersja 0.8.20
+
 Nowości w wersji 0.8.19:
 • Export LAZ: po udanym zapisie usuń artefakty tymczasowe przetwarzania (geoapp_assemble/, *_trajectory.csv) — brak = no-op
 • ICP: brak korespondencji → RMSE=Inf (nie 0) — kończy fałszywe loop closure / Global refine z RMSE=0,000

@@ -68,9 +68,13 @@ jobs:
             -p:Version=${{ steps.version.outputs.version }} \
             -o "publish/${{ matrix.rid }}"
 
-      - name: Make Linux binary executable
-        if: matrix.rid == 'linux-x64'
-        run: chmod +x "publish/${{ matrix.rid }}/GeoAPP"
+      - name: Arrange archive root (launcher + bin/)
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          chmod +x packaging/arrange-release-layout.sh
+          packaging/arrange-release-layout.sh "${{ matrix.rid }}" "publish/${{ matrix.rid }}"
 
       - name: Pack Windows zip
         if: startsWith(matrix.rid, 'win-')
@@ -139,10 +143,11 @@ jobs:
           text = "\n".join(excerpt).strip()
           Path("release-notes.md").write_text(
               text + "\n\n### Pobieranie\n"
-              "- **Windows x64:** `GeoAPP-win-x64.zip` — rozpakuj i uruchom `GeoAPP.exe` (pełny GDAL)\n"
+              "- **Windows x64:** `GeoAPP-win-x64.zip` — rozpakuj i uruchom `GeoAPP.exe` (launcher; runtime w `bin/`)\n"
               "- **Windows ARM64 (Snapdragon):** `GeoAPP-win-arm64.zip` — natywny ARM64; iGPU OpenCL/DX12; GDAL GIS → paczka x64 pod Prism\n"
-              "- **Linux x64:** `GeoAPP-linux-x64.tar.gz` — rozpakuj i uruchom `./GeoAPP`\n"
-              "\nBuildy są self-contained (nie wymagają instalacji .NET).\n"
+              "- **Linux x64:** `GeoAPP-linux-x64.tar.gz` — rozpakuj i uruchom `./GeoAPP` (launcher; runtime w `bin/`)\n"
+              "\nW korzeniu archiwum: launcher + `README-URUCHOM.txt`; biblioteki/native/config w `bin/`.\n"
+              "Buildy są self-contained (nie wymagają instalacji .NET).\n"
               "win-arm64 jest cross-publish z `windows-latest` (x64 runner) — nie wymaga ARM runnera GitHub.\n",
               encoding="utf-8",
           )
