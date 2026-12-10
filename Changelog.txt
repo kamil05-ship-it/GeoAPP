@@ -1,3 +1,11 @@
+Nowości w wersji 0.8.21:
+• Skanery „Przetwórz” MLS (Hybrid★ / HDM LI0* / Leica*): ICP RMSE Inf/NaN nie wchodzi do średniej ani do UI jako ∞
+• Przy ≥1/3 FAIL odometrii — pomijany SLAM (LC / global refine / hierarchia / Laplace); bez warp mapy na zepsutym refine
+• ContinuousTimeSplit (HDM*): nie Compose(Inf, finite); Identity przy non-finite RMSE
+• Po Składaj: gdy refine FAIL — zostaw chmurę+trajektorię assemble
+• Smoke: Phase1Cycles --rmse-inf-guard
+• Wersja 0.8.21
+
 Nowości w wersji 0.8.20:
 • Paczki GitHub Release: w korzeniu archiwum tylko launcher GeoAPP(.exe) + README-URUCHOM.txt; runtime/DLL/native/config w bin/
 • packaging/GeoAPP.Launcher — lekki self-contained stub (WorkingDirectory=bin, bez zmian ścieżek AppContext w aplikacji)

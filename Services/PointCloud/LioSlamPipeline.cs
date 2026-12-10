@@ -44,6 +44,7 @@ public static class LioSlamPipeline
         var poseList = new List<PointCloudIcp.RigidTransform>(chunks.Count);
         double rmseSum = 0;
         int rmseN = 0;
+        int rmseFailN = 0;
 
         for (int i = 0; i < chunks.Count; i++)
         {
@@ -53,11 +54,23 @@ public static class LioSlamPipeline
 
             var chunk = chunks[i];
             var delta = EstimateDelta(chunk, prevChunk, localMap, profile, abs, i);
+            bool deltaOk = i == 0 || double.IsFinite(delta.Rmse);
 
             if (i > 0)
             {
-                rmseSum += delta.Rmse;
-                rmseN++;
+                if (!deltaOk)
+                {
+                    // Inf/NaN = brak korespondencji. Nie wliczaj do średniej i nie aplikuj „refine”
+                    // (ContinuousTimeSplit potrafił złożyć Inf+finite → ruch z etykietą Inf).
+                    rmseFailN++;
+                    log.Add($"LIO okno {i}: ICP FAIL (RMSE non-finite) — Identity, bez LC.");
+                    delta = PointCloudIcp.RigidTransform.Identity;
+                }
+                else
+                {
+                    rmseSum += delta.Rmse;
+                    rmseN++;
+                }
             }
 
             abs = PointCloudProcessingPipeline.ComposePublic(abs, delta);
@@ -69,16 +82,29 @@ public static class LioSlamPipeline
                 localMap = PointCloudProcessingPipeline.MergeLocalMapPublic(localMap, chunk, abs, profile.LocalMapMaxPoints, profile.LocalMapVoxel);
             prevChunk = chunk;
 
-            // online soft loops podczas odometrii (tylko wybrane SLAM-y)
-            if (i > 8 && UsesOnlineLoops(slamId))
+            // Online LC tylko przy zdrowym kroku — Inf→Identity zbija pozycje w (0,0) i LC warpuje mapę.
+            int tried = rmseN + rmseFailN;
+            bool odomHealthyEnough = rmseFailN == 0 || (tried >= 3 && rmseFailN * 3 < tried);
+            if (i > 8 && deltaOk && odomHealthyEnough && UsesOnlineLoops(slamId))
             {
                 PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, chunks, ref abs, log, radiusMeters: 5);
                 poseList[^1] = abs;
             }
         }
 
-        // back-end SLAM
-        ApplySlam(slamId, chunks, poseList, trajectory, log, progress, ct, gpsTrack);
+        int odomTried = rmseN + rmseFailN;
+        // ≥1/3 FAIL albo same FAIL → nie ruszaj global refine / hierarchii / Laplace (Hybrid★, HDM*, Leica*).
+        bool odomBroken = odomTried > 0 && (rmseN == 0 || rmseFailN * 3 >= odomTried);
+        if (odomBroken)
+        {
+            log.Add(
+                $"SLAM pominięty: odometria ICP FAIL {rmseFailN}/{odomTried} (Inf/NaN) — " +
+                "bez global refine / LC batch (zachowuję trajektorię odometrii).");
+        }
+        else
+        {
+            ApplySlam(slamId, chunks, poseList, trajectory, log, progress, ct, gpsTrack);
+        }
 
         PointCloudProgress.Report(progress, "MLS: składanie chmury (CPU Parallel)…", 0.92, "mls");
         world = new PointCloudBuffer { Name = cloud.Name + "_mls", ScannerKind = ScannerKind.Mls };
@@ -94,9 +120,12 @@ public static class LioSlamPipeline
             trajectory[i] = poseList[i].ToPose(t.Time, t.Label);
         }
 
-        double rmse = rmseN > 0 ? rmseSum / rmseN : 0;
+        // Nigdy nie raportuj RMSE=∞ / pustego „RMSE= m” — tylko skończona średnia albo FAIL.
+        double rmse = rmseN > 0 ? rmseSum / rmseN : double.NaN;
+        string rmseText = FormatRmseText(rmse, rmseFailN, odomTried);
         string summary =
-            $"MLS · {lioOpt.ShortLabel} + {slamOpt.ShortLabel}: {chunks.Count} pose, RMSE≈{rmse:F3} m, pkt={world.Count}" +
+            $"MLS · {lioOpt.ShortLabel} + {slamOpt.ShortLabel}: {chunks.Count} pose, RMSE={rmseText}, pkt={world.Count}" +
+            (odomBroken ? " · refine OFF" : "") +
             (lioOpt.IsRecommended && slamOpt.IsRecommended ? " · ★ zestaw zalecany" : "");
         log.Add(summary);
         PointCloudProgress.Report(progress, summary, 1, "mls");
@@ -113,8 +142,17 @@ public static class LioSlamPipeline
             LioMethod = lioId,
             SlamMethod = slamId,
             LioDisplayName = lioOpt.DisplayName,
-            SlamDisplayName = slamOpt.DisplayName
+            SlamDisplayName = slamOpt.DisplayName,
+            RefineRejected = odomBroken
         };
+    }
+
+    /// <summary>Tekst RMSE do UI — bez ∞ / Inf (Avalonia czasem renderuje „RMSE= m”).</summary>
+    public static string FormatRmseText(double rmse, int failN = 0, int triedN = 0)
+    {
+        if (double.IsFinite(rmse))
+            return failN > 0 ? $"{rmse:F3} m ({failN}/{Math.Max(triedN, failN)} FAIL)" : $"{rmse:F3} m";
+        return failN > 0 || triedN > 0 ? $"FAIL ({failN}/{Math.Max(triedN, failN)})" : "FAIL";
     }
 
     private static PointCloudIcp.RigidTransform EstimateDelta(
@@ -143,10 +181,15 @@ public static class LioSlamPipeline
             PointCloudBuffer target = profile.ScanToMap && localMap is not null ? localMap : prevChunk!;
             var d1 = PointCloudIcp.Align(a, target, profile.MaxIterations / 2 + 1, voxel, profile.PointToPlane, profile.MaxSamples / 2,
                 multiScale: true, trimmed: true, huber: true);
+            // Pół-okno Inf: nie Compose(Inf, finite) — Max(Rmse)=Inf + ruch z drugiej połowy psuł mapę (HDM LI0*).
+            if (!double.IsFinite(d1.Rmse))
+                return PointCloudIcp.RigidTransform.Identity with { Rmse = double.PositiveInfinity, Iterations = d1.Iterations };
             var mid = PointCloudProcessingPipeline.ComposePublic(PointCloudIcp.RigidTransform.Identity, d1);
             var bMoved = PointCloudProcessingPipeline.TransformCopyPublic(b, mid);
             var d2 = PointCloudIcp.Align(bMoved, target, profile.MaxIterations / 2 + 1, voxel, profile.PointToPlane, profile.MaxSamples / 2,
                 multiScale: true, trimmed: true, huber: true);
+            if (!double.IsFinite(d2.Rmse))
+                return PointCloudIcp.RigidTransform.Identity with { Rmse = double.PositiveInfinity, Iterations = d1.Iterations + d2.Iterations };
             raw = PointCloudProcessingPipeline.ComposePublic(d1, d2);
         }
         else
@@ -162,6 +205,9 @@ public static class LioSlamPipeline
             raw = PointCloudIcp.Align(chunk, refCloud, profile.MaxIterations, voxel, profile.PointToPlane, profile.MaxSamples,
                 multiScale: true, trimmed: true, huber: true);
         }
+
+        if (!double.IsFinite(raw.Rmse))
+            return PointCloudIcp.RigidTransform.Identity with { Rmse = double.PositiveInfinity, Iterations = raw.Iterations };
 
         return DampMotion(raw, profile.MotionDamping);
     }
@@ -431,7 +477,7 @@ public static class LioSlamPipeline
             var prev = PointCloudProcessingPipeline.TransformCopyPublic(chunks[i - 1], poses[i - 1]);
             var corr = PointCloudIcp.Align(moved, prev, maxIterations: 16, voxelSize: 0.22, pointToPlane: true, maxSamples: 5000,
                 multiScale: true, trimmed: true, huber: true);
-            if (corr.Rmse > 0.45) continue;
+            if (!double.IsFinite(corr.Rmse) || corr.Rmse > 0.45) continue;
             poses[i] = PointCloudProcessingPipeline.ComposePublic(poses[i], corr);
             trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_reg");
             log.Add($"REGISTER pairwise {i - 1}→{i}: RMSE={corr.Rmse:F3}");
@@ -646,7 +692,7 @@ public static class LioSlamPipeline
                 PointCloudProcessingPipeline.TransformCopyPublic(chunks[start - 1], poses[start - 1]),
                 maxIterations: 12, voxelSize: 0.4, pointToPlane: true, maxSamples: 3500,
                 multiScale: true, trimmed: true, huber: true);
-            if (corr.Rmse > 0.7) continue;
+            if (!double.IsFinite(corr.Rmse) || corr.Rmse > 0.7) continue;
             for (int i = start; i < end; i++)
             {
                 poses[i] = PointCloudProcessingPipeline.ComposePublic(poses[i], corr);

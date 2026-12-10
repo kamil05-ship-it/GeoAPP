@@ -221,6 +221,142 @@ if (Has(args, "--lio-auto-select"))
     return 0;
 }
 
+if (Has(args, "--rmse-inf-guard"))
+{
+    Console.WriteLine($"MLS RMSE Inf guard — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    // Dwa rozłączne klastry w czasie (jak Przetwórz na już złożonej chmurze world) → ICP Inf.
+    var cloud = new PointCloudBuffer { Name = "disjoint_mls", ScannerKind = ScannerKind.Mls };
+    cloud.EnableTimeChannel();
+    var rng = new Random(19);
+    for (int i = 0; i < 28_000; i++)
+    {
+        bool second = i >= 14_000;
+        double t = second ? 40 + (i - 14_000) / 14_000.0 * 20 : i / 14_000.0 * 20;
+        double cx = second ? 120 : 0;
+        double cy = second ? 80 : 0;
+        double ang = rng.NextDouble() * Math.PI * 2;
+        double r = 0.4 + rng.NextDouble() * 5;
+        cloud.AddLocalPoint(
+            (float)(cx + Math.Cos(ang) * r),
+            (float)(cy + Math.Sin(ang) * r),
+            (float)(1.0 + (rng.NextDouble() - 0.5)),
+            (float)rng.NextDouble(), 170, 170, 170, t);
+    }
+    cloud.Trim();
+    cloud.RecalculateBounds();
+    double inDiag = cloud.Bounds.Diagonal;
+
+    var pairs = new (LioMethodId lio, SlamMethodId slam, string tag)[]
+    {
+        (LioMethodId.GeoAppHybrid, SlamMethodId.PoseGraphBatch, "hybrid"),
+        (LioMethodId.HdMappingLi0Style, SlamMethodId.MultiSessionHdmStyle, "hdm"),
+        (LioMethodId.LeicaLikeMls, SlamMethodId.LeicaRegisterStyle, "leica")
+    };
+
+    foreach (var (lio, slam, tag) in pairs)
+    {
+        var res = LioSlamPipeline.RunMls(cloud, lio, slam, null, default);
+        Console.WriteLine($"{tag}\trmse={res.Rmse}\trejected={res.RefineRejected}\tsummary={res.Summary}");
+        if (double.IsInfinity(res.Rmse))
+        {
+            Console.WriteLine("FAIL: " + tag + " reported RMSE Infinity (UI ∞ / empty)");
+            return 2;
+        }
+        if (res.Summary.Contains("∞", StringComparison.Ordinal) ||
+            res.Summary.Contains("Infinity", StringComparison.OrdinalIgnoreCase) ||
+            res.Summary.Contains("RMSE=inf", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine("FAIL: " + tag + " summary still prints Inf/∞");
+            return 3;
+        }
+        if (!res.RefineRejected && !double.IsFinite(res.Rmse))
+        {
+            Console.WriteLine("FAIL: " + tag + " non-finite RMSE without RefineRejected");
+            return 4;
+        }
+        bool skipped = res.LogLines.Any(l => l.Contains("SLAM pominięty", StringComparison.OrdinalIgnoreCase));
+        if (res.RefineRejected && !skipped)
+        {
+            Console.WriteLine("FAIL: " + tag + " RefineRejected but no SLAM skip log");
+            return 5;
+        }
+        if (res.LogLines.Any(l => l.StartsWith("Global refine", StringComparison.Ordinal) ||
+                                  l.StartsWith("Loop closure:", StringComparison.Ordinal) ||
+                                  l.StartsWith("REGISTER pairwise", StringComparison.Ordinal) ||
+                                  l.StartsWith("Hierarchia blok", StringComparison.Ordinal)))
+        {
+            Console.WriteLine("FAIL: " + tag + " applied broken SLAM refine despite Inf odometry");
+            return 6;
+        }
+        res.AlignedCloud.RecalculateBounds();
+        double outDiag = res.AlignedCloud.Bounds.Diagonal;
+        if (outDiag > inDiag * 3.0 + 50)
+        {
+            Console.WriteLine($"FAIL: {tag} warped bbox diag {inDiag:F1} → {outDiag:F1}");
+            return 7;
+        }
+    }
+
+    string fmt = LioSlamPipeline.FormatRmseText(double.PositiveInfinity, 5, 5);
+    if (!fmt.Contains("FAIL", StringComparison.Ordinal) || fmt.Contains('∞') ||
+        fmt.Contains("Infinity", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(fmt))
+    {
+        Console.WriteLine("FAIL: FormatRmseText Inf → " + fmt);
+        return 8;
+    }
+    Console.WriteLine("FormatRmseText Inf → " + fmt);
+
+    string cont = Arg(args, "--continuous", "");
+    if (!string.IsNullOrWhiteSpace(cont) && Directory.Exists(cont))
+    {
+        Console.WriteLine("Verify assemble→Przetwórz on " + cont);
+        int verifyFrames = int.TryParse(Arg(args, "--max-frames", "20"), out int vf) ? Math.Clamp(vf, 4, 64) : 20;
+        var verifySw = Stopwatch.StartNew();
+        var assembled = ContinuousScanAssembler.AssembleAsync(
+            cont,
+            new ContinuousScanAssembler.AssembleOptions
+            {
+                MaxFrames = verifyFrames,
+                EveryNthPoint = 8,
+                Lio = LioMethodId.GeoAppHybrid,
+                Slam = SlamMethodId.PoseGraphBatch,
+                FallBackImuOnBadIcp = true,
+                RejectBadIcpGate = 0.55,
+                ImuMaxCorrectionAngleDeg = 20
+            },
+            null,
+            default).GetAwaiter().GetResult();
+        Console.WriteLine($"assemble ok frames≤{verifyFrames} pts={assembled.Cloud.Count} L≈{assembled.TrajectoryLengthMeters:F1} wall_s={verifySw.Elapsed.TotalSeconds:F1}");
+        Console.WriteLine("  " + assembled.Summary);
+        double aDiag = assembled.Cloud.Bounds.Diagonal;
+        foreach (var (lio, slam, tag) in pairs)
+        {
+            verifySw.Restart();
+            var res = LioSlamPipeline.RunMls(assembled.Cloud, lio, slam, null, default);
+            res.AlignedCloud.RecalculateBounds();
+            Console.WriteLine(
+                $"  {tag} after-assemble: rejected={res.RefineRejected} rmse={res.Rmse} diag {aDiag:F1}→{res.AlignedCloud.Bounds.Diagonal:F1} s={verifySw.Elapsed.TotalSeconds:F1}");
+            Console.WriteLine("    " + res.Summary);
+            if (double.IsInfinity(res.Rmse) ||
+                res.Summary.Contains('∞') ||
+                res.Summary.Contains("Infinity", StringComparison.OrdinalIgnoreCase) ||
+                res.Summary.Contains("RMSE=inf", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine("FAIL: " + tag + " Inf RMSE on assembled 0193-like cloud");
+                return 9;
+            }
+            if (res.AlignedCloud.Bounds.Diagonal > aDiag * 3.0 + 80)
+            {
+                Console.WriteLine($"FAIL: {tag} warped after-assemble diag");
+                return 10;
+            }
+        }
+    }
+
+    Console.WriteLine("RMSE_INF_GUARD_OK");
+    return 0;
+}
+
 if (Has(args, "--resource-ab"))
 {
     Console.WriteLine($"Phase1 resource scenarios — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
