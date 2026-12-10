@@ -71,7 +71,7 @@ public sealed class PointCloudRenderEngine : IDisposable
         _cursorSeed = 1;
         _cameraDirty = true;
         if (cloud is not null && cloud.Bounds.IsValid)
-            _camera.Fit(cloud.Bounds);
+            _camera.Fit(cloud.BoundsForFit());
     }
 
     /// <summary>

@@ -24,9 +24,12 @@ public sealed class PointCloudCamera
         TargetX = bounds.CenterX;
         TargetY = bounds.CenterY;
         TargetZ = bounds.CenterZ;
-        Distance = Math.Max(1.0, bounds.Diagonal * padding * 0.55);
-        Far = Math.Max(Distance * 20, bounds.Diagonal * 10);
-        Near = Math.Max(0.01, Distance * 0.0005);
+        // Cap distance so absurd diagonals (IMU timestamp-as-X ≈ 1e10 m) do not push Near
+        // into the 1e8 m range and empty the viewport.
+        double diag = Math.Min(bounds.Diagonal, PointCloudBounds.AbsurdDiagonalMeters);
+        Distance = Math.Clamp(Math.Max(1.0, diag * padding * 0.55), 1.0, 1e7);
+        Far = Math.Clamp(Math.Max(Distance * 20, diag * 10), Distance * 2, 5e7);
+        Near = Math.Clamp(Distance * 0.0005, 0.01, Math.Max(0.05, Distance * 0.01));
     }
 
     public void Orbit(double dYaw, double dPitch)

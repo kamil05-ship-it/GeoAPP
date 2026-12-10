@@ -1,3 +1,12 @@
+Nowości w wersji 0.8.18:
+• Skanery: imu*.csv / GNSS continuousScanning NIE są już importowane jako chmura XYZ (timestamp≈4e10 → bbox ~1e12 m → pusty viewport)
+• Import zaznaczenia lidar*.laz+imu*.csv → auto „Składaj raw” (LIO+IMU prior); sidecary pomijane z logiem
+• Fit / SetCloud: robust percentile bounds + clamp Distance gdy Diagonal absurdalny; Fit loguje diag surowy→robust
+• Job UI: etykieta „Job kończy…” przy 100%; Assemble używa BeginJob/EndJob (IsBusy nie zostaje wisieć po octree)
+• OnShowProcessed: bez drugiego rebuildu oktree w trakcie joba (194M pkt)
+• Smoke: FDriveSmoke --imu-import-guard
+• Wersja 0.8.18
+
 Nowości w wersji 0.8.17:
 • Rysowanie GML: obiekty jako przyciski (nie ComboBox); kategorie = grupy (klik → przyciski obiektów)
 • Wybór przycisku obiektu auto-ustawia narzędzie (poligony / polilinia / punkt)

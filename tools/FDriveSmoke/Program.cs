@@ -59,6 +59,101 @@ static bool IsHeavyRetestRunning()
     return false;
 }
 
+// Empty-viewport / IMU-as-XYZ guard + short continuous assemble on real F: scan
+if (args.Any(a => a.Equals("--imu-import-guard", StringComparison.OrdinalIgnoreCase)))
+{
+    Log($"GeoAPP imu-import-guard — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    string scanDir = Arg(args, "--continuous",
+        @"F:\New folder (2)\Skany poskladane\11.12.2025\13.20-14.20\continousScanning_0193");
+    if (!Directory.Exists(scanDir))
+    {
+        Log("MISSING continuous folder: " + scanDir);
+        return 2;
+    }
+
+    string imu0 = Directory.GetFiles(scanDir, "imu*.csv").OrderBy(f => f).FirstOrDefault()
+                  ?? throw new InvalidOperationException("Brak imu*.csv");
+    string laz0 = Directory.GetFiles(scanDir, "lidar*.laz").OrderBy(f => f).FirstOrDefault()
+                  ?? throw new InvalidOperationException("Brak lidar*.laz");
+
+    if (!PointCloudIo.IsPointCloudSidecar(imu0) || !PointCloudIo.LooksLikeImuCsv(imu0))
+    {
+        Log("FAIL: imu csv not detected as sidecar/IMU format: " + imu0);
+        return 3;
+    }
+    Log("OK sidecar+IMU detect: " + Path.GetFileName(imu0));
+
+    try
+    {
+        await PointCloudIo.LoadAsync(imu0);
+        Log("FAIL: LoadAsync(imu csv) should throw");
+        return 4;
+    }
+    catch (InvalidDataException ex)
+    {
+        Log("OK LoadAsync rejected IMU: " + ex.Message);
+    }
+
+    var paths = Directory.GetFiles(scanDir, "lidar*.laz")
+        .Concat(Directory.GetFiles(scanDir, "imu*.csv"))
+        .ToArray();
+    if (!PointCloudIo.TryGetContinuousScanFolder(paths, out string detected) ||
+        !string.Equals(detected, scanDir, StringComparison.OrdinalIgnoreCase))
+    {
+        Log($"FAIL TryGetContinuousScanFolder: got '{detected}' expected '{scanDir}'");
+        return 5;
+    }
+    Log($"OK continuous folder detect ({paths.Length} files)");
+
+    // Synthetic blow-up: timestamp-as-X like imu row → Fit must use robust bounds
+    var blown = new PointCloudBuffer { Name = "imu-as-xyz-repro" };
+    blown.AddWorldPoint(43_507_208_470.0, 0.04, -0.03, 1);
+    for (int i = 0; i < 2000; i++)
+        blown.AddWorldPoint(i * 0.05, Math.Sin(i * 0.01) * 2, 0.1, 100);
+    if (!blown.Bounds.IsAbsurdSurveySpan)
+    {
+        Log($"FAIL expected absurd raw diag, got {blown.Bounds.Diagonal:G}");
+        return 6;
+    }
+    var fitB = blown.BoundsForFit();
+    var cam = new PointCloudCamera();
+    cam.Fit(fitB);
+    Log($"OK robust Fit: rawDiag={blown.Bounds.Diagonal:G4} fitDiag={fitB.Diagonal:F1} dist={cam.Distance:F1} near={cam.Near:G4}");
+    if (fitB.IsAbsurdSurveySpan || cam.Distance > 1e6 || cam.Near > 100)
+    {
+        Log("FAIL robust Fit still unusable");
+        return 7;
+    }
+
+    int maxFrames = int.TryParse(Arg(args, "--max-frames", "8"), out var mf) ? mf : 8;
+    int everyNth = int.TryParse(Arg(args, "--every-nth", "40"), out var en0) ? en0 : 40;
+    Log($"\n=== Assemble continuous (frames={maxFrames}, everyNth={everyNth}) ===");
+    var swA = Stopwatch.StartNew();
+    var assembled = ContinuousScanAssembler.AssembleSync(scanDir, new ContinuousScanAssembler.AssembleOptions
+    {
+        MaxFrames = maxFrames,
+        EveryNthPoint = everyNth,
+        MaxPointsPerFrame = 25_000,
+        UseImuPrior = true,
+        Lio = LioMethodId.GeoAppHybrid,
+        Slam = SlamMethodId.PoseGraphBatch
+    }, new Progress<string>(Log), CancellationToken.None);
+    swA.Stop();
+    double diag = assembled.Cloud.Bounds.Diagonal;
+    Log($"assemble: {assembled.Summary}");
+    Log($"pkt={assembled.Cloud.Count:N0} traj={assembled.Trajectory.Count} diag={diag:F1} m  ({swA.Elapsed.TotalSeconds:F1}s)");
+    if (assembled.Cloud.Count < 1000 || diag <= 0 || diag > 5_000)
+    {
+        Log($"FAIL assemble bbox/points suspicious (diag={diag:G})");
+        return 8;
+    }
+    var cam2 = new PointCloudCamera();
+    cam2.Fit(assembled.Cloud.BoundsForFit());
+    Log($"OK camera after assemble: dist={cam2.Distance:F1} near={cam2.Near:G4} far={cam2.Far:G4}");
+    Log("PASS imu-import-guard");
+    return 0;
+}
+
 // Overnight multi-cloud CAR train/eval on F: (CPU-ish; yields if retest heavy)
 if (args.Any(a => a.Equals("--overnight-train", StringComparison.OrdinalIgnoreCase)))
 {
