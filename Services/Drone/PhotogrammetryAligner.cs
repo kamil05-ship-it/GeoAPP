@@ -399,7 +399,9 @@ public static class PhotogrammetryAligner
             ct.ThrowIfCancellationRequested();
             if (string.IsNullOrWhiteSpace(ordered[i].FilePath) || !System.IO.File.Exists(ordered[i].FilePath))
                 continue;
-            PointCloudProgress.Report(progress, $"Cechy: {ordered[i].FileName}", 0.1 + 0.4 * i / ordered.Count, "features");
+            double featFrac = 0.1 + 0.4 * i / ordered.Count;
+            PointCloudProgress.Report(progress, $"Cechy: {ordered[i].FileName}", featFrac, "features",
+                JobEtaManual.Drone.RemainingFeatures(i + 1, ordered.Count));
             try
             {
                 var gray = await ImageGrayDecoder.LoadDownscaledAsync(ordered[i].FilePath, 640, ct)

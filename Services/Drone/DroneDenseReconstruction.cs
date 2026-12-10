@@ -97,7 +97,12 @@ public static class DroneDenseReconstruction
         {
             ct.ThrowIfCancellationRequested();
             if (r % 8 == 0)
-                PointCloudProgress.Report(progress, $"Dense wiersz {r}/{rows}…", 0.15 + 0.35 * r / rows, "dense");
+            {
+                double denseFrac = 0.15 + 0.35 * r / rows;
+                double rem = JobEtaManual.Drone.DenseSeconds(Math.Max(1, (rows - r) * cols))
+                             + JobEtaManual.Drone.OrthoBuildSec;
+                PointCloudProgress.Report(progress, $"Dense wiersz {r}/{rows}…", denseFrac, "dense", rem);
+            }
 
             for (int c = 0; c < cols; c++)
             {
