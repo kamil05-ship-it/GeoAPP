@@ -8,7 +8,7 @@ using GeoAPP.Models.PointCloud;
 namespace GeoAPP.Services.PointCloud;
 
 /// <summary>
-/// Toolkit Skanery 3D — 29 narzędzi chmury (SOR/crop/PCA/RANSAC/pose-graph lite + denoise×3).
+/// Toolkit Skanery 3D — 30 narzędzi chmury (SOR/crop/PCA/RANSAC/pose-graph lite + denoise×4).
 /// </summary>
 public static class ScanCloudToolkit
 {
@@ -59,9 +59,10 @@ public static class ScanCloudToolkit
                 ScanToolId.SectionSlabExtract => SectionSlabExtract(cloud),
                 ScanToolId.PoseGraphGlobalLite => PoseGraphGlobalLite(cloud, trajectory),
                 ScanToolId.ImuPriorLioRefineLite => ImuPriorLioRefineLite(cloud, trajectory),
-                ScanToolId.WindowReflectionDenoise => RunDenoiseTool(cloud, window: true, high: false, low: false),
-                ScanToolId.ClipTooHigh => RunDenoiseTool(cloud, window: false, high: true, low: false),
-                ScanToolId.ClipBelowGround => RunDenoiseTool(cloud, window: false, high: false, low: true),
+                ScanToolId.WindowReflectionDenoise => RunDenoiseTool(cloud, window: true, high: false, low: false, obj: false),
+                ScanToolId.ClipTooHigh => RunDenoiseTool(cloud, window: false, high: true, low: false, obj: false),
+                ScanToolId.ClipBelowGround => RunDenoiseTool(cloud, window: false, high: false, low: true, obj: false),
+                ScanToolId.ObjectNmptBufferDenoise => RunDenoiseTool(cloud, window: false, high: false, low: false, obj: true),
                 _ => Fail(id, "Nieznane narzędzie.")
             };
         }
@@ -856,19 +857,23 @@ public static class ScanCloudToolkit
         return list;
     }
 
-    private static Result RunDenoiseTool(PointCloudBuffer cloud, bool window, bool high, bool low)
+    private static Result RunDenoiseTool(PointCloudBuffer cloud, bool window, bool high, bool low, bool obj)
     {
         var opt = new PointCloudDenoiseOptions
         {
             EnableWindowReflection = window,
             EnableClipTooHigh = high,
             EnableClipBelowGround = low,
+            EnableObjectNmptBuffer = obj,
+            ObjectNmptBufferMeters = 0.5,
+            ObjectNmptCellMeters = 1.0,
             RemovePoints = true
         };
         var r = PointCloudDenoise.Run(cloud, opt);
         ScanToolId id = window ? ScanToolId.WindowReflectionDenoise
             : high ? ScanToolId.ClipTooHigh
-            : ScanToolId.ClipBelowGround;
+            : low ? ScanToolId.ClipBelowGround
+            : ScanToolId.ObjectNmptBufferDenoise;
         return Ok(id, r.Summary, r.Cloud);
     }
 }

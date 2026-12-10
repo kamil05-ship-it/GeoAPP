@@ -256,7 +256,7 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 
 ### 0.7.88 ★ Release
 
-- Skanery: toolkit chmury 29 narzędzi — SOR/radius/voxel/crop, RANSAC grunt+fasada, normals→RGB, pose-graph lite, IMU LIO lite, denoise×3 (okna/Z max/Z min), raporty gęstości/PCA
+- Skanery: toolkit chmury 30 narzędzi — SOR/radius/voxel/crop, RANSAC grunt+fasada, normals→RGB, pose-graph lite, IMU LIO lite, denoise×4 (okna/Z max/Z min/obiekt-NMPT-buffer), raporty gęstości/PCA
 - Klasyfikacja: widoczność klas, progress+ETA, TreesOnly (tylko drzewa), reclaim pojazd↔zieleń
 - Drony: toolkit fotogrametrii 24 narzędzi — GSD/photo, hull footprintów, scale-bar 2×GCP, Bundler/ODM, ΔDSM 2 naloty, cutlines, MS batch, wykresy kalibracji
 - UI PL: Combo + ▶ Toolkit / Smoke w Skanery i Drony; checklisty Etap L (scan) oraz Etap L (drony)

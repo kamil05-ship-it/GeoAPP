@@ -40,6 +40,8 @@ public enum ScanToolId
     ClipTooHigh = 28,
     /// <summary>Punkty poniżej gruntu (HAG lub Z z linii).</summary>
     ClipBelowGround = 29,
+    /// <summary>Obiekt / NMPT-buffer: wierzchołek gęstego obiektu + bufor → clip powyżej.</summary>
+    ObjectNmptBufferDenoise = 30,
 }
 
 public sealed record ScanToolEntry(ScanToolId Id, string Name, string Tip);
@@ -77,6 +79,7 @@ public static class ScanToolkitCatalog
         new(ScanToolId.WindowReflectionDenoise, "Okna / odbicia", "Usuń duchy za fasadą (glass bounce)"),
         new(ScanToolId.ClipTooHigh, "Za wysoko", "Obetnij punkty powyżej HAG / linii Z"),
         new(ScanToolId.ClipBelowGround, "Poniżej gruntu", "Obetnij punkty poniżej HAG / linii Z"),
+        new(ScanToolId.ObjectNmptBufferDenoise, "Obiekt NMPT-buffer", "Siatka gęstych obiektów + bufor → usuń powyżej"),
     ];
 
     public static int Count => All.Count;

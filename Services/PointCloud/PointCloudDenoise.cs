@@ -6,7 +6,8 @@ using GeoAPP.Models.PointCloud;
 namespace GeoAPP.Services.PointCloud;
 
 /// <summary>
-/// Trzy osobne narzędzia denoise: odbicia okienne, za wysoko, za nisko względem gruntu.
+/// Osobne narzędzia denoise: odbicia okienne, za wysoko, za nisko względem gruntu,
+/// oraz obiekt/NMPT-buffer (wierzchołek gęstego obiektu + offset → wyczyść powyżej).
 /// </summary>
 public static class PointCloudDenoise
 {
@@ -16,42 +17,60 @@ public static class PointCloudDenoise
         public int WindowReflectionRemoved { get; init; }
         public int TooHighRemoved { get; init; }
         public int BelowGroundRemoved { get; init; }
+        public int ObjectNmptRemoved { get; init; }
         public PointCloudBuffer Cloud { get; init; } = null!;
     }
 
-    public static Result Run(PointCloudBuffer cloud, PointCloudDenoiseOptions opt, CancellationToken ct = default)
+    public static Result Run(
+        PointCloudBuffer cloud,
+        PointCloudDenoiseOptions opt,
+        CancellationToken ct = default,
+        IProgress<PointCloudJobProgress>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(cloud);
         ArgumentNullException.ThrowIfNull(opt);
-        if (!opt.EnableWindowReflection && !opt.EnableClipTooHigh && !opt.EnableClipBelowGround)
+        if (!opt.EnableWindowReflection && !opt.EnableClipTooHigh && !opt.EnableClipBelowGround
+            && !opt.EnableObjectNmptBuffer)
             return new Result { Summary = "Denoise: brak włączonych narzędzi.", Cloud = cloud };
 
         var keep = new bool[cloud.Count];
         Array.Fill(keep, true);
-        int win = 0, high = 0, low = 0;
+        int win = 0, high = 0, low = 0, obj = 0;
 
         double cell = EstimateCell(cloud);
+        PointCloudProgress.Report(progress, "Denoise: DEM gruntu…", 0.08, "denoise");
         // Robust DEM: per-cell lower percentile — min-Z samotnie wchłania duchy poniżej gruntu.
         var dem = BuildRobustGroundDem(cloud, Math.Max(0.75, cell), percentile: 0.20);
 
         if (opt.EnableWindowReflection)
         {
             ct.ThrowIfCancellationRequested();
+            PointCloudProgress.Report(progress, "Denoise: okna / odbicia…", 0.20, "denoise");
             win = MarkWindowReflections(cloud, keep, dem, opt, cell, ct);
         }
 
         if (opt.EnableClipTooHigh)
         {
             ct.ThrowIfCancellationRequested();
+            PointCloudProgress.Report(progress, "Denoise: za wysoko…", 0.40, "denoise");
             high = MarkTooHigh(cloud, keep, dem, opt, ct);
         }
 
         if (opt.EnableClipBelowGround)
         {
             ct.ThrowIfCancellationRequested();
+            PointCloudProgress.Report(progress, "Denoise: poniżej gruntu…", 0.55, "denoise");
             low = MarkBelowGround(cloud, keep, dem, opt, ct);
         }
 
+        if (opt.EnableObjectNmptBuffer)
+        {
+            ct.ThrowIfCancellationRequested();
+            PointCloudProgress.Report(progress, "Denoise: siatka obiektów NMPT…", 0.65, "denoise");
+            obj = MarkAboveObjectNmpt(cloud, keep, opt, ct, progress);
+        }
+
+        PointCloudProgress.Report(progress, "Denoise: zapis wyniku…", 0.92, "denoise");
         PointCloudBuffer outCloud;
         if (opt.RemovePoints)
         {
@@ -64,7 +83,7 @@ public static class PointCloudDenoise
             for (int i = 0; i < cloud.Count; i++)
             {
                 if (keep[i]) continue;
-                // Prefer high vs low tags; reflections → HighNoise
+                // Prefer high vs low tags; reflections / object-NMPT → HighNoise
                 double x = cloud.OriginX + cloud.X[i];
                 double y = cloud.OriginY + cloud.Y[i];
                 double z = cloud.OriginZ + cloud.Z[i];
@@ -78,13 +97,15 @@ public static class PointCloudDenoise
 
         string mode = opt.RemovePoints ? "usunięto" : "oznaczono";
         string summary =
-            $"Denoise ({mode}): okna={win:N0}, za wysoko={high:N0}, poniżej gruntu={low:N0} → {outCloud.Count:N0}/{cloud.Count:N0} pkt.";
+            $"Denoise ({mode}): okna={win:N0}, za wysoko={high:N0}, poniżej gruntu={low:N0}, obiekt-NMPT={obj:N0} → {outCloud.Count:N0}/{cloud.Count:N0} pkt.";
+        PointCloudProgress.Report(progress, summary, 1, "denoise");
         return new Result
         {
             Summary = summary,
             WindowReflectionRemoved = win,
             TooHighRemoved = high,
             BelowGroundRemoved = low,
+            ObjectNmptRemoved = obj,
             Cloud = outCloud
         };
     }
@@ -192,6 +213,188 @@ public static class PointCloudDenoise
         return removed;
     }
 
+    /// <summary>
+    /// 4) Obiekt / NMPT-buffer: siatka XY gęstych regionów → najwyższa gęsta warstwa (wierzchołek obiektu)
+    /// + bufor (domyślnie 0.5 m) → usuń / oznacz punkty powyżej powierzchni.
+    /// </summary>
+    public static int MarkAboveObjectNmpt(
+        PointCloudBuffer cloud,
+        bool[] keep,
+        PointCloudDenoiseOptions opt,
+        CancellationToken ct,
+        IProgress<PointCloudJobProgress>? progress = null)
+    {
+        double buffer = Math.Clamp(opt.ObjectNmptBufferMeters, 0.05, 20.0);
+        var surface = BuildObjectTopGrid(cloud, opt, ct, progress);
+        PointCloudProgress.Report(progress, "Denoise: clip powyżej obiektów…", 0.85, "denoise");
+
+        int removed = 0;
+        int n = cloud.Count;
+        for (int i = 0; i < n; i++)
+        {
+            if ((i & 4095) == 0) ct.ThrowIfCancellationRequested();
+            if (!keep[i]) continue;
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
+            if (!TrySampleObjectTop(surface, x, y, out double top)) continue;
+            if (z > top + buffer)
+            {
+                keep[i] = false;
+                removed++;
+            }
+        }
+        return removed;
+    }
+
+    /// <summary>
+    /// Buduje siatkę wierzchołków gęstych obiektów (jak lokalny NMPT/DSM obiektów):
+    /// per-cell najwyższy bin Z z wystarczającą liczbą punktów.
+    /// </summary>
+    public static ObjectTopGrid BuildObjectTopGrid(
+        PointCloudBuffer cloud,
+        PointCloudDenoiseOptions opt,
+        CancellationToken ct = default,
+        IProgress<PointCloudJobProgress>? progress = null)
+    {
+        double cell = opt.ObjectNmptCellMeters > 0
+            ? Math.Clamp(opt.ObjectNmptCellMeters, 0.25, 10.0)
+            : Math.Clamp(EstimateCell(cloud), 0.5, 2.5);
+        double binH = Math.Clamp(opt.ObjectNmptVerticalBinMeters, 0.1, 2.0);
+        int minCell = Math.Max(3, opt.ObjectNmptMinPointsPerCell);
+        int minBin = Math.Max(2, opt.ObjectNmptMinPointsPerBin);
+
+        var b = cloud.Bounds;
+        int w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);
+        int h = Math.Max(1, (int)Math.Ceiling((b.MaxY - b.MinY) / cell) + 1);
+        while (w * h > 2_000_000)
+        {
+            cell *= 1.5;
+            w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);
+            h = Math.Max(1, (int)Math.Ceiling((b.MaxY - b.MinY) / cell) + 1);
+        }
+
+        var buckets = new List<float>[w * h];
+        int n = cloud.Count;
+        for (int i = 0; i < n; i++)
+        {
+            if ((i & 8191) == 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (progress is not null && n > 0)
+                    PointCloudProgress.Report(progress, "Denoise: siatka obiektów…", 0.65 + 0.12 * i / n, "denoise");
+            }
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            float z = (float)(cloud.OriginZ + cloud.Z[i]);
+            int ix = (int)((x - b.MinX) / cell);
+            int iy = (int)((y - b.MinY) / cell);
+            if ((uint)ix >= (uint)w || (uint)iy >= (uint)h) continue;
+            int idx = iy * w + ix;
+            buckets[idx] ??= new List<float>(16);
+            buckets[idx]!.Add(z);
+        }
+
+        var maxZ = new double[w * h];
+        var has = new bool[w * h];
+        Array.Fill(maxZ, double.NegativeInfinity);
+
+        for (int idx = 0; idx < buckets.Length; idx++)
+        {
+            if ((idx & 1023) == 0) ct.ThrowIfCancellationRequested();
+            var list = buckets[idx];
+            if (list is null || list.Count < minCell) continue;
+
+            float zMin = float.PositiveInfinity, zMax = float.NegativeInfinity;
+            for (int k = 0; k < list.Count; k++)
+            {
+                float z = list[k];
+                if (z < zMin) zMin = z;
+                if (z > zMax) zMax = z;
+            }
+            if (!float.IsFinite(zMin) || !float.IsFinite(zMax) || zMax - zMin < 1e-4f)
+            {
+                // Płaska gęsta komórka — wierzchołek = max Z
+                maxZ[idx] = zMax;
+                has[idx] = true;
+                continue;
+            }
+
+            int binCount = Math.Max(1, (int)Math.Ceiling((zMax - zMin) / binH) + 1);
+            // Cap bins for pathological vertical extent
+            if (binCount > 512)
+            {
+                binH = (zMax - zMin) / 511.0;
+                binCount = 512;
+            }
+            var hist = new int[binCount];
+            var binMax = new float[binCount];
+            Array.Fill(binMax, float.NegativeInfinity);
+            for (int k = 0; k < list.Count; k++)
+            {
+                float z = list[k];
+                int bi = Math.Clamp((int)((z - zMin) / binH), 0, binCount - 1);
+                hist[bi]++;
+                if (z > binMax[bi]) binMax[bi] = z;
+            }
+
+            // Najwyższy bin z wystarczającą gęstością = wierzchołek ostatniego gęstego obiektu
+            int topBin = -1;
+            for (int bi = binCount - 1; bi >= 0; bi--)
+            {
+                if (hist[bi] >= minBin)
+                {
+                    topBin = bi;
+                    break;
+                }
+            }
+            if (topBin < 0) continue;
+
+            maxZ[idx] = binMax[topBin];
+            has[idx] = true;
+        }
+
+        // Lekkie wypełnienie 1-sąsiadów: komórki bez powierzchni dziedziczą max z sąsiadów
+        // (dziury w dachu/koronie), bez ekspansji w pustkę — tylko gdy ≥2 sąsiadów ma wartość.
+        var filled = (double[])maxZ.Clone();
+        var filledHas = (bool[])has.Clone();
+        for (int iy = 0; iy < h; iy++)
+        for (int ix = 0; ix < w; ix++)
+        {
+            int idx = iy * w + ix;
+            if (has[idx]) continue;
+            double sum = 0;
+            int cnt = 0;
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                if (dx == 0 && dy == 0) continue;
+                int nx = ix + dx, ny = iy + dy;
+                if ((uint)nx >= (uint)w || (uint)ny >= (uint)h) continue;
+                int nidx = ny * w + nx;
+                if (!has[nidx]) continue;
+                sum += maxZ[nidx];
+                cnt++;
+            }
+            if (cnt >= 2)
+            {
+                filled[idx] = sum / cnt;
+                filledHas[idx] = true;
+            }
+        }
+
+        return new ObjectTopGrid
+        {
+            OriginX = b.MinX,
+            OriginY = b.MinY,
+            Cell = cell,
+            W = w,
+            H = h,
+            MaxZ = filled,
+            Has = filledHas
+        };
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────────
 
     public sealed class DemGrid
@@ -200,6 +403,26 @@ public static class PointCloudDenoise
         public required int W, H;
         public required double[] MinZ;
         public required bool[] Has;
+    }
+
+    /// <summary>Siatka wierzchołków gęstych obiektów (lokalny NMPT/DSM dachów/koron).</summary>
+    public sealed class ObjectTopGrid
+    {
+        public required double OriginX, OriginY, Cell;
+        public required int W, H;
+        public required double[] MaxZ;
+        public required bool[] Has;
+    }
+
+    internal static bool TrySampleObjectTop(ObjectTopGrid grid, double x, double y, out double z)
+    {
+        int ix = (int)((x - grid.OriginX) / grid.Cell);
+        int iy = (int)((y - grid.OriginY) / grid.Cell);
+        if ((uint)ix >= (uint)grid.W || (uint)iy >= (uint)grid.H) { z = 0; return false; }
+        int idx = iy * grid.W + ix;
+        if (!grid.Has[idx]) { z = 0; return false; }
+        z = grid.MaxZ[idx];
+        return true;
     }
 
     private sealed class FacadeMask

@@ -23,8 +23,13 @@ public partial class SkaneryViewModel
     [ObservableProperty] private double _denoiseLowHagMeters = -0.40;
     [ObservableProperty] private double _denoiseLowAbsoluteZ = double.NaN;
 
+    [ObservableProperty] private bool _denoiseObjectNmptBuffer;
+    [ObservableProperty] private double _denoiseObjectNmptBufferMeters = 0.5;
+    [ObservableProperty] private double _denoiseObjectNmptCellMeters = 1.0;
+
     [ObservableProperty] private bool _denoiseRemovePoints = true;
-    [ObservableProperty] private string _denoiseSummary = "Denoise: 3 osobne narzędzia (okna / za wysoko / poniżej gruntu).";
+    [ObservableProperty] private string _denoiseSummary =
+        "Denoise ×4: okna / za wysoko / poniżej gruntu / obiekt-NMPT (+bufor).";
 
     public string DenoiseHighZLabel =>
         double.IsFinite(DenoiseHighAbsoluteZ) ? $"Z max={DenoiseHighAbsoluteZ:F2} m" : "Z max: narysuj linię";
@@ -80,9 +85,10 @@ public partial class SkaneryViewModel
             StatusText = "Denoise: brak chmury.";
             return;
         }
-        if (!DenoiseWindowReflection && !DenoiseClipTooHigh && !DenoiseClipBelowGround)
+        if (!DenoiseWindowReflection && !DenoiseClipTooHigh && !DenoiseClipBelowGround
+            && !DenoiseObjectNmptBuffer)
         {
-            StatusText = "Denoise: włącz ≥1 narzędzie (okna / za wysoko / poniżej).";
+            StatusText = "Denoise: włącz ≥1 narzędzie (okna / wysoko / nisko / obiekt-NMPT).";
             return;
         }
         if (IsBusy) return;
@@ -94,7 +100,8 @@ public partial class SkaneryViewModel
             var opt = BuildDenoiseOptions();
             var progress = CreateJobProgress();
             PointCloudProgress.Report(progress, "Denoise…", 0.05, "denoise");
-            var result = await Task.Run(() => PointCloudDenoise.Run(cloud, opt, ct), ct).ConfigureAwait(true);
+            var result = await Task.Run(() => PointCloudDenoise.Run(cloud, opt, ct, progress), ct)
+                .ConfigureAwait(true);
             PointCloudProgress.Report(progress, result.Summary, 1, "denoise");
             _processedCloud = result.Cloud;
             ShowProcessed = true;
@@ -125,6 +132,9 @@ public partial class SkaneryViewModel
         ClipLowUseHagThreshold = DenoiseLowUseHag,
         ClipLowHagMeters = DenoiseLowHagMeters,
         ClipLowAbsoluteZ = DenoiseLowAbsoluteZ,
+        EnableObjectNmptBuffer = DenoiseObjectNmptBuffer,
+        ObjectNmptBufferMeters = Math.Clamp(DenoiseObjectNmptBufferMeters, 0.05, 20),
+        ObjectNmptCellMeters = Math.Clamp(DenoiseObjectNmptCellMeters, 0.25, 10),
         RemovePoints = DenoiseRemovePoints
     };
 }

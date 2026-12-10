@@ -1510,10 +1510,10 @@ if (args.Any(a => a.Equals("--trees-only-smoke", StringComparison.OrdinalIgnoreC
     return 0;
 }
 
-// Denoise ×3 independent tools
+// Denoise ×4 independent tools (okna / wysoko / nisko / obiekt-NMPT)
 if (args.Any(a => a.Equals("--denoise-smoke", StringComparison.OrdinalIgnoreCase)))
 {
-    Log($"GeoAPP denoise×3 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+    Log($"GeoAPP denoise×4 smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
     var cloud = PointCloudBuffer.CreateSynthetic(4000, seed: 11);
     // inject below-ground + high spikes + interior ghosts
     var rng = new Random(3);
@@ -1540,15 +1540,52 @@ if (args.Any(a => a.Equals("--denoise-smoke", StringComparison.OrdinalIgnoreCase
     if (r.TooHighRemoved < 10)
         throw new Exception("expected too-high removals");
 
+    // Object / NMPT-buffer: dense roof slab + sparse noise above
+    var roof = new PointCloudBuffer { Name = "nmpt-roof" };
+    roof.SetOrigin(0, 0, 0);
+    for (int ix = 0; ix < 20; ix++)
+    for (int iy = 0; iy < 20; iy++)
+        for (int k = 0; k < 4; k++)
+            roof.AddWorldPoint(ix * 0.25 + 0.02 * k, iy * 0.25, 10.0 + 0.02 * k, intensity: 120);
+    int roofNoise = 0;
+    for (int i = 0; i < 40; i++)
+    {
+        roof.AddWorldPoint(rng.NextDouble() * 5, rng.NextDouble() * 5, 12.0 + rng.NextDouble() * 8, intensity: 20);
+        roofNoise++;
+    }
+    int roofBefore = roof.Count;
+    var objOpt = new PointCloudDenoiseOptions
+    {
+        EnableObjectNmptBuffer = true,
+        ObjectNmptBufferMeters = 0.5,
+        ObjectNmptCellMeters = 0.5,
+        ObjectNmptMinPointsPerCell = 6,
+        ObjectNmptMinPointsPerBin = 2,
+        RemovePoints = true
+    };
+    var objR = PointCloudDenoise.Run(roof, objOpt);
+    Log(objR.Summary);
+    if (objR.ObjectNmptRemoved < roofNoise / 2)
+        throw new Exception($"object-NMPT expected to remove floating noise, got {objR.ObjectNmptRemoved}");
+    if (objR.Cloud.Count >= roofBefore)
+        throw new Exception("object-NMPT removed nothing");
+    // Roof slab should largely survive (buffer 0.5 m above ~10 m top)
+    if (objR.Cloud.Count < roofBefore - roofNoise - 20)
+        throw new Exception("object-NMPT removed too much of the dense roof");
+
     // Each tool alone via toolkit catalog
-    foreach (var id in new[] { ScanToolId.WindowReflectionDenoise, ScanToolId.ClipTooHigh, ScanToolId.ClipBelowGround })
+    foreach (var id in new[]
+             {
+                 ScanToolId.WindowReflectionDenoise, ScanToolId.ClipTooHigh,
+                 ScanToolId.ClipBelowGround, ScanToolId.ObjectNmptBufferDenoise
+             })
     {
         var tr = ScanCloudToolkit.Run(id, cloud);
         Log($"{id}: {(tr.Ok ? "OK" : "FAIL")} {tr.Message}");
         if (!tr.Ok) throw new Exception("denoise tool fail: " + id);
     }
-    if (ScanToolkitCatalog.Count < 29)
-        throw new Exception("expected ≥29 scan tools");
+    if (ScanToolkitCatalog.Count < 30)
+        throw new Exception("expected ≥30 scan tools");
     Log("DENOISE_OK");
     return 0;
 }

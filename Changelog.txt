@@ -3,15 +3,17 @@ Nowości w wersji 0.8.14:
 • Trening lokalny: FDriveSmoke --vehicle-only-train na CAR_* (TerraScan 0/19) — precision/recall + bg→car vs Hybrid
 • Model vehicles-only-v1 → %LocalAppData%\GeoAPP\UserClassificationModels\
 • Wersja 0.8.14
-Nowości w wersji 0.8.13:
-• Trening lokalny trees-only: FDriveSmoke --tree-only-train (bobcat LAS + CAR hard-neg) — class-biased load, checkerboard holdout, bez jitter
-• Fix OverflowException w BuildQuickMinZ (w*h int) przy mieszance CS2000 + synth; synth/CAR przesuwane do centroidu bobcat
-• TreesOnly: auto trees-only-v1 z %LocalAppData%/GeoAPP/UserClassificationModels; ResolveTreesSpecialist preferuje lokalny GT
-• PointCloudIo.LoadLasPreferClassesAsync — gęstsze ASPRS 5 przy treningu minority-class
-• --train-trees-only: binary remap HighVegetation + zapis jako trees-only-v1
-• Wersja 0.8.13
 
-Nowości w wersji 0.8.12:
+Nowości w wersji 0.8.13:
+• Skanery denoise ×4: nowe narzędzie „Obiekt / NMPT-buffer” (osobne od okna / za wysoko / poniżej)
+• Algorytm: siatka XY gęstych regionów → najwyższa gęsta warstwa Z (wierzchołek obiektu) + bufor (domyślnie 0.5 m) → usuń / oznacz punkty powyżej
+• UI: checkbox trybu, bufor (m), rozmiar komórki; progress przy ciężkiej siatce; summary w panelu
+• Toolkit chmury 29→30 (ObjectNmptBufferDenoise); smoke --denoise-smoke pokrywa dach + szum nad dachem
+• Trening lokalny trees-only: FDriveSmoke --tree-only-train (bobcat LAS + CAR hard-neg) — class-biased load, checkerboard holdout
+• Fix OverflowException w BuildQuickMinZ (w*h int) przy mieszance CS2000 + synth
+• TreesOnly: auto trees-only-v1 z %LocalAppData%/GeoAPP/UserClassificationModels
+• PointCloudIo.LoadLasPreferClassesAsync — gęstsze ASPRS 5 przy treningu minority-class
+• Wersja 0.8.13\n\nNowości w wersji 0.8.12:
 • Skanery: lepsze rozróżnienie pojazd vs roślinność (urban TLS/MLS) — reclaim aut z zieleni przy drodze
 • Kolor „Klasyfikacja”: przełączniki widoczności klas (All/None + checkboxy)
 • Klasyfikacja / modele: przyrostowy progress + ETA (nie 0%→100%); JobProgress w Auto klasa
