@@ -221,6 +221,118 @@ if (Has(args, "--lio-auto-select"))
     return 0;
 }
 
+if (Has(args, "--closed-loop-pin"))
+{
+    Console.WriteLine($"Closed-loop pin smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    // Synth out-and-back: wraca blisko startu z luką ~2.5 m (jak skan 0193 na osnowie).
+    var poses = new List<PointCloudIcp.RigidTransform>();
+    var traj = new List<TrajectoryPose>();
+    var chunks = new List<PointCloudBuffer>();
+    int n = 24;
+    for (int i = 0; i < n; i++)
+    {
+        double t = i / (double)(n - 1);
+        double x = t <= 0.5 ? t * 80 : (1 - t) * 80;
+        double y = Math.Sin(t * Math.PI) * 4;
+        // Luka na końcu ~2.4 m + lekki yaw (pozycja ma się stykać, obrót OK).
+        if (i == n - 1) { x = 2.2; y = 1.0; }
+        var p = PointCloudIcp.RigidTransform.FromYawPitchRoll(t * 0.15, 0, 0, x, y, 0.1 * Math.Sin(t));
+        poses.Add(p);
+        traj.Add(p.ToPose(i, "cl_" + i));
+        var ch = new PointCloudBuffer { Name = "cl_ch_" + i, ScannerKind = ScannerKind.Mls };
+        for (int k = 0; k < 40; k++)
+            ch.AddLocalPoint((float)(k * 0.05), 0.1f, 0.2f, 0.5f, 120, 120, 120, i);
+        ch.Trim();
+        chunks.Add(ch);
+    }
+
+    double gap0 = Math.Sqrt(
+        Math.Pow(poses[^1].Tx - poses[0].Tx, 2) +
+        Math.Pow(poses[^1].Ty - poses[0].Ty, 2) +
+        Math.Pow(poses[^1].Tz - poses[0].Tz, 2));
+    Console.WriteLine($"synth gap before={gap0:F3} m");
+    if (!LioSlamPipeline.LooksLikeClosedLoop(poses, out double detGap, out double detLen) || detGap > 8)
+    {
+        Console.WriteLine($"FAIL: LooksLikeClosedLoop should hit (gap={detGap:F2} L={detLen:F1})");
+        return 2;
+    }
+
+    var logOff = new List<string>();
+    var posesOff = poses.Select(p => p).ToList();
+    var trajOff = traj.ToList();
+    LioSlamPipeline.ApplySlamPublic(
+        SlamMethodId.None, chunks, posesOff, trajOff, logOff, null, default, null, ClosedLoopPolicy.Off);
+    double gapOff = Math.Sqrt(
+        Math.Pow(posesOff[^1].Tx - posesOff[0].Tx, 2) +
+        Math.Pow(posesOff[^1].Ty - posesOff[0].Ty, 2) +
+        Math.Pow(posesOff[^1].Tz - posesOff[0].Tz, 2));
+    if (Math.Abs(gapOff - gap0) > 0.05)
+    {
+        Console.WriteLine($"FAIL: Off must not pin (gap {gap0:F3}→{gapOff:F3})");
+        return 3;
+    }
+
+    var logAuto = new List<string>();
+    var posesAuto = poses.Select(p => p).ToList();
+    var trajAuto = traj.ToList();
+    LioSlamPipeline.ApplySlamPublic(
+        SlamMethodId.None, chunks, posesAuto, trajAuto, logAuto, null, default, null, ClosedLoopPolicy.Auto);
+    double gapAuto = Math.Sqrt(
+        Math.Pow(posesAuto[^1].Tx - posesAuto[0].Tx, 2) +
+        Math.Pow(posesAuto[^1].Ty - posesAuto[0].Ty, 2) +
+        Math.Pow(posesAuto[^1].Tz - posesAuto[0].Tz, 2));
+    Console.WriteLine($"Auto gap {gap0:F3}→{gapAuto:F3} m");
+    if (gapAuto >= gap0 * 0.5 || gapAuto > 0.35)
+    {
+        Console.WriteLine("FAIL: Auto should shrink first↔last position gap");
+        return 4;
+    }
+
+    // Otwarta trasa: duże |Δ| — Auto nie pinuje.
+    var open = poses.Select(p => p).ToList();
+    open[^1] = PointCloudIcp.RigidTransform.FromYawPitchRoll(0.2, 0, 0, 55, 3, 0);
+    if (LioSlamPipeline.LooksLikeClosedLoop(open, out _, out _))
+    {
+        Console.WriteLine("FAIL: open trajectory must not look closed");
+        return 5;
+    }
+
+    string cont = Arg(args, "--continuous", "");
+    if (!string.IsNullOrWhiteSpace(cont) && Directory.Exists(cont))
+    {
+        Console.WriteLine("GT continuous (0193-like): " + cont);
+        int mf = int.TryParse(Arg(args, "--max-frames", "24"), out int mfv) ? Math.Clamp(mfv, 8, 64) : 24;
+        var assembled = ContinuousScanAssembler.AssembleSync(cont, new ContinuousScanAssembler.AssembleOptions
+        {
+            MaxFrames = mf,
+            EveryNthPoint = 10,
+            Lio = LioMethodId.GeoAppHybrid,
+            Slam = SlamMethodId.PoseGraphBatch,
+            UseImuPrior = true,
+            FallBackImuOnBadIcp = true,
+            ClosedLoop = ClosedLoopPolicy.Auto
+        }, null, default);
+        var tp = assembled.Trajectory;
+        if (tp.Count >= 8)
+        {
+            double flx = tp[^1].X - tp[0].X, fly = tp[^1].Y - tp[0].Y, flz = tp[^1].Z - tp[0].Z;
+            double flGap = Math.Sqrt(flx * flx + fly * fly + flz * flz);
+            Console.WriteLine($"  assemble L≈{assembled.TrajectoryLengthMeters:F1} m first↔last |Δ|={flGap:F3} m");
+            Console.WriteLine("  " + assembled.Summary);
+            foreach (var line in assembled.Log.Where(l =>
+                         l.Contains("ClosedLoop", StringComparison.OrdinalIgnoreCase) ||
+                         l.Contains("return pin", StringComparison.OrdinalIgnoreCase)))
+                Console.WriteLine("  " + line);
+            // Soft GT: przy zamkniętej pętli Auto gap nie powinien zostać duży vs L.
+            if (assembled.TrajectoryLengthMeters > 30 && flGap > 12)
+                Console.WriteLine("WARN: first↔last gap still large — sprawdź Force lub IMU gate na PC");
+        }
+    }
+
+    Console.WriteLine("CLOSED_LOOP_PIN_OK");
+    return 0;
+}
+
 if (Has(args, "--rmse-inf-guard"))
 {
     Console.WriteLine($"MLS RMSE Inf guard — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
@@ -305,6 +417,25 @@ if (Has(args, "--rmse-inf-guard"))
         return 8;
     }
     Console.WriteLine("FormatRmseText Inf → " + fmt);
+
+    // 0.8.22: ProbeMlsCloud na chmurze „world” (jak po Składaj) kończy FAIL na wszystkich
+    // metodach — UI musi iść w Ponów/AssembleContinuous, nie w ten probe.
+    var recProbe = LioMethodAdvisor.Recommend(null, ScannerKind.Mls);
+    var worldProbe = LioMethodAdvisor.ProbeMlsCloud(cloud, recProbe, maxProbePoints: 8_000);
+    Console.WriteLine("after-skladaj-style ProbeMlsCloud: " + worldProbe.Summary);
+    int rejectish = worldProbe.Trials.Count(t =>
+        t.Failed || !double.IsFinite(t.ScoreRmse) ||
+        (t.Summary?.Contains("refine OFF", StringComparison.OrdinalIgnoreCase) ?? false) ||
+        (t.Summary?.Contains("FAIL", StringComparison.OrdinalIgnoreCase) ?? false));
+    Console.WriteLine($"  trials={worldProbe.Trials.Count} rejectish≈{rejectish} winner={worldProbe.Winner.Label}");
+    if (worldProbe.Trials.Count < 2)
+    {
+        Console.WriteLine("FAIL: ProbeMlsCloud on disjoint world cloud must still try ≥2 methods");
+        return 11;
+    }
+    Console.WriteLine(
+        "policy: Przetwórz po Składaj → AssembleContinuousFolder (lidar+IMU / ProbeContinuous), " +
+        "nie ProbeMlsCloud+RunMls na world");
 
     string cont = Arg(args, "--continuous", "");
     if (!string.IsNullOrWhiteSpace(cont) && Directory.Exists(cont))

@@ -81,6 +81,11 @@ public static class ContinuousScanAssembler
         public bool NeighborPosePolish { get; set; }
         /// <summary>Gdy true — nie dziel klatek na okna (używane w AssembleFromFrames / hillclimb).</summary>
         public bool SkipWindowSplit { get; set; }
+        /// <summary>
+        /// Zamknięta pętla (start≈end na osnowie). Domyślnie Auto — pin tylko gdy wykryty powrót.
+        /// Force tylko gdy użytkownik wie, że first=last (pozycja); yaw pin słaby.
+        /// </summary>
+        public ClosedLoopPolicy ClosedLoop { get; set; } = ClosedLoopPolicy.Auto;
     }
 
     public sealed class AssembleResult
@@ -485,7 +490,10 @@ public static class ContinuousScanAssembler
             {
                 double lcRadius = options.Slam == SlamMethodId.SoftProximityLoops ? 18 : 12;
                 var before = abs;
-                PointCloudProcessingPipeline.TryLoopClosurePublic(trajectory, i, windows, ref abs, log, radiusMeters: lcRadius);
+                // Force: pozwól first↔last już online. Auto: detekcja + pin dopiero w ApplySlam.
+                bool allowRet = options.ClosedLoop == ClosedLoopPolicy.Force;
+                PointCloudProcessingPipeline.TryLoopClosurePublic(
+                    trajectory, i, windows, ref abs, log, radiusMeters: lcRadius, allowReturnToStart: allowRet);
                 // LC też może dać skok — odrzuć jeśli |Δ| > 6 m od pozycji przed LC.
                 double ldx = abs.Tx - before.Tx, ldy = abs.Ty - before.Ty, ldz = abs.Tz - before.Tz;
                 if (ldx * ldx + ldy * ldy + ldz * ldz > 36.0)
@@ -501,7 +509,9 @@ public static class ContinuousScanAssembler
         if (imuFallback > 0)
             msg($"ICP→IMU fallback: {imuFallback}/{Math.Max(1, windows.Count - 1)} okien.");
 
-        LioSlamPipeline.ApplySlamPublic(options.Slam, windows, poseList, trajectory, log, progress, ct, options.GpsTrack);
+        LioSlamPipeline.ApplySlamPublic(
+            options.Slam, windows, poseList, trajectory, log, progress, ct, options.GpsTrack,
+            options.ClosedLoop);
 
         if (options.NeighborPosePolish && windows.Count >= 3)
             PolishNeighborPoses(windows, poseList, trajectory, options, log, ct);

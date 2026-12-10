@@ -130,6 +130,10 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private double _assembleImuMaxAngleDeg = 20;
     /// <summary>Włącz odrzut poprawek ICP przekraczających kąt IMU (auto ON przy składaniu).</summary>
     [ObservableProperty] private bool _assembleImuAngleGateEnabled = true;
+    /// <summary>Off / Auto (wykryj powrót) / Force — bez globalnego hard return-pin.</summary>
+    [ObservableProperty] private ClosedLoopPolicy _assembleClosedLoop = ClosedLoopPolicy.Auto;
+    public IReadOnlyList<ClosedLoopPolicy> ClosedLoopPolicies { get; } =
+        [ClosedLoopPolicy.Off, ClosedLoopPolicy.Auto, ClosedLoopPolicy.Force];
     [ObservableProperty] private string _lastAssembleFolder = "";
     [ObservableProperty] private bool _canReassembleLast;
     [ObservableProperty] private SceneAiModelItem? _selectedSceneAiModel;
@@ -481,14 +485,36 @@ public partial class SkaneryViewModel : ViewModelBase
 
         if (IsBusy) return;
         bool fromAssemble = !string.IsNullOrWhiteSpace(AssembleSummary) && _lastTrajectory.Count >= 3;
-        var assembleCloud = fromAssemble ? (_processedCloud ?? _rawCloud) : null;
-        var assembleTraj = fromAssemble ? _lastTrajectory.ToList() : null;
+
+        // Po Składaj chmura jest już w układzie world. ProbeMlsCloud/RunMls bez IMU na takiej
+        // chmurze kończy ≥1/3 ICP Inf → RefineRejected → FAIL→Składaj dla Hybrid/Leica/HDM
+        // i Probe→best (ten sam assemble). Prawdziwa zmiana metody = składanie z lidar+IMU.
+        if (fromAssemble
+            && !string.IsNullOrWhiteSpace(LastAssembleFolder)
+            && Directory.Exists(LastAssembleFolder))
+        {
+            AppendLog(
+                "Przetwórz po Składaj: pomijam refine na chmurze world → Ponów składanie z lidar+IMU" +
+                (ProbeBestLioMethod
+                    ? " (Probe→best na klatkach continuous, nie na world MLS)."
+                    : " (wybrany LIO/SLAM)."));
+            StatusText = "Przetwórz → Ponów składanie…";
+            await AssembleContinuousFolderAsync(LastAssembleFolder, _lastAssembleFromHdMapping)
+                .ConfigureAwait(true);
+            return;
+        }
+
         if (fromAssemble)
         {
             AppendLog(
-                "Uwaga: chmura pochodzi ze Składaj (trajektoria już jest). Ponowne „Przetwórz” może rozjechać wynik — " +
-                "przy FAIL/Inf RMSE zostawię wynik Składaj. Kontynuuję…");
+                "Przetwórz po Składaj: brak folderu continuousScanning do Ponów — " +
+                "zostawiam wynik Składaj (bez MLS world-refine → FAIL).");
+            PipelineSummary = AssembleSummary + " · Przetwórz=Składaj (brak folderu)";
+            StatusText = PipelineSummary;
+            ShowProcessed = true;
+            return;
         }
+
         _processCts?.Cancel();
         _processCts = new CancellationTokenSource();
         BeginJob(_processCts, out var ct);
@@ -535,50 +561,31 @@ public partial class SkaneryViewModel : ViewModelBase
                     _tlsTargets.Count >= 3 ? _tlsTargets : null, progress, ct, gpsForSlam)
                 .ConfigureAwait(true);
 
-            // Po Składaj: Inf/FAIL refine nie nadpisuje dobrej trajektorii assemble.
-            if (fromAssemble && assembleCloud is not null && assembleTraj is not null
-                && (result.RefineRejected || !double.IsFinite(result.Rmse)))
-            {
-                AppendLog(
-                    "Przetwórz: refine odrzucony (RMSE FAIL/Inf) — zostawiam chmurę i trajektorię ze Składaj.");
-                _processedCloud = assembleCloud;
-                _rawCloud = assembleCloud;
-                SetTrajectory(assembleTraj);
-                PipelineSummary = AssembleSummary + " · Przetwórz FAIL→Składaj";
-                ShowProcessed = true;
-                await BuildOctreeAndShowAsync(assembleCloud, ct).ConfigureAwait(true);
-                StatusText = PipelineSummary;
-                foreach (var line in result.LogLines)
-                    AppendLog(line);
-            }
-            else
-            {
-                _processedCloud = result.AlignedCloud;
-                SetTrajectory(result.Trajectory);
-                PipelineSummary = result.Summary;
-                if (!string.IsNullOrWhiteSpace(result.LioDisplayName) || !string.IsNullOrWhiteSpace(result.SlamDisplayName))
-                    AppendLog($"Użyto: {result.LioDisplayName} | {result.SlamDisplayName}");
-                ShowProcessed = true;
-                await BuildOctreeAndShowAsync(result.AlignedCloud, ct).ConfigureAwait(true);
-                StatusText = result.Summary;
-                foreach (var line in result.LogLines)
-                    AppendLog(line);
+            _processedCloud = result.AlignedCloud;
+            SetTrajectory(result.Trajectory);
+            PipelineSummary = result.Summary;
+            if (!string.IsNullOrWhiteSpace(result.LioDisplayName) || !string.IsNullOrWhiteSpace(result.SlamDisplayName))
+                AppendLog($"Użyto: {result.LioDisplayName} | {result.SlamDisplayName}");
+            ShowProcessed = true;
+            await BuildOctreeAndShowAsync(result.AlignedCloud, ct).ConfigureAwait(true);
+            StatusText = result.Summary;
+            foreach (var line in result.LogLines)
+                AppendLog(line);
 
-                // zapisz trajektorię obok źródła jeśli możliwe
-                try
-                {
-                    string dir = string.IsNullOrWhiteSpace(_rawCloud.SourcePath)
-                        ? Path.GetTempPath()
-                        : Path.GetDirectoryName(_rawCloud.SourcePath) ?? Path.GetTempPath();
-                    string trajPath = Path.Combine(dir, $"{result.AlignedCloud.Name}_trajectory.csv");
-                    await PointCloudIo.SaveTrajectoryCsvAsync(result.Trajectory, trajPath, ct).ConfigureAwait(true);
-                    ProcessingTempCleanup.Remember(_processingTempPaths, trajPath);
-                    AppendLog("Trajektoria: " + trajPath);
-                }
-                catch (Exception ex)
-                {
-                    AppendLog("Nie zapisano trajektorii: " + ex.Message);
-                }
+            // zapisz trajektorię obok źródła jeśli możliwe
+            try
+            {
+                string dir = string.IsNullOrWhiteSpace(_rawCloud.SourcePath)
+                    ? Path.GetTempPath()
+                    : Path.GetDirectoryName(_rawCloud.SourcePath) ?? Path.GetTempPath();
+                string trajPath = Path.Combine(dir, $"{result.AlignedCloud.Name}_trajectory.csv");
+                await PointCloudIo.SaveTrajectoryCsvAsync(result.Trajectory, trajPath, ct).ConfigureAwait(true);
+                ProcessingTempCleanup.Remember(_processingTempPaths, trajPath);
+                AppendLog("Trajektoria: " + trajPath);
+            }
+            catch (Exception ex)
+            {
+                AppendLog("Nie zapisano trajektorii: " + ex.Message);
             }
 
         }
@@ -1879,6 +1886,7 @@ public partial class SkaneryViewModel : ViewModelBase
                 UseImuPrior = true,
                 AssembleFromHdMappingPoses = fromHdMappingPoses,
                 ImuMaxCorrectionAngleDeg = imuAngle,
+                ClosedLoop = AssembleClosedLoop,
                 GpsTrack = slamId == SlamMethodId.PoseGraphGnssAware && _gpsTrack.Count >= 3
                     ? _gpsTrack
                     : null
@@ -1887,6 +1895,7 @@ public partial class SkaneryViewModel : ViewModelBase
                 AppendLog($"Continuous + PG+GNSS: ślad GPS {opts.GpsTrack.Count} próbek.");
             if (imuAngle > 0)
                 AppendLog($"IMU angle gate: odrzut ICP gdy |kąt| > {imuAngle:0}° względem seeda IMU.");
+            AppendLog($"ClosedLoop={AssembleClosedLoop} (Off=otwarta, Auto=wykryj powrót, Force=pin pozycji first↔last).");
             var result = await ContinuousScanAssembler.AssembleAsync(folder, opts, progress, ct).ConfigureAwait(true);
             LastAssembleFolder = folder;
             _lastAssembleFromHdMapping = fromHdMappingPoses;

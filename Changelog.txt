@@ -1,3 +1,11 @@
+Nowości w wersji 0.8.22:
+• Skanery „Przetwórz” po Składaj: nie MLS refine na chmurze world (bez IMU → Inf ICP → FAIL→Składaj dla Hybrid/Leica/HDM i Probe→best)
+• Zamiast tego Ponów składanie z LastAssembleFolder (lidar+IMU); Probe→best używa ProbeContinuousAsync na klatkach
+• Brak folderu continuous → zostaw Składaj bez etykiety FAIL
+• Closed-loop: Off/Auto/Force — return-pin pozycji first↔last tylko gdy Auto wykryje powrót albo Force (nie hard-pin globalnie); yaw słaby
+• Smoke: Phase1Cycles --closed-loop-pin (+ opcjonalnie --continuous 0193 jako GT)
+• Wersja 0.8.22
+
 Nowości w wersji 0.8.21:
 • Skanery „Przetwórz” MLS (Hybrid★ / HDM LI0* / Leica*): ICP RMSE Inf/NaN nie wchodzi do średniej ani do UI jako ∞
 • Przy ≥1/3 FAIL odometrii — pomijany SLAM (LC / global refine / hierarchia / Laplace); bez warp mapy na zepsutym refine
