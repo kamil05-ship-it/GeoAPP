@@ -7,12 +7,22 @@
              x:Name="RysowanieRoot"
              x:DataType="vm:RysowanieViewModel">
 
-    <Grid RowDefinitions="Auto,*,Auto">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
         <!-- Wstążka -->
-        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
-            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
-                <StackPanel Orientation="Horizontal" Spacing="10">
+        <Border Grid.Row="0" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="8,4">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <ToggleButton Content="Widok" IsChecked="{Binding IsToolbarWidok, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Geometria" IsChecked="{Binding IsToolbarGeometria, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Edycja" IsChecked="{Binding IsToolbarEdycja, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Wymiana" IsChecked="{Binding IsToolbarWymiana, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Branżowa" IsChecked="{Binding IsToolbarBranzowa, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Projekt" IsChecked="{Binding IsToolbarProjekt, Mode=TwoWay}" Padding="12,6"/>
+            </StackPanel>
+        </Border>
 
+        <Border Grid.Row="1" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5">
+            <Grid>
+                <StackPanel IsVisible="{Binding IsToolbarWidok}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -39,6 +49,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarGeometria}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -141,6 +153,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarEdycja}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -179,6 +193,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarWymiana}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -253,6 +269,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarBranzowa}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -343,6 +361,8 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarProjekt}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
@@ -381,10 +401,10 @@
                         </Grid>
                     </Border>
                 </StackPanel>
-            </ScrollViewer>
+            </Grid>
         </Border>
 
-        <Grid Grid.Row="1" ColumnDefinitions="260,*,280">
+        <Grid Grid.Row="2" ColumnDefinitions="260,*,Auto">
             <!-- Warstwy -->
             <Border Grid.Column="0" Background="#141416" BorderBrush="#333" BorderThickness="0,0,1,0" Padding="8">
                 <DockPanel>
@@ -427,10 +447,10 @@
             </Border>
 
             <!-- Panel boczny -->
-            <Border Grid.Column="2" Background="#141416" BorderBrush="#333" BorderThickness="1,0,0,0" Padding="10">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Spacing="10">
-                        <TextBlock Text="Ustawienia mapy" FontWeight="Bold" Foreground="White"/>
+                        <ctrl:CollapsibleSidePanel Grid.Column="2" Title="Ustawienia mapy" ExpandedWidth="280"
+                                       PanelBackground="#141416">
+                <ctrl:CollapsibleSidePanel.Body>
+                <StackPanel Spacing="10">
                         <TextBlock Foreground="Gray" Text="{Binding CrsText}"/>
                         <TextBlock Foreground="Gray" Text="{Binding ScaleText}"/>
                         <CheckBox Content="Osie X/Y" IsChecked="{Binding ShowAxes}"/>
@@ -700,11 +720,11 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </StackPanel>
-                </ScrollViewer>
-            </Border>
+                </ctrl:CollapsibleSidePanel.Body>
+            </ctrl:CollapsibleSidePanel>
         </Grid>
 
-        <Border Grid.Row="2" Background="#18181A" Padding="10,6" BorderBrush="#333" BorderThickness="0,1,0,0">
+        <Border Grid.Row="3" Background="#18181A" Padding="10,6" BorderBrush="#333" BorderThickness="0,1,0,0">
             <TextBlock Text="{Binding StatusMessage}" Foreground="#B0BEC5" FontSize="12"/>
         </Border>
     </Grid>
