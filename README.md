@@ -6,11 +6,11 @@ Licencja: [MIT](LICENSE). Zgłaszanie luk: [SECURITY.md](SECURITY.md). Wkład: [
 ## Pobieranie
 Gotowe buildy są na stronie [Releases](https://github.com/kamil05-ship-it/GeoAPP/releases):
 
-- **Windows x64** — `GeoAPP-win-x64.zip` → rozpakuj i uruchom `GeoAPP.exe` (pełny GDAL)
-- **Windows ARM64 (Snapdragon)** — `GeoAPP-win-arm64.zip` → natywny ARM64; iGPU przez OpenCL (Adreno) / DX12; funkcje GDAL (SHP/część GIS) wymagają paczki x64 pod emulacją Prism (redist MaxRev tylko win-x64)
-- **Linux x64** — `GeoAPP-linux-x64.tar.gz` → rozpakuj i uruchom `./GeoAPP`
+- **Windows x64** — `GeoAPP-win-x64.zip` → rozpakuj i uruchom `GeoAPP.exe` (launcher; pełny GDAL w `bin/`)
+- **Windows ARM64 (Snapdragon)** — `GeoAPP-win-arm64.zip` → natywny ARM64; iGPU przez OpenCL (Adreno) / DX12; funkcje GDAL (SHP/część GIS) wymagają paczki x64 pod Prism
+- **Linux x64** — `GeoAPP-linux-x64.tar.gz` → rozpakuj i uruchom `./GeoAPP` (launcher; runtime w `bin/`)
 
-Pakiety są self-contained (nie trzeba instalować .NET). Instalator MSIX / setup poza ZIP jest kandydatem na późniejszy tor dystrybucji.
+W korzeniu ZIP/TAR: launcher + krótki `README-URUCHOM.txt`; biblioteki i pliki native w `bin/` (ścieżki aplikacji bez zmian). Pakiety są self-contained (nie trzeba instalować .NET). Instalator MSIX / setup poza ZIP jest kandydatem na późniejszy tor dystrybucji.
 
 ### GPU (Windows)
 
@@ -97,9 +97,12 @@ Od **0.6.1**: **Monitoring epok** — rejestr pomiarów w czasie, wyrównanie ch
 
 ## Historia wydań
 
-Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bieżącej linii (**0.8.19**). Pełne wpisy techniczne: [`Changelog.txt`](Changelog.txt). Artefakty: [Releases](https://github.com/kamil05-ship-it/GeoAPP/releases) — najnowsze: [v0.8.12](https://github.com/kamil05-ship-it/GeoAPP/releases/tag/v0.8.12).
+Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bieżącej linii (**0.8.20**). Pełne wpisy techniczne: [`Changelog.txt`](Changelog.txt). Artefakty: [Releases](https://github.com/kamil05-ship-it/GeoAPP/releases) — najnowsze: [v0.8.12](https://github.com/kamil05-ship-it/GeoAPP/releases/tag/v0.8.12).
 
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
+
+### 0.8.20
+- Paczki Release: w korzeniu tylko launcher `GeoAPP(.exe)` + `README-URUCHOM.txt`; runtime w `bin/` (`packaging/GeoAPP.Launcher` + `arrange-release-layout.sh`)
 
 ### 0.8.19
 - Export LAZ czyści temp (`geoapp_assemble`, traj CSV); ICP bez matchy → Inf RMSE (koniec fałszywych LC); continuousScanning → ★ Hybrid

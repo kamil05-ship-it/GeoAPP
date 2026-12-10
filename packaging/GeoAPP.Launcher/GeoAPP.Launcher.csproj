@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <OutputType Condition="$(RuntimeIdentifier) != '' and $(RuntimeIdentifier.StartsWith('win'))">WinExe</OutputType>
+    <OutputType Condition="$(RuntimeIdentifier) == '' and $([MSBuild]::IsOSPlatform('Windows'))">WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>GeoAPP.Launcher</RootNamespace>
+    <AssemblyName>GeoAPP.Launcher</AssemblyName>
+    <!-- Tiny self-contained host for archive root; real app lives in bin/. -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>link</TrimMode>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+</Project>
