@@ -11,5 +11,11 @@
 
     <Application.Styles>
         <FluentTheme />
+        <!-- Spinner + wartość — MinWidth żeby cyfry nie były ucinane (Max klatek itd.). -->
+        <Style Selector="NumericUpDown">
+            <Setter Property="MinWidth" Value="84"/>
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="Padding" Value="6,2,2,2"/>
+        </Style>
     </Application.Styles>
 </Application>

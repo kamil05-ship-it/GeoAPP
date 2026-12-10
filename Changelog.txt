@@ -1,3 +1,14 @@
+Nowości w wersji 0.8.19:
+• Export LAZ: po udanym zapisie usuń artefakty tymczasowe przetwarzania (geoapp_assemble/, *_trajectory.csv) — brak = no-op
+• ICP: brak korespondencji → RMSE=Inf (nie 0) — kończy fałszywe loop closure / Global refine z RMSE=0,000
+• continuousScanning auto: rekomendacja ★ Hybrid+Pose-graph zamiast HDM LI0* (LI0* na MLS dawał L≈4 km / rozjechane klastry)
+• SLAM: bez return-pin first↔last (MLS zwykle trajektoria otwarta); LC nie spina końca z początkiem; filtr dużego ΔZ
+• ContinuousScan: clamp kroku odometrii (|T|≤4 m) + odrzut LC ze skokiem >6 m (anty-spike trajektorii)
+• IMU angle gate: auto ON przy składaniu, domyślnie 20° — odrzut ICP gdy |kąt| vs seed IMU > N; UI + guzik „Ponów”
+• Składaj: domyślnie MaxFrames 64 (było 24); ostrzeżenie przy ponownym „Przetwórz” po Składaj
+• UI: NumericUpDown MinWidth=84 globalnie + poszerzone wąskie pola (widać całą liczbę, nie ucięte spinnerem)
+• Wersja 0.8.19
+
 Nowości w wersji 0.8.18:
 • Skanery: imu*.csv / GNSS continuousScanning NIE są już importowane jako chmura XYZ (timestamp≈4e10 → bbox ~1e12 m → pusty viewport)
 • Import zaznaczenia lidar*.laz+imu*.csv → auto „Składaj raw” (LIO+IMU prior); sidecary pomijane z logiem

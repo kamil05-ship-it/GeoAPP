@@ -150,6 +150,35 @@ if (args.Any(a => a.Equals("--imu-import-guard", StringComparison.OrdinalIgnoreC
     var cam2 = new PointCloudCamera();
     cam2.Fit(assembled.Cloud.BoundsForFit());
     Log($"OK camera after assemble: dist={cam2.Distance:F1} near={cam2.Near:G4} far={cam2.Far:G4}");
+    // Degenerate ICP must not report RMSE=0 (false loop-closure fuel)
+    var tinyA = new PointCloudBuffer { Name = "a" };
+    var tinyB = new PointCloudBuffer { Name = "b" };
+    for (int i = 0; i < 3; i++)
+    {
+        tinyA.AddWorldPoint(i, 0, 0, 1);
+        tinyB.AddWorldPoint(1000 + i, 0, 0, 1);
+    }
+    var bad = PointCloudIcp.Align(tinyA, tinyB, maxIterations: 4, voxelSize: 0.4, maxSamples: 100);
+    if (double.IsFinite(bad.Rmse) && bad.Rmse < 1e-3)
+    {
+        Log($"FAIL degenerate ICP Rmse should be Inf/large, got {bad.Rmse}");
+        return 9;
+    }
+    Log($"OK degenerate ICP Rmse={bad.Rmse}");
+
+    var bag = new List<string>();
+    string tmpClean = Path.Combine(Path.GetTempPath(), "geoapp_temp_cleanup_" + Guid.NewGuid().ToString("N")[..8]);
+    Directory.CreateDirectory(tmpClean);
+    File.WriteAllText(Path.Combine(tmpClean, "assembled_preview.xyz"), "0 0 0");
+    ProcessingTempCleanup.Remember(bag, tmpClean);
+    int del = ProcessingTempCleanup.TryDeleteAll(bag);
+    if (del < 1 || Directory.Exists(tmpClean))
+    {
+        Log("FAIL ProcessingTempCleanup");
+        return 10;
+    }
+    Log("OK ProcessingTempCleanup");
+
     Log("PASS imu-import-guard");
     return 0;
 }
