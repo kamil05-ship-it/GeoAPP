@@ -8,6 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\GeoAPP.csproj" />
-    <PackageReference Include="Avalonia.Headless" Version="12.2.0" />
+    <PackageReference Include="Avalonia.Headless" Version="12.2.1" />
   </ItemGroup>
 </Project>
