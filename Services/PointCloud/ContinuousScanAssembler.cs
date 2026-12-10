@@ -104,7 +104,20 @@ public static class ContinuousScanAssembler
     public static Task<AssembleResult> AssembleAsync(
         string continuousScanFolder,
         AssembleOptions? options = null,
-        IProgress<string>? progress = null,
+        CancellationToken ct = default) =>
+        AssembleAsync(continuousScanFolder, options, (IProgress<PointCloudJobProgress>?)null, ct);
+
+    public static Task<AssembleResult> AssembleAsync(
+        string continuousScanFolder,
+        AssembleOptions? options,
+        IProgress<string> progress,
+        CancellationToken ct = default) =>
+        AssembleAsync(continuousScanFolder, options, PointCloudProgress.FromString(progress), ct);
+
+    public static Task<AssembleResult> AssembleAsync(
+        string continuousScanFolder,
+        AssembleOptions? options,
+        IProgress<PointCloudJobProgress>? progress,
         CancellationToken ct = default)
     {
         options ??= new AssembleOptions();
@@ -114,14 +127,32 @@ public static class ContinuousScanAssembler
     public static AssembleResult AssembleSync(
         string folder,
         AssembleOptions options,
-        IProgress<string>? progress,
+        CancellationToken ct = default) =>
+        AssembleSync(folder, options, (IProgress<PointCloudJobProgress>?)null, ct);
+
+    public static AssembleResult AssembleSync(
+        string folder,
+        AssembleOptions options,
+        IProgress<string> progress,
+        CancellationToken ct) =>
+        AssembleSync(folder, options, PointCloudProgress.FromString(progress), ct);
+
+    public static AssembleResult AssembleSync(
+        string folder,
+        AssembleOptions options,
+        IProgress<PointCloudJobProgress>? progress,
         CancellationToken ct)
     {
         if (!Directory.Exists(folder))
             throw new DirectoryNotFoundException(folder);
 
         var log = new List<string>();
-        void Msg(string m) { log.Add(m); progress?.Report(m); }
+        void Msg(string m)
+        {
+            log.Add(m);
+            // Log-only — UI nie cofa paska (stage=log).
+            PointCloudProgress.Report(progress, m, 0, "log");
+        }
 
         if (options.AssembleFromHdMappingPoses)
             return AssembleFromPosesReg(folder, options, Msg, ct);
@@ -139,12 +170,18 @@ public static class ContinuousScanAssembler
             throw new InvalidOperationException("Brak lidar*.laz / scan_lio_*.laz w folderze continuousScanning.");
 
         int take = Math.Min(options.MaxFrames, lidarFiles.Count);
+        // Szacunek wstępny (okna ≈ denser×split) — doprecyzujemy po split.
+        double etaTotalHint = JobEtaManual.Assemble.EstimateTotalSeconds(take, take * 4, options.Slam);
+        PointCloudProgress.Report(progress,
+            $"ContinuousScan: {lidarFiles.Count} plików, biorę {take} (co {options.EveryNthPoint}-ty pkt, max {options.MaxPointsPerFrame}/klatkę).",
+            0.02, "assemble", etaTotalHint);
         Msg($"ContinuousScan: {lidarFiles.Count} plików, biorę {take} (co {options.EveryNthPoint}-ty pkt, max {options.MaxPointsPerFrame}/klatkę).");
 
         var imuByIndex = LoadImuIndex(folder);
         var frames = new PointCloudBuffer[take];
         var imuDeltas = new PointCloudIcp.RigidTransform[take];
         var loadLog = new ConcurrentQueue<string>();
+        int loadedCount = 0;
 
         // Równoległy I/O + FilterRange — hotspot cyklu 1 (sekwencyjne LAZ zajmowało większość wall).
         var loadOpts = ComputeResourceBudget.ParallelOptions(ct);
@@ -171,6 +208,15 @@ public static class ContinuousScanAssembler
             if (options.UseImuPrior && prior.Tx == 0 && prior.Ty == 0 && imuByIndex.TryGetValue(i, out var imu2))
                 prior = EstimateImuDelta(imu2);
             imuDeltas[i] = prior;
+            int done = Interlocked.Increment(ref loadedCount);
+            if (done == take || done % Math.Max(1, take / 8) == 0)
+            {
+                double loadFrac = 0.02 + 0.12 * (done / (double)take);
+                double rem = JobEtaManual.Assemble.RemainingLoad(done, take)
+                             + JobEtaManual.Assemble.EstimateTotalSeconds(0, take * 4, options.Slam);
+                PointCloudProgress.Report(progress,
+                    $"Wczytywanie klatek {done}/{take}…", loadFrac, "assemble", rem);
+            }
         });
         foreach (var line in loadLog.OrderBy(s => s, StringComparer.Ordinal))
             Msg(line);
@@ -208,8 +254,16 @@ public static class ContinuousScanAssembler
             (windows, windowSeeds) = SplitWindowsForDenserOdometry(windows, windowSeeds, log);
 
         Msg($"Okna odometrii: {windows.Count} (z {frames.Length} plików lidar); IMU blend={imuBlend:F2}, damping={profile.MotionDamping:F2}.");
+        PointCloudProgress.Report(progress,
+            $"Okna odometrii: {windows.Count}…",
+            0.14, "assemble",
+            JobEtaManual.Assemble.EstimateTotalSeconds(0, windows.Count, options.Slam));
 
         var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, progress, ct, log);
+        PointCloudProgress.Report(progress,
+            "MLS: składanie chmury (CPU Parallel)…",
+            0.92, "assemble",
+            windows.Count * JobEtaManual.Assemble.MergePerWindowSec);
         var world = new PointCloudBuffer
         {
             Name = Path.GetFileName(folder.TrimEnd('\\', '/')) + "_assembled",
@@ -232,6 +286,7 @@ public static class ContinuousScanAssembler
             $", trim={(options.TrimmedIcp ? 1 : 0)}, huberIcp={(options.HuberIcp ? 1 : 0)}" +
             $", imuFb={(options.FallBackImuOnBadIcp ? 1 : 0)}";
         Msg(summary);
+        PointCloudProgress.Report(progress, summary, 1, "assemble", 0);
 
         return new AssembleResult
         {
@@ -279,7 +334,8 @@ public static class ContinuousScanAssembler
         if (options.RejectBadIcp)
             (windows, windowSeeds) = SplitWindowsForDenserOdometry(windows, windowSeeds, log);
         Msg($"AssembleFromFrames: {windows.Count} klatek, blend={imuBlend:F2}, msIcp={options.MultiScaleIcp}, denser={options.RejectBadIcp}, trim={options.TrimmedIcp}, huber={options.HuberIcp}, imuFb={options.FallBackImuOnBadIcp}");
-        var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, progress, ct, log);
+        var jobProgress = PointCloudProgress.FromString(progress);
+        var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, jobProgress, ct, log);
         var world = new PointCloudBuffer { Name = "frames_assembled", ScannerKind = ScannerKind.Mls };
         for (int i = 0; i < windows.Count; i++)
             PointCloudProcessingPipeline.AppendTransformedPublic(world, windows[i], odom.Poses[i]);
@@ -314,7 +370,7 @@ public static class ContinuousScanAssembler
         AssembleOptions options,
         LioOdometryProfile profile,
         Action<string> msg,
-        IProgress<string>? progress,
+        IProgress<PointCloudJobProgress>? progress,
         CancellationToken ct,
         List<string> log)
     {
@@ -328,12 +384,20 @@ public static class ContinuousScanAssembler
         int imuFallback = 0;
         var recentRmse = new List<double>(8);
         PointCloudIcp.RigidTransform prevDelta = PointCloudIcp.RigidTransform.Identity;
+        int nWin = Math.Max(1, windows.Count);
 
         for (int i = 0; i < windows.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
             if ((i % 5) == 0 || i + 1 == windows.Count)
-                msg($"Odometria {i + 1}/{windows.Count}…");
+            {
+                string odomMsg = $"Odometria {i + 1}/{windows.Count}…";
+                msg(odomMsg);
+                double frac = 0.15 + 0.55 * ((i + 1) / (double)nWin);
+                double rem = JobEtaManual.Assemble.RemainingOdom(i + 1, nWin)
+                             + JobEtaManual.Assemble.RemainingAfterOdom(nWin, options.Slam);
+                PointCloudProgress.Report(progress, odomMsg, frac, "assemble", rem);
+            }
             var chunk = windows[i];
             PointCloudIcp.RigidTransform delta;
 
@@ -508,6 +572,11 @@ public static class ContinuousScanAssembler
 
         if (imuFallback > 0)
             msg($"ICP→IMU fallback: {imuFallback}/{Math.Max(1, windows.Count - 1)} okien.");
+
+        double slamRem = JobEtaManual.Assemble.RemainingAfterOdom(windows.Count, options.Slam);
+        PointCloudProgress.Report(progress,
+            $"SLAM: {PipelineMethodCatalog.FindSlam(options.Slam).ShortLabel}…",
+            0.70, "slam", slamRem);
 
         LioSlamPipeline.ApplySlamPublic(
             options.Slam, windows, poseList, trajectory, log, progress, ct, options.GpsTrack,

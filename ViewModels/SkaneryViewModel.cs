@@ -343,13 +343,19 @@ public partial class SkaneryViewModel : ViewModelBase
         new(p =>
         {
             double frac = p.ClampedFraction;
-            JobProgress = frac;
-            double? eta = p.EtaSeconds;
-            if (eta is null && frac is > 0.02 and < 0.999)
+            // Log-only mostek (fraction=0, stage=log) — nie cofaj paska.
+            if (string.Equals(p.Stage, "log", StringComparison.OrdinalIgnoreCase) && frac <= 0)
             {
-                double elapsed = (DateTime.UtcNow - _jobStartedUtc).TotalSeconds;
-                eta = elapsed * (1.0 - frac) / frac;
+                if (logMessages && !string.IsNullOrWhiteSpace(p.Message))
+                    AppendLog(p.Message);
+                StatusText = p.Message;
+                return;
             }
+            JobProgress = frac;
+            double elapsed = (DateTime.UtcNow - _jobStartedUtc).TotalSeconds;
+            double? eta = frac is > 0.02 and < 0.999
+                ? JobEtaManual.Blend(p.EtaSeconds, elapsed, frac)
+                : p.EtaSeconds;
             var labeled = PointCloudJobProgress.Of(p.Message, frac, p.Stage, eta);
             JobProgressText = labeled.ProgressWithEtaLabel;
             StatusText = string.IsNullOrWhiteSpace(p.Stage)
@@ -1842,13 +1848,19 @@ public partial class SkaneryViewModel : ViewModelBase
         BeginJob(_processCts, out var ct);
         try
         {
-            var progress = new Progress<string>(msg =>
+            var progress = CreateJobProgress();
+            // Probe / legacy string reporters → ten sam pasek (ETA z wall-clock gdy brak manuala).
+            var textProgress = new Progress<string>(msg =>
             {
-                StatusText = msg;
+                if (string.IsNullOrWhiteSpace(msg)) return;
                 AppendLog(msg);
-                if (JobProgress < 0.9)
-                    JobProgress = Math.Min(0.85, JobProgress + 0.01);
-                JobProgressText = $"{JobProgress * 100:0}%";
+                StatusText = msg;
+                if (JobProgress is > 0.02 and < 0.90)
+                {
+                    double elapsed = (DateTime.UtcNow - _jobStartedUtc).TotalSeconds;
+                    double? eta = JobEtaManual.Blend(null, elapsed, JobProgress);
+                    JobProgressText = PointCloudJobProgress.Of(msg, JobProgress, "probe", eta).ProgressWithEtaLabel;
+                }
             });
 
             await DetectScannerFromPathAsync(folder).ConfigureAwait(true);
@@ -1861,7 +1873,7 @@ public partial class SkaneryViewModel : ViewModelBase
                 int probeN = Math.Clamp(ProbeFrameCount, 3, Math.Min(16, AssembleMaxFrames));
                 AppendLog($"Probe→apply continuous: {probeN} klatek na metodę, zwycięzca → pełne MaxFrames={AssembleMaxFrames}.");
                 var probe = await LioMethodAdvisor.ProbeContinuousAsync(
-                    folder, rec, probeN, AssembleEveryNth, progress, ct, gpsProbe).ConfigureAwait(true);
+                    folder, rec, probeN, AssembleEveryNth, textProgress, ct, gpsProbe).ConfigureAwait(true);
                 ProbeSummary = probe.Summary;
                 foreach (var t in probe.Trials)
                     AppendLog($"  probe {t.Pair.Label}: RMSE={(double.IsInfinity(t.ScoreRmse) ? "FAIL" : t.ScoreRmse.ToString("F4"))}");

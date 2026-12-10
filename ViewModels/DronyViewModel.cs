@@ -150,6 +150,8 @@ public partial class DronyViewModel : ViewModelBase
         }
     }
 
+    private DateTime _jobStartedUtc;
+
     private void BeginJob(out CancellationToken ct)
     {
         _jobCts?.Cancel();
@@ -159,6 +161,7 @@ public partial class DronyViewModel : ViewModelBase
         CanCancelWork = true;
         JobProgress = 0;
         JobProgressText = "0%";
+        _jobStartedUtc = DateTime.UtcNow;
     }
 
     private void EndJob()
@@ -172,13 +175,41 @@ public partial class DronyViewModel : ViewModelBase
     private Progress<PointCloudJobProgress> CreateProgress(bool log = true) =>
         new(p =>
         {
-            JobProgress = p.ClampedFraction;
-            JobProgressText = p.PercentLabel;
+            double frac = p.ClampedFraction;
+            if (string.Equals(p.Stage, "log", StringComparison.OrdinalIgnoreCase) && frac <= 0)
+            {
+                if (log && !string.IsNullOrWhiteSpace(p.Message))
+                    AppendLog(p.Message);
+                StatusText = p.Message;
+                return;
+            }
+            JobProgress = frac;
+            double elapsed = (DateTime.UtcNow - _jobStartedUtc).TotalSeconds;
+            // Manual ETA z pipeline (np. align/dense) albo wall-clock blend.
+            double? manual = p.EtaSeconds;
+            if (manual is null && frac is > 0.02 and < 0.999)
+            {
+                // Domyślne koszty z JobEtaManual wg stage, gdy pipeline nie podał ETA.
+                manual = p.Stage switch
+                {
+                    "features" or "align" or "match" or "refine" =>
+                        JobEtaManual.Drone.AlignSeconds(Math.Max(1, _photos.Count)) * (1.0 - frac),
+                    "dense" => JobEtaManual.Drone.DenseSeconds(64) * (1.0 - frac),
+                    "gcp" => JobEtaManual.Drone.GcpBundleSec * (1.0 - frac),
+                    "post-flight" => JobEtaManual.Drone.PostFlightStepSec * 6 * (1.0 - frac),
+                    _ => null
+                };
+            }
+            double? eta = frac is > 0.02 and < 0.999
+                ? JobEtaManual.Blend(manual, elapsed, frac)
+                : manual;
+            var labeled = PointCloudJobProgress.Of(p.Message, frac, p.Stage, eta);
+            JobProgressText = labeled.ProgressWithEtaLabel;
             StatusText = string.IsNullOrWhiteSpace(p.Stage)
-                ? $"{p.Message} ({p.PercentLabel})"
-                : $"[{p.Stage}] {p.Message} ({p.PercentLabel})";
+                ? $"{p.Message} ({labeled.ProgressWithEtaLabel})"
+                : $"[{p.Stage}] {p.Message} ({labeled.ProgressWithEtaLabel})";
             if (log && !string.IsNullOrWhiteSpace(p.Message))
-                AppendLog($"{p.PercentLabel} · {p.Message}");
+                AppendLog($"{labeled.ProgressWithEtaLabel} · {p.Message}");
         });
 
     [RelayCommand]

@@ -17,6 +17,49 @@ static string Arg(string[] args, string name, string fallback)
 static bool Has(string[] args, string name) =>
     args.Any(a => a.Equals(name, StringComparison.OrdinalIgnoreCase));
 
+if (Has(args, "--eta-manual"))
+{
+    Console.WriteLine($"ETA manual smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    double assemble = JobEtaManual.Assemble.EstimateTotalSeconds(64, 400, SlamMethodId.PoseGraphBatch);
+    double slam = JobEtaManual.Assemble.EstimateSlamSeconds(400, SlamMethodId.PoseGraphBatch);
+    double refineRem = JobEtaManual.Assemble.RemainingGlobalRefine(200, 400);
+    double classify = JobEtaManual.Classify.EstimateTotalSeconds(2_000_000);
+    double align = JobEtaManual.Drone.AlignSeconds(120);
+    double dense = JobEtaManual.Drone.DenseSeconds(80 * 60);
+    double tin = JobEtaManual.Modeling.TinSeconds(50_000);
+    double blend = JobEtaManual.Blend(120, elapsedSeconds: 40, fraction: 0.35);
+    string fmt = PointCloudJobProgress.FormatEta(blend);
+    Console.WriteLine($"assemble≈{assemble:F0}s slam≈{slam:F0}s refineRem≈{refineRem:F0}s classify≈{classify:F0}s");
+    Console.WriteLine($"drone align≈{align:F0}s dense≈{dense:F0}s model tin≈{tin:F0}s blend={fmt}");
+    if (assemble < 60 || slam < 30 || refineRem < 10 || classify < 1 || align < 1 || dense < 1 || tin < 0.5)
+    {
+        Console.WriteLine("FAIL: JobEtaManual costs too small / non-positive");
+        return 2;
+    }
+    if (blend <= 0 || fmt is "—" or "")
+    {
+        Console.WriteLine("FAIL: Blend/FormatEta");
+        return 3;
+    }
+    // Of + ProgressWithEtaLabel (Progress<T> bywa async — nie polegamy na callbacku w smoke).
+    var labeled = PointCloudJobProgress.Of("SLAM: pose-graph + batch…", 0.85, "slam", refineRem);
+    if (labeled.EtaSeconds is null || labeled.EtaSeconds < 1
+        || !labeled.ProgressWithEtaLabel.Contains("ETA", StringComparison.Ordinal))
+    {
+        Console.WriteLine("FAIL: PointCloudJobProgress must surface ETA at ~85% slam");
+        return 4;
+    }
+    double blended = JobEtaManual.Blend(refineRem, elapsedSeconds: 90, fraction: 0.85);
+    if (blended <= 0)
+    {
+        Console.WriteLine("FAIL: blend at 85%");
+        return 5;
+    }
+    Console.WriteLine("ok label=" + labeled.ProgressWithEtaLabel + " blend85=" + PointCloudJobProgress.FormatEta(blended));
+    Console.WriteLine("ETA_MANUAL_OK");
+    return 0;
+}
+
 if (Has(args, "--lio-slam-catalog"))
 {
     Console.WriteLine($"LIO/SLAM catalog smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
@@ -261,7 +304,8 @@ if (Has(args, "--closed-loop-pin"))
     var posesOff = poses.Select(p => p).ToList();
     var trajOff = traj.ToList();
     LioSlamPipeline.ApplySlamPublic(
-        SlamMethodId.None, chunks, posesOff, trajOff, logOff, null, default, null, ClosedLoopPolicy.Off);
+        SlamMethodId.None, chunks, posesOff, trajOff, logOff,
+        (IProgress<PointCloudJobProgress>?)null, default, null, ClosedLoopPolicy.Off);
     double gapOff = Math.Sqrt(
         Math.Pow(posesOff[^1].Tx - posesOff[0].Tx, 2) +
         Math.Pow(posesOff[^1].Ty - posesOff[0].Ty, 2) +
@@ -276,7 +320,8 @@ if (Has(args, "--closed-loop-pin"))
     var posesAuto = poses.Select(p => p).ToList();
     var trajAuto = traj.ToList();
     LioSlamPipeline.ApplySlamPublic(
-        SlamMethodId.None, chunks, posesAuto, trajAuto, logAuto, null, default, null, ClosedLoopPolicy.Auto);
+        SlamMethodId.None, chunks, posesAuto, trajAuto, logAuto,
+        (IProgress<PointCloudJobProgress>?)null, default, null, ClosedLoopPolicy.Auto);
     double gapAuto = Math.Sqrt(
         Math.Pow(posesAuto[^1].Tx - posesAuto[0].Tx, 2) +
         Math.Pow(posesAuto[^1].Ty - posesAuto[0].Ty, 2) +
@@ -292,7 +337,8 @@ if (Has(args, "--closed-loop-pin"))
     var posesStar = poses.Select(p => p).ToList();
     var trajStar = traj.ToList();
     LioSlamPipeline.ApplySlamPublic(
-        SlamMethodId.None, chunks, posesStar, trajStar, logStar, null, default, null,
+        SlamMethodId.None, chunks, posesStar, trajStar, logStar,
+        (IProgress<PointCloudJobProgress>?)null, default, null,
         ClosedLoopPolicy.CharacteristicPoint);
     double gapStar = Math.Sqrt(
         Math.Pow(posesStar[^1].Tx - posesStar[0].Tx, 2) +
@@ -328,7 +374,7 @@ if (Has(args, "--closed-loop-pin"))
             UseImuPrior = true,
             FallBackImuOnBadIcp = true,
             ClosedLoop = ClosedLoopPolicy.CharacteristicPoint
-        }, null, default);
+        }, ct: default);
         var tp = assembled.Trajectory;
         if (tp.Count >= 8)
         {
@@ -481,8 +527,7 @@ if (Has(args, "--rmse-inf-guard"))
                 RejectBadIcpGate = 0.55,
                 ImuMaxCorrectionAngleDeg = 20
             },
-            null,
-            default).GetAwaiter().GetResult();
+            ct: default).GetAwaiter().GetResult();
         Console.WriteLine($"assemble ok frames≤{verifyFrames} pts={assembled.Cloud.Count} L≈{assembled.TrajectoryLengthMeters:F1} wall_s={verifySw.Elapsed.TotalSeconds:F1}");
         Console.WriteLine("  " + assembled.Summary);
         double aDiag = assembled.Cloud.Bounds.Diagonal;
@@ -552,7 +597,7 @@ if (Has(args, "--resource-ab"))
             EveryNthPoint = 30,
             MaxPointsPerFrame = ComputeResourceBudget.ClampPointBudget(25_000),
             UseImuPrior = true
-        }, null, default);
+        }, ct: default);
         resSw.Stop();
         string line = $"{sc.name}\twall_s={resSw.Elapsed.TotalSeconds:F2}\tpts={assemble.Cloud.Count}\tL={assemble.TrajectoryLengthMeters:F1}\tbackend={PointCloudCompute.BackendName}\tdevice={PointCloudCompute.GpuDeviceName}";
         Console.WriteLine(line);

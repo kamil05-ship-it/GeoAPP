@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.23:
+• ETA na joby: JobEtaManual (parametry s/okno, s/klatka, s/Mpkt, s/zdjęcie, TIN…) + blend z wall-clock
+• Składanie continuousScanning: prawdziwy progress+ETA (bez capu 85% bez ETA); SLAM pose-graph raportuje pętle / global refine co pozę
+• Drony + Modelowanie 3D: ProgressWithEtaLabel / ETA z manuala (align/dense/post-flight, TIN/przekrój/kontury)
+• Smoke: Phase1Cycles --eta-manual
+• Wersja 0.8.23
+
 Nowości w wersji 0.8.22:
 • Skanery „Przetwórz” po Składaj: nie MLS refine na chmurze world (bez IMU → Inf ICP → FAIL→Składaj dla Hybrid/Leica/HDM i Probe→best)
 • Zamiast tego Ponów składanie z LastAssembleFolder (lidar+IMU); Probe→best używa ProbeContinuousAsync na klatkach

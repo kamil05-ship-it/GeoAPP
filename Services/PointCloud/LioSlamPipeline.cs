@@ -50,7 +50,9 @@ public static class LioSlamPipeline
         {
             ct.ThrowIfCancellationRequested();
             double frac = 0.08 + 0.62 * ((i + 1) / (double)Math.Max(1, chunks.Count));
-            PointCloudProgress.Report(progress, $"LIO {lioOpt.ShortLabel}: okno {i + 1}/{chunks.Count}…", frac, "mls");
+            double rem = JobEtaManual.Assemble.RemainingOdom(i + 1, chunks.Count)
+                         + JobEtaManual.Assemble.RemainingAfterOdom(chunks.Count, slamId);
+            PointCloudProgress.Report(progress, $"LIO {lioOpt.ShortLabel}: okno {i + 1}/{chunks.Count}…", frac, "mls", rem);
 
             var chunk = chunks[i];
             var delta = EstimateDelta(chunk, prevChunk, localMap, profile, abs, i);
@@ -266,16 +268,24 @@ public static class LioSlamPipeline
         List<PointCloudIcp.RigidTransform> poses,
         List<TrajectoryPose> trajectory,
         List<string> log,
-        IProgress<string>? progress,
+        IProgress<string> progress,
         CancellationToken ct,
         IReadOnlyList<GpsTrackSample>? gpsTrack = null,
-        ClosedLoopPolicy closedLoop = ClosedLoopPolicy.CharacteristicPoint)
-    {
-        IProgress<PointCloudJobProgress>? adapted = progress is null
-            ? null
-            : new Progress<PointCloudJobProgress>(p => progress.Report(p.Message));
-        ApplySlam(slamId, chunks, poses, trajectory, log, adapted, ct, gpsTrack, closedLoop);
-    }
+        ClosedLoopPolicy closedLoop = ClosedLoopPolicy.CharacteristicPoint) =>
+        ApplySlamPublic(slamId, chunks, poses, trajectory, log,
+            PointCloudProgress.FromString(progress), ct, gpsTrack, closedLoop);
+
+    public static void ApplySlamPublic(
+        SlamMethodId slamId,
+        List<PointCloudBuffer> chunks,
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        List<string> log,
+        IProgress<PointCloudJobProgress>? progress,
+        CancellationToken ct,
+        IReadOnlyList<GpsTrackSample>? gpsTrack = null,
+        ClosedLoopPolicy closedLoop = ClosedLoopPolicy.CharacteristicPoint) =>
+        ApplySlam(slamId, chunks, poses, trajectory, log, progress, ct, gpsTrack, closedLoop);
 
     /// <summary>
     /// Heurystyka powrotu: start≈end względem długości trasy (nie hard-pin globalnie).
@@ -351,6 +361,8 @@ public static class LioSlamPipeline
             case SlamMethodId.SoftProximityLoops:
                 // Online already ran; second pass wider radius from mid-trajectory,
                 // then a closing pass on the last poses (out-and-back return).
+                PointCloudProgress.Report(progress, "SLAM: soft proximity loops…", 0.72, "slam",
+                    JobEtaManual.Assemble.EstimateSlamSeconds(poses.Count, slamId));
                 int mid = Math.Max(6, poses.Count / 3);
                 for (int i = mid; i < poses.Count; i++)
                 {
@@ -360,6 +372,8 @@ public static class LioSlamPipeline
                     poses[i] = abs;
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
+                PointCloudProgress.Report(progress, "SLAM: soft proximity close…", 0.82, "slam",
+                    JobEtaManual.Assemble.SlamFinishSec * 2);
                 int closeFrom = Math.Max(mid, poses.Count - 5);
                 for (int i = closeFrom; i < poses.Count; i++)
                 {
@@ -383,20 +397,26 @@ public static class LioSlamPipeline
                 log.Add(closeLoop
                     ? "SLAM: soft proximity loops + closed-loop position pin."
                     : "SLAM: soft proximity loops (online + wide second; bez return-pin first≠last).");
+                PointCloudProgress.Report(progress, "SLAM: soft proximity gotowy", 0.915, "slam",
+                    poses.Count * JobEtaManual.Assemble.MergePerWindowSec);
                 return;
 
             case SlamMethodId.GlobalIcpRefine:
-                PointCloudProgress.Report(progress, "SLAM: global ICP refine…", 0.78, "slam");
-                GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: true);
+                PointCloudProgress.Report(progress, "SLAM: global ICP refine…", 0.72, "slam",
+                    JobEtaManual.Assemble.EstimateSlamSeconds(poses.Count, slamId));
+                GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: true, progress: progress);
                 break;
 
             case SlamMethodId.HierarchicalMultiView:
-                PointCloudProgress.Report(progress, "SLAM: hierarchiczny multi-view…", 0.78, "slam");
-                HierarchicalRefine(chunks, poses, trajectory, log, ct);
+                PointCloudProgress.Report(progress, "SLAM: hierarchiczny multi-view…", 0.72, "slam",
+                    JobEtaManual.Assemble.EstimateSlamSeconds(poses.Count, slamId));
+                HierarchicalRefine(chunks, poses, trajectory, log, ct, progress);
                 break;
 
             case SlamMethodId.SessionHdMappingStyle:
-                PointCloudProgress.Report(progress, "SLAM: session HDMapping-style…", 0.78, "slam");
+                PointCloudProgress.Report(progress, "SLAM: session HDMapping-style…", 0.72, "slam",
+                    JobEtaManual.Assemble.EstimateSlamSeconds(poses.Count, slamId));
+                ReportSlamLoops(progress, poses.Count, 0.72, 0.78, "session loops");
                 for (int i = 0; i < poses.Count; i++)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -404,15 +424,18 @@ public static class LioSlamPipeline
                     PointCloudProcessingPipeline.TryLoopClosurePublic(
                         trajectory, i, chunks, ref abs, log, radiusMeters: 8, allowReturnToStart: closeLoop);
                     poses[i] = abs;
+                    if ((i % 8) == 0 || i + 1 == poses.Count)
+                        ReportSlamLoopTick(progress, i + 1, poses.Count, 0.72, 0.78, slamId);
                 }
-                GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false);
+                GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false, progress: progress);
                 if (closeLoop)
                     TryReturnPin(poses, trajectory, log, "HDM-Session", maxPasses: 6, positionPriority: true);
                 break;
 
             case SlamMethodId.MultiSessionHdmStyle:
-                PointCloudProgress.Report(progress, "SLAM: multi-session HDMapping-style…", 0.78, "slam");
-                HierarchicalRefine(chunks, poses, trajectory, log, ct);
+                PointCloudProgress.Report(progress, "SLAM: multi-session HDMapping-style…", 0.72, "slam",
+                    JobEtaManual.Assemble.EstimateSlamSeconds(poses.Count, slamId));
+                HierarchicalRefine(chunks, poses, trajectory, log, ct, progress);
                 for (int i = 0; i < poses.Count; i++)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -421,23 +444,25 @@ public static class LioSlamPipeline
                         trajectory, i, chunks, ref abs, log, radiusMeters: 10, allowReturnToStart: closeLoop);
                     poses[i] = abs;
                 }
-                GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false);
+                GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false, progress: progress);
                 if (closeLoop)
                     TryReturnPin(poses, trajectory, log, "HDM-Multi", maxPasses: 8, positionPriority: true);
                 log.Add("Multi-session: hierarchia + soft loops + global (bez Laplace).");
                 break;
 
             case SlamMethodId.LeicaRegisterStyle:
-                PointCloudProgress.Report(progress, "SLAM: Leica REGISTER-like…", 0.78, "slam");
-                HighOverlapPairwise(chunks, poses, trajectory, log, ct);
-                GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false, maxRmseAccept: 0.35);
+                PointCloudProgress.Report(progress, "SLAM: Leica REGISTER-like…", 0.72, "slam",
+                    JobEtaManual.Assemble.EstimateSlamSeconds(poses.Count, slamId));
+                HighOverlapPairwise(chunks, poses, trajectory, log, ct, progress);
+                GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false, maxRmseAccept: 0.35, progress: progress);
                 if (closeLoop)
                     TryReturnPin(poses, trajectory, log, "LeicaREGISTER", maxPasses: 8, positionPriority: true);
                 log.Add("Leica REGISTER-like: pairwise overlap + strict global (bez Laplace).");
                 break;
 
             case SlamMethodId.PoseGraphGnssAware:
-                PointCloudProgress.Report(progress, "SLAM: pose-graph + GNSS-aware…", 0.78, "slam");
+                PointCloudProgress.Report(progress, "SLAM: pose-graph + GNSS-aware…", 0.72, "slam",
+                    JobEtaManual.Assemble.EstimateSlamSeconds(poses.Count, slamId));
                 for (int i = 0; i < poses.Count; i++)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -445,16 +470,21 @@ public static class LioSlamPipeline
                     PointCloudProcessingPipeline.TryLoopClosurePublic(
                         trajectory, i, chunks, ref abs, log, radiusMeters: 6, allowReturnToStart: closeLoop);
                     poses[i] = abs;
+                    if ((i % 8) == 0 || i + 1 == poses.Count)
+                        ReportSlamLoopTick(progress, i + 1, poses.Count, 0.72, 0.78, slamId);
                 }
-                GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false);
+                GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false, progress: progress);
                 ApplyGnssAnchors(poses, trajectory, log, gpsTrack);
+                PointCloudProgress.Report(progress, "SLAM: batch smooth + GNSS…", 0.90, "slam",
+                    JobEtaManual.Assemble.SlamFinishSec);
                 BatchSmooth(poses, log);
                 if (closeLoop)
                     TryReturnPin(poses, trajectory, log, "PG+GNSS", maxPasses: 8, positionPriority: true);
                 break;
 
             default: // PoseGraphBatch ★
-                PointCloudProgress.Report(progress, "SLAM: pose-graph + batch…", 0.78, "slam");
+                PointCloudProgress.Report(progress, "SLAM: pose-graph + batch…", 0.72, "slam",
+                    JobEtaManual.Assemble.EstimateSlamSeconds(poses.Count, slamId));
                 for (int i = 0; i < poses.Count; i++)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -463,9 +493,14 @@ public static class LioSlamPipeline
                         trajectory, i, chunks, ref abs, log, radiusMeters: 10, allowReturnToStart: closeLoop);
                     poses[i] = abs;
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
+                    if ((i % 8) == 0 || i + 1 == poses.Count)
+                        ReportSlamLoopTick(progress, i + 1, poses.Count, 0.72, 0.78, slamId, "pętle");
                 }
                 // Mid + closing passes (SoftProximity-style) before global refine.
                 int pgMid = Math.Max(6, poses.Count / 3);
+                PointCloudProgress.Report(progress, "SLAM: pose-graph mid loops…", 0.78, "slam",
+                    JobEtaManual.Assemble.RemainingGlobalRefine(1, poses.Count)
+                    + (poses.Count - pgMid) * JobEtaManual.Assemble.SlamLoopPerPoseSec);
                 for (int i = pgMid; i < poses.Count; i++)
                 {
                     var abs = poses[i];
@@ -475,6 +510,8 @@ public static class LioSlamPipeline
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
                 int pgClose = Math.Max(pgMid, poses.Count - 5);
+                PointCloudProgress.Report(progress, "SLAM: pose-graph close loops…", 0.80, "slam",
+                    JobEtaManual.Assemble.RemainingGlobalRefine(1, poses.Count));
                 for (int i = pgClose; i < poses.Count; i++)
                 {
                     var abs = poses[i];
@@ -483,8 +520,12 @@ public static class LioSlamPipeline
                     poses[i] = abs;
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
-                GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false);
+                // Global refine = główny koszt przy ~85% — raportuj co pozę.
+                GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false, progress: progress,
+                    fracFrom: 0.81, fracTo: 0.90);
                 // Re-close after global: Laplace can re-open the return gap slightly.
+                PointCloudProgress.Report(progress, "SLAM: pose-graph re-close…", 0.90, "slam",
+                    JobEtaManual.Assemble.SlamFinishSec);
                 for (int i = pgClose; i < poses.Count; i++)
                 {
                     var abs = poses[i];
@@ -504,8 +545,31 @@ public static class LioSlamPipeline
                 {
                     log.Add("PoseGraph: bez return-pin (założenie: first≠last / trajektoria otwarta).");
                 }
+                PointCloudProgress.Report(progress, "SLAM: pose-graph gotowy", 0.915, "slam",
+                    poses.Count * JobEtaManual.Assemble.MergePerWindowSec);
                 break;
         }
+    }
+
+    private static void ReportSlamLoops(
+        IProgress<PointCloudJobProgress>? progress, int poses, double from, double to, string label) =>
+        PointCloudProgress.Report(progress, $"SLAM: {label}…", from, "slam",
+            JobEtaManual.Assemble.RemainingGlobalRefine(1, poses));
+
+    private static void ReportSlamLoopTick(
+        IProgress<PointCloudJobProgress>? progress,
+        int done,
+        int total,
+        double fracFrom,
+        double fracTo,
+        SlamMethodId _,
+        string label = "loops")
+    {
+        double t = done / (double)Math.Max(1, total);
+        double frac = fracFrom + (fracTo - fracFrom) * t;
+        double remLoops = Math.Max(0, total - done) * JobEtaManual.Assemble.SlamLoopPerPoseSec;
+        double rem = remLoops + JobEtaManual.Assemble.RemainingGlobalRefine(1, total);
+        PointCloudProgress.Report(progress, $"SLAM: {label} {done}/{total}…", frac, "slam", rem);
     }
 
     private static void GlobalRefine(
@@ -515,15 +579,27 @@ public static class LioSlamPipeline
         List<string> log,
         CancellationToken ct,
         bool toAnchorOnly,
-        double maxRmseAccept = 0.6)
+        double maxRmseAccept = 0.6,
+        IProgress<PointCloudJobProgress>? progress = null,
+        double fracFrom = 0.81,
+        double fracTo = 0.90)
     {
         if (chunks.Count < 2) return;
         var anchorCloud = PointCloudProcessingPipeline.TransformCopyPublic(chunks[0], poses[0]);
         PointCloudBuffer? globalMap = PointCloudIcp.VoxelDownsample(anchorCloud, 0.35, 80_000);
+        int n = chunks.Count;
 
         for (int i = 1; i < chunks.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
+            double t = i / (double)Math.Max(1, n - 1);
+            double frac = fracFrom + (fracTo - fracFrom) * t;
+            double rem = JobEtaManual.Assemble.RemainingGlobalRefine(i, n);
+            if ((i % 4) == 0 || i + 1 == chunks.Count || i == 1)
+            {
+                PointCloudProgress.Report(progress,
+                    $"SLAM: global refine {i}/{n - 1}…", frac, "slam", rem);
+            }
             var current = PointCloudProcessingPipeline.TransformCopyPublic(chunks[i], poses[i]);
             var target = toAnchorOnly || globalMap is null ? anchorCloud : globalMap;
             var corr = PointCloudIcp.Align(current, target, maxIterations: 10, voxelSize: 0.35, pointToPlane: true, maxSamples: 3000,
@@ -553,11 +629,19 @@ public static class LioSlamPipeline
         List<PointCloudIcp.RigidTransform> poses,
         List<TrajectoryPose> trajectory,
         List<string> log,
-        CancellationToken ct)
+        CancellationToken ct,
+        IProgress<PointCloudJobProgress>? progress = null)
     {
         for (int i = 1; i < chunks.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
+            if ((i % 5) == 0 || i + 1 == chunks.Count)
+            {
+                double frac = 0.72 + 0.08 * (i / (double)Math.Max(1, chunks.Count - 1));
+                double rem = Math.Max(0, chunks.Count - i) * JobEtaManual.Assemble.PairwisePerPoseSec
+                             + JobEtaManual.Assemble.RemainingGlobalRefine(1, chunks.Count);
+                PointCloudProgress.Report(progress, $"SLAM: REGISTER pairwise {i}/{chunks.Count - 1}…", frac, "slam", rem);
+            }
             var moved = PointCloudProcessingPipeline.TransformCopyPublic(chunks[i], poses[i]);
             var prev = PointCloudProcessingPipeline.TransformCopyPublic(chunks[i - 1], poses[i - 1]);
             var corr = PointCloudIcp.Align(moved, prev, maxIterations: 16, voxelSize: 0.22, pointToPlane: true, maxSamples: 5000,
@@ -756,13 +840,22 @@ public static class LioSlamPipeline
         List<PointCloudIcp.RigidTransform> poses,
         List<TrajectoryPose> trajectory,
         List<string> log,
-        CancellationToken ct)
+        CancellationToken ct,
+        IProgress<PointCloudJobProgress>? progress = null)
     {
         int block = Math.Max(2, chunks.Count / 4);
+        int blockIdx = 0;
+        int blockCount = Math.Max(1, (chunks.Count + block - 1) / block);
         for (int start = 0; start < chunks.Count; start += block)
         {
             ct.ThrowIfCancellationRequested();
             int end = Math.Min(chunks.Count, start + block);
+            blockIdx++;
+            double frac = 0.72 + 0.08 * (blockIdx / (double)blockCount);
+            double rem = Math.Max(0, blockCount - blockIdx) * block * JobEtaManual.Assemble.PairwisePerPoseSec
+                         + JobEtaManual.Assemble.RemainingGlobalRefine(1, chunks.Count);
+            PointCloudProgress.Report(progress,
+                $"SLAM: hierarchia blok {start}–{end - 1}…", frac, "slam", rem);
             // lokalne pętle w bloku
             for (int i = start + 1; i < end; i++)
             {

@@ -180,8 +180,9 @@ public static class LioMethodAdvisor
                     UseImuPrior = true,
                     GpsTrack = pair.Slam == SlamMethodId.PoseGraphGnssAware ? gpsTrack : null
                 };
-                var res = await ContinuousScanAssembler.AssembleAsync(folder, opts, progress, ct)
-                    .ConfigureAwait(false);
+                var res = progress is null
+                    ? await ContinuousScanAssembler.AssembleAsync(folder, opts, ct).ConfigureAwait(false)
+                    : await ContinuousScanAssembler.AssembleAsync(folder, opts, progress, ct).ConfigureAwait(false);
                 double score = res.MeanIcpRmse;
                 // Kara za degenerację
                 if (res.FramesUsed < 2 || res.Cloud.Count < 100)

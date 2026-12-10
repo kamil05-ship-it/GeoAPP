@@ -598,10 +598,32 @@ public partial class Modelowanie3DViewModel : ViewModelBase
         CanCancelWork = true;
         JobProgress = 0;
         JobProgressText = title;
+        var started = DateTime.UtcNow;
+        // Szacunek z manuala — TIN / przekrój / kontury wg tytułu.
+        double manualTotal = title.Contains("TIN", StringComparison.OrdinalIgnoreCase)
+                || title.Contains("powierzchn", StringComparison.OrdinalIgnoreCase)
+            ? JobEtaManual.Modeling.TinSeconds(_surfaceA?.Vertices.Count ?? 5_000)
+            : title.Contains("przekr", StringComparison.OrdinalIgnoreCase)
+                ? JobEtaManual.Modeling.SectionSec * 3
+                : title.Contains("kontur", StringComparison.OrdinalIgnoreCase)
+                    ? JobEtaManual.Modeling.ContourPassSec * 4
+                    : title.Contains("extrud", StringComparison.OrdinalIgnoreCase)
+                      || title.Contains("brył", StringComparison.OrdinalIgnoreCase)
+                        ? JobEtaManual.Modeling.SolidExtrudeSec * 2
+                        : 8.0;
         var progress = new Progress<double>(p =>
         {
             JobProgress = Math.Clamp(p, 0, 1);
-            JobProgressText = $"{title} · {JobProgress:P0}";
+            double elapsed = (DateTime.UtcNow - started).TotalSeconds;
+            double? manualRem = JobEtaManual.Modeling.RemainingFraction(JobProgress, manualTotal);
+            double? eta = JobProgress is > 0.02 and < 0.999
+                ? JobEtaManual.Blend(manualRem, elapsed, JobProgress)
+                : null;
+            string label = eta is double e
+                ? $"{title} · {JobProgress:P0} · ETA {PointCloudJobProgress.FormatEta(e)}"
+                : $"{title} · {JobProgress:P0}";
+            JobProgressText = label;
+            StatusText = label;
         });
         try
         {
