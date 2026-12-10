@@ -1,3 +1,12 @@
+Nowości w wersji 0.8.15:
+• Skanery: auto-detekcja urządzenia 3D (LAS System/Software, ścieżka, continuousScanning) — katalog TLS/MLS/ALS osobny od presetów dronów
+• Dobór LIO/SLAM do skanera (rekomendacja + ręczny override Combo)
+• Opcja Probe→best (OFF domyślnie): na podzbiorze (pierwsze klatki/okna) wybór metody o najniższym mean ICP RMSE, potem pełne skany zwycięzcą — bez iteracji per skan
+• Metryka: mean_icp_rmse_m (good≤0.08 m, mediocre≤0.35 m; early-stop przy good)
+• Makro E2E (opt-in): trajektoria → georef jeśli GCP → auto-zapis .prj; klasyfikacja tylko przy osobnym checkboxie
+• Smoke: Phase1Cycles --lio-auto-select
+• Wersja 0.8.15
+
 Nowości w wersji 0.8.14:
 • Klasyfikacja: metoda „Tylko pojazdy” (ASPRS 19) — specjalista + maska HAG/zwartość; reszta → nieklasyfikowane
 • Trening lokalny: FDriveSmoke --vehicle-only-train na CAR_* (TerraScan 0/19) — precision/recall + bg→car vs Hybrid

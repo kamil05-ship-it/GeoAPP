@@ -59,6 +59,31 @@
                                               MinWidth="90" Height="28"
                                               Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                                 </StackPanel>
+                                <StackPanel Spacing="2" Width="180">
+                                    <TextBlock Text="Urządzenie 3D" Foreground="Gray" FontSize="10"/>
+                                    <ComboBox ItemsSource="{Binding ScannerDeviceOptions}"
+                                              SelectedItem="{Binding SelectedScannerDevice}"
+                                              MinWidth="170" Height="36"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"
+                                              ToolTip.Tip="Preset skanera TLS/MLS/ALS (nie kamery dronów)">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="pc:ScannerDevicePreset">
+                                                <StackPanel Spacing="0" Margin="0,2">
+                                                    <TextBlock Text="{Binding DisplayName}" Foreground="White" FontSize="12"/>
+                                                    <TextBlock Text="{Binding Vendor}" Foreground="#9E9E9E" FontSize="10"/>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding DetectScannerDeviceCommand}"
+                                        ToolTip.Tip="Wykryj skaner z metadanych LAS / nazwy / folderu continuousScanning">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🔎" FontSize="18" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Wykryj" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel Spacing="2" Width="250">
                                     <TextBlock Text="LIO / odometria" Foreground="Gray" FontSize="10"/>
                                     <ComboBox ItemsSource="{Binding LioMethodOptions}"
@@ -93,9 +118,35 @@
                                         </ComboBox.ItemTemplate>
                                     </ComboBox>
                                 </StackPanel>
+                                <StackPanel Spacing="4" VerticalAlignment="Center" Width="150">
+                                    <CheckBox IsChecked="{Binding ProbeBestLioMethod}"
+                                              Foreground="#FFE082" FontSize="11"
+                                              ToolTip.Tip="Probe na podzbiorze (pierwsze klatki/okna) → wybór metody o najniższym mean ICP RMSE → pełne skany zwycięzcą. Nie iteruje per skan.">
+                                        <TextBlock Text="Probe→best" TextWrapping="Wrap" Foreground="#FFE082" FontSize="11"/>
+                                    </CheckBox>
+                                    <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding ProbeBestLioMethod}">
+                                        <TextBlock Text="klatek" Foreground="Gray" FontSize="10" VerticalAlignment="Center"/>
+                                        <NumericUpDown Value="{Binding ProbeFrameCount}" Minimum="3" Maximum="16"
+                                                       Increment="1" FormatString="0" Width="56" Height="24"
+                                                       Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel Spacing="2" VerticalAlignment="Center" Width="150">
+                                    <CheckBox IsChecked="{Binding RunEndToEndMacro}"
+                                              Foreground="#81C784" FontSize="11"
+                                              ToolTip.Tip="Makro E2E (opt-in): trajektoria → georef jeśli GCP → auto-zapis .prj">
+                                        <TextBlock Text="Makro E2E" Foreground="#81C784" FontSize="11"/>
+                                    </CheckBox>
+                                    <CheckBox IsChecked="{Binding MacroIncludeClassification}"
+                                              IsEnabled="{Binding RunEndToEndMacro}"
+                                              Foreground="#CE93D8" FontSize="11"
+                                              ToolTip.Tip="Klasyfikacja tylko gdy makro E2E włączone i to zaznaczone">
+                                        <TextBlock Text="+ klasyfikacja" Foreground="#CE93D8" FontSize="11"/>
+                                    </CheckBox>
+                                </StackPanel>
                                 <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding ProcessCommand}"
-                                        ToolTip.Tip="Wybrany LIO + SLAM → trajektoria (MLS/ALS/TLS)">
+                                        ToolTip.Tip="Wybrany LIO + SLAM → trajektoria (MLS/ALS/TLS); opcjonalnie probe→best i makro E2E">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="🛤" FontSize="20" HorizontalAlignment="Center"/>
                                         <TextBlock Text="Przetwórz" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
@@ -135,7 +186,11 @@
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="{Binding LioSlamToolbarCaption}" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <StackPanel Grid.Row="1" Spacing="2" Margin="0,4,0,2">
+                                <TextBlock Text="{Binding LioSlamToolbarCaption}" Foreground="Gray" FontSize="11" HorizontalAlignment="Center"/>
+                                <TextBlock Text="{Binding ScannerDetectSummary}" Foreground="#80CBC4" FontSize="10" HorizontalAlignment="Center" TextWrapping="Wrap"/>
+                                <TextBlock Text="{Binding ProbeSummary}" Foreground="#FFE082" FontSize="10" HorizontalAlignment="Center" TextWrapping="Wrap"/>
+                            </StackPanel>
                         </Grid>
                     </Border>
 
@@ -571,7 +626,7 @@
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Składanie continuousScanning (vs HDMapping)" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Składanie continuousScanning — auto skaner + opcjonalnie Probe→best / makro E2E" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 

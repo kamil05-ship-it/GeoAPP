@@ -137,6 +137,90 @@ if (Has(args, "--lio-slam-catalog"))
     return 0;
 }
 
+if (Has(args, "--lio-auto-select"))
+{
+    Console.WriteLine($"LIO auto-select / probe→apply smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    if (ScannerDeviceCatalog.All.Count < 10)
+    {
+        Console.WriteLine("FAIL: expected ≥10 scanner device presets");
+        return 2;
+    }
+
+    // Detekcja z ścieżki (nie mylić z presetami dronów)
+    var leicaHit = ScannerDeviceDetector.MatchText(@"C:\scans\Leica_BLK2GO_session\lidar_0001.laz");
+    if (leicaHit is null || !leicaHit.Preset.Id.Contains("blk2go", StringComparison.OrdinalIgnoreCase))
+    {
+        Console.WriteLine("FAIL: expected BLK2GO from path tokens");
+        return 3;
+    }
+    var recLeica = LioMethodAdvisor.Recommend(leicaHit);
+    if (recLeica.Pair.Lio != LioMethodId.LeicaLikeMls)
+    {
+        Console.WriteLine("FAIL: BLK2GO should recommend LeicaLikeMls");
+        return 4;
+    }
+    Console.WriteLine($"detect path: {leicaHit.Preset.DisplayName} → {recLeica.Pair.Label} (score={leicaHit.Score})");
+
+    var hdmHit = ScannerDeviceDetector.MatchText("continousScanning_0152/imu_0152.csv");
+    var contHit = ScannerDeviceDetector.DetectContinuousFolder(Path.GetTempPath()); // may be null — ok
+    _ = contHit;
+    var hdmRec = LioMethodAdvisor.Recommend(
+        hdmHit ?? new ScannerDeviceHit
+        {
+            Preset = ScannerDeviceCatalog.FindById("hdmapping-continuous")!,
+            Score = 20,
+            Evidence = "smoke",
+            InferredKind = ScannerKind.Mls
+        });
+    Console.WriteLine($"hdm-ish: {hdmRec.Pair.Label}");
+
+    // Probe→apply na synth MLS (podzbiór → winner → pełny RunMls)
+    var cloud = new PointCloudBuffer { Name = "probe_mls", ScannerKind = ScannerKind.Mls };
+    cloud.EnableTimeChannel();
+    var rng = new Random(7);
+    for (int i = 0; i < 36_000; i++)
+    {
+        double t = i / 36_000.0;
+        double yaw = t * 0.4;
+        double cx = t * 35;
+        double cy = Math.Sin(yaw) * 6;
+        double ang = rng.NextDouble() * Math.PI * 2;
+        double r = 0.5 + rng.NextDouble() * 5;
+        cloud.AddLocalPoint(
+            (float)(cx + Math.Cos(ang) * r),
+            (float)(cy + Math.Sin(ang) * r),
+            (float)(1.1 + (rng.NextDouble() - 0.5)),
+            (float)rng.NextDouble(), 160, 160, 160, t * 50);
+    }
+    cloud.Trim();
+    cloud.RecalculateBounds();
+
+    var rec = LioMethodAdvisor.Recommend(null, ScannerKind.Mls);
+    var probe = LioMethodAdvisor.ProbeMlsCloud(cloud, rec, maxProbePoints: 12_000);
+    Console.WriteLine(probe.Summary);
+    foreach (var t in probe.Trials)
+        Console.WriteLine($"  {t.Pair.Label}\trmse={(double.IsInfinity(t.ScoreRmse) ? "FAIL" : t.ScoreRmse.ToString("F4"))}\tfail={t.Failed}");
+    if (probe.Trials.Count < 2 || probe.Winner is null)
+    {
+        Console.WriteLine("FAIL: probe must try ≥2 candidates and pick a winner");
+        return 5;
+    }
+
+    var full = LioSlamPipeline.RunMls(cloud, probe.Winner.Lio, probe.Winner.Slam, null, default);
+    Console.WriteLine("full-apply\t" + full.Summary);
+    if (full.StationCount < 2 || full.AlignedCloud.Count < 100)
+    {
+        Console.WriteLine("FAIL: full apply after probe degenerate");
+        return 6;
+    }
+
+    // Metryka udokumentowana
+    Console.WriteLine($"metric=mean_icp_rmse_m good≤{LioMethodAdvisor.GoodRmseMeters} mediocre≤{LioMethodAdvisor.MediocreRmseMeters}");
+    Console.WriteLine($"catalog devices={ScannerDeviceCatalog.All.Count} (drone camera presets excluded)");
+    Console.WriteLine("LIO_AUTO_SELECT_OK");
+    return 0;
+}
+
 if (Has(args, "--resource-ab"))
 {
     Console.WriteLine($"Phase1 resource scenarios — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");

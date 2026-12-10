@@ -206,11 +206,19 @@ public partial class SkaneryViewModel : ViewModelBase
 
         string sources =
             "\nŹródła: MapsHD/HDMapping (LI0, pose-graph, multi_session, hd_mapper) · LO/LIO benchmark SoftwareX 35 (2026) 102822 — własne profile C#, nie port 1:1.";
-        string head = badge + "\n" + lio + "\n" + slam + profileLine + sources;
+        string probeHint = ProbeBestLioMethod
+            ? $"\nProbe→apply ON: metryka mean ICP RMSE (good≤{LioMethodAdvisor.GoodRmseMeters:F2} m) na podzbiorze → zwycięzca na pełne skany."
+            : "\nProbe→apply OFF — używana wybrana / auto-wykryta metoda (bez oceny kandydatów).";
+        string e2eHint = RunEndToEndMacro
+            ? "\nMakro E2E ON: po trajektorii → georef(GCP) → zapis .prj" + (MacroIncludeClassification ? " → klasyfikacja." : ".")
+            : "";
+        string head = badge + "\n" + lio + "\n" + slam + profileLine + probeHint + e2eHint + sources;
         MethodHint = string.IsNullOrWhiteSpace(cls) ? head : head + "\n\nKlasyfikacja: " + cls;
         LioSlamToolbarCaption =
             $"{lioOpt.ShortLabel} + {slamOpt.ShortLabel} · katalog {PipelineMethodCatalog.LioMethods.Count}/{PipelineMethodCatalog.SlamMethods.Count}" +
-            (best ? " · ★" : leica ? " · ◎" : "");
+            (best ? " · ★" : leica ? " · ◎" : "") +
+            (ProbeBestLioMethod ? " · probe" : "") +
+            (RunEndToEndMacro ? " · E2E" : "");
     }
 
     private void ApplyRenderSettings()
@@ -431,9 +439,37 @@ public partial class SkaneryViewModel : ViewModelBase
         try
         {
             var kind = SelectedScannerKind;
+            var progress = CreateJobProgress();
+
+            // Auto-detect skanera jeśli nadal generic / Auto
+            if (ReferenceEquals(SelectedScannerDevice, ScannerDeviceCatalog.GenericAuto)
+                || SelectedScannerKind == ScannerKind.Auto)
+            {
+                var hit = await ScannerDeviceDetector
+                    .DetectAsync(_rawCloud.SourcePath, _rawCloud, ct).ConfigureAwait(true);
+                if (hit is not null)
+                    ApplyDetection(hit, _rawCloud.SourcePath);
+                kind = SelectedScannerKind;
+            }
+
+            if (ProbeBestLioMethod && kind is ScannerKind.Mls or ScannerKind.Auto)
+            {
+                var rec = CurrentRecommendation();
+                IReadOnlyList<GpsTrackSample>? gpsProbe =
+                    _gpsTrack.Count >= 3 ? _gpsTrack : null;
+                AppendLog("Probe→apply: ocena metod na podzbiorze, potem pełna chmura zwycięzcą.");
+                var probe = await Task.Run(() =>
+                        LioMethodAdvisor.ProbeMlsCloud(_rawCloud, rec, progress: progress, ct: ct, gpsTrack: gpsProbe),
+                    ct).ConfigureAwait(true);
+                ProbeSummary = probe.Summary;
+                foreach (var t in probe.Trials)
+                    AppendLog($"  probe {t.Pair.Label}: RMSE={(double.IsInfinity(t.ScoreRmse) ? "FAIL" : t.ScoreRmse.ToString("F4"))} · {t.Summary}");
+                AppendLog(probe.Summary);
+                ApplyMethodPair(probe.Winner);
+            }
+
             var lio = SelectedLioMethod.LioId ?? LioMethodId.GeoAppHybrid;
             var slam = SelectedSlamMethod.SlamId ?? SlamMethodId.PoseGraphBatch;
-            var progress = CreateJobProgress();
             IReadOnlyList<GpsTrackSample>? gpsForSlam =
                 slam == SlamMethodId.PoseGraphGnssAware && _gpsTrack.Count >= 3 ? _gpsTrack : null;
             if (gpsForSlam is not null)
@@ -467,6 +503,7 @@ public partial class SkaneryViewModel : ViewModelBase
             {
                 AppendLog("Nie zapisano trajektorii: " + ex.Message);
             }
+
         }
         catch (OperationCanceledException)
         {
@@ -480,6 +517,14 @@ public partial class SkaneryViewModel : ViewModelBase
         finally
         {
             EndJob();
+        }
+
+        // Makro E2E po zwolnieniu IsBusy (georef / zapis / klasyfikacja mają własne joby)
+        if (RunEndToEndMacro && _processedCloud is not null
+            && !string.Equals(StatusText, "Przetwarzanie anulowane.", StringComparison.Ordinal))
+        {
+            try { await RunEndToEndFollowUpAsync(CancellationToken.None).ConfigureAwait(true); }
+            catch (Exception ex) { AppendLog("Makro E2E: " + ex.Message); }
         }
     }
 
@@ -1710,6 +1755,25 @@ public partial class SkaneryViewModel : ViewModelBase
             _processCts = new CancellationTokenSource();
             var ct = _processCts.Token;
             var progress = new Progress<string>(msg => { StatusText = msg; AppendLog(msg); });
+
+            await DetectScannerFromPathAsync(folder).ConfigureAwait(true);
+
+            if (ProbeBestLioMethod && !fromHdMappingPoses)
+            {
+                var rec = CurrentRecommendation();
+                IReadOnlyList<GpsTrackSample>? gpsProbe =
+                    _gpsTrack.Count >= 3 ? _gpsTrack : null;
+                int probeN = Math.Clamp(ProbeFrameCount, 3, Math.Min(16, AssembleMaxFrames));
+                AppendLog($"Probe→apply continuous: {probeN} klatek na metodę, zwycięzca → pełne MaxFrames={AssembleMaxFrames}.");
+                var probe = await LioMethodAdvisor.ProbeContinuousAsync(
+                    folder, rec, probeN, AssembleEveryNth, progress, ct, gpsProbe).ConfigureAwait(true);
+                ProbeSummary = probe.Summary;
+                foreach (var t in probe.Trials)
+                    AppendLog($"  probe {t.Pair.Label}: RMSE={(double.IsInfinity(t.ScoreRmse) ? "FAIL" : t.ScoreRmse.ToString("F4"))}");
+                AppendLog(probe.Summary);
+                ApplyMethodPair(probe.Winner);
+            }
+
             var slamId = SelectedSlamMethod.SlamId ?? SlamMethodId.PoseGraphBatch;
             var opts = new ContinuousScanAssembler.AssembleOptions
             {
@@ -1770,6 +1834,13 @@ public partial class SkaneryViewModel : ViewModelBase
         {
             IsBusy = false;
         }
+
+        if (RunEndToEndMacro && _processedCloud is not null
+            && !string.Equals(StatusText, "Składanie anulowane.", StringComparison.Ordinal))
+        {
+            try { await RunEndToEndFollowUpAsync(CancellationToken.None).ConfigureAwait(true); }
+            catch (Exception ex) { AppendLog("Makro E2E: " + ex.Message); }
+        }
     }
 
     public async Task ExportClassifiedLazAsync(string path)
@@ -1811,6 +1882,16 @@ public partial class SkaneryViewModel : ViewModelBase
         PipelineSummary = "";
         ShowProcessed = false;
         await BuildOctreeAndShowAsync(cloud, ct).ConfigureAwait(true);
+        try
+        {
+            var hit = await ScannerDeviceDetector.DetectAsync(cloud.SourcePath, cloud, ct).ConfigureAwait(true);
+            if (hit is not null)
+                ApplyDetection(hit, string.IsNullOrWhiteSpace(cloud.SourcePath) ? cloud.Name : cloud.SourcePath);
+        }
+        catch (Exception ex)
+        {
+            AppendLog("Detekcja skanera: " + ex.Message);
+        }
     }
 
     [RelayCommand]
