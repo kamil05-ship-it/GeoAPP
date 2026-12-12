@@ -180,10 +180,18 @@ public static class ContinuousScanAssembler
             0.02, "assemble", etaTotalHint);
         Msg($"ContinuousScan: {lidarFiles.Count} plików, biorę {take} (co {options.EveryNthPoint}-ty pkt, max {options.MaxPointsPerFrame}/klatkę).");
 
-        var imuByIndex = LoadImuIndex(folder);
+        var imuByIndex = LoadImuIndex(folder, out var imuLayout);
         var frames = new PointCloudBuffer[take];
         var imuDeltas = new PointCloudIcp.RigidTransform[take];
         var loadLog = new ConcurrentQueue<string>();
+        if (imuLayout is ImuCsvColumnOrder layout)
+        {
+            string layoutMsg = layout == ImuCsvColumnOrder.GyroThenAccel
+                ? "IMU CSV: auto-layout gx,gy,gz,ax,ay,az (accel = triad |mean|≈g)"
+                : "IMU CSV: auto-layout ax,ay,az,gx,gy,gz (accel = triad |mean|≈g)";
+            Msg(layoutMsg);
+            loadLog.Enqueue(layoutMsg);
+        }
         int loadedCount = 0;
 
         // Równoległy I/O + FilterRange — hotspot cyklu 1 (sekwencyjne LAZ zajmowało większość wall).
@@ -877,26 +885,129 @@ public static class ContinuousScanAssembler
         }
     }
 
-    private static Dictionary<int, List<ImuSample>> LoadImuIndex(string folder)
+    /// <summary>
+    /// Kolejność triad w IMU CSV (po timestampie). HDM Livox continuousScanning często daje
+    /// <c>t gx gy gz ax ay az</c>; inne źródła <c>t ax ay az gx gy gz</c>.
+    /// </summary>
+    public enum ImuCsvColumnOrder
+    {
+        AccelThenGyro,
+        GyroThenAccel
+    }
+
+    /// <summary>
+    /// Auto-detect: triada z |mean(v)| ≈ g (1 lub 9.81) to accel — bez hardcodu skanu.
+    /// </summary>
+    public static ImuCsvColumnOrder DetectImuCsvColumnOrder(string path)
+    {
+        var rows = new List<(double C1, double C2, double C3, double C4, double C5, double C6)>(256);
+        foreach (var line in File.ReadLines(path).Take(800))
+        {
+            if (!TryParseImuRow(line, out _, out double c1, out double c2, out double c3, out double c4, out double c5, out double c6))
+                continue;
+            rows.Add((c1, c2, c3, c4, c5, c6));
+            if (rows.Count >= 400) break;
+        }
+        return DetectImuCsvColumnOrder(rows);
+    }
+
+    /// <summary>Smoke/diagnostics: ładuje jeden imu*.csv z auto-layout i liczy prior Δ.</summary>
+    public static PointCloudIcp.RigidTransform EstimateImuPriorFromCsv(string path, out ImuCsvColumnOrder order)
+    {
+        order = DetectImuCsvColumnOrder(path);
+        var list = new List<ImuSample>();
+        foreach (var line in File.ReadLines(path).Take(2000))
+        {
+            if (!TryParseImuRow(line, out long t, out double c1, out double c2, out double c3, out double c4, out double c5, out double c6))
+                continue;
+            list.Add(MapImuSample(t, c1, c2, c3, c4, c5, c6, order));
+        }
+        return EstimateImuDelta(list);
+    }
+
+    public static ImuCsvColumnOrder DetectImuCsvColumnOrder(
+        IReadOnlyList<(double C1, double C2, double C3, double C4, double C5, double C6)> rows)
+    {
+        if (rows.Count < 8) return ImuCsvColumnOrder.AccelThenGyro;
+        double m1 = MeanVectorMagnitude(rows, firstTriad: true);
+        double m2 = MeanVectorMagnitude(rows, firstTriad: false);
+        double d1 = DistanceToGravityUnits(m1);
+        double d2 = DistanceToGravityUnits(m2);
+        // Druga triada wyraźnie bliżej g → układ HDM (gyro, potem accel).
+        if (d2 + 0.12 < d1) return ImuCsvColumnOrder.GyroThenAccel;
+        return ImuCsvColumnOrder.AccelThenGyro;
+    }
+
+    private static double MeanVectorMagnitude(
+        IReadOnlyList<(double C1, double C2, double C3, double C4, double C5, double C6)> rows,
+        bool firstTriad)
+    {
+        double sx = 0, sy = 0, sz = 0;
+        int n = rows.Count;
+        for (int i = 0; i < n; i++)
+        {
+            var r = rows[i];
+            if (firstTriad) { sx += r.C1; sy += r.C2; sz += r.C3; }
+            else { sx += r.C4; sy += r.C5; sz += r.C6; }
+        }
+        sx /= n; sy /= n; sz /= n;
+        return Math.Sqrt(sx * sx + sy * sy + sz * sz);
+    }
+
+    /// <summary>Odległość |mean| od g w jednostkach g (~1) lub m/s² (~9.81).</summary>
+    private static double DistanceToGravityUnits(double mag)
+    {
+        if (!double.IsFinite(mag) || mag < 0) return double.PositiveInfinity;
+        return Math.Min(Math.Abs(mag - 1.0), Math.Abs(mag - 9.80665));
+    }
+
+    private static Dictionary<int, List<ImuSample>> LoadImuIndex(string folder, out ImuCsvColumnOrder? detectedOrder)
     {
         var map = new Dictionary<int, List<ImuSample>>();
-        foreach (var path in Directory.GetFiles(folder, "imu*.csv"))
+        detectedOrder = null;
+        ImuCsvColumnOrder? folderOrder = null;
+        foreach (var path in Directory.GetFiles(folder, "imu*.csv").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
         {
             int idx = ExtractIndex(path);
             if (idx < 0) continue;
+            folderOrder ??= DetectImuCsvColumnOrder(path);
+            var order = folderOrder.Value;
             var list = new List<ImuSample>();
             foreach (var line in File.ReadLines(path).Take(2000))
             {
-                var p = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-                if (p.Length < 7) continue;
-                if (!long.TryParse(p[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out long t)) continue;
-                if (!TryD(p[1], out double ax) || !TryD(p[2], out double ay) || !TryD(p[3], out double az)) continue;
-                if (!TryD(p[4], out double gx) || !TryD(p[5], out double gy) || !TryD(p[6], out double gz)) continue;
-                list.Add(new ImuSample(t, ax, ay, az, gx, gy, gz));
+                if (!TryParseImuRow(line, out long t, out double c1, out double c2, out double c3, out double c4, out double c5, out double c6))
+                    continue;
+                list.Add(MapImuSample(t, c1, c2, c3, c4, c5, c6, order));
             }
             map[idx] = list;
         }
+        detectedOrder = folderOrder;
         return map;
+    }
+
+    private static ImuSample MapImuSample(
+        long t, double c1, double c2, double c3, double c4, double c5, double c6, ImuCsvColumnOrder order)
+    {
+        return order == ImuCsvColumnOrder.GyroThenAccel
+            ? new ImuSample(t, Ax: c4, Ay: c5, Az: c6, Gx: c1, Gy: c2, Gz: c3)
+            : new ImuSample(t, Ax: c1, Ay: c2, Az: c3, Gx: c4, Gy: c5, Gz: c6);
+    }
+
+    private static bool TryParseImuRow(
+        string line,
+        out long t,
+        out double c1, out double c2, out double c3,
+        out double c4, out double c5, out double c6)
+    {
+        t = 0; c1 = c2 = c3 = c4 = c5 = c6 = 0;
+        if (string.IsNullOrWhiteSpace(line)) return false;
+        char ch0 = line[0];
+        if (ch0 is '#' or '/' or 'a' or 'A' or 't' or 'T') return false; // header / comment
+        var p = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (p.Length < 7) return false;
+        if (!long.TryParse(p[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out t)) return false;
+        return TryD(p[1], out c1) && TryD(p[2], out c2) && TryD(p[3], out c3)
+               && TryD(p[4], out c4) && TryD(p[5], out c5) && TryD(p[6], out c6);
     }
 
     private static PointCloudIcp.RigidTransform EstimateImuDelta(List<ImuSample> samples)
