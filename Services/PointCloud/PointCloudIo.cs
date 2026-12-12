@@ -64,7 +64,10 @@ public static class PointCloudIo
                || ext.Equals(".imu", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Wykrywa wiersze HDMapping IMU: <c>t_ns ax ay az gx gy gz</c> (t często &gt; 1e10).</summary>
+    /// <summary>
+    /// Wykrywa wiersze HDMapping IMU: <c>t_ns</c> + 6 floatów (t często &gt; 1e10).
+    /// Kolejność triad bywa <c>ax ay az gx gy gz</c> albo <c>gx gy gz ax ay az</c> — układ mapuje ContinuousScanAssembler.
+    /// </summary>
     public static bool LooksLikeImuCsv(string path)
     {
         try

@@ -264,6 +264,105 @@ if (Has(args, "--lio-auto-select"))
     return 0;
 }
 
+if (Has(args, "--imu-layout"))
+{
+    Console.WriteLine($"IMU CSV layout auto-detect — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    string dir = Path.Combine(Path.GetTempPath(), "geoapp-imu-layout-" + Guid.NewGuid().ToString("N")[..8]);
+    Directory.CreateDirectory(dir);
+    try
+    {
+        // Classic: t ax ay az gx gy gz — az≈1g, gz mały (rad/s)
+        string classic = Path.Combine(dir, "imu_classic.csv");
+        // HDM Livox continuousScanning: t gx gy gz ax ay az — col6≈1g (jak 0193), gz≈0
+        string hdm = Path.Combine(dir, "imu_hdm.csv");
+        var sbC = new StringBuilder();
+        var sbH = new StringBuilder();
+        long t0 = 1_700_000_000_000_000_000L;
+        const double gzTrue = 0.002; // rad/s — mały yaw
+        for (int i = 0; i < 120; i++)
+        {
+            long t = t0 + i * 10_000_000L; // 10 ms
+            // lekki szum; grawitacja na Z w jednostkach g
+            double ax = 0.01 * Math.Sin(i * 0.07);
+            double ay = 0.01 * Math.Cos(i * 0.05);
+            double az = 1.002 + 0.002 * Math.Sin(i * 0.03);
+            double gx = 0.0004 * Math.Sin(i * 0.11);
+            double gy = 0.0003 * Math.Cos(i * 0.09);
+            double gz = gzTrue;
+            sbC.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                $"{t} {ax:F6} {ay:F6} {az:F6} {gx:F6} {gy:F6} {gz:F6}"));
+            sbH.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                $"{t} {gx:F6} {gy:F6} {gz:F6} {ax:F6} {ay:F6} {az:F6}"));
+        }
+        File.WriteAllText(classic, sbC.ToString());
+        File.WriteAllText(hdm, sbH.ToString());
+
+        var orderC = ContinuousScanAssembler.DetectImuCsvColumnOrder(classic);
+        var orderH = ContinuousScanAssembler.DetectImuCsvColumnOrder(hdm);
+        Console.WriteLine($"classic → {orderC}");
+        Console.WriteLine($"hdm     → {orderH}");
+        if (orderC != ContinuousScanAssembler.ImuCsvColumnOrder.AccelThenGyro)
+        {
+            Console.WriteLine("FAIL: classic CSV must detect AccelThenGyro");
+            return 2;
+        }
+        if (orderH != ContinuousScanAssembler.ImuCsvColumnOrder.GyroThenAccel)
+        {
+            Console.WriteLine("FAIL: HDM-style CSV must detect GyroThenAccel (accel = |mean|≈g)");
+            return 3;
+        }
+
+        var priorC = ContinuousScanAssembler.EstimateImuPriorFromCsv(classic, out var oC2);
+        var priorH = ContinuousScanAssembler.EstimateImuPriorFromCsv(hdm, out var oH2);
+        if (oC2 != orderC || oH2 != orderH)
+        {
+            Console.WriteLine("FAIL: EstimateImuPriorFromCsv order mismatch");
+            return 4;
+        }
+
+        // Przy poprawnym mapowaniu yaw ≈ gz*dt* n ≈ 0.002 * 0.01 * 119 ≈ 0.0024 rad (~0.14°)
+        // Przy złym (col6=1g jako gz) yaw ≈ 1 * 0.01 * 119 ≈ 1.19 rad (~68°)
+        double yawC = Math.Abs(priorC.Yaw);
+        double yawH = Math.Abs(priorH.Yaw);
+        Console.WriteLine($"prior yaw classic={yawC:F4} rad  hdm={yawH:F4} rad");
+        if (yawC > 0.05 || yawH > 0.05)
+        {
+            Console.WriteLine("FAIL: yaw prior too large — accel/g mis-mapped as gz");
+            return 5;
+        }
+        if (Math.Abs(yawC - yawH) > 0.01)
+        {
+            Console.WriteLine("FAIL: classic vs HDM prior yaw should match after remap");
+            return 6;
+        }
+
+        // m/s² gravity units still detect accel triad
+        string ms2 = Path.Combine(dir, "imu_ms2_hdm.csv");
+        var sbMs = new StringBuilder();
+        for (int i = 0; i < 80; i++)
+        {
+            long t = t0 + i * 10_000_000L;
+            sbMs.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                $"{t} 0.001 0.001 {gzTrue:F6} 0.05 -0.04 9.81"));
+        }
+        File.WriteAllText(ms2, sbMs.ToString());
+        var orderMs = ContinuousScanAssembler.DetectImuCsvColumnOrder(ms2);
+        Console.WriteLine($"hdm m/s² → {orderMs}");
+        if (orderMs != ContinuousScanAssembler.ImuCsvColumnOrder.GyroThenAccel)
+        {
+            Console.WriteLine("FAIL: m/s² gravity (~9.81) must still mark second triad as accel");
+            return 7;
+        }
+
+        Console.WriteLine("IMU_LAYOUT_OK");
+        return 0;
+    }
+    finally
+    {
+        try { Directory.Delete(dir, recursive: true); } catch { /* ignore */ }
+    }
+}
+
 if (Has(args, "--closed-loop-pin"))
 {
     Console.WriteLine($"Closed-loop pin smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");

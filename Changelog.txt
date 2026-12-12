@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.25:
+• IMU CSV continuousScanning: auto-detect układu kolumn (triada z |mean|≈g = accel)
+• Naprawia HDM/Livox t,gx,gy,gz,ax,ay,az — wcześniej col6≈1g czytane jako gz → fałszywy yaw → zwijanie trajektorii
+• Bez hardcodu skanów; działa też przy g w m/s² (~9.81)
+• Smoke: Phase1Cycles --imu-layout
+• Wersja 0.8.25
+
 Nowości w wersji 0.8.24:
 • MLS closed-loop jakość (chmura/trajektoria): ICP map start↔koniec (coarse→fine) + rozkład luki + pin + polish/re-close
 • LC: próg RMSE 0.50→0.68/0.85 — wcześniej residual ~0.51 m zabijał pętle (brak realnego zamknięcia)
