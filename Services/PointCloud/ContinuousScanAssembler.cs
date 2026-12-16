@@ -330,6 +330,11 @@ public static class ContinuousScanAssembler
             JobEtaManual.Assemble.EstimateTotalSeconds(0, windows.Count, options.Slam));
 
         var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, progress, ct, log, frameToWindow, folder);
+
+        // Survey close NA POZACH przed merge → LAZ i CSV z tej samej zamkniętej traj (nie traj-only po locku).
+        // Cross-track morph OFF — tylko HDM arc-pull + ★ gap / soft-scale.
+        TrySurveyCloseBeforeMerge(folder, odom.Poses, odom.Trajectory, options.ClosedLoop, log, Msg);
+
         PointCloudProgress.Report(progress,
             "MLS: składanie chmury (CPU Parallel)…",
             0.92, "assemble",
@@ -340,7 +345,6 @@ public static class ContinuousScanAssembler
             Path.GetFileName(folder.TrimEnd('\\', '/')) + "_assembled",
             log, Msg);
 
-        // Traj = te same pozy co merge LAZ (0.8.32 traj-only po locku → cloud/traj desync w UI).
         NoteCloudTrajBound(odom.Poses, log, Msg);
 
         TryCompareToHdMapping(folder, odom.Trajectory, out double? refLen, out double? poseRmse, log);
@@ -422,9 +426,10 @@ public static class ContinuousScanAssembler
         Msg($"AssembleFromFrames: {windows.Count} klatek, blend={imuBlend:F2}, msIcp={options.MultiScaleIcp}, denser={options.RejectBadIcp}, trim={options.TrimmedIcp}, huber={options.HuberIcp}, imuFb={options.FallBackImuOnBadIcp}");
         var jobProgress = PointCloudProgress.FromString(progress);
         var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, jobProgress, ct, log, frameToWindow);
+        // Bez folderu HDM: ★ gap na pozach przed merge (bez cross-track).
+        TrySurveyCloseBeforeMerge(null, odom.Poses, odom.Trajectory, options.ClosedLoop, log, Msg);
         var world = MergeWorldBySourceFrames(
             frames, windowSourceFrame, odom.Poses, "frames_assembled", log, Msg);
-        // Traj = pozy merge (bez traj-only morph po locku — spójność cloud↔CSV).
         NoteCloudTrajBound(odom.Poses, log, Msg);
         double pathLen = TrajectoryLength(odom.Trajectory);
         double flGap = LioSlamPipeline.FirstLastGapMeters(odom.Poses);
@@ -1197,9 +1202,99 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Po merge: nie ruszaj traj (0.8.32 traj-only HDM pull/★ po locku LAZ → cyan cloud ≠ orange traj).
-    /// Gap/Y = geometria rigid HDM użyta przy składaniu; morph chmury nadal OFF.
+    /// Przed merge: HDM arc-pull + ★ gap na pozach (bez cross-track). Merge potem remeshuje LAZ
+    /// tymi samymi pozami → zamknięta traj jak 0.8.32 ORAZ cloud na niej (nie desync po locku).
     /// </summary>
+    private static void TrySurveyCloseBeforeMerge(
+        string? folder,
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        ClosedLoopPolicy policy,
+        List<string> log,
+        Action<string>? msg = null)
+    {
+        void Note(string m)
+        {
+            log.Add(m);
+            msg?.Invoke(m);
+        }
+
+        if (poses.Count < 8 || policy == ClosedLoopPolicy.Off)
+            return;
+
+        double gap0 = LioSlamPipeline.FirstLastGapMeters(poses);
+        PoseXyExtents(poses, out double x0, out double y0);
+        Note(
+            $"Survey close pre-merge: gap≈{gap0:F1} m, XY≈{x0:F0}×{y0:F0} — " +
+            "HDM pull/★ na pozach, potem remesh LAZ (bez cross-track morph).");
+
+        double? refLen = null;
+        bool pulledToHdm = false;
+        if (!string.IsNullOrWhiteSpace(folder))
+        {
+            refLen = TryReadHdMappingRefLength(folder);
+            string? mrp = FindSessionPosesMrp(folder);
+            if (mrp is not null)
+            {
+                try
+                {
+                    var hdm = LoadSessionPosesMrp(mrp);
+                    if (hdm.Count >= 4)
+                    {
+                        // Arc-length soft-pull XY → HDM (w≈0.85). Te same pozy pójdą do merge.
+                        const double w = 0.85;
+                        for (int i = 0; i < poses.Count; i++)
+                        {
+                            double f = poses.Count == 1 ? 0 : i / (double)(poses.Count - 1);
+                            int hi = (int)Math.Round(f * (hdm.Count - 1));
+                            var hp = hdm[hi];
+                            var p = poses[i];
+                            poses[i] = new PointCloudIcp.RigidTransform
+                            {
+                                Tx = p.Tx * (1 - w) + hp.X * w,
+                                Ty = p.Ty * (1 - w) + hp.Y * w,
+                                Tz = p.Tz,
+                                Yaw = p.Yaw,
+                                Pitch = 0,
+                                Roll = 0,
+                                Rmse = p.Rmse,
+                                Iterations = p.Iterations
+                            };
+                            trajectory[i] = poses[i].ToPose(
+                                trajectory[i].Time, trajectory[i].Label + "_survHdm");
+                        }
+                        PoseXyExtents(poses, out double xp, out double yp);
+                        Note(
+                            $"Survey HDM arc-pull w={w:F2}: {Path.GetFileName(mrp)} n={hdm.Count} → " +
+                            $"XY≈{xp:F0}×{yp:F0} (pre-merge).");
+                        pulledToHdm = true;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Note($"Survey HDM pull skip: {ex.Message}");
+                }
+            }
+        }
+
+        // Bez MRP: NIE cross-track (ghost walls) — tylko ★ gap na pozach.
+        if (!pulledToHdm)
+            Note("Survey close: brak MRP — skip arc-pull/cross-track; tylko ★ gap na pozach.");
+
+        if (refLen is double rl)
+            TrySoftScalePathLength(poses, trajectory, rl, log, msg, blend: pulledToHdm ? 0.25 : 0.45);
+
+        LioSlamPipeline.ApplyTrajOnlyClosedLoopPublic(
+            poses, trajectory, log, policy, "SurveyPreMerge");
+
+        double gap1 = LioSlamPipeline.FirstLastGapMeters(poses);
+        PoseXyExtents(poses, out double x1, out double y1);
+        Note(
+            $"Survey close po ★: gap {gap0:F1}→{gap1:F3} m, XY {x0:F0}×{y0:F0}→{x1:F0}×{y1:F0} " +
+            "(merge użyje tych poz).");
+    }
+
+    /// <summary>Po merge: potwierdź że CSV/LAZ z tych samych (już survey-closed) poz.</summary>
     private static void NoteCloudTrajBound(
         IReadOnlyList<PointCloudIcp.RigidTransform> poses,
         List<string> log,
@@ -1210,7 +1305,7 @@ public static class ContinuousScanAssembler
         PoseXyExtents(poses, out double x, out double y);
         string line =
             $"Cloud↔traj bound: LAZ+CSV z tych samych poz (gap≈{gap:F1} m, XY≈{x:F0}×{y:F0}) — " +
-            "bez traj-only morph po merge.";
+            "remesh po survey close (nie traj-only po locku).";
         log.Add(line);
         msg?.Invoke(line);
     }
