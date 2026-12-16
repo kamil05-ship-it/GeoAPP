@@ -993,11 +993,17 @@ public static class LioSlamPipeline
     {
         if (poses.Count < 8) return;
         double gapBefore = FirstLastGapMeters(poses);
+        double ext = PathExtentXyMeters(poses);
+        // Przy zdrowej rozciągłości XY (droga ~300 m) pozwól domknąć większy dryf niż 40 m —
+        // PC 141c27c: first↔last=661 z Z-blowup; po flatten Z gap XY nadal bywa >40.
+        double maxGap = 40;
+        if (ext >= 150)
+            maxGap = Math.Clamp(ext * 0.45, 60, 120);
         TryFirstLastIcpAlign(chunks, poses, trajectory, log, tag);
-        DistributeReturnGap(poses, trajectory, log, tag, maxGapMeters: 40);
-        TryReturnPin(poses, trajectory, log, tag, maxPasses: 10, positionPriority: true, maxGapMeters: 40);
+        DistributeReturnGap(poses, trajectory, log, tag, maxGapMeters: maxGap);
+        TryReturnPin(poses, trajectory, log, tag, maxPasses: 10, positionPriority: true, maxGapMeters: maxGap);
         double gapAfter = FirstLastGapMeters(poses);
-        log.Add($"{tag} closed-loop: first↔last |Δ| {gapBefore:F3}→{gapAfter:F3} m");
+        log.Add($"{tag} closed-loop: first↔last |Δ| {gapBefore:F3}→{gapAfter:F3} m (maxGap={maxGap:F0}, XY≈{ext:F0})");
     }
 
     /// <summary>|pozycja last − first| [m].</summary>
@@ -1150,12 +1156,15 @@ public static class LioSlamPipeline
             var end = poses[last];
             double edx = end.Tx - start.Tx, edy = end.Ty - start.Ty, edz = end.Tz - start.Tz;
             double er = Math.Sqrt(edx * edx + edy * edy + edz * edz);
-            if (er <= 0.001 || er >= maxGapMeters) return;
-            double pin = Math.Clamp(0.99 - 0.012 * er, 0.45, 0.995);
-            if (er < 0.80) pin = Math.Min(1.0, pin + 0.03); // near-return: snap harder
+            double erXy = Math.Sqrt(edx * edx + edy * edy);
+            // Gate na XY gdy Z jest zepsute (blowup) — inaczej 3D gap blokuje pin przy dobrym XY.
+            double erGate = positionPriority ? erXy : er;
+            if (erGate <= 0.001 || erGate >= maxGapMeters) return;
+            double pin = Math.Clamp(0.99 - 0.012 * erGate, 0.45, 0.995);
+            if (erGate < 0.80) pin = Math.Min(1.0, pin + 0.03); // near-return: snap harder
             // Survey closed-loop: pozycja musi się stykać; yaw tylko lekko (start/end może mieć obrót).
             double yawPin = positionPriority ? pin * 0.10 : pin * 0.65;
-            double zPin = positionPriority ? pin * 0.90 : pin * 0.35;
+            double zPin = positionPriority ? Math.Min(1.0, pin + 0.05) : pin * 0.35;
             double dyaw = start.Yaw - end.Yaw;
             while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
             while (dyaw < -Math.PI) dyaw += 2 * Math.PI;

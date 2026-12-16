@@ -4,6 +4,7 @@ Nowości w wersji 0.8.30:
 • Continuous: ConstantVelocitySeed przy IMU (const-speed |T|≈0); IMU maxT 5→12 m/plik
 • Weak-IMU odometry: |T|<0.25 nie trust T; CV seed z prevΔ; SoftImuFallback; ICP→CV zamiast freeze
 • Extent/yaw: Sanitize nie tłumi gyro przy |T|≈0; yaw-trust osobno; CV tylko T; anti-reverse; scan-to-scan gdy fold
+• MLS ground: PlanarMotion 4-DOF; clamp Tz/Ty; flatten |ΔZ|±2.5; pin gate na XY; maxGap↑ gdy extent duży
 • Smoke: Phase1Cycles --anti-fold (smear + return-window + weak-IMU T/yaw)
 • Wersja 0.8.30
 

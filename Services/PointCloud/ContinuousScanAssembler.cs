@@ -168,11 +168,13 @@ public static class ContinuousScanAssembler
 
         // MLS continuous: accel≈0 at const speed → IMU |T|≈0; keep last accepted Δ as seed.
         // Soft IMU fallback: przy słabym |T| nie zeruj ICP (PC 0193: ICP→IMU ~297/391 → blob).
+        // Planar 4-DOF: PC @ 141c27c L/X OK ale Z=581 blowup + Y=242 — pitch/roll/Z muszą być uziemione.
         // (Hillclimb AssembleFromFrames leaves these as caller set.)
         if (options.UseImuPrior)
         {
             options.ConstantVelocitySeed = true;
             options.SoftImuFallback = true;
+            options.PlanarMotionIcp = true;
         }
 
         // Sortowanie numeryczne po sufiksie (lidar_2 przed lidar_10) — lex OrderBy
@@ -298,9 +300,13 @@ public static class ContinuousScanAssembler
                 double f = (parts.Count <= 1 ? 1.0 : 1.0 / parts.Count) * imuBlend;
                 if (!IsImuSeedTrustworthy(seed))
                     f *= 0.25;
+                // MLS ground: yaw+XY z IMU/CV; pitch/roll/Tz ≈ 0 (ΔH trasy ~1–2 m, nie setki).
                 windowSeeds.Add(SanitizeImuSeed(PointCloudIcp.RigidTransform.FromYawPitchRoll(
-                    seed.Yaw * f, seed.Pitch * f, seed.Roll * f,
-                    seed.Tx * f, seed.Ty * f, seed.Tz * f)));
+                    seed.Yaw * f,
+                    options.PlanarMotionIcp ? 0 : seed.Pitch * f,
+                    options.PlanarMotionIcp ? 0 : seed.Roll * f,
+                    seed.Tx * f, seed.Ty * f,
+                    options.PlanarMotionIcp ? 0 : seed.Tz * f)));
             }
         }
         if (options.RejectBadIcp)
@@ -619,11 +625,11 @@ public static class ContinuousScanAssembler
                         refine = new PointCloudIcp.RigidTransform
                         {
                             Tx = refine.Tx * keep,
-                            Ty = refine.Ty * keep,
-                            Tz = refine.Tz * keep,
+                            Ty = refine.Ty * keep * (options.PlanarMotionIcp ? 0.55 : 1.0),
+                            Tz = options.PlanarMotionIcp ? refine.Tz * keep * 0.20 : refine.Tz * keep,
                             Yaw = refine.Yaw * yawKeep,
-                            Pitch = refine.Pitch * yawKeep,
-                            Roll = refine.Roll * yawKeep,
+                            Pitch = options.PlanarMotionIcp ? 0 : refine.Pitch * yawKeep,
+                            Roll = options.PlanarMotionIcp ? 0 : refine.Roll * yawKeep,
                             Rmse = refine.Rmse,
                             Iterations = refine.Iterations
                         };
@@ -636,17 +642,24 @@ public static class ContinuousScanAssembler
                         // Kątowy reject: T z CV, yaw z IMU (nie prevΔ yaw — unikaj kopiowania wander).
                         seed = SanitizeImuSeed(PointCloudIcp.RigidTransform.FromYawPitchRoll(
                             yawOk ? imuSeedRaw.Yaw : prevDelta.Yaw,
-                            0, 0, prevDelta.Tx, prevDelta.Ty, prevDelta.Tz));
+                            0, 0,
+                            prevDelta.Tx,
+                            options.PlanarMotionIcp ? prevDelta.Ty * 0.55 : prevDelta.Ty,
+                            options.PlanarMotionIcp ? 0 : prevDelta.Tz));
                         refine = PointCloudIcp.RigidTransform.Identity;
                         log.Add($"ICP→CV @ okno {i}: {rejectReason} (weak IMU |T|, prev|T|={prevT0:F2}).");
                     }
                     else if (weakImuT && double.IsFinite(refine.Rmse) && refine.Rmse < 1.6)
                     {
-                        // Cold start: T z ICP, yaw stłumiony.
+                        // Cold start: T z ICP, yaw stłumiony; MLS: bez pitch/roll, Tz/Ty tłumione.
                         refine = new PointCloudIcp.RigidTransform
                         {
-                            Tx = refine.Tx, Ty = refine.Ty, Tz = refine.Tz,
-                            Yaw = refine.Yaw * 0.25, Pitch = refine.Pitch * 0.25, Roll = refine.Roll * 0.25,
+                            Tx = refine.Tx,
+                            Ty = refine.Ty * (options.PlanarMotionIcp ? 0.55 : 1.0),
+                            Tz = options.PlanarMotionIcp ? refine.Tz * 0.20 : refine.Tz,
+                            Yaw = refine.Yaw * 0.25,
+                            Pitch = options.PlanarMotionIcp ? 0 : refine.Pitch * 0.25,
+                            Roll = options.PlanarMotionIcp ? 0 : refine.Roll * 0.25,
                             Rmse = refine.Rmse, Iterations = refine.Iterations
                         };
                         refine = LioSlamPipeline.DampMotion(refine, Math.Max(profile.MotionDamping, 0.40));
@@ -675,8 +688,21 @@ public static class ContinuousScanAssembler
                     {
                         refine = new PointCloudIcp.RigidTransform
                         {
-                            Tx = refine.Tx, Ty = refine.Ty, Tz = refine.Tz,
-                            Yaw = refine.Yaw * 0.40, Pitch = refine.Pitch * 0.40, Roll = refine.Roll * 0.40,
+                            Tx = refine.Tx,
+                            Ty = refine.Ty * (options.PlanarMotionIcp ? 0.55 : 1.0),
+                            Tz = options.PlanarMotionIcp ? refine.Tz * 0.25 : refine.Tz,
+                            Yaw = refine.Yaw * 0.40,
+                            Pitch = options.PlanarMotionIcp ? 0 : refine.Pitch * 0.40,
+                            Roll = options.PlanarMotionIcp ? 0 : refine.Roll * 0.40,
+                            Rmse = refine.Rmse, Iterations = refine.Iterations
+                        };
+                    }
+                    else if (options.PlanarMotionIcp)
+                    {
+                        refine = new PointCloudIcp.RigidTransform
+                        {
+                            Tx = refine.Tx, Ty = refine.Ty * 0.70, Tz = refine.Tz * 0.25,
+                            Yaw = refine.Yaw, Pitch = 0, Roll = 0,
                             Rmse = refine.Rmse, Iterations = refine.Iterations
                         };
                     }
@@ -704,6 +730,8 @@ public static class ContinuousScanAssembler
                 if (weakImuT && yawOk)
                     yawCap = Math.Min(yawCap, 12.0 * Math.PI / 180.0);
                 delta = ClampStepDelta(delta, maxTransMeters: 4.0, maxYawRad: yawCap, log, i);
+                if (options.PlanarMotionIcp)
+                    delta = ClampMlsGroundDelta(delta);
                 // Anti-reverse: nie pozwalaj CV/ICP odwracać kierunku vs prev (zygzak → L↑ extent↓).
                 if (i >= 3 && prevT0 >= 0.20)
                 {
@@ -714,9 +742,11 @@ public static class ContinuousScanAssembler
                         delta = new PointCloudIcp.RigidTransform
                         {
                             Tx = delta.Tx * 0.25, Ty = delta.Ty * 0.25, Tz = delta.Tz * 0.25,
-                            Yaw = delta.Yaw, Pitch = delta.Pitch, Roll = delta.Roll,
+                            Yaw = delta.Yaw, Pitch = 0, Roll = 0,
                             Rmse = delta.Rmse, Iterations = delta.Iterations
                         };
+                        if (options.PlanarMotionIcp)
+                            delta = ClampMlsGroundDelta(delta);
                         if (i % 30 == 0)
                             log.Add($"Anti-reverse damp @ okno {i} (dot<0 vs prevΔ).");
                     }
@@ -725,6 +755,18 @@ public static class ContinuousScanAssembler
             }
 
             abs = PointCloudProcessingPipeline.ComposePublic(abs, delta);
+            if (options.PlanarMotionIcp)
+            {
+                abs = new PointCloudIcp.RigidTransform
+                {
+                    Tx = abs.Tx, Ty = abs.Ty,
+                    Tz = poseList.Count > 0
+                        ? poseList[0].Tz + Math.Clamp(abs.Tz - poseList[0].Tz, -2.5, 2.5)
+                        : abs.Tz,
+                    Yaw = abs.Yaw, Pitch = 0, Roll = 0,
+                    Rmse = abs.Rmse, Iterations = abs.Iterations
+                };
+            }
             poseList.Add(abs);
             trajectory.Add(abs.ToPose(i, $"cs_{i}_{PipelineMethodCatalog.FindLio(options.Lio).ShortLabel}"));
 
@@ -757,6 +799,17 @@ public static class ContinuousScanAssembler
                         log.Add($"LC odrzucony @ okno {i}: skok {Math.Sqrt(ldx * ldx + ldy * ldy + ldz * ldz):F1} m.");
                         abs = before;
                     }
+                    else if (options.PlanarMotionIcp)
+                    {
+                        // LC nie wolno pompować Z / pitch / roll (PC Z=581).
+                        abs = new PointCloudIcp.RigidTransform
+                        {
+                            Tx = abs.Tx, Ty = abs.Ty,
+                            Tz = before.Tz + Math.Clamp(abs.Tz - before.Tz, -0.12, 0.12),
+                            Yaw = abs.Yaw, Pitch = 0, Roll = 0,
+                            Rmse = abs.Rmse, Iterations = abs.Iterations
+                        };
+                    }
                     poseList[^1] = abs;
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
@@ -765,6 +818,9 @@ public static class ContinuousScanAssembler
 
         if (imuFallback > 0)
             msg($"ICP→IMU fallback: {imuFallback}/{Math.Max(1, windows.Count - 1)} okien.");
+
+        if (options.PlanarMotionIcp)
+            FlattenMlsAltitude(poseList, trajectory, log);
 
         double slamRem = JobEtaManual.Assemble.RemainingAfterOdom(windows.Count, options.Slam);
         PointCloudProgress.Report(progress,
@@ -791,6 +847,9 @@ public static class ContinuousScanAssembler
         if (polish && windows.Count >= 3)
         {
             PolishNeighborPoses(windows, poseList, trajectory, options, log, ct);
+            // Polish ICP potrafi znowu napompować Z — uziemij przed re-close.
+            if (options.PlanarMotionIcp)
+                FlattenMlsAltitude(poseList, trajectory, log);
             // Po polish: ponów hard edges A/B (polish może lekko ruszyć B).
             if (options.ManualPairConstraints is { Count: > 0 } pairs2 && frameToWindow is not null)
                 ManualPairAligner.ApplyConstraints(pairs2, frameToWindow, poseList, trajectory, log);
@@ -1249,6 +1308,54 @@ public static class ContinuousScanAssembler
 
     private static double SeedTranslationMeters(PointCloudIcp.RigidTransform s) =>
         Math.Sqrt(s.Tx * s.Tx + s.Ty * s.Ty + s.Tz * s.Tz);
+
+    /// <summary>
+    /// MLS naziemne: zamroź pitch/roll, mocno ogranicz Tz i lateral Ty (PC Z=581 / Y=242).
+    /// </summary>
+    private static PointCloudIcp.RigidTransform ClampMlsGroundDelta(PointCloudIcp.RigidTransform d)
+    {
+        const double maxTz = 0.06;
+        const double lateralKeep = 0.45;
+        return new PointCloudIcp.RigidTransform
+        {
+            Tx = d.Tx,
+            Ty = d.Ty * lateralKeep,
+            Tz = Math.Clamp(d.Tz, -maxTz, maxTz),
+            Yaw = d.Yaw,
+            Pitch = 0,
+            Roll = 0,
+            Rmse = d.Rmse,
+            Iterations = d.Iterations
+        };
+    }
+
+    /// <summary>
+    /// Po odometrii: zetnij skumulowany drift wysokości do ±2.5 m od startu; pitch/roll=0.
+    /// </summary>
+    private static void FlattenMlsAltitude(
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        List<string> log)
+    {
+        if (poses.Count < 2) return;
+        double z0 = poses[0].Tz;
+        double maxAbs = 0;
+        for (int i = 0; i < poses.Count; i++)
+        {
+            var p = poses[i];
+            double zRel = Math.Clamp(p.Tz - z0, -2.5, 2.5);
+            maxAbs = Math.Max(maxAbs, Math.Abs(p.Tz - z0));
+            poses[i] = new PointCloudIcp.RigidTransform
+            {
+                Tx = p.Tx, Ty = p.Ty, Tz = z0 + zRel,
+                Yaw = p.Yaw, Pitch = 0, Roll = 0,
+                Rmse = p.Rmse, Iterations = p.Iterations
+            };
+            trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label);
+        }
+        if (maxAbs > 3.0)
+            log.Add($"MLS flatten Z: peak |ΔZ| vs start było {maxAbs:F1} m → clamp ±2.5 m, pitch/roll=0.");
+    }
 
     public static PointCloudIcp.RigidTransform SanitizeImuSeed(PointCloudIcp.RigidTransform seed)
     {
