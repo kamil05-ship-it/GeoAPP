@@ -250,10 +250,26 @@ public static class LioSlamPipeline
         var b = new PointCloudBuffer { Name = chunk.Name + "_b", ScannerKind = chunk.ScannerKind };
         a.SetOrigin(chunk.OriginX, chunk.OriginY, chunk.OriginZ);
         b.SetOrigin(chunk.OriginX, chunk.OriginY, chunk.OriginZ);
-        int mid = chunk.Count / 2;
-        for (int i = 0; i < chunk.Count; i++)
+
+        // Time-mid split when timestamps exist (index mid ≠ temporal mid for unsorted LAS rings).
+        int[] order;
+        if (chunk.HasTime && chunk.Time is not null && chunk.Count >= 2)
         {
-            var dest = i < mid ? a : b;
+            order = new int[chunk.Count];
+            for (int i = 0; i < chunk.Count; i++) order[i] = i;
+            Array.Sort(order, (ia, ib) => chunk.Time[ia].CompareTo(chunk.Time[ib]));
+        }
+        else
+        {
+            order = new int[chunk.Count];
+            for (int i = 0; i < chunk.Count; i++) order[i] = i;
+        }
+
+        int mid = chunk.Count / 2;
+        for (int k = 0; k < order.Length; k++)
+        {
+            int i = order[k];
+            var dest = k < mid ? a : b;
             dest.AddLocalPoint(chunk.X[i], chunk.Y[i], chunk.Z[i], chunk.Intensity[i], chunk.R[i], chunk.G[i], chunk.B[i],
                 chunk.HasTime ? chunk.Time![i] : null);
         }
