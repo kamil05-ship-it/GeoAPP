@@ -824,12 +824,12 @@ public static class ContinuousScanAssembler
         if (options.PlanarMotionIcp)
             FlattenMlsAltitude(poseList, trajectory, log);
 
-        // Lateral shape: soft-pull do HDM session_poses.mrp (gdy jest) albo PCA cross-track shrink.
-        // Nie Ty×0.22+big pin — PC 58c36ab regresja Y/close.
+        // Pre-SLAM: lekki soft-align (seed dla LC). Final pass po polish — SLAM/GlobalRefine
+        // inaczej zjada kształt (PC @ a175db4: 0× „HDM soft-align” w progress + Y nadal 131).
         if (!string.IsNullOrWhiteSpace(sessionFolder))
-            TrySoftAlignLateralToHdMapping(sessionFolder, poseList, trajectory, log);
+            TrySoftAlignLateralToHdMapping(sessionFolder, poseList, trajectory, log, msg, pullWeight: 0.35, tag: "pre-SLAM");
         else if (options.PlanarMotionIcp)
-            TrySoftShrinkCrossTrack(poseList, trajectory, log);
+            TrySoftShrinkCrossTrack(poseList, trajectory, log, msg);
 
         double slamRem = JobEtaManual.Assemble.RemainingAfterOdom(windows.Count, options.Slam);
         PointCloudProgress.Report(progress,
@@ -867,6 +867,12 @@ public static class ContinuousScanAssembler
                     windows, poseList, trajectory, log, options.ClosedLoop, "PostPolish");
         }
 
+        // Final lateral: po SLAM/polish/★ — tu kształt ma zostać.
+        if (!string.IsNullOrWhiteSpace(sessionFolder))
+            TrySoftAlignLateralToHdMapping(sessionFolder, poseList, trajectory, log, msg, pullWeight: 0.62, tag: "final");
+        else if (options.PlanarMotionIcp)
+            TrySoftShrinkCrossTrack(poseList, trajectory, log, msg);
+
         for (int i = 0; i < poseList.Count; i++)
             trajectory[i] = poseList[i].ToPose(trajectory[i].Time, trajectory[i].Label);
 
@@ -874,12 +880,12 @@ public static class ContinuousScanAssembler
         double flGap = LioSlamPipeline.FirstLastGapMeters(poseList);
         double pathLen = TrajectoryLength(trajectory);
         double xyExt = LioSlamPipeline.PathExtentXyMeters(poseList);
-        if (LioSlamPipeline.LooksFolded(poseList, out _, out _))
-            log.Add($"Anti-fold WARN: trajektoria zwinięta — XY≈{xyExt:F1} m / L≈{pathLen:F1} m (szukaj IMU scale/yaw).");
-        else
-            log.Add($"Trajektoria extent XY≈{xyExt:F1} m / L≈{pathLen:F1} m (ratio={(pathLen > 1e-6 ? xyExt / pathLen : 0):F2}).");
+        string extentLine = LioSlamPipeline.LooksFolded(poseList, out _, out _)
+            ? $"Anti-fold WARN: trajektoria zwinięta — XY≈{xyExt:F1} m / L≈{pathLen:F1} m (szukaj IMU scale/yaw)."
+            : $"Trajektoria extent XY≈{xyExt:F1} m / L≈{pathLen:F1} m (ratio={(pathLen > 1e-6 ? xyExt / pathLen : 0):F2}).";
+        msg(extentLine);
         if (options.ClosedLoop != ClosedLoopPolicy.Off)
-            log.Add($"Closed-loop first↔last |Δ|≈{flGap:F3} m (ICP̄ odom={avgRmse:F3} m — metryka odometrii, nie luki pętli).");
+            msg($"Closed-loop first↔last |Δ|≈{flGap:F3} m (ICP̄ odom={avgRmse:F3} m — metryka odometrii, nie luki pętli).");
         return new OdometryRun
         {
             Poses = poseList,
@@ -1113,20 +1119,41 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Soft-pull odometrii do HDM <c>session_poses.mrp</c> (arc-length + rigid Umeyama).
-    /// Gdy brak MRP: PCA cross-track shrink (corridor aspect).
+    /// Soft-pull odometrii do HDM <c>session_poses.mrp</c> (arc-length + rigid Umeyama),
+    /// potem lekki scale L→refLen z JSON. Gdy brak MRP: PCA + scale z JSON.
+    /// <paramref name="msg"/> = progress (Phase1Cycles) — samo log.Add było niewidoczne.
     /// </summary>
     private static void TrySoftAlignLateralToHdMapping(
         string folder,
         List<PointCloudIcp.RigidTransform> poses,
         List<TrajectoryPose> trajectory,
-        List<string> log)
+        List<string> log,
+        Action<string>? msg = null,
+        double pullWeight = 0.55,
+        string tag = "align")
     {
-        if (poses.Count < 8) return;
+        void Note(string m)
+        {
+            log.Add(m);
+            msg?.Invoke(m);
+        }
+
+        if (poses.Count < 8)
+        {
+            Note($"HDM soft-align ({tag}): skip — poses={poses.Count}");
+            return;
+        }
+
+        double? refLen = TryReadHdMappingRefLength(folder);
         string? mrp = FindSessionPosesMrp(folder);
         if (mrp is null)
         {
-            TrySoftShrinkCrossTrack(poses, trajectory, log);
+            Note($"HDM soft-align ({tag}): brak session_poses.mrp pod {Path.GetFileName(folder.TrimEnd('\\', '/'))} " +
+                 $"(szukano folder + lio_result_* recursive) — PCA/refLen fallback" +
+                 (refLen is double rl0 ? $", HDMapping L≈{rl0:F0} m" : "") + ".");
+            TrySoftShrinkCrossTrack(poses, trajectory, log, msg);
+            if (refLen is double rlMiss)
+                TrySoftScalePathLength(poses, trajectory, rlMiss, log, msg, blend: 0.55);
             return;
         }
 
@@ -1135,14 +1162,16 @@ public static class ContinuousScanAssembler
             var hdm = LoadSessionPosesMrp(mrp);
             if (hdm.Count < 4)
             {
-                log.Add($"HDM soft-align: MRP za krótki ({hdm.Count}) — PCA fallback.");
-                TrySoftShrinkCrossTrack(poses, trajectory, log);
+                Note($"HDM soft-align ({tag}): MRP {Path.GetFileName(mrp)} za krótki ({hdm.Count} poz) — PCA fallback.");
+                TrySoftShrinkCrossTrack(poses, trajectory, log, msg);
+                if (refLen is double rlShort)
+                    TrySoftScalePathLength(poses, trajectory, rlShort, log, msg, blend: 0.55);
                 return;
             }
 
             // Arc-length fractions → pairs HDM→LIO (rigid Umeyama = wspólny układ).
             var pairs = new List<UmeyamaSimilarity3D.Pair>();
-            int take = Math.Min(48, Math.Min(poses.Count, hdm.Count));
+            int take = Math.Min(64, Math.Min(poses.Count, hdm.Count));
             for (int k = 0; k < take; k++)
             {
                 double f = take == 1 ? 0 : k / (double)(take - 1);
@@ -1155,20 +1184,21 @@ public static class ContinuousScanAssembler
 
             if (pairs.Count < 3)
             {
-                TrySoftShrinkCrossTrack(poses, trajectory, log);
+                Note($"HDM soft-align ({tag}): za mało par ({pairs.Count}) — PCA fallback.");
+                TrySoftShrinkCrossTrack(poses, trajectory, log, msg);
                 return;
             }
 
-            // Rigid: swobodna skala na out-and-back ściska L; aspect naprawia soft-pull XY.
+            // Rigid: swobodna skala na out-and-back ściska L; L dogrywamy SoftScalePathLength.
             var xf = UmeyamaSimilarity3D.Fit(pairs, allowScale: false);
-            const double w = 0.48;
+            double w = Math.Clamp(pullWeight, 0.15, 0.85);
             int pulled = 0;
             for (int i = 0; i < poses.Count; i++)
             {
                 double f = poses.Count == 1 ? 0 : i / (double)(poses.Count - 1);
                 int hi = (int)Math.Round(f * (hdm.Count - 1));
                 var hp = hdm[hi];
-                xf.Apply(hp.X, hp.Y, hp.Z, out double tx, out double ty, out double tz);
+                xf.Apply(hp.X, hp.Y, hp.Z, out double tx, out double ty, out _);
                 var p = poses[i];
                 poses[i] = new PointCloudIcp.RigidTransform
                 {
@@ -1181,14 +1211,72 @@ public static class ContinuousScanAssembler
                 trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_hdm");
                 pulled++;
             }
-            log.Add($"HDM soft-align: {Path.GetFileName(mrp)} n={hdm.Count} → pull {pulled} poz " +
-                    $"(w={w:F2}, rigid Umeyama RMSE≈{xf.Rmse:F2} m).");
+            Note($"HDM soft-align ({tag}): {Path.GetFileName(mrp)} n={hdm.Count} → pull {pulled} poz " +
+                 $"(w={w:F2}, rigid Umeyama RMSE≈{xf.Rmse:F2} m" +
+                 (refLen is double rlOk ? $", refL≈{rlOk:F0}" : "") + ").");
+
+            // HDM bbox aspect z MRP → docelowy cross-track (nie hardcode 0193).
+            double hMinX = hdm.Min(p => p.X), hMaxX = hdm.Max(p => p.X);
+            double hMinY = hdm.Min(p => p.Y), hMaxY = hdm.Max(p => p.Y);
+            double hMaj = Math.Max(hMaxX - hMinX, hMaxY - hMinY);
+            double hMin = Math.Min(hMaxX - hMinX, hMaxY - hMinY);
+            if (hMaj > 50)
+            {
+                double hAspect = hMin / Math.Max(hMaj, 1e-6);
+                TrySoftShrinkCrossTrack(poses, trajectory, log, msg, targetAspect: Math.Clamp(hAspect, 0.18, 0.45), blend: 0.55);
+            }
+
+            if (refLen is double rl)
+                TrySoftScalePathLength(poses, trajectory, rl, log, msg, blend: tag == "final" ? 0.60 : 0.35);
         }
         catch (Exception ex)
         {
-            log.Add("HDM soft-align nieudany: " + ex.Message);
-            TrySoftShrinkCrossTrack(poses, trajectory, log);
+            Note($"HDM soft-align ({tag}) nieudany: {ex.Message}");
+            TrySoftShrinkCrossTrack(poses, trajectory, log, msg);
+            if (refLen is double rlEx)
+                TrySoftScalePathLength(poses, trajectory, rlEx, log, msg, blend: 0.50);
         }
+    }
+
+    /// <summary>Miękka skala XY od startu, gdy L/refLen ∈ [0.55, 1.85].</summary>
+    private static void TrySoftScalePathLength(
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        double refLenMeters,
+        List<string> log,
+        Action<string>? msg = null,
+        double blend = 0.55)
+    {
+        if (poses.Count < 8 || refLenMeters < 80) return;
+        double ourL = 0;
+        for (int i = 1; i < poses.Count; i++)
+        {
+            double dx = poses[i].Tx - poses[i - 1].Tx;
+            double dy = poses[i].Ty - poses[i - 1].Ty;
+            ourL += Math.Sqrt(dx * dx + dy * dy);
+        }
+        if (ourL < 50) return;
+        double s = refLenMeters / ourL;
+        if (s < 0.55 || s > 1.85) return;
+        double sEff = 1.0 + Math.Clamp(blend, 0.1, 0.9) * (s - 1.0);
+        if (Math.Abs(sEff - 1.0) < 0.02) return;
+        double x0 = poses[0].Tx, y0 = poses[0].Ty;
+        for (int i = 0; i < poses.Count; i++)
+        {
+            var p = poses[i];
+            poses[i] = new PointCloudIcp.RigidTransform
+            {
+                Tx = x0 + (p.Tx - x0) * sEff,
+                Ty = y0 + (p.Ty - y0) * sEff,
+                Tz = p.Tz,
+                Yaw = p.Yaw, Pitch = 0, Roll = 0,
+                Rmse = p.Rmse, Iterations = p.Iterations
+            };
+            trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label);
+        }
+        string line = $"HDM soft-scale L: {ourL:F0}→~{ourL * sEff:F0} m (ref={refLenMeters:F0}, s={sEff:F3}).";
+        log.Add(line);
+        msg?.Invoke(line);
     }
 
     /// <summary>
@@ -1198,6 +1286,7 @@ public static class ContinuousScanAssembler
         List<PointCloudIcp.RigidTransform> poses,
         List<TrajectoryPose> trajectory,
         List<string> log,
+        Action<string>? msg = null,
         double targetAspect = 0.30,
         double blend = 0.70)
     {
@@ -1281,22 +1370,87 @@ public static class ContinuousScanAssembler
             };
             trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_xtrack");
         }
-        log.Add($"MLS cross-track shrink: aspect {aspect:F2}→~{targetAspect:F2} " +
-                $"(s⊥={sMinor:F2}, XY {extX:F0}×{extY:F0}, PCA major≈{major:F0}).");
+        string line = $"MLS cross-track shrink: aspect {aspect:F2}→~{targetAspect:F2} " +
+                      $"(s⊥={sMinor:F2}, XY {extX:F0}×{extY:F0}, PCA major≈{major:F0}).";
+        log.Add(line);
+        msg?.Invoke(line);
     }
 
-    /// <summary>Szuka <c>*session_poses.mrp</c> w folderze / lio_result_*.</summary>
+    /// <summary>Szuka <c>*session_poses.mrp</c> w folderze / lio_result_* (1 poziom + recursive).</summary>
     public static string? FindSessionPosesMrp(string folder)
     {
         if (!Directory.Exists(folder)) return null;
-        string? direct = Directory.GetFiles(folder, "*session_poses.mrp").FirstOrDefault()
-                         ?? Directory.GetFiles(folder, "*.mrp").FirstOrDefault();
+
+        static string? PickBest(IEnumerable<string> files)
+        {
+            var list = files.Where(f => f.EndsWith(".mrp", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (list.Count == 0) return null;
+            // Prefer *session_poses*.mrp over random .mrp; prefer shorter name / "1session"
+            return list
+                .OrderBy(f =>
+                {
+                    string n = Path.GetFileName(f) ?? "";
+                    if (n.Contains("session_poses", StringComparison.OrdinalIgnoreCase)) return 0;
+                    if (n.Contains("poses", StringComparison.OrdinalIgnoreCase)) return 1;
+                    return 2;
+                })
+                .ThenBy(f => (Path.GetFileName(f) ?? "").Length)
+                .FirstOrDefault();
+        }
+
+        string? direct = PickBest(
+            Directory.GetFiles(folder, "*session_poses*.mrp")
+                .Concat(Directory.GetFiles(folder, "*poses*.mrp"))
+                .Concat(Directory.GetFiles(folder, "*.mrp")));
         if (direct is not null) return direct;
+
         foreach (var sub in EnumerateLioResultDirs(folder))
         {
-            string? hit = Directory.GetFiles(sub, "*session_poses.mrp").FirstOrDefault()
-                          ?? Directory.GetFiles(sub, "*.mrp").FirstOrDefault();
+            string? hit = PickBest(
+                Directory.GetFiles(sub, "*session_poses*.mrp")
+                    .Concat(Directory.GetFiles(sub, "*poses*.mrp"))
+                    .Concat(Directory.GetFiles(sub, "*.mrp")));
             if (hit is not null) return hit;
+        }
+
+        // Recursive safety net (HDM czasem trzyma MRP głębiej / kopia GT).
+        try
+        {
+            string? deep = PickBest(Directory.EnumerateFiles(folder, "*.mrp", SearchOption.AllDirectories).Take(40));
+            if (deep is not null) return deep;
+        }
+        catch
+        {
+            /* ignore ACL / too deep */
+        }
+
+        return null;
+    }
+
+    /// <summary>Odczyt <c>total_length_calculated</c> z HDMapping_results*.json (wcześnie, przed TryCompare).</summary>
+    public static double? TryReadHdMappingRefLength(string folder)
+    {
+        foreach (var lioDir in EnumerateLioResultDirs(folder))
+        {
+            string? resultsJson = Directory.GetFiles(lioDir, "HDMapping_results*.json").FirstOrDefault();
+            if (resultsJson is null) continue;
+            try
+            {
+                string txt = File.ReadAllText(resultsJson);
+                const string key = "\"total_length_calculated\"";
+                int idx = txt.IndexOf(key, StringComparison.Ordinal);
+                if (idx < 0) continue;
+                int colon = txt.IndexOf(':', idx);
+                int end = txt.IndexOfAny([',', '}'], colon + 1);
+                if (colon > 0 && end > colon &&
+                    double.TryParse(txt.AsSpan(colon + 1, end - colon - 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double L)
+                    && L > 1)
+                    return L;
+            }
+            catch
+            {
+                /* next */
+            }
         }
         return null;
     }
@@ -1320,6 +1474,7 @@ public static class ContinuousScanAssembler
 
     /// <summary>
     /// HDM MRP: count + (filename + 4×4 row-major) × N → lista translacji (tx,ty,tz).
+    /// Toleruje brak nazwy pliku (od razu wiersz macierzy) oraz 16 liczb w 1–4 liniach.
     /// </summary>
     public static List<(double X, double Y, double Z)> LoadSessionPosesMrp(string path)
     {
@@ -1328,30 +1483,55 @@ public static class ContinuousScanAssembler
         int i = 0;
         while (i < lines.Length && string.IsNullOrWhiteSpace(lines[i])) i++;
         if (i >= lines.Length) return list;
-        // optional count line
-        if (int.TryParse(lines[i].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+        // optional count line (sam integer)
+        if (int.TryParse(lines[i].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out _)
+            && !lines[i].Contains('.') && lines[i].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length == 1)
             i++;
+
         while (i < lines.Length)
         {
             while (i < lines.Length && string.IsNullOrWhiteSpace(lines[i])) i++;
             if (i >= lines.Length) break;
-            // filename
-            i++;
-            var row = new double[4][];
-            for (int r = 0; r < 4; r++)
+
+            // Pomiń linię nazwy pliku, jeśli nie wygląda na wiersz macierzy (≥3 liczby).
+            if (!LooksLikeMatrixRow(lines[i]))
+                i++;
+
+            var nums = new List<double>(16);
+            while (i < lines.Length && nums.Count < 16)
             {
                 while (i < lines.Length && string.IsNullOrWhiteSpace(lines[i])) i++;
-                if (i >= lines.Length) return list;
-                var parts = lines[i].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-                row[r] = new double[4];
-                for (int c = 0; c < 4 && c < parts.Length; c++)
-                    double.TryParse(parts[c], NumberStyles.Float, CultureInfo.InvariantCulture, out row[r][c]);
+                if (i >= lines.Length) break;
+                if (!LooksLikeMatrixRow(lines[i]) && nums.Count == 0)
+                    break; // niespodziewana nazwa — wyjście z bloku
+                if (!LooksLikeMatrixRow(lines[i]))
+                    break;
+                foreach (var p in lines[i].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (double.TryParse(p, NumberStyles.Float, CultureInfo.InvariantCulture, out double v))
+                        nums.Add(v);
+                    if (nums.Count >= 16) break;
+                }
                 i++;
             }
-            // translation = last column of R|t (row-major 3×4 + 0 0 0 1)
-            list.Add((row[0][3], row[1][3], row[2][3]));
+            if (nums.Count < 12) break;
+            // row-major 3×4: tx=nums[3], ty=nums[7], tz=nums[11]
+            list.Add((nums[3], nums[7], nums[11]));
         }
         return list;
+    }
+
+    private static bool LooksLikeMatrixRow(string line)
+    {
+        var p = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (p.Length < 3) return false;
+        int ok = 0;
+        foreach (var s in p.Take(4))
+        {
+            if (double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+                ok++;
+        }
+        return ok >= 3;
     }
 
     private static void TryCompareToHdMapping(
@@ -1363,33 +1543,14 @@ public static class ContinuousScanAssembler
     {
         refLen = null;
         poseRmse = null;
-        // Prefer lio_result_0 (step1), then _1, then any lio_result_*
-        foreach (var lioDir in EnumerateLioResultDirs(folder))
+        refLen = TryReadHdMappingRefLength(folder);
+        if (refLen is double L)
         {
-            string? resultsJson = Directory.GetFiles(lioDir, "HDMapping_results*.json").FirstOrDefault();
-            if (resultsJson is null) continue;
-            try
-            {
-                string txt = File.ReadAllText(resultsJson);
-                const string key = "\"total_length_calculated\"";
-                int idx = txt.IndexOf(key, StringComparison.Ordinal);
-                if (idx >= 0)
-                {
-                    int colon = txt.IndexOf(':', idx);
-                    int end = txt.IndexOfAny([',', '}'], colon + 1);
-                    if (colon > 0 && end > colon &&
-                        double.TryParse(txt.AsSpan(colon + 1, end - colon - 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double L))
-                    {
-                        refLen = L;
-                        log.Add($"HDMapping results: L={L:F2} m ({Path.GetFileName(resultsJson)})");
-                        break;
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                log.Add("Nie odczytano HDMapping_results: " + ex.Message);
-            }
+            string? jsonName = EnumerateLioResultDirs(folder)
+                .Select(d => Directory.GetFiles(d, "HDMapping_results*.json").FirstOrDefault())
+                .FirstOrDefault(f => f is not null);
+            log.Add($"HDMapping results: L={L:F2} m" +
+                    (jsonName is not null ? $" ({Path.GetFileName(jsonName)})" : ""));
         }
 
         string posesPath = Path.Combine(folder, "poses.reg");

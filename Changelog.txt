@@ -7,6 +7,7 @@ Nowości w wersji 0.8.30:
 • MLS ground: PlanarMotion 4-DOF; clamp Tz/Ty; flatten |ΔZ|±2.5; pin gate na XY; maxGap↑ gdy extent duży
 • Lateral: cofnięcie Ty×0.22 / oversized maxGap (PC regresja Y/close); soft-align do session_poses.mrp + PCA cross-track
 • IMU Δt: auto-detect ns/µs/ms/s (vs LAZ clock); ★ close maxGap z powrotem ≤120 przy zdrowym extent
+• HDM soft-align fix: progress msg (nie tylko log); final pass po SLAM/polish; recursive MRP; soft-scale L→refLen
 • Smoke: Phase1Cycles --anti-fold / --imu-layout (MRP + time-scale)
 • Wersja 0.8.30
 

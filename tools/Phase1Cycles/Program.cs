@@ -482,6 +482,22 @@ if (Has(args, "--imu-layout"))
             return 10;
         }
 
+        // Nested lio_result_0 (jak HDM step1) + JSON refLen — Find musi widzieć MRP w subdir
+        string nestedRoot = Path.Combine(dir, "scan_session");
+        string lio0 = Path.Combine(nestedRoot, "lio_result_0");
+        Directory.CreateDirectory(lio0);
+        File.Copy(mrp, Path.Combine(lio0, "session_poses.mrp"));
+        File.WriteAllText(Path.Combine(lio0, "HDMapping_results_test.json"),
+            "{\"total_length_calculated\": 1197.6}");
+        string? nested = ContinuousScanAssembler.FindSessionPosesMrp(nestedRoot);
+        double? refL = ContinuousScanAssembler.TryReadHdMappingRefLength(nestedRoot);
+        Console.WriteLine($"nested MRP={nested is not null} refL={refL}");
+        if (nested is null || refL is null || Math.Abs(refL.Value - 1197.6) > 0.01)
+        {
+            Console.WriteLine("FAIL: nested lio_result_0 MRP / refLen discovery");
+            return 12;
+        }
+
         Console.WriteLine("IMU_LAYOUT_OK");
         return 0;
     }
@@ -1345,6 +1361,14 @@ if (mode.Equals("assemble", StringComparison.OrdinalIgnoreCase))
     var assemble = ContinuousScanAssembler.AssembleSync(
         continuous, opts, new Progress<string>(m => L("  " + m)), default);
     L(assemble.Summary);
+    foreach (var line in assemble.Log.Where(l =>
+                 l.Contains("HDM soft", StringComparison.OrdinalIgnoreCase)
+                 || l.Contains("cross-track", StringComparison.OrdinalIgnoreCase)
+                 || l.Contains("soft-scale", StringComparison.OrdinalIgnoreCase)
+                 || l.Contains("HDMapping results", StringComparison.OrdinalIgnoreCase)
+                 || l.Contains("Trajektoria extent", StringComparison.OrdinalIgnoreCase)
+                 || l.Contains("Closed-loop first", StringComparison.OrdinalIgnoreCase)))
+        L("  log: " + line);
 
     string trajPath = Path.Combine(outDir, "trajectory.csv");
     await PointCloudIo.SaveTrajectoryCsvAsync(assemble.Trajectory, trajPath);
