@@ -563,10 +563,25 @@ public static class PointCloudProcessingPipeline
         if (currentIndex < 0 || currentIndex >= trajectory.Count || currentIndex >= chunks.Count) return;
         var cur = trajectory[currentIndex];
         double r2 = radiusMeters * radiusMeters;
-        // Domyślnie nie spinaj końca z początkiem (otwarte MLS). Przy zamkniętej pętli — pozwól first↔last.
-        int jMin = 0;
-        if (!allowReturnToStart && currentIndex >= trajectory.Count * 3 / 4)
-            jMin = Math.Max(0, currentIndex / 3);
+        int n = trajectory.Count;
+        // GEO-227: return-to-start ONLY in the last quarter when ★/Auto asks for it.
+        // Mid-route allowReturnToStart was soft-pulling outbound poses toward pose 0
+        // whenever |Δ| < radius (12–22 m) → L capped ~275 m blob on 0193.
+        bool returnWindow = allowReturnToStart && LioSlamPipeline.IsReturnToStartWindow(currentIndex, n);
+        int jMin;
+        if (returnWindow)
+        {
+            jMin = 0; // may close first↔last
+        }
+        else
+        {
+            // Outbound / open: never match the opening segment; prefer recent history + mid loops.
+            int startGuard = Math.Max(8, n / 12);
+            int recentFloor = Math.Max(0, currentIndex - Math.Clamp(Math.Max(currentIndex / 2, 24), 24, 96));
+            jMin = Math.Max(startGuard, recentFloor);
+            if (jMin >= currentIndex - 5)
+                jMin = Math.Max(0, currentIndex - 6);
+        }
         for (int j = jMin; j < currentIndex - 5; j++)
         {
             var prev = trajectory[j];
@@ -585,20 +600,23 @@ public static class PointCloudProcessingPipeline
                 multiScale: true, trimmed: true, huber: true, normalConsistency: true);
             // Inf/NaN = brak korespondencji; ~0 + zerowy Δ = degeneracja (wcześniej mylone z perfect match).
             // Próg 0.50 zabijał LC przy typowym mean ICP ≈0.51 m (0193-like) — pętla nigdy nie domykała.
-            // Zamknięta pętla: luźniej (0.85); otwarta: 0.68.
-            double maxLcRmse = allowReturnToStart ? 0.85 : 0.68;
+            // Zamknięta pętla (tylko w oknie powrotu): luźniej (0.85); outbound: 0.68.
+            double maxLcRmse = returnWindow ? 0.85 : 0.68;
             if (!double.IsFinite(corr.Rmse) || corr.Rmse > maxLcRmse) continue;
 
             double jump = Math.Abs(corr.Tx) + Math.Abs(corr.Ty) + Math.Abs(corr.Tz)
                           + 2.0 * (Math.Abs(corr.Yaw) + Math.Abs(corr.Pitch) + Math.Abs(corr.Roll));
-            double maxJump = allowReturnToStart ? 5.0 : 3.5;
+            double maxJump = returnWindow ? 5.0 : 3.5;
             if (jump > maxJump) continue;
             if (jump < 1e-6 && corr.Rmse < 1e-6) continue;
 
             // Soft-pull toward matched past pose: stronger when ICP RMSE is low; also blend yaw.
-            double pull = Math.Clamp(0.55 - 0.35 * corr.Rmse, 0.22, 0.52);
+            // Outbound: weaker position pull (ICP refine only) — avoid sucking traj into a blob.
+            double pull = returnWindow
+                ? Math.Clamp(0.55 - 0.35 * corr.Rmse, 0.22, 0.52)
+                : Math.Clamp(0.28 - 0.22 * corr.Rmse, 0.08, 0.22);
             double alpha = Math.Clamp(0.42 - 0.25 * corr.Rmse, 0.20, 0.40);
-            double yawPull = pull * 0.45;
+            double yawPull = pull * (returnWindow ? 0.45 : 0.25);
             var softIcp = PointCloudIcp.RigidTransform.FromYawPitchRoll(
                 corr.Yaw * alpha, corr.Pitch * alpha, corr.Roll * alpha,
                 corr.Tx * alpha, corr.Ty * alpha, corr.Tz * alpha);
@@ -615,7 +633,8 @@ public static class PointCloudProcessingPipeline
                 Iterations = corr.Iterations
             };
             trajectory[currentIndex] = abs.ToPose(cur.Time, cur.Label + "_lc");
-            log.Add($"Loop closure: pose {currentIndex} ↔ {j}, RMSE={corr.Rmse:F3}, |Δicp|={jump:F3}");
+            log.Add($"Loop closure: pose {currentIndex} ↔ {j}, RMSE={corr.Rmse:F3}, |Δicp|={jump:F3}" +
+                    (returnWindow ? " (return-window)" : ""));
             break;
         }
     }

@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.30:
+• Składaj MLS anti-blob: LC return-to-start tylko w ostatniej ćwiartce (nie mid-route → pose 0)
+• LooksFolded szerszy (ratio<0.18 + kompaktowy extent) — ★ pin nie domyka smeared blob
+• Continuous: ConstantVelocitySeed przy IMU (const-speed |T|≈0); IMU maxT 5→12 m/plik
+• Smoke: Phase1Cycles --anti-fold (smear + return-window)
+• Wersja 0.8.30
+
 Nowości w wersji 0.8.29:
 • MLS Manual A/B: po imporcie surowych lidar wybierz 2 pozycje → podgląd + translate/yaw (4-DOF) lub 6-DOF
 • Opcjonalny Snap ICP z seedem ręcznym; Zapisz T_AB → hard edge pose-graph przy Składaj

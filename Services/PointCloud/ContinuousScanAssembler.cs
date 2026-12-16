@@ -166,6 +166,11 @@ public static class ContinuousScanAssembler
         if (options.AssembleFromHdMappingPoses)
             return AssembleFromPosesReg(folder, options, Msg, ct);
 
+        // MLS continuous: accel≈0 at const speed → IMU |T|≈0; keep last accepted Δ as seed.
+        // (Hillclimb AssembleFromFrames leaves ConstantVelocitySeed as caller set.)
+        if (options.UseImuPrior)
+            options.ConstantVelocitySeed = true;
+
         // Sortowanie numeryczne po sufiksie (lidar_2 przed lidar_10) — lex OrderBy
         // dawało kłębek na początku trasy przy niezeropadowanych nazwach.
         var lidarFiles = OrderContinuousFramePaths(Directory.GetFiles(folder, "lidar*.laz")).ToList();
@@ -644,8 +649,12 @@ public static class ContinuousScanAssembler
                 {
                     double lcRadius = options.Slam == SlamMethodId.SoftProximityLoops ? 18 : 12;
                     var before = abs;
-                    // ★ CharacteristicPoint: pozwól first↔last już online. Auto: pin w ApplySlam.
-                    bool allowRet = options.ClosedLoop == ClosedLoopPolicy.CharacteristicPoint;
+                    // GEO-227: ★ may close first↔last only in last quarter — mid-route
+                    // allowReturnToStart soft-pulled outbound into a blob (L≈275 on 0193).
+                    bool allowRet =
+                        (options.ClosedLoop is ClosedLoopPolicy.CharacteristicPoint
+                            or ClosedLoopPolicy.Auto)
+                        && LioSlamPipeline.IsReturnToStartWindow(i, windows.Count);
                     PointCloudProcessingPipeline.TryLoopClosurePublic(
                         trajectory, i, windows, ref abs, log, radiusMeters: lcRadius, allowReturnToStart: allowRet);
                     double ldx = abs.Tx - before.Tx, ldy = abs.Ty - before.Ty, ldz = abs.Tz - before.Tz;
@@ -1215,7 +1224,8 @@ public static class ContinuousScanAssembler
         }
 
         double len = Math.Sqrt(x * x + y * y);
-        const double maxT = 5.0;
+        // 0193 ~12 m/plik przy pełnej trasie; stary maxT=5 ucinał seed i zostawiał ICP+LC.
+        const double maxT = 12.0;
         double scaleT = len > maxT && len > 1e-9 ? maxT / len : 1.0;
         double yawScaled = yaw * scaleT;
         const double maxYaw = 35.0 * Math.PI / 180.0;

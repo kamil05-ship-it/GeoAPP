@@ -350,7 +350,18 @@ public static class LioSlamPipeline
     }
 
     /// <summary>
-    /// Wir / kłębek: długa ścieżka, mały extent XY (out-and-back ≈0.4–0.5).
+    /// Ostatnia ćwiartka trajektorii — jedyne miejsce, gdzie LC może domykać do startu (★/Auto).
+    /// </summary>
+    public static bool IsReturnToStartWindow(int index, int count)
+    {
+        if (count < 8 || index < 0) return false;
+        return index >= (count * 3) / 4;
+    }
+
+    /// <summary>
+    /// Wir / kłębek / smeared blob: długa ścieżka przy małym extent XY.
+    /// Out-and-back zdrowe ≈0.25–0.5; czysty spiral &lt;0.10; smeared blob 0193 często &lt;0.18
+    /// albo kompaktowy extent mimo zygzaka L.
     /// Przy fold LC+pin zbija chmurę w jednym miejscu.
     /// </summary>
     public static bool LooksFolded(
@@ -370,7 +381,12 @@ public static class LioSlamPipeline
         }
         extentXyMeters = PathExtentXyMeters(poses);
         if (pathLenMeters < 40) return false;
-        return extentXyMeters / pathLenMeters < 0.10;
+        double ratio = extentXyMeters / pathLenMeters;
+        // 0.18: łapie smeared blob (L≈275, XY≪L) bez false-positive na HDM (~306/1198≈0.26).
+        if (ratio < 0.18) return true;
+        // Kompaktowy kleks: dużo L w małym bbox (zygzak w miejscu).
+        if (pathLenMeters >= 100 && extentXyMeters < 55) return true;
+        return false;
     }
 
     private static bool ResolveClosedLoop(
@@ -440,8 +456,9 @@ public static class LioSlamPipeline
                 for (int i = mid; i < poses.Count; i++)
                 {
                     var abs = poses[i];
+                    bool ret = closeLoop && IsReturnToStartWindow(i, poses.Count);
                     PointCloudProcessingPipeline.TryLoopClosurePublic(
-                        trajectory, i, chunks, ref abs, log, radiusMeters: 18, allowReturnToStart: closeLoop);
+                        trajectory, i, chunks, ref abs, log, radiusMeters: 18, allowReturnToStart: ret);
                     poses[i] = abs;
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
@@ -494,8 +511,9 @@ public static class LioSlamPipeline
                 {
                     ct.ThrowIfCancellationRequested();
                     var abs = poses[i];
+                    bool ret = closeLoop && IsReturnToStartWindow(i, poses.Count);
                     PointCloudProcessingPipeline.TryLoopClosurePublic(
-                        trajectory, i, chunks, ref abs, log, radiusMeters: 8, allowReturnToStart: closeLoop);
+                        trajectory, i, chunks, ref abs, log, radiusMeters: 8, allowReturnToStart: ret);
                     poses[i] = abs;
                     if ((i % 8) == 0 || i + 1 == poses.Count)
                         ReportSlamLoopTick(progress, i + 1, poses.Count, 0.72, 0.78, slamId);
@@ -513,8 +531,9 @@ public static class LioSlamPipeline
                 {
                     ct.ThrowIfCancellationRequested();
                     var abs = poses[i];
+                    bool ret = closeLoop && IsReturnToStartWindow(i, poses.Count);
                     PointCloudProcessingPipeline.TryLoopClosurePublic(
-                        trajectory, i, chunks, ref abs, log, radiusMeters: 10, allowReturnToStart: closeLoop);
+                        trajectory, i, chunks, ref abs, log, radiusMeters: 10, allowReturnToStart: ret);
                     poses[i] = abs;
                 }
                 GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false, progress: progress);
@@ -540,8 +559,9 @@ public static class LioSlamPipeline
                 {
                     ct.ThrowIfCancellationRequested();
                     var abs = poses[i];
+                    bool ret = closeLoop && IsReturnToStartWindow(i, poses.Count);
                     PointCloudProcessingPipeline.TryLoopClosurePublic(
-                        trajectory, i, chunks, ref abs, log, radiusMeters: 6, allowReturnToStart: closeLoop);
+                        trajectory, i, chunks, ref abs, log, radiusMeters: 6, allowReturnToStart: ret);
                     poses[i] = abs;
                     if ((i % 8) == 0 || i + 1 == poses.Count)
                         ReportSlamLoopTick(progress, i + 1, poses.Count, 0.72, 0.78, slamId);
@@ -562,8 +582,9 @@ public static class LioSlamPipeline
                 {
                     ct.ThrowIfCancellationRequested();
                     var abs = poses[i];
+                    bool ret = closeLoop && IsReturnToStartWindow(i, poses.Count);
                     PointCloudProcessingPipeline.TryLoopClosurePublic(
-                        trajectory, i, chunks, ref abs, log, radiusMeters: 10, allowReturnToStart: closeLoop);
+                        trajectory, i, chunks, ref abs, log, radiusMeters: 10, allowReturnToStart: ret);
                     poses[i] = abs;
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                     if ((i % 8) == 0 || i + 1 == poses.Count)
@@ -577,8 +598,9 @@ public static class LioSlamPipeline
                 for (int i = pgMid; i < poses.Count; i++)
                 {
                     var abs = poses[i];
+                    bool ret = closeLoop && IsReturnToStartWindow(i, poses.Count);
                     PointCloudProcessingPipeline.TryLoopClosurePublic(
-                        trajectory, i, chunks, ref abs, log, radiusMeters: 16, allowReturnToStart: closeLoop);
+                        trajectory, i, chunks, ref abs, log, radiusMeters: 16, allowReturnToStart: ret);
                     poses[i] = abs;
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
@@ -588,6 +610,7 @@ public static class LioSlamPipeline
                 for (int i = pgClose; i < poses.Count; i++)
                 {
                     var abs = poses[i];
+                    // Closing pass: always in return window by index selection.
                     PointCloudProcessingPipeline.TryLoopClosurePublic(
                         trajectory, i, chunks, ref abs, log, radiusMeters: 22, allowReturnToStart: closeLoop);
                     poses[i] = abs;

@@ -613,7 +613,7 @@ if (Has(args, "--anti-fold"))
 {
     Console.WriteLine($"Odometry anti-fold smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
 
-    // 1) Seed: prefix spokojny, potem Ax/Gz — |T|≤5, |yaw| capped, krzywizna OK.
+    // 1) Seed: prefix spokojny, potem Ax/Gz — |T|≤12, |yaw| capped, krzywizna OK.
     var imuBlow = new List<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>();
     long t0 = 1_700_000_000_000_000_000L;
     for (int i = 0; i < 200; i++)
@@ -626,7 +626,7 @@ if (Has(args, "--anti-fold"))
     double seedT = Math.Sqrt(seed.Tx * seed.Tx + seed.Ty * seed.Ty);
     double seedYawDeg = Math.Abs(seed.Yaw) * 180 / Math.PI;
     Console.WriteLine($"IMU seed: |T|={seedT:F3} m |yaw|={seedYawDeg:F2}° trust={ContinuousScanAssembler.IsImuSeedTrustworthy(seed)}");
-    if (seedT > 5.05 || seedYawDeg > 36.0)
+    if (seedT > 12.05 || seedYawDeg > 36.0)
     {
         Console.WriteLine("FAIL: seed |T|/|yaw| must stay clamped");
         return 2;
@@ -637,7 +637,7 @@ if (Has(args, "--anti-fold"))
         return 3;
     }
 
-    // 2) LooksFolded: spiral vs out-and-back.
+    // 2) LooksFolded: spiral vs out-and-back vs smeared blob.
     var spiral = new List<PointCloudIcp.RigidTransform>();
     for (int i = 0; i < 120; i++)
     {
@@ -645,7 +645,7 @@ if (Has(args, "--anti-fold"))
         double r = 0.8 + i * 0.012;
         spiral.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(a, 0, 0, Math.Cos(a) * r, Math.Sin(a) * r, 0));
     }
-    if (!LioSlamPipeline.LooksFolded(spiral, out double sExt, out double sLen) || sExt / sLen >= 0.10)
+    if (!LioSlamPipeline.LooksFolded(spiral, out double sExt, out double sLen) || sExt / sLen >= 0.18)
     {
         Console.WriteLine($"FAIL: spiral must LookFolded (XY={sExt:F2} L={sLen:F2})");
         return 4;
@@ -665,6 +665,33 @@ if (Has(args, "--anti-fold"))
         Console.WriteLine($"FAIL: out-and-back must NOT fold (XY={oExt:F1} L={oLen:F1})");
         return 5;
     }
+
+    // Smeared blob (0193-like): L≈275 in XY~40 m box — must fold (ratio<0.18 or compact).
+    var smear = new List<PointCloudIcp.RigidTransform>();
+    var rng = new Random(227);
+    double sx = 0, sy = 0;
+    for (int i = 0; i < 200; i++)
+    {
+        sx += (rng.NextDouble() - 0.5) * 2.8;
+        sy += (rng.NextDouble() - 0.5) * 2.8;
+        sx = Math.Clamp(sx, -20, 20);
+        sy = Math.Clamp(sy, -20, 20);
+        smear.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(i * 0.15, 0, 0, sx, sy, 0));
+    }
+    if (!LioSlamPipeline.LooksFolded(smear, out double smExt, out double smLen))
+    {
+        Console.WriteLine($"FAIL: smeared blob must LookFolded (XY={smExt:F1} L={smLen:F1})");
+        return 15;
+    }
+    Console.WriteLine($"smear folded OK: XY≈{smExt:F1} L≈{smLen:F1} ratio={smExt / Math.Max(smLen, 1e-6):F3}");
+
+    // Return-to-start window: only last quarter.
+    if (LioSlamPipeline.IsReturnToStartWindow(50, 200) || !LioSlamPipeline.IsReturnToStartWindow(160, 200))
+    {
+        Console.WriteLine("FAIL: IsReturnToStartWindow must be last-quarter only");
+        return 16;
+    }
+    Console.WriteLine("return-window gate OK");
 
     // 3) ★ na spiral → anti-fold skip pin.
     var chunksSp = new List<PointCloudBuffer>();
