@@ -916,7 +916,7 @@ if (Has(args, "--anti-fold"))
     }
     Console.WriteLine("MaxFrames truncate → ClosedLoop Off OK");
 
-    // 5) Frame-level merge indices: densify 2×/frame → mid window as cloud pose (anti-ghost).
+    // 5) Mid-window indices still used for AI contacts / frame→pose map (merge = all windows).
     var srcMap = new List<int>();
     for (int f = 0; f < 5; f++)
     {

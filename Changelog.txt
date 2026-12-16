@@ -1,3 +1,9 @@
+Nowości w wersji 0.8.38:
+• Raw Składaj: merge ≈ HDM — 2 chunki czasowe / lidar*.laz × poza first/last okna (nie 1 poza/plik = smear, nie wszystkie densify-okna = streak)
+• Deskew mid-frame; AI kontakt propaguje Δ na wszystkie okna źródła
+• PC verify 0193/0194/0195: cel top ≈ produkt HDM z raw (nie compose MRP×scan_lio)
+• Wersja 0.8.38
+
 Nowości w wersji 0.8.37:
 • Składaj RAW: parent continuousScanning (lidar*.laz+IMU) = Hybrid LIO — bez auto compose scan_lio×MRP
 • Compose HDM tylko przyciskiem / AssembleFromHdMappingPoses (lio_result = referencja shape, nie shortcut)
