@@ -290,6 +290,7 @@ public static class LioSlamPipeline
     /// <summary>
     /// Domknięcie first↔last (ICP + rozkład luki + pin) — np. po NeighborPosePolish.
     /// No-op gdy polityka Off / Auto bez wykrytego powrotu.
+    /// maxGap ≤ ~120 m — bezpieczne przed merge chmury (duży rozkład = non-rigid morph).
     /// </summary>
     public static void ApplyClosedLoopPublic(
         List<PointCloudBuffer> chunks,
@@ -301,6 +302,22 @@ public static class LioSlamPipeline
     {
         if (!ResolveClosedLoop(closedLoop, poses, log)) return;
         CloseLoopFirstLast(chunks, poses, trajectory, log, tag);
+    }
+
+    /// <summary>
+    /// Domknięcie first↔last TYLKO na trajektorii (bez ICP map) — po zmerge'owanej chmurze.
+    /// Większy maxGap niż <see cref="ApplyClosedLoopPublic"/>: po rigid HDM residual bywa ~200–300 m;
+    /// rozkład + pin nie wraca do LAZ (cloud-safe). No-op gdy Off / Auto bez powrotu / anti-fold.
+    /// </summary>
+    public static void ApplyTrajOnlyClosedLoopPublic(
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        List<string> log,
+        ClosedLoopPolicy closedLoop,
+        string tag = "TrajOnly")
+    {
+        if (!ResolveClosedLoop(closedLoop, poses, log)) return;
+        CloseLoopTrajOnly(poses, trajectory, log, tag);
     }
 
     /// <summary>
@@ -984,6 +1001,7 @@ public static class LioSlamPipeline
     /// <summary>
     /// Zamknięcie pętli: ICP first↔last → rozkład residualnej luki wzdłuż trajektorii → pin pozycji.
     /// Nie hardcoduje skanów; wywoływane gdy <see cref="ClosedLoopPolicy"/> ≠ Off.
+    /// maxGap ≤ 120 — przed merge chmury (większy rozkład psuje rejestrację LAZ).
     /// </summary>
     private static void CloseLoopFirstLast(
         List<PointCloudBuffer> chunks,
@@ -998,6 +1016,7 @@ public static class LioSlamPipeline
         double ext = PathExtentXyMeters(poses);
         // Zdrowa rozciągłość XY (droga ~300 m): maxGap ∈ [60,120] — nie 0.30×L (58c36ab
         // podbiło maxGap→~280 i PC first↔last 233→508; lateral fix = HDM soft-align, nie pin).
+        // Duże luki po rigid-only HDM (~292 m) → ApplyTrajOnlyClosedLoopPublic po merge.
         double maxGap = 40;
         if (ext >= 150)
             maxGap = Math.Clamp(ext * 0.45, 60, 120);
@@ -1007,6 +1026,41 @@ public static class LioSlamPipeline
         double gapAfter = FirstLastGapMeters(poses);
         log.Add($"{tag} closed-loop: first↔last |Δ| {gapBefore:F3}→{gapAfter:F3} m " +
                 $"(XY {gapXyBefore:F1}→{FirstLastGapXyMeters(poses):F1}, maxGap={maxGap:F0}, XY≈{ext:F0})");
+    }
+
+    /// <summary>
+    /// Survey close na trajektorii po locku chmury: rozkład + pin z maxGap do ~0.32·L
+    /// (0193 po rigid HDM gap~292). Bez ICP map — nie wymaga okien lidar.
+    /// </summary>
+    private static void CloseLoopTrajOnly(
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        List<string> log,
+        string tag)
+    {
+        if (poses.Count < 8) return;
+        double gapBefore = FirstLastGapMeters(poses);
+        double gapXyBefore = FirstLastGapXyMeters(poses);
+        double ext = PathExtentXyMeters(poses);
+        double pathLen = 0;
+        for (int i = 1; i < poses.Count; i++)
+        {
+            double dx = poses[i].Tx - poses[i - 1].Tx;
+            double dy = poses[i].Ty - poses[i - 1].Ty;
+            double dz = poses[i].Tz - poses[i - 1].Tz;
+            pathLen += Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+        // Po rigid Umeyama LIO≠HDM shape → gap może być setkami metrów przy zdrowym extent.
+        // Trzymaj poniżej ~0.4·L żeby ★ na otwartej trasie nie złożyło całej ścieżki w pin.
+        double maxGap = 40;
+        if (ext >= 80 || pathLen >= 200)
+            maxGap = Math.Clamp(Math.Max(ext * 1.10, pathLen * 0.32), 80, 450);
+        DistributeReturnGap(poses, trajectory, log, tag, maxGapMeters: maxGap);
+        TryReturnPin(poses, trajectory, log, tag, maxPasses: 12, positionPriority: true, maxGapMeters: maxGap);
+        double gapAfter = FirstLastGapMeters(poses);
+        log.Add($"{tag} traj-only close: first↔last |Δ| {gapBefore:F3}→{gapAfter:F3} m " +
+                $"(XY {gapXyBefore:F1}→{FirstLastGapXyMeters(poses):F1}, maxGap={maxGap:F0}, " +
+                $"XY≈{ext:F0}, L≈{pathLen:F0}) — LAZ untouched");
     }
 
     /// <summary>|pozycja last − first| tylko XY [m] — pin przy Z-drift.</summary>

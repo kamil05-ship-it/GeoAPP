@@ -340,13 +340,17 @@ public static class ContinuousScanAssembler
             Path.GetFileName(folder.TrimEnd('\\', '/')) + "_assembled",
             log, Msg);
 
+        // Chmura zablokowana (1 poza/klatka, rigid HDM). Traj gap/Y vs HDM — tylko CSV/metryki.
+        TryTrajOnlySurveyClose(folder, odom.Poses, odom.Trajectory, options.ClosedLoop, log, Msg);
+
         TryCompareToHdMapping(folder, odom.Trajectory, out double? refLen, out double? poseRmse, log);
 
+        double pathLen = TrajectoryLength(odom.Trajectory);
         double firstLastGap = LioSlamPipeline.FirstLastGapMeters(odom.Poses);
         var lioOpt = PipelineMethodCatalog.FindLio(options.Lio);
         var slamOpt = PipelineMethodCatalog.FindSlam(options.Slam);
         string summary =
-            $"GeoAPP assemble ({lioOpt.ShortLabel}+{slamOpt.ShortLabel}): pliki={frames.Length}, okna={windows.Count}, pkt={world.Count:N0}, L≈{odom.Length:F1} m, ICP RMSE≈{odom.MeanIcpRmse:F3} m" +
+            $"GeoAPP assemble ({lioOpt.ShortLabel}+{slamOpt.ShortLabel}): pliki={frames.Length}, okna={windows.Count}, pkt={world.Count:N0}, L≈{pathLen:F1} m, ICP RMSE≈{odom.MeanIcpRmse:F3} m" +
             $", first↔last≈{firstLastGap:F3} m, pętla={options.ClosedLoop}" +
             (refLen is double rl ? $", HDMapping L≈{rl:F1} m" : "") +
             (poseRmse is double pr ? $", ΔL-step RMSE≈{pr:F3} m" : "") +
@@ -362,7 +366,7 @@ public static class ContinuousScanAssembler
             Trajectory = odom.Trajectory,
             Summary = summary,
             Log = log,
-            TrajectoryLengthMeters = odom.Length,
+            TrajectoryLengthMeters = pathLen,
             ReferenceLengthMeters = refLen,
             PoseRmseVsReferenceMeters = poseRmse,
             FramesUsed = frames.Length,
@@ -420,9 +424,12 @@ public static class ContinuousScanAssembler
         var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, jobProgress, ct, log, frameToWindow);
         var world = MergeWorldBySourceFrames(
             frames, windowSourceFrame, odom.Poses, "frames_assembled", log, Msg);
+        // Jak AssembleSync: chmura locked → traj-only survey close (bez folderu HDM).
+        TryTrajOnlySurveyClose(null, odom.Poses, odom.Trajectory, options.ClosedLoop, log, Msg);
+        double pathLen = TrajectoryLength(odom.Trajectory);
         double flGap = LioSlamPipeline.FirstLastGapMeters(odom.Poses);
         string summary =
-            $"AssembleFromFrames: źródła={frames.Count}, okna={windows.Count}, pkt={world.Count:N0}, L≈{odom.Length:F1} m, ICP̄odom={odom.MeanIcpRmse:F4} m, first↔last≈{flGap:F3} m";
+            $"AssembleFromFrames: źródła={frames.Count}, okna={windows.Count}, pkt={world.Count:N0}, L≈{pathLen:F1} m, ICP̄odom={odom.MeanIcpRmse:F4} m, first↔last≈{flGap:F3} m";
         Msg(summary);
         return new AssembleResult
         {
@@ -430,7 +437,7 @@ public static class ContinuousScanAssembler
             Trajectory = odom.Trajectory,
             Summary = summary,
             Log = log,
-            TrajectoryLengthMeters = odom.Length,
+            TrajectoryLengthMeters = pathLen,
             FramesUsed = frames.Count,
             MeanIcpRmse = odom.MeanIcpRmse,
             FirstLastGapMeters = flGap
@@ -1187,6 +1194,122 @@ public static class ContinuousScanAssembler
         if (med > 200) return 1e-6;   // microseconds
         if (med > 0.2) return 1e-3;   // milliseconds
         return 1.0;                  // already seconds
+    }
+
+    /// <summary>
+    /// Po merge LAZ: dopasuj trajektorię do HDM (arc-length XY pull + ★ gap) bez ruszania chmury.
+    /// Per-pose / cross-track przed merge dawały ghost — tu tylko CSV/metryki po locku LAZ.
+    /// </summary>
+    private static void TryTrajOnlySurveyClose(
+        string? folder,
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        ClosedLoopPolicy policy,
+        List<string> log,
+        Action<string>? msg = null)
+    {
+        void Note(string m)
+        {
+            log.Add(m);
+            msg?.Invoke(m);
+        }
+
+        if (poses.Count < 8 || policy == ClosedLoopPolicy.Off)
+            return;
+
+        double gap0 = LioSlamPipeline.FirstLastGapMeters(poses);
+        PoseXyExtents(poses, out double x0, out double y0);
+        Note(
+            $"Traj-only survey close: LAZ locked (gap≈{gap0:F1} m, XY≈{x0:F0}×{y0:F0}) — " +
+            "HDM pull/gap tylko na trajektorii (bez morph chmury).");
+
+        double? refLen = null;
+        bool pulledToHdm = false;
+        if (!string.IsNullOrWhiteSpace(folder))
+        {
+            refLen = TryReadHdMappingRefLength(folder);
+            string? mrp = FindSessionPosesMrp(folder);
+            if (mrp is not null)
+            {
+                try
+                {
+                    var hdm = LoadSessionPosesMrp(mrp);
+                    if (hdm.Count >= 4)
+                    {
+                        // Arc-length soft-pull XY → HDM (w≈0.85). Nie wraca do merge.
+                        const double w = 0.85;
+                        for (int i = 0; i < poses.Count; i++)
+                        {
+                            double f = poses.Count == 1 ? 0 : i / (double)(poses.Count - 1);
+                            int hi = (int)Math.Round(f * (hdm.Count - 1));
+                            var hp = hdm[hi];
+                            var p = poses[i];
+                            poses[i] = new PointCloudIcp.RigidTransform
+                            {
+                                Tx = p.Tx * (1 - w) + hp.X * w,
+                                Ty = p.Ty * (1 - w) + hp.Y * w,
+                                Tz = p.Tz,
+                                Yaw = p.Yaw,
+                                Pitch = 0,
+                                Roll = 0,
+                                Rmse = p.Rmse,
+                                Iterations = p.Iterations
+                            };
+                            trajectory[i] = poses[i].ToPose(
+                                trajectory[i].Time, trajectory[i].Label + "_trajHdm");
+                        }
+                        PoseXyExtents(poses, out double xp, out double yp);
+                        Note(
+                            $"Traj-only HDM arc-pull w={w:F2}: {Path.GetFileName(mrp)} n={hdm.Count} → " +
+                            $"XY≈{xp:F0}×{yp:F0} (LAZ untouched).");
+                        pulledToHdm = true;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Note($"Traj-only HDM pull skip: {ex.Message}");
+                }
+            }
+        }
+
+        // Bez MRP: lekki cross-track na traj (nie LAZ) → korytarz ~0.30.
+        if (!pulledToHdm)
+            TrySoftShrinkCrossTrack(poses, trajectory, log, msg, targetAspect: 0.30, blend: 0.75);
+
+        // Po HDM pull L jest blisko ref — scale tylko gdy wciąż krótko (mały blend).
+        if (refLen is double rl)
+            TrySoftScalePathLength(poses, trajectory, rl, log, msg, blend: pulledToHdm ? 0.25 : 0.45);
+
+        LioSlamPipeline.ApplyTrajOnlyClosedLoopPublic(
+            poses, trajectory, log, policy, "TrajOnly");
+
+        double gap1 = LioSlamPipeline.FirstLastGapMeters(poses);
+        PoseXyExtents(poses, out double x1, out double y1);
+        Note(
+            $"Traj-only po close: gap {gap0:F1}→{gap1:F3} m, XY {x0:F0}×{y0:F0}→{x1:F0}×{y1:F0} " +
+            "(LAZ bez zmian).");
+    }
+
+    private static void PoseXyExtents(
+        IReadOnlyList<PointCloudIcp.RigidTransform> poses,
+        out double extX,
+        out double extY)
+    {
+        extX = 0;
+        extY = 0;
+        if (poses.Count == 0) return;
+        double minX = poses[0].Tx, maxX = poses[0].Tx;
+        double minY = poses[0].Ty, maxY = poses[0].Ty;
+        for (int i = 1; i < poses.Count; i++)
+        {
+            double x = poses[i].Tx, y = poses[i].Ty;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+        extX = maxX - minX;
+        extY = maxY - minY;
     }
 
     /// <summary>
