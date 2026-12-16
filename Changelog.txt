@@ -1,3 +1,11 @@
+Nowości w wersji 0.8.32:
+• Traj gap/Y po rigid HDM: survey close TYLKO po merge LAZ (cloud locked, 1 poza/klatka)
+• Pre-merge ★ pin nadal maxGap≤120 (bez morph chmury); traj-only maxGap~0.32·L na residual ~200–300 m
+• Traj-only: arc-length soft-pull XY→HDM (w=0.85) + soft-scale + gap distribute/pin — LAZ bez zmian
+• Bez MRP: traj-only cross-track aspect~0.30 (nadal nie wraca do merge)
+• Smoke: --closed-loop-pin large-gap (pre-merge nie łyka ~300 m; traj-only pinuje)
+• Wersja 0.8.32
+
 Nowości w wersji 0.8.31:
 • Składaj: chmura = 1 poza / plik lidar (mid okno) — densify tylko do odometrii; koniec ghost/streak z multi-pose merge
 • HDM soft-align cloud-safe: jeden rigid Umeyama LIO→HDM (+ uniform scale); cross-track morph OFF

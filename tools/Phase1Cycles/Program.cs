@@ -999,6 +999,63 @@ if (Has(args, "--closed-loop-pin"))
         return 9;
     }
 
+    // Duża luka jak po rigid HDM (~292 m): pre-merge pin NIE domyka (maxGap≤120),
+    // traj-only po locku chmury — tak (cloud-safe).
+    var posesBig = new List<PointCloudIcp.RigidTransform>();
+    var trajBig = new List<TrajectoryPose>();
+    var chunksBig = new List<PointCloudBuffer>();
+    int nb = 40;
+    for (int i = 0; i < nb; i++)
+    {
+        double t = i / (double)(nb - 1);
+        // Otwarta podkowa: X~260, Y~290, first↔last ~290 (jak 0193 @ 0.8.31).
+        double x = 130 * Math.Sin(t * Math.PI);
+        double y = 290 * (0.5 - 0.5 * Math.Cos(t * Math.PI));
+        if (i == nb - 1) { x = 280; y = 10; }
+        var p = PointCloudIcp.RigidTransform.FromYawPitchRoll(t * 0.2, 0, 0, x, y, 0.05);
+        posesBig.Add(p);
+        trajBig.Add(p.ToPose(i, "big_" + i));
+        var ch = new PointCloudBuffer { Name = "big_ch_" + i, ScannerKind = ScannerKind.Mls };
+        for (int k = 0; k < 20; k++)
+            ch.AddLocalPoint((float)(k * 0.05), 0.1f, 0.2f, 0.5f, 120, 120, 120, i);
+        ch.Trim();
+        chunksBig.Add(ch);
+    }
+    double gapBig0 = LioSlamPipeline.FirstLastGapMeters(posesBig);
+    Console.WriteLine($"large-gap synth before={gapBig0:F1} m");
+    if (gapBig0 < 150)
+    {
+        Console.WriteLine("FAIL: synth large gap should be ≫120 m");
+        return 10;
+    }
+    var posesPre = posesBig.Select(p => p).ToList();
+    var trajPre = trajBig.ToList();
+    var logPre = new List<string>();
+    LioSlamPipeline.ApplyClosedLoopPublic(
+        chunksBig, posesPre, trajPre, logPre, ClosedLoopPolicy.CharacteristicPoint, "PreMerge");
+    double gapPre = LioSlamPipeline.FirstLastGapMeters(posesPre);
+    Console.WriteLine($"PreMerge (cloud-path) gap {gapBig0:F1}→{gapPre:F1} m");
+    if (gapPre < gapBig0 * 0.5)
+    {
+        Console.WriteLine("FAIL: pre-merge close must NOT swallow ~300 m gaps (would morph LAZ)");
+        return 11;
+    }
+    var posesTraj = posesBig.Select(p => p).ToList();
+    var trajTraj = trajBig.ToList();
+    var logTraj = new List<string>();
+    LioSlamPipeline.ApplyTrajOnlyClosedLoopPublic(
+        posesTraj, trajTraj, logTraj, ClosedLoopPolicy.CharacteristicPoint, "TrajOnlySmoke");
+    double gapTraj = LioSlamPipeline.FirstLastGapMeters(posesTraj);
+    Console.WriteLine($"TrajOnly large-gap {gapBig0:F1}→{gapTraj:F3} m");
+    if (gapTraj > 0.35)
+    {
+        Console.WriteLine("FAIL: traj-only close must pin large first↔last after cloud lock");
+        return 12;
+    }
+    if (!logTraj.Any(l => l.Contains("traj-only close", StringComparison.OrdinalIgnoreCase)
+                          || l.Contains("distribute gap", StringComparison.OrdinalIgnoreCase)))
+        Console.WriteLine("WARN: expected traj-only / distribute log line");
+
     // Otwarta trasa: duże |Δ| — Auto nie pinuje.
     var open = poses.Select(p => p).ToList();
     open[^1] = PointCloudIcp.RigidTransform.FromYawPitchRoll(0.2, 0, 0, 55, 3, 0);
@@ -1397,7 +1454,10 @@ if (mode.Equals("assemble", StringComparison.OrdinalIgnoreCase))
                  || l.Contains("soft-scale", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("HDMapping results", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("Trajektoria extent", StringComparison.OrdinalIgnoreCase)
-                 || l.Contains("Closed-loop first", StringComparison.OrdinalIgnoreCase)))
+                 || l.Contains("Closed-loop first", StringComparison.OrdinalIgnoreCase)
+                 || l.Contains("Traj-only", StringComparison.OrdinalIgnoreCase)
+                 || l.Contains("traj-only", StringComparison.OrdinalIgnoreCase)
+                 || l.Contains("Cloud merge", StringComparison.OrdinalIgnoreCase)))
         L("  log: " + line);
 
     string trajPath = Path.Combine(outDir, "trajectory.csv");
