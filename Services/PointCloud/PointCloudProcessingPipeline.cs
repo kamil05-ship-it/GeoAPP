@@ -671,16 +671,41 @@ public static class PointCloudProcessingPipeline
 
     private static PointCloudIcp.RigidTransform Compose(PointCloudIcp.RigidTransform a, PointCloudIcp.RigidTransform b)
     {
-        // a then b (apply b in a's frame) — approx for small angles: sum translations in a frame
-        a.Apply(b.Tx, b.Ty, b.Tz, out double tx, out double ty, out double tz);
-        return new PointCloudIcp.RigidTransform
+        // Result = a ∘ b  (apply b first in local, then a). Prefer exact R when available.
+        if (a.HasMatrix || b.HasMatrix)
         {
-            Tx = tx,
-            Ty = ty,
-            Tz = tz,
-            Yaw = a.Yaw + b.Yaw,
-            Pitch = a.Pitch + b.Pitch,
-            Roll = a.Roll + b.Roll,
+            var am = a.HasMatrix ? a : PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                a.Yaw, a.Pitch, a.Roll, a.Tx, a.Ty, a.Tz);
+            var bm = b.HasMatrix ? b : PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                b.Yaw, b.Pitch, b.Roll, b.Tx, b.Ty, b.Tz);
+            // R = Ra * Rb, t = Ra * tb + ta
+            double r00 = am.R00 * bm.R00 + am.R01 * bm.R10 + am.R02 * bm.R20;
+            double r01 = am.R00 * bm.R01 + am.R01 * bm.R11 + am.R02 * bm.R21;
+            double r02 = am.R00 * bm.R02 + am.R01 * bm.R12 + am.R02 * bm.R22;
+            double r10 = am.R10 * bm.R00 + am.R11 * bm.R10 + am.R12 * bm.R20;
+            double r11 = am.R10 * bm.R01 + am.R11 * bm.R11 + am.R12 * bm.R21;
+            double r12 = am.R10 * bm.R02 + am.R11 * bm.R12 + am.R12 * bm.R22;
+            double r20 = am.R20 * bm.R00 + am.R21 * bm.R10 + am.R22 * bm.R20;
+            double r21 = am.R20 * bm.R01 + am.R21 * bm.R11 + am.R22 * bm.R21;
+            double r22 = am.R20 * bm.R02 + am.R21 * bm.R12 + am.R22 * bm.R22;
+            double tx = am.R00 * bm.Tx + am.R01 * bm.Ty + am.R02 * bm.Tz + am.Tx;
+            double ty = am.R10 * bm.Tx + am.R11 * bm.Ty + am.R12 * bm.Tz + am.Ty;
+            double tz = am.R20 * bm.Tx + am.R21 * bm.Ty + am.R22 * bm.Tz + am.Tz;
+            return PointCloudIcp.RigidTransform.FromMatrixRows(
+                new[] { r00, r01, r02, tx },
+                new[] { r10, r11, r12, ty },
+                new[] { r20, r21, r22, tz }) with
+            {
+                Rmse = Math.Max(a.Rmse, b.Rmse),
+                Iterations = a.Iterations + b.Iterations
+            };
+        }
+
+        // Euler fallback (small-angle LIO deltas)
+        a.Apply(b.Tx, b.Ty, b.Tz, out double etx, out double ety, out double etz);
+        return PointCloudIcp.RigidTransform.FromYawPitchRoll(
+            a.Yaw + b.Yaw, a.Pitch + b.Pitch, a.Roll + b.Roll, etx, ety, etz) with
+        {
             Rmse = Math.Max(a.Rmse, b.Rmse),
             Iterations = a.Iterations + b.Iterations
         };

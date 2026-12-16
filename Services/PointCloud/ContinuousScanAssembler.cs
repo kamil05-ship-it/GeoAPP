@@ -1103,30 +1103,75 @@ public static class ContinuousScanAssembler
                 folder);
 
         var poses = LoadPosesReg(posesPath);
+        // HDM fidelity: scan_lio already decimated in step1; UI EveryNth/MaxPts (np. 25 / 35k)
+        // wycina ściany → „ghost”. Domyślnie pełne klatki (every=1, max=0).
+        int everyNth = Math.Max(1, options.EveryNthPoint);
+        int maxPts = options.MaxPointsPerFrame;
+        if (everyNth > 1 || maxPts is > 0 and < 200_000)
+        {
+            msg($"HDM fidelity: EveryNth {everyNth}→1, MaxPts {(maxPts <= 0 ? "∞" : maxPts.ToString("N0"))}→∞ " +
+                "(scan_lio już po decimation HDM — nie thinnuj ponownie).");
+            everyNth = 1;
+            maxPts = 0;
+        }
+
         msg($"HDMapping {Path.GetFileName(posesPath)}: {poses.Count} skanów — składanie referencyjne " +
-            $"(lazDir={Path.GetFileName(lazDir.TrimEnd('\\', '/'))}).");
+            $"(lazDir={Path.GetFileName(lazDir.TrimEnd('\\', '/'))}, parallel load, exact R|t, bez ponownego filtra XY).");
 
         int take = options.MaxFrames <= 0 ? poses.Count : Math.Min(options.MaxFrames, poses.Count);
+        var jobs = new (string? Path, PointCloudIcp.RigidTransform T, int Index)[take];
+        for (int i = 0; i < take; i++)
+        {
+            var (file, T) = poses[i];
+            jobs[i] = (ResolvePoseLazPath(file, lazDir, folder), T, i);
+        }
+
+        // Parallel LAZ decode (bottleneck = laszip I/O, nie parser C#). Rust rewrite LAZ ≠ win.
+        var loaded = new PointCloudBuffer?[take];
+        var loadOpts = ComputeResourceBudget.ParallelOptions(ct);
+        loadOpts.MaxDegreeOfParallelism = Math.Max(1, Math.Min(loadOpts.MaxDegreeOfParallelism, 8));
+        int done = 0;
+        Parallel.For(0, take, loadOpts, i =>
+        {
+            ct.ThrowIfCancellationRequested();
+            string? path = jobs[i].Path;
+            if (path is null || !File.Exists(path))
+            {
+                Interlocked.Increment(ref done);
+                return;
+            }
+            // scan_lio_* już po HDM filter_threshold_xy (0.3–70) — nie filtruj ponownie
+            // (FilterRange na lokalnych X względem 1. pkt wycina ściany → „ghost”).
+            var cloud = PointCloudLazIo.LoadSync(path, everyNth: everyNth, maxPoints: maxPts, ct: ct);
+            loaded[i] = cloud;
+            int n = Interlocked.Increment(ref done);
+            if (n == 1 || n % 40 == 0)
+                msg($"Pose-load {n}/{take}: {Path.GetFileName(path)}");
+        });
+
+        // AI kontakty / near-miss na traj HDM → miękkie dociągnięcie ścian na skrzyżowaniach.
+        var poseList = new PointCloudIcp.RigidTransform[take];
+        for (int i = 0; i < take; i++) poseList[i] = jobs[i].T;
+        int refined = RefinePosesAtTrajContacts(poseList, loaded, msg, ct);
+        if (refined > 0)
+            msg($"AI traj-contacts: dopracowano {refined} par (crossing/near-miss).");
+
         var world = new PointCloudBuffer { Name = "hdm_poses_assembled", ScannerKind = ScannerKind.Mls };
         var traj = new List<TrajectoryPose>();
         int merged = 0;
         for (int i = 0; i < take; i++)
         {
             ct.ThrowIfCancellationRequested();
-            var (file, T) = poses[i];
-            string path = ResolvePoseLazPath(file, lazDir, folder);
-            if (path is null || !File.Exists(path))
+            var cloud = loaded[i];
+            if (cloud is null)
             {
-                msg($"Pominięto brakujący {file}");
+                msg($"Pominięto brakujący {poses[i].File}");
                 continue;
             }
-            if ((merged + 1) % 20 == 0 || merged == 0)
-                msg($"Pose-assemble {merged + 1}/{take}: {Path.GetFileName(path)}");
-            var cloud = PointCloudLazIo.LoadSync(path, everyNth: options.EveryNthPoint, maxPoints: options.MaxPointsPerFrame, ct: ct);
-            cloud = FilterRange(cloud, options.MinRangeMeters, options.MaxRangeMeters);
-            PointCloudProcessingPipeline.AppendTransformedPublic(world, cloud, T);
-            traj.Add(T.ToPose(i, Path.GetFileNameWithoutExtension(path)));
+            PointCloudProcessingPipeline.AppendTransformedPublic(world, cloud, poseList[i]);
+            traj.Add(poseList[i].ToPose(i, Path.GetFileNameWithoutExtension(jobs[i].Path ?? poses[i].File)));
             merged++;
+            loaded[i] = null; // GC earlier on large sessions
         }
         world.Trim();
         world.RecalculateBounds();
@@ -1152,6 +1197,72 @@ public static class ContinuousScanAssembler
                     Math.Pow(traj[^1].Z - traj[0].Z, 2))
                 : 0
         };
+    }
+
+    /// <summary>
+    /// Soft ICP at traj crossings / near-miss (np. 15↔115) — dociąga ściany bez pełnego re-LIO.
+    /// </summary>
+    private static int RefinePosesAtTrajContacts(
+        PointCloudIcp.RigidTransform[] poses,
+        PointCloudBuffer?[] clouds,
+        Action<string> msg,
+        CancellationToken ct)
+    {
+        if (poses.Length < 20) return 0;
+        var contacts = TrajContactDetector.DetectFromPoses(
+            poses,
+            contactRadiusMeters: 5.0,
+            nearMissRadiusMeters: 14.0,
+            minIndexGap: 15,
+            maxPairs: 24);
+        if (contacts.Count == 0)
+        {
+            msg("AI traj-contacts: brak crossing/near-miss (ok dla prostego traktu).");
+            return 0;
+        }
+        msg($"AI traj-contacts: {contacts.Count} par (crossing/near-miss) — soft ICP…");
+        int ok = 0;
+        foreach (var c in contacts)
+        {
+            ct.ThrowIfCancellationRequested();
+            int a = c.IndexA, b = c.IndexB;
+            if ((uint)a >= (uint)poses.Length || (uint)b >= (uint)poses.Length) continue;
+            if (clouds[a] is null || clouds[b] is null) continue;
+
+            // Downsample for ICP speed (full frames stay for merge).
+            var ca = PointCloudIcp.VoxelDownsample(clouds[a]!, 0.35, 8_000);
+            var cb = PointCloudIcp.VoxelDownsample(clouds[b]!, 0.35, 8_000);
+            var wa = PointCloudProcessingPipeline.TransformCopyPublic(ca, poses[a]);
+            var wb = PointCloudProcessingPipeline.TransformCopyPublic(cb, poses[b]);
+            var corr = PointCloudIcp.Align(
+                wb, wa,
+                maxIterations: 14,
+                voxelSize: 0.40,
+                pointToPlane: true,
+                maxSamples: 4_000,
+                multiScale: true,
+                trimmed: true,
+                huber: true,
+                normalConsistency: true,
+                planarMotion: true);
+            if (!double.IsFinite(corr.Rmse) || corr.Rmse > 0.72) continue;
+            double jump = Math.Abs(corr.Tx) + Math.Abs(corr.Ty) + Math.Abs(corr.Tz)
+                          + 2.0 * (Math.Abs(corr.Yaw) + Math.Abs(corr.Pitch) + Math.Abs(corr.Roll));
+            if (jump < 1e-5 || jump > 4.0) continue;
+
+            // Soft blend onto pose B (keep HasMatrix via Compose on translation in world).
+            double alpha = c.Kind == TrajContactDetector.ContactKind.Crossing
+                ? Math.Clamp(0.38 - 0.22 * corr.Rmse, 0.12, 0.35)
+                : Math.Clamp(0.22 - 0.15 * corr.Rmse, 0.06, 0.18);
+            var soft = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                corr.Yaw * alpha, 0, 0,
+                corr.Tx * alpha, corr.Ty * alpha, corr.Tz * alpha * 0.5);
+            poses[b] = PointCloudProcessingPipeline.ComposePublic(poses[b], soft);
+            ok++;
+            if (ok <= 6 || ok % 4 == 0)
+                msg($"  {c.Label}: RMSE={corr.Rmse:F3} α={alpha:F2}");
+        }
+        return ok;
     }
 
     /// <summary>
@@ -2245,36 +2356,34 @@ public static class ContinuousScanAssembler
         return SanitizeImuSeed(raw);
     }
 
-    private static PointCloudBuffer FilterRange(PointCloudBuffer cloud, double minR, double maxR)
+    /// <summary>
+    /// Filtr 3D od sensora (lokalne 0,0,0) — nie od centroidu chmury (asymetria MLS psuje ściany).
+    /// </summary>
+    private static PointCloudBuffer FilterRange(PointCloudBuffer cloud, double minR, double maxR) =>
+        FilterRangeCore(cloud, minR, maxR, xyOnly: false);
+
+    /// <summary>HDM <c>filter_threshold_xy_inner/outer</c> — zasięg w XY od sensora.</summary>
+    private static PointCloudBuffer FilterRangeXyFromSensor(PointCloudBuffer cloud, double minXy, double maxXy) =>
+        FilterRangeCore(cloud, minXy, maxXy, xyOnly: true);
+
+    private static PointCloudBuffer FilterRangeCore(PointCloudBuffer cloud, double minR, double maxR, bool xyOnly)
     {
         if (cloud.Count == 0) return cloud;
         int n = cloud.Count;
-        double cx = 0, cy = 0, cz = 0;
-        for (int i = 0; i < n; i++)
-        {
-            cx += cloud.X[i]; cy += cloud.Y[i]; cz += cloud.Z[i];
-        }
-        cx /= n; cy /= n; cz /= n;
         double min2 = minR * minR, max2 = maxR * maxR;
+        // LAS/world frame (Origin+local) — nie lokalne względem 1. punktu (psuje XY 0.3–70 od sensora).
+        double ox = cloud.OriginX, oy = cloud.OriginY, oz = cloud.OriginZ;
         var keep = new bool[n];
+        void Eval(int i)
+        {
+            double x = ox + cloud.X[i], y = oy + cloud.Y[i], z = oz + cloud.Z[i];
+            double r2 = xyOnly ? x * x + y * y : x * x + y * y + z * z;
+            if (r2 >= min2 && r2 <= max2) keep[i] = true;
+        }
         if (n >= 8_000)
-        {
-            Parallel.For(0, n, ComputeResourceBudget.ParallelOptions(), i =>
-            {
-                double dx = cloud.X[i] - cx, dy = cloud.Y[i] - cy, dz = cloud.Z[i] - cz;
-                double r2 = dx * dx + dy * dy + dz * dz;
-                if (r2 >= min2 && r2 <= max2) keep[i] = true;
-            });
-        }
+            Parallel.For(0, n, ComputeResourceBudget.ParallelOptions(), Eval);
         else
-        {
-            for (int i = 0; i < n; i++)
-            {
-                double dx = cloud.X[i] - cx, dy = cloud.Y[i] - cy, dz = cloud.Z[i] - cz;
-                double r2 = dx * dx + dy * dy + dz * dz;
-                if (r2 >= min2 && r2 <= max2) keep[i] = true;
-            }
-        }
+            for (int i = 0; i < n; i++) Eval(i);
 
         int kept = 0;
         for (int i = 0; i < n; i++) if (keep[i]) kept++;

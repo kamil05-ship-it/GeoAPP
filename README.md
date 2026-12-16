@@ -103,8 +103,10 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
 
+### 0.8.36
+- HDM assemble: exact R|t (no Euler loss), AI traj-contacts/near-miss + „AI wszystko”, parallel LAZ; kernels ≠ LAZ decode
 ### 0.8.35
-- Składaj: auto HDM `session_poses.mrp`+`scan_lio_*` (bez ponownego LIO — koniec rozrzutu ścian); Intensywność w szarościach
+- Składaj: auto HDM `session_poses.mrp`+`scan_lio_*` (pełna gęstość, filtr XY od sensora, parallel load); Intensywność w szarościach
 
 ### 0.8.34
 - Survey close pre-merge (HDM pull+★) → remesh LAZ na tych pozach; bez cross-track

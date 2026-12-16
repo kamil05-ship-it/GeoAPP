@@ -748,10 +748,26 @@
                                         <TextBlock Text="List" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding DetectTrajContactsCommand}"
+                                        ToolTip.Tip="AI: wykryj kontakty / near-miss na traj (np. 15↔115) → ustaw parę A/B">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⊕" FontSize="16" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="AI kontakt" FontSize="10" Foreground="#CE93D8" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="80" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding AiAutoAlignAllCommand}"
+                                        ToolTip.Tip="AI wszystko: wykryj kontakty → Snap ICP → T_AB → Ponów Składaj (bez pauzy)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🤖" FontSize="16" HorizontalAlignment="Center" Foreground="#80DEEA"/>
+                                        <TextBlock Text="AI wszystko" FontSize="10" Foreground="#80DEEA" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
                             <TextBlock Grid.Row="1" Text="{Binding ManualPairSummary}" Foreground="#FFB74D" FontSize="11"
                                        HorizontalAlignment="Center" Margin="0,4,0,2" TextWrapping="Wrap"
-                                       ToolTip.Tip="Zapisane T_AB trafiają do Składaj jako hard edge pose-graph."/>
+                                       ToolTip.Tip="Zapisane T_AB / AI kontakty trafiają do Składaj jako hard edge pose-graph."/>
                         </Grid>
                     </Border>
 

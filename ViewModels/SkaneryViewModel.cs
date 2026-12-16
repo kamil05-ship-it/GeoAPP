@@ -1347,6 +1347,152 @@ public partial class SkaneryViewModel : ViewModelBase
         StatusText = ManualPairSummary;
     }
 
+    /// <summary>AI: wykryj kontakty / near-miss na trajektorii → ustaw parę A/B (user: auto-align lub ręcznie).</summary>
+    [RelayCommand]
+    private void DetectTrajContacts()
+    {
+        if (_lastTrajectory.Count < 20)
+        {
+            StatusText = "AI kontakty: najpierw Składaj (trajektoria ≥20 poz).";
+            return;
+        }
+        EnsureManualAlignFrames();
+        var contacts = TrajContactDetector.Detect(
+            _lastTrajectory,
+            contactRadiusMeters: 5.0,
+            nearMissRadiusMeters: 14.0,
+            minIndexGap: 15,
+            maxPairs: 32);
+        if (contacts.Count == 0)
+        {
+            ManualPairSummary = "AI kontakty: brak crossing/near-miss";
+            StatusText = ManualPairSummary;
+            AppendLog(ManualPairSummary);
+            return;
+        }
+        var top = contacts[0];
+        SelectManualFramesByOrdinal(top.IndexA, top.IndexB);
+        ManualPairSummary =
+            $"AI: {contacts.Count} par — wybrano {top.Label}. Snap ICP / Zapisz T_AB albo „AI wszystko”.";
+        AppendLog("AI traj-contacts: " + string.Join("; ", contacts.Take(8).Select(c => c.Label)));
+        StatusText = ManualPairSummary;
+    }
+
+    /// <summary>AI end-to-end: wykryj kontakty → Snap ICP każdej pary → hard edges → Ponów Składaj.</summary>
+    [RelayCommand]
+    private async Task AiAutoAlignAllAsync()
+    {
+        if (string.IsNullOrWhiteSpace(LastAssembleFolder) || !Directory.Exists(LastAssembleFolder))
+        {
+            StatusText = "AI wszystko: brak folderu continuous (Składaj raw / HDM).";
+            return;
+        }
+        if (_lastTrajectory.Count < 20 && !_lastAssembleFromHdMapping)
+        {
+            StatusText = "AI wszystko: najpierw jedno Składaj (trajektoria).";
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            EnsureManualAlignFrames();
+            var traj = _lastTrajectory.Count >= 20
+                ? _lastTrajectory
+                : null;
+            List<TrajContactDetector.Contact> contacts;
+            if (traj is not null)
+            {
+                contacts = TrajContactDetector.Detect(traj, 5.0, 14.0, 15, 20);
+            }
+            else
+            {
+                // HDM / brak traj w VM — pary z MRP
+                if (!ContinuousScanAssembler.TryResolveHdMappingPoseBundle(
+                        LastAssembleFolder, out string posesPath, out _))
+                {
+                    StatusText = "AI wszystko: brak traj i brak session_poses.mrp.";
+                    return;
+                }
+                var poses = ContinuousScanAssembler.LoadPosesReg(posesPath);
+                contacts = TrajContactDetector.DetectFromPoses(
+                    poses.Select(p => p.T).ToList(), 5.0, 14.0, 15, 20);
+            }
+
+            if (contacts.Count == 0)
+            {
+                StatusText = "AI wszystko: brak kontaktów — odpalam Ponów bez nowych T_AB.";
+                await ReassembleLastAsync().ConfigureAwait(true);
+                return;
+            }
+
+            int saved = 0;
+            foreach (var c in contacts)
+            {
+                SelectManualFramesByOrdinal(c.IndexA, c.IndexB);
+                if (SelectedManualFrameA is null || SelectedManualFrameB is null) continue;
+                StatusText = $"AI wszystko: Snap {c.Label}…";
+                JobProgressText = c.Label;
+                var every = Math.Max(20, AssembleEveryNth);
+                var cloudA = await Task.Run(
+                    () => ManualPairAligner.LoadFramePreview(SelectedManualFrameA.FilePath, every, 30_000))
+                    .ConfigureAwait(true);
+                var cloudB = await Task.Run(
+                    () => ManualPairAligner.LoadFramePreview(SelectedManualFrameB.FilePath, every, 30_000))
+                    .ConfigureAwait(true);
+                var (snapT, snapRmse) = await Task.Run(
+                    () => ManualPairAligner.SnapIcp(cloudA, cloudB, new ManualFineTuneTransform(), ManualAlignPlanar))
+                    .ConfigureAwait(true);
+                if (!double.IsFinite(snapRmse) || snapRmse > 0.85) continue;
+                var constraint = ManualPairAligner.FromRigid(
+                    SelectedManualFrameA.Ordinal,
+                    SelectedManualFrameB.Ordinal,
+                    SelectedManualFrameA.NameIndex,
+                    SelectedManualFrameB.NameIndex,
+                    snapT,
+                    planarMotion: ManualAlignPlanar,
+                    hardEdge: true,
+                    snapRmse: snapRmse);
+                _manualPairConstraints.RemoveAll(x =>
+                    (x.FrameOrdinalA == constraint.FrameOrdinalA && x.FrameOrdinalB == constraint.FrameOrdinalB) ||
+                    (x.FrameOrdinalA == constraint.FrameOrdinalB && x.FrameOrdinalB == constraint.FrameOrdinalA));
+                _manualPairConstraints.Add(constraint);
+                saved++;
+                AppendLog($"AI auto T_AB: {constraint.Summary} RMSE={snapRmse:F3}");
+            }
+            UpdateManualPairSummary();
+            StatusText = $"AI wszystko: {saved}/{contacts.Count} T_AB — Ponów Składaj…";
+            await ReassembleLastAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            StatusText = "AI wszystko: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void EnsureManualAlignFrames()
+    {
+        if (ManualAlignFrames.Count > 0) return;
+        if (string.IsNullOrWhiteSpace(LastAssembleFolder)) return;
+        var frames = ManualPairAligner.ListFrames(LastAssembleFolder);
+        ManualAlignFrames.Clear();
+        foreach (var f in frames) ManualAlignFrames.Add(f);
+    }
+
+    private void SelectManualFramesByOrdinal(int ordinalA, int ordinalB)
+    {
+        EnsureManualAlignFrames();
+        SelectedManualFrameA = ManualAlignFrames.FirstOrDefault(f => f.Ordinal == ordinalA)
+            ?? ManualAlignFrames.ElementAtOrDefault(ordinalA);
+        SelectedManualFrameB = ManualAlignFrames.FirstOrDefault(f => f.Ordinal == ordinalB)
+            ?? ManualAlignFrames.ElementAtOrDefault(ordinalB);
+    }
+
     private void UpdateManualPairSummary()
     {
         ManualPairSummary = _manualPairConstraints.Count == 0
