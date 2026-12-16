@@ -867,11 +867,19 @@ public static class ContinuousScanAssembler
                     windows, poseList, trajectory, log, options.ClosedLoop, "PostPolish");
         }
 
-        // Final lateral: po SLAM/polish/★ — tu kształt ma zostać.
+        // Final lateral: po SLAM/polish — potem ★ re-close (soft-align otwierał lukę ~58 m @ d918bdf).
         if (!string.IsNullOrWhiteSpace(sessionFolder))
-            TrySoftAlignLateralToHdMapping(sessionFolder, poseList, trajectory, log, msg, pullWeight: 0.62, tag: "final");
+            TrySoftAlignLateralToHdMapping(sessionFolder, poseList, trajectory, log, msg, pullWeight: 0.70, tag: "final");
         else if (options.PlanarMotionIcp)
             TrySoftShrinkCrossTrack(poseList, trajectory, log, msg);
+
+        if (options.ClosedLoop != ClosedLoopPolicy.Off && windows.Count >= 8)
+        {
+            if (options.PlanarMotionIcp)
+                FlattenMlsAltitude(poseList, trajectory, log);
+            LioSlamPipeline.ApplyClosedLoopPublic(
+                windows, poseList, trajectory, log, options.ClosedLoop, "PostAlign");
+        }
 
         for (int i = 0; i < poseList.Count; i++)
             trajectory[i] = poseList[i].ToPose(trajectory[i].Time, trajectory[i].Label);
@@ -1215,6 +1223,10 @@ public static class ContinuousScanAssembler
                  $"(w={w:F2}, rigid Umeyama RMSE≈{xf.Rmse:F2} m" +
                  (refLen is double rlOk ? $", refL≈{rlOk:F0}" : "") + ").");
 
+            // Scale L najpierw, potem cross-track — odwrotnie soft-scale pompował Y (PC d918: 97→106).
+            if (refLen is double rl)
+                TrySoftScalePathLength(poses, trajectory, rl, log, msg, blend: tag == "final" ? 0.55 : 0.35);
+
             // HDM bbox aspect z MRP → docelowy cross-track (nie hardcode 0193).
             double hMinX = hdm.Min(p => p.X), hMaxX = hdm.Max(p => p.X);
             double hMinY = hdm.Min(p => p.Y), hMaxY = hdm.Max(p => p.Y);
@@ -1223,11 +1235,10 @@ public static class ContinuousScanAssembler
             if (hMaj > 50)
             {
                 double hAspect = hMin / Math.Max(hMaj, 1e-6);
-                TrySoftShrinkCrossTrack(poses, trajectory, log, msg, targetAspect: Math.Clamp(hAspect, 0.18, 0.45), blend: 0.55);
+                double xBlend = tag == "final" ? 0.78 : 0.55;
+                TrySoftShrinkCrossTrack(poses, trajectory, log, msg,
+                    targetAspect: Math.Clamp(hAspect, 0.18, 0.40), blend: xBlend);
             }
-
-            if (refLen is double rl)
-                TrySoftScalePathLength(poses, trajectory, rl, log, msg, blend: tag == "final" ? 0.60 : 0.35);
         }
         catch (Exception ex)
         {
