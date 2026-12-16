@@ -1008,8 +1008,8 @@ if (Has(args, "--closed-loop-pin"))
         return 9;
     }
 
-    // Duża luka jak po rigid HDM (~292 m): pre-merge pin NIE domyka (maxGap≤120).
-    // 0.8.33: assemble NIE woła traj-only po merge (cloud↔traj bound); API zostaje do diagnostyki.
+    // Duża luka jak po rigid HDM (~292 m): pre-merge ★ pin w odometrii NIE domyka (maxGap≤120).
+    // 0.8.33: survey close (HDM pull/★) na pozach PRZED merge → remesh LAZ tymi pozami (bound + closed).
     var posesBig = new List<PointCloudIcp.RigidTransform>();
     var trajBig = new List<TrajectoryPose>();
     var chunksBig = new List<PointCloudBuffer>();
@@ -1049,20 +1049,20 @@ if (Has(args, "--closed-loop-pin"))
         Console.WriteLine("FAIL: pre-merge close must NOT swallow ~300 m gaps (would morph LAZ)");
         return 11;
     }
-    // API traj-only nadal zamyka dużą lukę — ale AssembleSync jej nie stosuje po locku LAZ.
+    // Survey ★ API nadal zamyka dużą lukę — assemble woła to PRZED merge (remesh).
     var posesTraj = posesBig.Select(p => p).ToList();
     var trajTraj = trajBig.ToList();
     var logTraj = new List<string>();
     LioSlamPipeline.ApplyTrajOnlyClosedLoopPublic(
         posesTraj, trajTraj, logTraj, ClosedLoopPolicy.CharacteristicPoint, "TrajOnlySmoke");
     double gapTraj = LioSlamPipeline.FirstLastGapMeters(posesTraj);
-    Console.WriteLine($"TrajOnly API large-gap {gapBig0:F1}→{gapTraj:F3} m (not used post-merge in assemble)");
+    Console.WriteLine($"Survey★ API large-gap {gapBig0:F1}→{gapTraj:F3} m (used pre-merge, then remesh)");
     if (gapTraj > 0.35)
     {
         Console.WriteLine("FAIL: ApplyTrajOnlyClosedLoopPublic should still pin large first↔last");
         return 12;
     }
-    // AssembleFromFrames must keep exported traj = merge poses (no post-lock morph).
+    // AssembleFromFrames: survey close pre-merge + Cloud↔traj bound; no post-lock traj-only.
     var framesBind = new List<PointCloudBuffer>();
     var imuBind = new List<PointCloudIcp.RigidTransform>();
     for (int i = 0; i < 12; i++)
@@ -1085,14 +1085,23 @@ if (Has(args, "--closed-loop-pin"))
         });
     bool sawBound = bound.Log.Any(l =>
         l.Contains("Cloud↔traj bound", StringComparison.OrdinalIgnoreCase));
-    bool sawTrajOnlyMorph = bound.Log.Any(l =>
+    bool sawPreMerge = bound.Log.Any(l =>
+        l.Contains("Survey close pre-merge", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("SurveyPreMerge", StringComparison.OrdinalIgnoreCase));
+    bool sawPostLockDesync = bound.Log.Any(l =>
         l.Contains("Traj-only survey close", StringComparison.OrdinalIgnoreCase)
-        || l.Contains("Traj-only HDM arc-pull", StringComparison.OrdinalIgnoreCase)
-        || l.Contains("traj-only close", StringComparison.OrdinalIgnoreCase));
-    Console.WriteLine($"AssembleFromFrames bound={sawBound} trajOnlyMorph={sawTrajOnlyMorph} gap={bound.FirstLastGapMeters:F3}");
-    if (!sawBound || sawTrajOnlyMorph)
+        || l.Contains("LAZ bez zmian", StringComparison.OrdinalIgnoreCase)
+        || (l.Contains("LAZ untouched", StringComparison.OrdinalIgnoreCase)
+            && !l.Contains("SurveyPreMerge", StringComparison.OrdinalIgnoreCase)));
+    bool sawCrossTrack = bound.Log.Any(l =>
+        l.Contains("cross-track shrink", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("MLS cross-track", StringComparison.OrdinalIgnoreCase));
+    Console.WriteLine(
+        $"AssembleFromFrames bound={sawBound} preMerge={sawPreMerge} postLock={sawPostLockDesync} " +
+        $"xtrack={sawCrossTrack} gap={bound.FirstLastGapMeters:F3}");
+    if (!sawBound || !sawPreMerge || sawPostLockDesync || sawCrossTrack)
     {
-        Console.WriteLine("FAIL: assemble must keep cloud↔traj bound (no traj-only morph after merge)");
+        Console.WriteLine("FAIL: assemble must survey-close pre-merge, remesh bound, no cross-track / post-lock desync");
         return 14;
     }
 
@@ -1497,6 +1506,9 @@ if (mode.Equals("assemble", StringComparison.OrdinalIgnoreCase))
                  || l.Contains("Closed-loop first", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("Traj-only", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("traj-only", StringComparison.OrdinalIgnoreCase)
+                 || l.Contains("Survey close", StringComparison.OrdinalIgnoreCase)
+                 || l.Contains("Survey HDM", StringComparison.OrdinalIgnoreCase)
+                 || l.Contains("SurveyPreMerge", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("Cloud↔traj", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("Cloud merge", StringComparison.OrdinalIgnoreCase)))
         L("  log: " + line);

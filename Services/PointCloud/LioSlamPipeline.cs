@@ -1060,7 +1060,7 @@ public static class LioSlamPipeline
         double gapAfter = FirstLastGapMeters(poses);
         log.Add($"{tag} traj-only close: first↔last |Δ| {gapBefore:F3}→{gapAfter:F3} m " +
                 $"(XY {gapXyBefore:F1}→{FirstLastGapXyMeters(poses):F1}, maxGap={maxGap:F0}, " +
-                $"XY≈{ext:F0}, L≈{pathLen:F0}) — LAZ untouched");
+                $"XY≈{ext:F0}, L≈{pathLen:F0}) — poses only (remesh if pre-merge)");
     }
 
     /// <summary>|pozycja last − first| tylko XY [m] — pin przy Z-drift.</summary>

@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.34:
+• Survey close PRZED merge: HDM arc-pull + ★ gap na pozach, potem remesh LAZ tymi pozami (zamknięta traj + cloud na niej)
+• Nie traj-only po locku LAZ (0.8.32 desync) i nie zostawianie otwartej luki ~292 m jako produktu
+• Cross-track morph OFF (bez ghost walls); soft-scale L→refLen OK
+• Smoke: --closed-loop-pin: pre-merge survey + Cloud↔traj bound
+• Wersja 0.8.34
+
 Nowości w wersji 0.8.33:
 • Cloud↔traj: po merge LAZ eksportowana traj = te same pozy co składanie (bez traj-only HDM pull/★ po locku)
 • FindSessionPosesMrp: preferuj exact session_poses.mrp nad 1/2/3session_poses (0193: yawΔ≈163° z numbered MRP)
