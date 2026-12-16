@@ -452,6 +452,55 @@ if (Has(args, "--imu-layout"))
     }
 }
 
+if (Has(args, "--frame-order"))
+{
+    Console.WriteLine($"Continuous frame order smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    // Lex sort: lidar_1, lidar_10, lidar_2 — numerycznie: 1, 2, 10 (bez kłębka na starcie).
+    var messy = new[]
+    {
+        "/tmp/scan/lidar_10.laz",
+        "/tmp/scan/lidar_2.laz",
+        "/tmp/scan/lidar_1.laz",
+        "/tmp/scan/imu_10.csv",
+        "/tmp/scan/imu_2.csv",
+        "/tmp/scan/imu_1.csv",
+    };
+    var ordered = ContinuousScanAssembler.OrderContinuousFramePaths(messy);
+    string[] expect =
+    [
+        "/tmp/scan/lidar_1.laz",
+        "/tmp/scan/imu_1.csv",
+        "/tmp/scan/lidar_2.laz",
+        "/tmp/scan/imu_2.csv",
+        "/tmp/scan/lidar_10.laz",
+        "/tmp/scan/imu_10.csv",
+    ];
+    // OrderContinuousFramePaths sorts all paths by numeric suffix only — lidar_1 and imu_1
+    // share suffix 1; stable secondary is path ordinal. Check numeric sequence of indices.
+    int[] idxs = ordered.Select(ContinuousScanAssembler.ExtractFrameIndex).ToArray();
+    if (idxs.Length != 6 || idxs[0] != 1 || idxs[1] != 1 || idxs[2] != 2 || idxs[3] != 2
+        || idxs[4] != 10 || idxs[5] != 10)
+    {
+        Console.WriteLine("FAIL: expected numeric order 1,1,2,2,10,10 got " + string.Join(",", idxs));
+        return 2;
+    }
+    if (ContinuousScanAssembler.ExtractFrameIndex("lidar_0193.laz") != 193)
+    {
+        Console.WriteLine("FAIL: ExtractFrameIndex lidar_0193");
+        return 3;
+    }
+    // Lex would put 10 before 2:
+    var lex = messy.OrderBy(f => f, StringComparer.OrdinalIgnoreCase).Select(ContinuousScanAssembler.ExtractFrameIndex).ToArray();
+    if (lex.SequenceEqual(idxs))
+    {
+        Console.WriteLine("FAIL: numeric order must differ from lex on unpadded names");
+        return 4;
+    }
+    Console.WriteLine("FRAME_ORDER_OK: " + string.Join(" → ", ordered.Select(Path.GetFileName)));
+    _ = expect; // document intended pairing; sort key is index only
+    return 0;
+}
+
 if (Has(args, "--anti-fold"))
 {
     Console.WriteLine($"Odometry anti-fold smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");

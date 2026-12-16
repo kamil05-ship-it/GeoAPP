@@ -623,20 +623,21 @@
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                 <StackPanel Spacing="2" MinWidth="100">
                                     <TextBlock Text="Max klatek" Foreground="Gray" FontSize="10"
-                                               ToolTip.Tip="0 = wszystkie lidar w folderze (pełna trasa). Limit &lt; liczby plików ucina L i wyłącza ★ pin."/>
+                                               ToolTip.Tip="Ile pierwszych plików lidar*.laz brać do składania (kolejność numeryczna). 0 = wszystkie (pełna trasa). Limit &lt; liczby plików ucina L i wyłącza ★ pin. Nie zamyka pętli ani n-tego punktu trasy."/>
                                     <NumericUpDown Value="{Binding AssembleMaxFrames}" Minimum="0" Maximum="10000"
                                                    Increment="10" FormatString="0" Height="28" MinWidth="96"
                                                    Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                                 </StackPanel>
                                 <StackPanel Spacing="2" MinWidth="100">
-                                    <TextBlock Text="Co n-ty pkt" Foreground="Gray" FontSize="10"/>
+                                    <TextBlock Text="Co n-ty pkt" Foreground="Gray" FontSize="10"
+                                               ToolTip.Tip="Decymacja punktów przy wczytywaniu każdej klatki LAZ (co N-ty punkt). Szybsze składanie / mniej RAM; nie wybiera punktów charakterystycznych trasy ani przecięć."/>
                                     <NumericUpDown Value="{Binding AssembleEveryNth}" Minimum="1" Maximum="500"
                                                    Increment="5" FormatString="0" Height="28" MinWidth="96"
                                                    Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                                 </StackPanel>
                                 <StackPanel Spacing="2" MinWidth="110">
                                     <TextBlock Text="IMU max °" Foreground="Gray" FontSize="10"
-                                               ToolTip.Tip="Odrzut poprawki ICP gdy kąt względem IMU > N°. Auto 20°."/>
+                                               ToolTip.Tip="Odrzut poprawki ICP gdy |kąt| względem seeda IMU (ten sam indeks co lidar_N/imu_N) &gt; N°. Zostaje seed IMU (bez soft-ICP). Auto 20°."/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <CheckBox IsChecked="{Binding AssembleImuAngleGateEnabled}"
                                                   ToolTip.Tip="Włącz bramkę kątową vs IMU (auto ON przy składaniu)"

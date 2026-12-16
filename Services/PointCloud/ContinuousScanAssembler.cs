@@ -161,14 +161,12 @@ public static class ContinuousScanAssembler
         if (options.AssembleFromHdMappingPoses)
             return AssembleFromPosesReg(folder, options, Msg, ct);
 
-        var lidarFiles = Directory.GetFiles(folder, "lidar*.laz")
-            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        // Sortowanie numeryczne po sufiksie (lidar_2 przed lidar_10) — lex OrderBy
+        // dawało kłębek na początku trasy przy niezeropadowanych nazwach.
+        var lidarFiles = OrderContinuousFramePaths(Directory.GetFiles(folder, "lidar*.laz")).ToList();
         if (lidarFiles.Count == 0)
         {
-            lidarFiles = Directory.GetFiles(folder, "scan_lio_*.laz")
-                .OrderBy(NumericSuffix, StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            lidarFiles = OrderContinuousFramePaths(Directory.GetFiles(folder, "scan_lio_*.laz")).ToList();
         }
         if (lidarFiles.Count == 0)
             throw new InvalidOperationException("Brak lidar*.laz / scan_lio_*.laz w folderze continuousScanning.");
@@ -231,11 +229,19 @@ public static class ContinuousScanAssembler
             }
             frames[i] = cloud;
 
-            var prior = options.UseImuPrior && imuByIndex.TryGetValue(ExtractIndex(path), out var imu)
-                ? EstimateImuDelta(imu)
-                : PointCloudIcp.RigidTransform.Identity;
-            if (options.UseImuPrior && prior.Tx == 0 && prior.Ty == 0 && imuByIndex.TryGetValue(i, out var imu2))
-                prior = EstimateImuDelta(imu2);
+            // Parowanie wyłącznie po indeksie z nazwy (lidar_N ↔ imu_N). NIE używaj
+            // pozycji w tablicy ani fallbacku przy Tx=Ty=0 (drgania / postój → Identity
+            // jest poprawne; indeks tablicy to inna klatka po sortowaniu/ucięciu).
+            int frameIdx = ExtractIndex(path);
+            PointCloudIcp.RigidTransform prior = PointCloudIcp.RigidTransform.Identity;
+            if (options.UseImuPrior)
+            {
+                if (frameIdx >= 0 && imuByIndex.TryGetValue(frameIdx, out var imu))
+                    prior = EstimateImuDelta(imu);
+                else if (i == 0 || i + 1 == take || i % Math.Max(1, take / 6) == 0)
+                    loadLog.Enqueue(
+                        $"IMU↔klatka: brak imu_*{frameIdx}*.csv dla {Path.GetFileName(path)} (idx={frameIdx}) — Identity seed.");
+            }
             imuDeltas[i] = prior;
             int done = Interlocked.Increment(ref loadedCount);
             if (done == take || done % Math.Max(1, take / 8) == 0)
@@ -524,6 +530,8 @@ public static class ContinuousScanAssembler
                 {
                     imuFallback++;
                     double gateUsed = Math.Max(0.15, options.RejectBadIcpGate);
+                    // Soft tylko dla lekkiego overflow RMSE. Odrzut kątowy (IMU max °) =
+                    // pełny seed IMU (Identity refine) — spójnie z wyłączeniem złej pozycji.
                     if (options.SoftImuFallback && double.IsFinite(refine.Rmse) && refine.Rmse > 1e-9
                         && rejectReason.StartsWith("RMSE", StringComparison.Ordinal))
                     {
@@ -1008,7 +1016,7 @@ public static class ContinuousScanAssembler
         var map = new Dictionary<int, List<ImuSample>>();
         detectedOrder = null;
         ImuCsvColumnOrder? folderOrder = null;
-        foreach (var path in Directory.GetFiles(folder, "imu*.csv").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
+        foreach (var path in OrderContinuousFramePaths(Directory.GetFiles(folder, "imu*.csv")))
         {
             int idx = ExtractIndex(path);
             if (idx < 0) continue;
@@ -1125,6 +1133,19 @@ public static class ContinuousScanAssembler
             gAx *= s; gAy *= s; gAz *= s;
         }
 
+        // Drgania skanera w ruchu (HDM-style): odrzuć próbki z |ω| ≫ mediany (spike),
+        // żeby wibracje nie pompowały yaw / prędkości na początku klatki.
+        double[] gyroAbs = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            double gx = samples[i].Gx - bGx, gy = samples[i].Gy - bGy, gz = samples[i].Gz - bGz;
+            gyroAbs[i] = Math.Sqrt(gx * gx + gy * gy + gz * gz);
+        }
+        var gyroSorted = (double[])gyroAbs.Clone();
+        Array.Sort(gyroSorted);
+        double gyroMed = gyroSorted[n / 2];
+        double gyroCap = Math.Max(gyroMed * 4.5, 0.35); // rad/s-ish; poniżej → wszystko OK
+
         double yaw = 0;
         double vx = 0, vy = 0;
         double x = 0, y = 0, z = 0;
@@ -1133,10 +1154,13 @@ public static class ContinuousScanAssembler
         {
             double dt = (samples[i].T - samples[i - 1].T) * 1e-9;
             if (dt <= 0 || dt > 0.05) dt = 0.01;
-            yaw += (samples[i].Gz - bGz) * dt;
+            bool spike = gyroAbs[i] > gyroCap;
+            double gzUse = spike ? 0 : (samples[i].Gz - bGz);
+            yaw += gzUse * dt;
             double ax = samples[i].Ax - gAx;
             double ay = samples[i].Ay - gAy;
             double az = samples[i].Az - gAz;
+            if (spike) { ax *= 0.15; ay *= 0.15; az *= 0.15; }
             vx = vx * velLeak + ax * dt;
             vy = vy * velLeak + ay * dt;
             x += vx * dt;
@@ -1276,6 +1300,15 @@ public static class ContinuousScanAssembler
         }
         return L;
     }
+
+    /// <summary>
+    /// Kolejność klatek/IMU po numerze z nazwy (lidar_2 &lt; lidar_10). Publiczne dla smoke.
+    /// </summary>
+    public static IReadOnlyList<string> OrderContinuousFramePaths(IEnumerable<string> paths) =>
+        paths.OrderBy(NumericSuffix, StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>Indeks z końcówki nazwy (lidar_12.laz → 12). Publiczne dla smoke.</summary>
+    public static int ExtractFrameIndex(string path) => ExtractIndex(path);
 
     private static int ExtractIndex(string path)
     {
