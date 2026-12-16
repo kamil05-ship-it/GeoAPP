@@ -289,6 +289,17 @@ public partial class SkaneryViewModel : ViewModelBase
         ApplyRenderSettings();
     }
 
+    [RelayCommand]
+    private void ShowOnlyBuildingsAndCarsClasses()
+    {
+        foreach (var item in ClassVisibilityItems)
+            item.IsVisible = item.Code is AsprsClassification.Building or AsprsClassification.Vehicle;
+        if (ColorMode != PointCloudColorMode.Classification)
+            ColorMode = PointCloudColorMode.Classification;
+        else
+            ApplyRenderSettings();
+    }
+
     /// <summary>Wywołanie z checkboxów widoczności klas.</summary>
     public void OnClassVisibilityToggled() => ApplyRenderSettings();
 
@@ -687,6 +698,63 @@ public partial class SkaneryViewModel : ViewModelBase
         engine.Camera.Fit(fitBounds);
         engine.MarkCameraDirty();
         RequestViewportRefresh?.Invoke();
+    }
+
+    /// <summary>
+    /// Top-down jak FLAI/MANUAL: tylko Budynek (czerwony) + Pojazd (zielony), bez gruntu/traj.
+    /// Gdy chmura to surowy HDM/assemble (klasa 0/1) — najpierw Auto klasa.
+    /// </summary>
+    [RelayCommand]
+    private async Task ShowBuildingsAndCarsTopViewAsync()
+    {
+        var cloud = GetActiveCloudForModeling();
+        if (cloud is null)
+        {
+            StatusText = "Najpierw zaimportuj / złóż chmurę.";
+            return;
+        }
+
+        if (!PointCloudClassifier.HasSemanticClassification(cloud))
+        {
+            AppendLog(
+                "Widok budynki+auta: chmura bez semantyki (jak HDM scan_lio / assemble klasa 0) — uruchamiam Auto klasę…");
+            StatusText = "Klasyfikacja przed widokiem budynki+auta…";
+            await ClassifyAutoAsync().ConfigureAwait(true);
+            cloud = GetActiveCloudForModeling();
+            if (cloud is null || !PointCloudClassifier.HasSemanticClassification(cloud))
+            {
+                StatusText = "Brak klas budynek/pojazd po klasyfikacji — sprawdź metodę (Hybrid★ / Specjaliści).";
+                AppendLog(StatusText);
+                return;
+            }
+        }
+
+        ApplyBuildingsAndCarsTopViewDisplay();
+    }
+
+    private void ApplyBuildingsAndCarsTopViewDisplay()
+    {
+        var engine = GetEngine?.Invoke();
+        var cloud = engine?.Cloud ?? GetActiveCloudForModeling();
+        if (engine is null || cloud is null) return;
+
+        foreach (var item in ClassVisibilityItems)
+            item.IsVisible = item.Code is AsprsClassification.Building or AsprsClassification.Vehicle;
+
+        ColorMode = PointCloudColorMode.Classification;
+        ShowTrajectoryPath = false;
+
+        var fitBounds = cloud.BoundsForFit();
+        engine.Camera.FitTopDown(fitBounds);
+        ApplyRenderSettings();
+        engine.MarkCameraDirty();
+        RequestViewportRefresh?.Invoke();
+
+        var hist = PointCloudClassifier.CountClasses(cloud);
+        hist.TryGetValue(AsprsClassification.Building, out int nBud);
+        hist.TryGetValue(AsprsClassification.Vehicle, out int nCar);
+        StatusText = $"Widok z góry: budynki (czerwone) + pojazdy (zielone) · {nBud:N0} / {nCar:N0} pkt";
+        AppendLog(StatusText + " · kolor=Klasyfikacja · traj OFF · grunt ukryty");
     }
 
     [RelayCommand]

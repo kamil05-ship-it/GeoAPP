@@ -257,7 +257,7 @@ public partial class SkaneryView : UserControl
         if (top is null) return;
         var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Folder z poses.reg + scan_lio_*.laz",
+            Title = "Folder HDM: poses.reg / session_poses.mrp + scan_lio_*.laz (lio_result_*)",
             AllowMultiple = false
         });
         string? path = folders.FirstOrDefault()?.TryGetLocalPath();

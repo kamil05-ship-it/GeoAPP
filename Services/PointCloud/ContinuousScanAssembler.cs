@@ -166,6 +166,15 @@ public static class ContinuousScanAssembler
         if (options.AssembleFromHdMappingPoses)
             return AssembleFromPosesReg(folder, options, Msg, ct);
 
+        // Gdy HDM już policzył LIO (lio_result_*/session_poses.mrp + scan_lio_*), złóż TĄ
+        // chmurę zamiast własnego LIO — własne odometry na lidar*.laz rozrzuca ściany (ghost).
+        if (TryResolveHdMappingPoseBundle(folder, out _, out _))
+        {
+            Msg("Wykryto HDM lio_result (session_poses.mrp / poses.reg + scan_lio_*) — " +
+                "składanie referencyjne pozami HDM (bez ponownego LIO).");
+            return AssembleFromPosesReg(folder, options, Msg, ct);
+        }
+
         // MLS continuous: accel≈0 at const speed → IMU |T|≈0; keep last accepted Δ as seed.
         // Soft IMU fallback: przy słabym |T| nie zeruj ICP (PC 0193: ICP→IMU ~297/391 → blob).
         // Planar 4-DOF: PC @ 141c27c L/X OK ale Z=581 blowup + Y=242 — pitch/roll/Z muszą być uziemione.
@@ -1088,36 +1097,43 @@ public static class ContinuousScanAssembler
     private static AssembleResult AssembleFromPosesReg(
         string folder, AssembleOptions options, Action<string> msg, CancellationToken ct)
     {
-        string posesPath = Path.Combine(folder, "poses.reg");
-        if (!File.Exists(posesPath))
-            throw new FileNotFoundException("Brak poses.reg (HDMapping).", posesPath);
+        if (!TryResolveHdMappingPoseBundle(folder, out string posesPath, out string lazDir))
+            throw new FileNotFoundException(
+                "Brak poses.reg / session_poses.mrp (+ scan_lio_*.laz) — wskaż lio_result_* albo folder continuousScanning z HDM.",
+                folder);
 
         var poses = LoadPosesReg(posesPath);
-        msg($"HDMapping poses.reg: {poses.Count} skanów — składanie referencyjne.");
+        msg($"HDMapping {Path.GetFileName(posesPath)}: {poses.Count} skanów — składanie referencyjne " +
+            $"(lazDir={Path.GetFileName(lazDir.TrimEnd('\\', '/'))}).");
 
         int take = options.MaxFrames <= 0 ? poses.Count : Math.Min(options.MaxFrames, poses.Count);
         var world = new PointCloudBuffer { Name = "hdm_poses_assembled", ScannerKind = ScannerKind.Mls };
         var traj = new List<TrajectoryPose>();
+        int merged = 0;
         for (int i = 0; i < take; i++)
         {
             ct.ThrowIfCancellationRequested();
             var (file, T) = poses[i];
-            string path = Path.IsPathRooted(file) ? file : Path.Combine(folder, Path.GetFileName(file));
-            if (!File.Exists(path))
+            string path = ResolvePoseLazPath(file, lazDir, folder);
+            if (path is null || !File.Exists(path))
             {
                 msg($"Pominięto brakujący {file}");
                 continue;
             }
-            msg($"Pose-assemble {i + 1}/{take}: {Path.GetFileName(path)}");
+            if ((merged + 1) % 20 == 0 || merged == 0)
+                msg($"Pose-assemble {merged + 1}/{take}: {Path.GetFileName(path)}");
             var cloud = PointCloudLazIo.LoadSync(path, everyNth: options.EveryNthPoint, maxPoints: options.MaxPointsPerFrame, ct: ct);
             cloud = FilterRange(cloud, options.MinRangeMeters, options.MaxRangeMeters);
             PointCloudProcessingPipeline.AppendTransformedPublic(world, cloud, T);
             traj.Add(T.ToPose(i, Path.GetFileNameWithoutExtension(path)));
+            merged++;
         }
         world.Trim();
         world.RecalculateBounds();
         double length = TrajectoryLength(traj);
-        string summary = $"HDMapping poses.reg assemble: klatki={traj.Count}, pkt={world.Count:N0}, L≈{length:F1} m";
+        string summary =
+            $"HDMapping {Path.GetFileName(posesPath)} assemble: klatki={traj.Count}, pkt={world.Count:N0}, " +
+            $"L≈{length:F1} m, XY≈{world.Bounds.SizeX:F0}×{world.Bounds.SizeY:F0} m";
         msg(summary);
         return new AssembleResult
         {
@@ -1136,6 +1152,77 @@ public static class ContinuousScanAssembler
                     Math.Pow(traj[^1].Z - traj[0].Z, 2))
                 : 0
         };
+    }
+
+    /// <summary>
+    /// HDM 0.93+: <c>lio_result_*/session_poses.mrp</c> (+ scan_lio_*) albo klasyczny <c>poses.reg</c>.
+    /// </summary>
+    public static bool TryResolveHdMappingPoseBundle(
+        string folder, out string posesPath, out string lazDir)
+    {
+        posesPath = "";
+        lazDir = "";
+        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder))
+            return false;
+
+        // 1) Bezpośrednio w folderze (poses.reg albo session_poses.mrp obok scan_lio)
+        string? direct = PreferPoseFile(
+            Path.Combine(folder, "poses.reg"),
+            Path.Combine(folder, "session_poses.mrp"));
+        if (direct is not null && Directory.GetFiles(folder, "scan_lio_*.laz").Length > 0)
+        {
+            posesPath = direct;
+            lazDir = folder;
+            return true;
+        }
+
+        // 2) continuousScanning → lio_result_* (preferuj session_poses.mrp)
+        foreach (var sub in EnumerateLioResultDirs(folder))
+        {
+            string? p = PreferPoseFile(
+                Path.Combine(sub, "poses.reg"),
+                Path.Combine(sub, "session_poses.mrp"));
+            if (p is null) continue;
+            if (Directory.GetFiles(sub, "scan_lio_*.laz").Length == 0) continue;
+            posesPath = p;
+            lazDir = sub;
+            return true;
+        }
+
+        // 3) Wskazano lio_result_* bez scan w parent — szukaj MRP recursive 1 poziom
+        string? mrp = FindSessionPosesMrp(folder);
+        if (mrp is not null)
+        {
+            string dir = Path.GetDirectoryName(mrp)!;
+            if (Directory.GetFiles(dir, "scan_lio_*.laz").Length > 0)
+            {
+                posesPath = mrp;
+                lazDir = dir;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string? PreferPoseFile(string posesReg, string sessionMrp)
+    {
+        // session_poses.mrp (HDM 0.93) ≫ poses.reg gdy oba; poses.reg gdy tylko on.
+        if (File.Exists(sessionMrp)) return sessionMrp;
+        if (File.Exists(posesReg)) return posesReg;
+        return null;
+    }
+
+    private static string? ResolvePoseLazPath(string file, string lazDir, string fallbackFolder)
+    {
+        if (Path.IsPathRooted(file) && File.Exists(file)) return file;
+        string name = Path.GetFileName(file);
+        string inLaz = Path.Combine(lazDir, name);
+        if (File.Exists(inLaz)) return inLaz;
+        string inFallback = Path.Combine(fallbackFolder, name);
+        if (File.Exists(inFallback)) return inFallback;
+        // Absolute paths from another machine (E:\MAGISTERKA\...) — try by filename only.
+        return File.Exists(inLaz) ? inLaz : null;
     }
 
     public static List<(string File, PointCloudIcp.RigidTransform T)> LoadPosesReg(string path)

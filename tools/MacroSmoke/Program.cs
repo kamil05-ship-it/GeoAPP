@@ -7,6 +7,7 @@ using GeoAPP.Services;
 using GeoAPP.Services.Automation;
 using GeoAPP.Services.Drone;
 using GeoAPP.Services.Modeling;
+using GeoAPP.Services.PointCloud;
 
 static void Log(string m) => Console.WriteLine(m);
 
@@ -302,5 +303,26 @@ using (var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(catalogPat
         throw new Exception("Catalog JSON missing: " + string.Join(", ", missing.Take(5)));
     Log($"Catalog JSON names: {exported.Count}/{MacroCatalog.BuiltIn.Count}");
 }
+
+// Top-view budynki+auta helpers (0.8.35)
+var rawOnly = new PointCloudBuffer();
+for (int i = 0; i < 80; i++)
+    rawOnly.AddWorldPoint(i * 0.1, 0, 100, intensity: 50f, classification: AsprsClassification.Created);
+if (PointCloudClassifier.HasSemanticClassification(rawOnly))
+    throw new Exception("HasSemanticClassification should be false for Created-only (HDM scan_lio style)");
+var urban = new PointCloudBuffer();
+for (int i = 0; i < 40; i++)
+    urban.AddWorldPoint(i * 0.2, 1, 102, intensity: 200f, classification: AsprsClassification.Building);
+for (int i = 0; i < 40; i++)
+    urban.AddWorldPoint(i * 0.2, 3, 100.4, intensity: 180f, classification: AsprsClassification.Vehicle);
+for (int i = 0; i < 40; i++)
+    urban.AddWorldPoint(i * 0.2, 0, 100, intensity: 40f, classification: AsprsClassification.Ground);
+if (!PointCloudClassifier.HasSemanticClassification(urban))
+    throw new Exception("HasSemanticClassification should be true for Building/Vehicle");
+var cam = new PointCloudCamera();
+cam.FitTopDown(urban.Bounds);
+if (Math.Abs(cam.Yaw) > 1e-9 || cam.Pitch < 1.2)
+    throw new Exception($"FitTopDown expected Yaw=0 Pitch≈1.45 (got Yaw={cam.Yaw} Pitch={cam.Pitch})");
+Log($"TOP_VIEW_OK semantic + FitTopDown pitch={cam.Pitch:F2}");
 
 Log("Macro smoke PASSED");

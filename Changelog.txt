@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.35:
+• Składaj: gdy jest HDM lio_result_*/session_poses.mrp + scan_lio_* — złóż pozami HDM (bez ponownego LIO)
+• Naprawia rozrzut/ghost ścian: scan_lio jest w ramce lokalnej; MRP = pełne 4×4 jak poses.reg
+• Auto-detect continuousScanning → lio_result_*; UI HDM też bierze session_poses.mrp
+• Intensywność: odcienie szarości → białego; Widok „Bud+auta” (top-down filtr klas)
+• Wersja 0.8.35
+
 Nowości w wersji 0.8.34:
 • Survey close PRZED merge: HDM arc-pull + ★ gap na pozach, potem remesh LAZ tymi pozami (zamknięta traj + cloud na niej)
 • Nie traj-only po locku LAZ (0.8.32 desync) i nie zostawianie otwartej luki ~292 m jako produktu

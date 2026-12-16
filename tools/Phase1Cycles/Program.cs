@@ -507,6 +507,25 @@ if (Has(args, "--imu-layout"))
             return 13;
         }
 
+        // Bundle resolve: session_poses.mrp + scan_lio_* (HDM 0.93 path GeoAPP must auto-use)
+        File.WriteAllBytes(Path.Combine(lio0, "scan_lio_0.laz"), [0]);
+        File.WriteAllBytes(Path.Combine(lio0, "scan_lio_1.laz"), [0]);
+        File.WriteAllBytes(Path.Combine(lio0, "scan_lio_2.laz"), [0]);
+        if (!ContinuousScanAssembler.TryResolveHdMappingPoseBundle(nestedRoot, out string bundlePoses, out string bundleLaz)
+            || !bundlePoses.EndsWith("session_poses.mrp", StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(bundleLaz, lio0, StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine($"FAIL: TryResolveHdMappingPoseBundle got poses={bundlePoses} laz={bundleLaz}");
+            return 14;
+        }
+        var regPoses = ContinuousScanAssembler.LoadPosesReg(bundlePoses);
+        if (regPoses.Count != 3 || Math.Abs(regPoses[1].T.Tx - 100) > 1e-6)
+        {
+            Console.WriteLine($"FAIL: LoadPosesReg(session_poses.mrp) count={regPoses.Count}");
+            return 15;
+        }
+        Console.WriteLine($"HDM bundle OK: {Path.GetFileName(bundlePoses)} n={regPoses.Count} yaw1={regPoses[1].T.Yaw * 180 / Math.PI:F1}°");
+
         Console.WriteLine("IMU_LAYOUT_OK");
         return 0;
     }
@@ -895,6 +914,82 @@ if (Has(args, "--anti-fold"))
     Console.WriteLine("frame-merge mid-window indices OK");
 
     Console.WriteLine("ANTI_FOLD_OK");
+    return 0;
+}
+
+if (Has(args, "--hdm-mrp-assemble"))
+{
+    // Real 0193: use HDM session_poses.mrp + scan_lio_* (no re-LIO) → unified cloud.
+    Console.WriteLine($"HDM MRP pose-assemble smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    string folder = Arg(args, "--folder",
+        @"F:\New folder (2)\Skany poskladane\11.12.2025\13.20-14.20\continousScanning_0193");
+    string hdmOutDir = Arg(args, "--out", Path.Combine(Path.GetTempPath(), "geoapp-hdm-mrp-out"));
+    Directory.CreateDirectory(hdmOutDir);
+    if (!Directory.Exists(folder))
+    {
+        Console.WriteLine("SKIP: folder missing " + folder);
+        return 0;
+    }
+    if (!ContinuousScanAssembler.TryResolveHdMappingPoseBundle(folder, out string posesPath, out string lazDir))
+    {
+        Console.WriteLine("FAIL: no HDM pose bundle under " + folder);
+        return 2;
+    }
+    Console.WriteLine($"bundle poses={posesPath}");
+    Console.WriteLine($"bundle lazDir={lazDir}");
+    var opts = new ContinuousScanAssembler.AssembleOptions
+    {
+        AssembleFromHdMappingPoses = true,
+        MaxFrames = 0,
+        EveryNthPoint = int.TryParse(Arg(args, "--every", "30"), out int ev) ? Math.Max(1, ev) : 30,
+        MaxPointsPerFrame = 20_000
+    };
+    var result = ContinuousScanAssembler.AssembleSync(folder, opts, new Progress<string>(m =>
+    {
+        if (m.Contains("HDMapping", StringComparison.Ordinal) || m.Contains("assemble:", StringComparison.Ordinal)
+            || m.Contains("Wykryto", StringComparison.Ordinal))
+            Console.WriteLine(m);
+    }), default);
+    Console.WriteLine(result.Summary);
+    Console.WriteLine($"XY={result.Cloud.Bounds.SizeX:F1}×{result.Cloud.Bounds.SizeY:F1} gap={result.FirstLastGapMeters:F3} L={result.TrajectoryLengthMeters:F1}");
+    // HDM traj span ~306×85 — cloud should be similar corridor, not fat ghost blob (~400×170+).
+    double aspect = Math.Min(result.Cloud.Bounds.SizeX, result.Cloud.Bounds.SizeY)
+                    / Math.Max(1e-9, Math.Max(result.Cloud.Bounds.SizeX, result.Cloud.Bounds.SizeY));
+    if (result.FramesUsed < 100 || result.Cloud.Count < 50_000)
+    {
+        Console.WriteLine($"FAIL: too few frames/pts frames={result.FramesUsed} pts={result.Cloud.Count}");
+        return 3;
+    }
+    // Traj HDM ~306×85; chmura szersza o MaxRange (~70 m) → Y≈150–200 OK.
+    // Kryterium: L≈ref (~1198) i gap mały (session zamknięta), nie „cienki bbox”.
+    if (result.TrajectoryLengthMeters < 1000 || result.TrajectoryLengthMeters > 1400)
+    {
+        Console.WriteLine($"FAIL: L={result.TrajectoryLengthMeters:F1} not ~HDM 1198 m");
+        return 4;
+    }
+    if (result.FirstLastGapMeters > 30)
+    {
+        Console.WriteLine($"FAIL: gap={result.FirstLastGapMeters:F1} m (session should be nearly closed)");
+        return 5;
+    }
+    string lazOut = Path.Combine(hdmOutDir, "hdm-mrp-assembled.laz");
+    PointCloudLazIo.SaveLazSync(result.Cloud, lazOut);
+    File.WriteAllText(Path.Combine(hdmOutDir, "metrics.txt"),
+        $"{result.Summary}\naspect={aspect:F3}\nY={result.Cloud.Bounds.SizeY:F2}\ngap={result.FirstLastGapMeters:F3}\n");
+    // Top-down PNG for shape evidence
+    {
+        var oct = new PointCloudOctree(result.Cloud);
+        oct.Build();
+        var cam = new PointCloudCamera { ViewportWidth = 1400, ViewportHeight = 900 };
+        cam.FitTopDown(result.Cloud.BoundsForFit());
+        var bgra = PointCloudPreviewExporter.RenderSoftware(
+            result.Cloud, oct, cam, 1400, 900, PointCloudColorMode.Height,
+            Math.Min(1_200_000, result.Cloud.Count), 1);
+        string png = Path.Combine(hdmOutDir, "shape-hdm-mrp-pose-assemble-height.png");
+        PointCloudPreviewExporter.WritePng(png, 1400, 900, bgra);
+        Console.WriteLine("PNG " + png);
+    }
+    Console.WriteLine("HDM_MRP_ASSEMBLE_OK " + lazOut);
     return 0;
 }
 

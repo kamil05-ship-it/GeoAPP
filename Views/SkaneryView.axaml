@@ -675,7 +675,7 @@
                                 </Button>
                                 <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="AssembleHdMapping_Click"
-                                        ToolTip.Tip="Referencja: złóż scan_lio wg poses.reg (HDMapping)">
+                                        ToolTip.Tip="Referencja HDM: session_poses.mrp / poses.reg + scan_lio_* (lio_result_*) — bez ponownego LIO">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="📐" FontSize="18" HorizontalAlignment="Center"/>
                                         <TextBlock Text="HDM poses" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
@@ -767,6 +767,14 @@
                                         <TextBlock Text="Fit" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ShowBuildingsAndCarsTopViewCommand}"
+                                        ToolTip.Tip="Top-down: tylko budynki (czerwone) + pojazdy (zielone). Gdy chmura surowa (HDM/assemble bez semantyki) — najpierw Auto klasa.">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⊞" FontSize="20" HorizontalAlignment="Center" Foreground="#EF5350"/>
+                                        <TextBlock Text="Bud+auta" FontSize="10" Foreground="#81C784" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel Spacing="2" Width="150">
                                     <TextBlock Text="Kolor / spektrum" Foreground="Gray" FontSize="10"/>
                                     <ComboBox ItemsSource="{Binding ColorModeOptions}"
@@ -790,12 +798,16 @@
                                 <Border IsVisible="{Binding ShowClassVisibilityPanel}"
                                         Background="#1A2228" CornerRadius="4" Padding="6,4" MaxWidth="320">
                                     <StackPanel Spacing="2">
-                                        <Grid ColumnDefinitions="*,Auto,Auto">
+                                        <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                                             <TextBlock Text="Klasy widoczne" Foreground="#CE93D8" FontSize="10" VerticalAlignment="Center"/>
-                                            <Button Grid.Column="1" Content="All" FontSize="9" Padding="4,0"
+                                            <Button Grid.Column="1" Content="Bud+auta" FontSize="9" Padding="4,0"
+                                                    Command="{Binding ShowOnlyBuildingsAndCarsClassesCommand}"
+                                                    Background="Transparent" Foreground="#EF9A9A"
+                                                    ToolTip.Tip="Tylko Budynek + Pojazd (jak FLAI/MANUAL top-down)"/>
+                                            <Button Grid.Column="2" Content="All" FontSize="9" Padding="4,0"
                                                     Command="{Binding ShowAllClassificationClassesCommand}"
                                                     Background="Transparent" Foreground="#81C784"/>
-                                            <Button Grid.Column="2" Content="None" FontSize="9" Padding="4,0"
+                                            <Button Grid.Column="3" Content="None" FontSize="9" Padding="4,0"
                                                     Command="{Binding HideAllClassificationClassesCommand}"
                                                     Background="Transparent" Foreground="#EF9A9A"/>
                                         </Grid>

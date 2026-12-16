@@ -155,7 +155,7 @@ public static class PointCloudPreviewExporter
                 Discrete(cloud.ReturnNumber[i], out r, out g, out b);
                 return;
             case PointCloudColorMode.Intensity when cloud.HasIntensity:
-                Heat(cloud.Intensity[i] / 255f, out r, out g, out b);
+                Gray(cloud.Intensity[i] / 255f, out r, out g, out b);
                 return;
             case PointCloudColorMode.GpsTime when cloud.HasTime && cloud.Time is not null:
                 Heat(0.5f, out r, out g, out b); // pełny zakres w silniku viewportu
@@ -187,6 +187,13 @@ public static class PointCloudPreviewExporter
             case 4: r = (byte)(f * 255); g = 0; b = 255; break;
             default: r = 255; g = 0; b = (byte)((1 - f) * 255); break;
         }
+    }
+
+    private static void Gray(float t, out byte r, out byte g, out byte b)
+    {
+        t = Math.Clamp(t, 0f, 1f);
+        byte v = (byte)(32 + t * 223f);
+        r = g = b = v;
     }
 
     private static void Heat(float t, out byte r, out byte g, out byte b)
