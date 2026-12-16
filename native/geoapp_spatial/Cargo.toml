@@ -1,0 +1,9 @@
+[package]
+name = "geoapp_spatial"
+version = "0.1.0"
+edition = "2021"
+description = "Shared voxel hash + kNN / radius / PCA primitives for GeoAPP kernels"
+
+[dependencies]
+rayon = "1.10"
+rustc-hash = "2.1"

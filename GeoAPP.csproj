@@ -5,9 +5,9 @@
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.8.25</Version>
-    <AssemblyVersion>0.8.25.0</AssemblyVersion>
-    <FileVersion>0.8.25.0</FileVersion>
+    <Version>0.8.26</Version>
+    <AssemblyVersion>0.8.26.0</AssemblyVersion>
+    <FileVersion>0.8.26.0</FileVersion>
     <!-- DX12 ComputeSharp: Windows x64 + win-arm64 (Snapdragon Adreno). Linux RID → CPU Parallel.
          Cross-publish win-* z Linux hosta: ustaw -p:GeoAppGpuDx12=false (generator ComputeSharp wymaga Windows). -->
     <GeoAppGpuDx12>false</GeoAppGpuDx12>
@@ -64,6 +64,15 @@
     <None Update="models\scene-ai\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <!-- Rust spatial kernels (cdylib). Outside Gpu/ so linux* RID still ships them. -->
+    <None Include="native\out\linux-x64\libgeoapp_kernels.so"
+          Condition="Exists('native\out\linux-x64\libgeoapp_kernels.so') and ('$(RuntimeIdentifier)' == 'linux-x64' or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Linux'))))"
+          CopyToOutputDirectory="PreserveNewest"
+          Link="libgeoapp_kernels.so" />
+    <None Include="native\out\win-x64\geoapp_kernels.dll"
+          Condition="Exists('native\out\win-x64\geoapp_kernels.dll') and ($(RuntimeIdentifier.StartsWith('win')) or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows'))))"
+          CopyToOutputDirectory="PreserveNewest"
+          Link="geoapp_kernels.dll" />
   </ItemGroup>
 
 </Project>

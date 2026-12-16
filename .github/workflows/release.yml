@@ -55,6 +55,17 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Resolved version: $VERSION"
 
+      - name: Setup Rust
+        if: matrix.rid == 'linux-x64' || matrix.rid == 'win-x64'
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build native geoapp_kernels
+        if: matrix.rid == 'linux-x64' || matrix.rid == 'win-x64'
+        shell: bash
+        run: |
+          chmod +x native/build.sh
+          native/build.sh "${{ matrix.rid }}"
+
       - name: Publish
         shell: bash
         run: |

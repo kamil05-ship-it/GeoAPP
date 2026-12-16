@@ -178,26 +178,33 @@ public static class PointCloudIcp
         double tx = seed.Tx, ty = seed.Ty, tz = seed.Tz, yaw = seed.Yaw, pitch = seed.Pitch, roll = seed.Roll;
         double lastRmse = double.PositiveInfinity;
         int iters = 0;
+        bool useNative = GeoAppKernelsNative.IsEnabled;
 
         // Cache normals once — EstimateNormal per correspondence was the ICP hotspot (cykl 2).
         var normals = new (double nx, double ny, double nz)[dst.Count];
-        Parallel.For(0, dst.Count, j =>
+        if (!TryFillNormalsNative(dst, cell, normals))
         {
-            EstimateNormal(grid, dst, cell, j, out double nx, out double ny, out double nz);
-            normals[j] = (nx, ny, nz);
-        });
+            Parallel.For(0, dst.Count, j =>
+            {
+                EstimateNormal(grid, dst, cell, j, out double nx, out double ny, out double nz);
+                normals[j] = (nx, ny, nz);
+            });
+        }
 
         // Optional source normals for normal-consistency rejection (reject edge/clutter mismatches).
         (double nx, double ny, double nz)[]? srcNormals = null;
         if (normalConsistency)
         {
-            var srcGrid = BuildGrid(src, cell);
             srcNormals = new (double nx, double ny, double nz)[src.Count];
-            Parallel.For(0, src.Count, i =>
+            if (!TryFillNormalsNative(src, cell, srcNormals))
             {
-                EstimateNormal(srcGrid, src, cell, i, out double nx, out double ny, out double nz);
-                srcNormals[i] = (nx, ny, nz);
-            });
+                var srcGrid = BuildGrid(src, cell);
+                Parallel.For(0, src.Count, i =>
+                {
+                    EstimateNormal(srcGrid, src, cell, i, out double nx, out double ny, out double nz);
+                    srcNormals[i] = (nx, ny, nz);
+                });
+            }
         }
 
         // Slot array zamiast ConcurrentBag — mniej alokacji / kontencji przy Parallel.For.
@@ -229,14 +236,38 @@ public static class PointCloudIcp
             double cp = Math.Cos(curPitch), sp = Math.Sin(curPitch);
             double cr = Math.Cos(curRoll), sr = Math.Sin(curRoll);
 
+            // Transform source → world slots; optionally batch NN via Rust kernels.
             Parallel.For(0, src.Count, i =>
             {
                 double wx = src.OriginX + src.X[i];
                 double wy = src.OriginY + src.Y[i];
                 double wz = src.OriginZ + src.Z[i];
                 ApplyEuler(wx, wy, wz, curTx, curTy, curTz, curYaw, curPitch, curRoll, out double sx, out double sy, out double sz);
-                if (!FindNearest(grid, dst, cell, sx, sy, sz, out int j, out double dist2))
+                sxA[i] = sx; syA[i] = sy; szA[i] = sz;
+            });
+
+            int[]? nnIdx = null;
+            double[]? nnDist2 = null;
+            bool batchNn = useNative && GeoAppKernelsNative.TryFindNearestBatch(
+                dst.X, dst.Y, dst.Z, dst.OriginX, dst.OriginY, dst.OriginZ, dst.Count, cell,
+                sxA, syA, szA, src.Count,
+                nnIdx = new int[src.Count], nnDist2 = new double[src.Count]);
+
+            Parallel.For(0, src.Count, i =>
+            {
+                double sx = sxA[i], sy = syA[i], sz = szA[i];
+                int j;
+                double dist2;
+                if (batchNn)
+                {
+                    j = nnIdx![i];
+                    dist2 = nnDist2![i];
+                    if (j < 0) return;
+                }
+                else if (!FindNearest(grid, dst, cell, sx, sy, sz, out j, out dist2))
+                {
                     return;
+                }
                 if (dist2 > maxDist2) return;
 
                 var n = normals[j];
@@ -258,7 +289,6 @@ public static class PointCloudIcp
                     if (dot < minNormalDot) return;
                 }
 
-                sxA[i] = sx; syA[i] = sy; szA[i] = sz;
                 dxA[i] = dst.OriginX + dst.X[j];
                 dyA[i] = dst.OriginY + dst.Y[j];
                 dzA[i] = dst.OriginZ + dst.Z[j];
@@ -464,8 +494,6 @@ public static class PointCloudIcp
     public static PointCloudBuffer VoxelDownsample(PointCloudBuffer cloud, double voxel, int maxPoints)
     {
         if (cloud.Count == 0) return cloud;
-        double inv = 1.0 / Math.Max(1e-6, voxel);
-        var map = new Dictionary<(int, int, int), int>(Math.Min(cloud.Count, maxPoints));
         var outCloud = new PointCloudBuffer
         {
             Name = cloud.Name + "_voxel",
@@ -473,6 +501,22 @@ public static class PointCloudIcp
         };
         outCloud.SetOrigin(cloud.OriginX, cloud.OriginY, cloud.OriginZ);
 
+        var indices = new int[Math.Min(cloud.Count, Math.Max(1, maxPoints))];
+        if (GeoAppKernelsNative.TryVoxelDownsampleIndices(
+                cloud.X, cloud.Y, cloud.Z, cloud.Count, voxel, maxPoints, indices, out int written)
+            && written > 0)
+        {
+            for (int k = 0; k < written; k++)
+            {
+                int i = indices[k];
+                outCloud.AddLocalPoint(cloud.X[i], cloud.Y[i], cloud.Z[i], cloud.Intensity[i], cloud.R[i], cloud.G[i], cloud.B[i]);
+            }
+            outCloud.Trim();
+            return outCloud;
+        }
+
+        double inv = 1.0 / Math.Max(1e-6, voxel);
+        var map = new Dictionary<(int, int, int), int>(Math.Min(cloud.Count, maxPoints));
         for (int i = 0; i < cloud.Count; i++)
         {
             int gx = (int)Math.Floor(cloud.X[i] * inv);
@@ -486,6 +530,23 @@ public static class PointCloudIcp
 
         outCloud.Trim();
         return outCloud;
+    }
+
+    private static bool TryFillNormalsNative(
+        PointCloudBuffer cloud, double cell, (double nx, double ny, double nz)[] normals)
+    {
+        if (!GeoAppKernelsNative.IsEnabled || cloud.Count == 0 || normals.Length < cloud.Count)
+            return false;
+        var nx = new double[cloud.Count];
+        var ny = new double[cloud.Count];
+        var nz = new double[cloud.Count];
+        if (!GeoAppKernelsNative.TryEstimateNormals(
+                cloud.X, cloud.Y, cloud.Z, cloud.OriginX, cloud.OriginY, cloud.OriginZ,
+                cloud.Count, cell, nx, ny, nz))
+            return false;
+        for (int i = 0; i < cloud.Count; i++)
+            normals[i] = (nx[i], ny[i], nz[i]);
+        return true;
     }
 
     private static Dictionary<(int, int, int), List<int>> BuildGrid(PointCloudBuffer cloud, double cell)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using GeoAPP.Services.PointCloud;
 
 namespace GeoAPP.Services.Drone;
 
@@ -32,9 +33,12 @@ public static class OrbLiteFeatures
 
     public static FeatureSet Extract(ImageGrayDecoder.GrayImage img, int maxFeatures = 1200)
     {
+        const int words = 4; // 256 bit
+        if (TryExtractNative(img, maxFeatures, words, out var nativeSet))
+            return nativeSet;
+
         var corners = DetectHarris(img.Pixels, img.Width, img.Height, maxFeatures);
         int n = corners.Count;
-        const int words = 4; // 256 bit
         var desc = new ulong[n * words];
         for (int i = 0; i < n; i++)
         {
@@ -52,10 +56,62 @@ public static class OrbLiteFeatures
         };
     }
 
+    private static bool TryExtractNative(
+        ImageGrayDecoder.GrayImage img, int maxFeatures, int words, out FeatureSet set)
+    {
+        set = null!;
+        if (!GeoAppKernelsNative.IsEnabled) return false;
+        var ox = new float[maxFeatures];
+        var oy = new float[maxFeatures];
+        var os = new float[maxFeatures];
+        if (!GeoAppKernelsNative.TryHarrisDetect(img.Pixels, img.Width, img.Height, maxFeatures, ox, oy, os, out int n)
+            || n <= 0)
+            return false;
+
+        var points = new Keypoint[n];
+        var kx = new float[n];
+        var ky = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            points[i] = new Keypoint(ox[i], oy[i], os[i]);
+            kx[i] = ox[i];
+            ky[i] = oy[i];
+        }
+
+        var desc = new ulong[n * words];
+        if (!GeoAppKernelsNative.TryBriefCompute(img.Pixels, img.Width, img.Height, kx, ky, n, desc))
+            return false;
+
+        set = new FeatureSet
+        {
+            Points = points,
+            Descriptors = desc,
+            DescriptorWords = words,
+            Width = img.Width,
+            Height = img.Height,
+            ScaleToFull = img.Scale <= 1e-9 ? 1.0 : 1.0 / img.Scale
+        };
+        return true;
+    }
+
     public static List<(int I, int J, int Dist)> Match(
         FeatureSet a, FeatureSet b, int maxDist = 72, double ratio = 0.88)
     {
         int words = a.DescriptorWords;
+        var outI = new int[Math.Max(1, a.Points.Length)];
+        var outJ = new int[Math.Max(1, a.Points.Length)];
+        var outDist = new int[Math.Max(1, a.Points.Length)];
+        if (GeoAppKernelsNative.TryHammingMatch(
+                a.Descriptors, a.Points.Length, b.Descriptors, b.Points.Length,
+                words, maxDist, ratio, outI, outJ, outDist, out int nMatch)
+            && nMatch >= 0)
+        {
+            var nativeMatches = new List<(int, int, int)>(nMatch);
+            for (int k = 0; k < nMatch; k++)
+                nativeMatches.Add((outI[k], outJ[k], outDist[k]));
+            return nativeMatches;
+        }
+
         var matches = new List<(int, int, int)>();
         var usedB = new bool[b.Points.Length];
 

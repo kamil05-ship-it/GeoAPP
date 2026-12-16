@@ -1960,6 +1960,16 @@ public static class PointCloudClassifier
         if (n < 20) return new EigenFeatureSet { Planarity = planarity, Linearity = linearity, Scattering = scattering };
 
         var b = cloud.Bounds;
+        if (b.IsValid
+            && GeoAppKernelsNative.TryEigenFeatures(
+                cloud.X, cloud.Y, cloud.Z, cloud.OriginX, cloud.OriginY, cloud.OriginZ, n,
+                b.MinX, b.MinY, b.MaxX, b.MaxY, neighborCell,
+                planarity, linearity, scattering))
+        {
+            ct.ThrowIfCancellationRequested();
+            return new EigenFeatureSet { Planarity = planarity, Linearity = linearity, Scattering = scattering };
+        }
+
         double cell = Math.Max(0.75, neighborCell);
         int w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);
         int h = Math.Max(1, (int)Math.Ceiling((b.MaxY - b.MinY) / cell) + 1);

@@ -480,3 +480,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Rust native kernels (commit native/out/* and Cargo.lock; ignore build cache)
+native/target/

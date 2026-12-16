@@ -17,6 +17,95 @@ static string Arg(string[] args, string name, string fallback)
 static bool Has(string[] args, string name) =>
     args.Any(a => a.Equals(name, StringComparison.OrdinalIgnoreCase));
 
+if (Has(args, "--native-kernels"))
+{
+    Console.WriteLine($"Native kernels smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    Environment.SetEnvironmentVariable(GeoAppKernelsNative.EnvFlag, "1");
+    GeoAppKernelsNative.ResetProbeForTests();
+    if (!GeoAppKernelsNative.FlagRequested())
+    {
+        Console.WriteLine("FAIL: flag not requested");
+        return 2;
+    }
+    if (!GeoAppKernelsNative.IsEnabled)
+    {
+        Console.WriteLine("FAIL: geoapp_kernels not loadable (GEOAPP_NATIVE_KERNELS=1)");
+        return 3;
+    }
+
+    var cloud = new PointCloudBuffer { Name = "nk" };
+    cloud.SetOrigin(1000, 2000, 50);
+    var rng = new Random(7);
+    for (int i = 0; i < 800; i++)
+    {
+        double a = i * 0.05;
+        cloud.AddLocalPoint((float)(Math.Cos(a) * 8 + rng.NextDouble()), (float)(Math.Sin(a) * 8), (float)(rng.NextDouble() * 0.2));
+    }
+    cloud.Trim();
+
+    var ds = PointCloudIcp.VoxelDownsample(cloud, 0.4, 200);
+    if (ds.Count < 20 || ds.Count > 200)
+    {
+        Console.WriteLine($"FAIL: voxel downsample count={ds.Count}");
+        return 4;
+    }
+
+    var target = PointCloudIcp.VoxelDownsample(cloud, 0.35, 400);
+    var shifted = new PointCloudBuffer { Name = "src" };
+    shifted.SetOrigin(cloud.OriginX, cloud.OriginY, cloud.OriginZ);
+    for (int i = 0; i < Math.Min(cloud.Count, 500); i++)
+        shifted.AddLocalPoint(cloud.X[i] + 0.35f, cloud.Y[i] - 0.1f, cloud.Z[i]);
+    shifted.Trim();
+    var pose = PointCloudIcp.Align(shifted, target, maxIterations: 12, voxelSize: 0.4, maxSamples: 400);
+    if (!double.IsFinite(pose.Rmse) || pose.Rmse > 1.5)
+    {
+        Console.WriteLine($"FAIL: ICP rmse={pose.Rmse}");
+        return 5;
+    }
+
+    var eigen = PointCloudClassifier.ComputeEigenFeaturesPublic(cloud, neighborCell: 1.0);
+    if (eigen.Planarity.Length != cloud.Count || eigen.Linearity.Length != cloud.Count)
+    {
+        Console.WriteLine("FAIL: eigen feature length");
+        return 6;
+    }
+    float pMean = 0;
+    for (int i = 0; i < eigen.Planarity.Length; i++) pMean += eigen.Planarity[i];
+    pMean /= eigen.Planarity.Length;
+
+    // OrbLite Harris/BRIEF/Hamming via native
+    int ow = 96, oh = 72;
+    var opx = new byte[ow * oh];
+    for (int i = 0; i < opx.Length; i++) opx[i] = (byte)(40 + (i * 37) % 140);
+    void PaintDot(int cx, int cy)
+    {
+        for (int y = cy - 2; y <= cy + 2; y++)
+        for (int x = cx - 2; x <= cx + 2; x++)
+            if ((uint)x < (uint)ow && (uint)y < (uint)oh) opx[y * ow + x] = 255;
+    }
+    PaintDot(20, 20); PaintDot(70, 50); PaintDot(45, 30);
+    var gray = new GeoAPP.Services.Drone.ImageGrayDecoder.GrayImage
+    {
+        Pixels = opx, Width = ow, Height = oh, Scale = 1, SourceWidth = ow, SourceHeight = oh
+    };
+    var feats = GeoAPP.Services.Drone.OrbLiteFeatures.Extract(gray, maxFeatures: 80);
+    if (feats.Points.Length < 3 || feats.Descriptors.Length != feats.Points.Length * feats.DescriptorWords)
+    {
+        Console.WriteLine($"FAIL: OrbLite features n={feats.Points.Length}");
+        return 7;
+    }
+    var matches = GeoAPP.Services.Drone.OrbLiteFeatures.Match(feats, feats, maxDist: 16);
+    if (matches.Count < 1)
+    {
+        Console.WriteLine("FAIL: OrbLite self-match empty");
+        return 8;
+    }
+
+    Console.WriteLine($"voxel={ds.Count} icpRmse={pose.Rmse:F4} planarityMean={pMean:F3} orbPts={feats.Points.Length} orbMatches={matches.Count}");
+    Console.WriteLine("NATIVE_KERNELS_OK");
+    return 0;
+}
+
 if (Has(args, "--eta-manual"))
 {
     Console.WriteLine($"ETA manual smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");

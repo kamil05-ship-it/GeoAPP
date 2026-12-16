@@ -1,3 +1,11 @@
+Nowości w wersji 0.8.26:
+• Natywne kernelle przestrzenne (Rust cdylib geoapp_kernels): voxel/NN/normals ICP, ComputeEigenFeatures, OrbLite Harris/BRIEF/Hamming
+• Wspólny crate geoapp_spatial (voxel-hash + kNN/PCA); SoA float* FFI jak PointCloudBuffer
+• Flaga GEOAPP_NATIVE_KERNELS=1 — bez flagi ścieżka C# bez zmian; mostek GeoAppKernelsNative poza Gpu/ (linux* nie stripuje)
+• Paczki: native/out/linux-x64 + win-x64; release.yml buduje Rust przed publish
+• Smoke: Phase1Cycles --native-kernels; Hillclimb bez regresji poseRMSE
+• Wersja 0.8.26
+
 Nowości w wersji 0.8.25:
 • IMU CSV continuousScanning: auto-detect układu kolumn (triada z |mean|≈g = accel)
 • Naprawia HDM/Livox t,gx,gy,gz,ax,ay,az — wcześniej col6≈1g czytane jako gz → fałszywy yaw → zwijanie trajektorii

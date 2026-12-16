@@ -1,0 +1,12 @@
+[package]
+name = "geoapp_kernels"
+version = "0.1.0"
+edition = "2021"
+description = "GeoAPP native spatial kernels (cdylib for P/Invoke)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+geoapp_spatial = { path = "../geoapp_spatial" }
+rayon = "1.10"
