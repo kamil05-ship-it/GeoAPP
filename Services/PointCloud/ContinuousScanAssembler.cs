@@ -785,14 +785,65 @@ public static class ContinuousScanAssembler
                     : prev!;
                 if (mapFolded && i % 20 == 0)
                     log.Add($"Anti-fold: scan-to-scan (nie local-map) @ okno {i}.");
-                var refine = PointCloudIcp.Align(
-                    seeded, refCloud,
-                    profile.MaxIterations, profile.VoxelSize, profile.PointToPlane, profile.MaxSamples,
-                    multiScale: options.MultiScaleIcp,
-                    trimmed: options.TrimmedIcp,
-                    huber: options.HuberIcp,
-                    normalConsistency: options.NormalConsistencyIcp,
-                    planarMotion: options.PlanarMotionIcp);
+
+                // Hybrid★ ContinuousTimeSplit: half→half Align jak LioSlamPipeline (wcześniej martwy na Składaj).
+                PointCloudIcp.RigidTransform refine;
+                if (profile.ContinuousTimeSplit && seeded.Count > 400)
+                {
+                    var (ha, hb) = LioSlamPipeline.SplitChunkInHalfPublic(seeded);
+                    int halfIters = profile.MaxIterations / 2 + 1;
+                    int halfSamples = Math.Max(800, profile.MaxSamples / 2);
+                    var d1 = PointCloudIcp.Align(
+                        ha, refCloud,
+                        halfIters, profile.VoxelSize, profile.PointToPlane, halfSamples,
+                        multiScale: options.MultiScaleIcp,
+                        trimmed: options.TrimmedIcp,
+                        huber: options.HuberIcp,
+                        normalConsistency: options.NormalConsistencyIcp,
+                        planarMotion: options.PlanarMotionIcp);
+                    if (!double.IsFinite(d1.Rmse))
+                    {
+                        refine = PointCloudIcp.RigidTransform.Identity with
+                        {
+                            Rmse = double.PositiveInfinity,
+                            Iterations = d1.Iterations
+                        };
+                    }
+                    else
+                    {
+                        var mid = PointCloudProcessingPipeline.ComposePublic(
+                            PointCloudIcp.RigidTransform.Identity, d1);
+                        var hbMoved = PointCloudProcessingPipeline.TransformCopyPublic(hb, mid);
+                        var d2 = PointCloudIcp.Align(
+                            hbMoved, refCloud,
+                            halfIters, profile.VoxelSize, profile.PointToPlane, halfSamples,
+                            multiScale: options.MultiScaleIcp,
+                            trimmed: options.TrimmedIcp,
+                            huber: options.HuberIcp,
+                            normalConsistency: options.NormalConsistencyIcp,
+                            planarMotion: options.PlanarMotionIcp);
+                        refine = !double.IsFinite(d2.Rmse)
+                            ? PointCloudIcp.RigidTransform.Identity with
+                            {
+                                Rmse = double.PositiveInfinity,
+                                Iterations = d1.Iterations + d2.Iterations
+                            }
+                            : PointCloudProcessingPipeline.ComposePublic(d1, d2);
+                    }
+                    if (i == 1 || i % 40 == 0)
+                        log.Add($"CT-split odom @ okno {i}: RMSE={(double.IsFinite(refine.Rmse) ? refine.Rmse.ToString("F3") : "Inf")} m.");
+                }
+                else
+                {
+                    refine = PointCloudIcp.Align(
+                        seeded, refCloud,
+                        profile.MaxIterations, profile.VoxelSize, profile.PointToPlane, profile.MaxSamples,
+                        multiScale: options.MultiScaleIcp,
+                        trimmed: options.TrimmedIcp,
+                        huber: options.HuberIcp,
+                        normalConsistency: options.NormalConsistencyIcp,
+                        planarMotion: options.PlanarMotionIcp);
+                }
 
                 bool reject = false;
                 string rejectReason = "";
