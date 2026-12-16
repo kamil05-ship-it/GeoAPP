@@ -99,9 +99,18 @@ Od **0.6.1**: **Monitoring epok** — rejestr pomiarów w czasie, wyrównanie ch
 
 ## Historia wydań
 
-Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bieżącej linii (**0.8.24**). Pełne wpisy techniczne: [`Changelog.txt`](Changelog.txt). Artefakty: [Releases](https://github.com/kamil05-ship-it/GeoAPP/releases) — najnowsze: [v0.8.12](https://github.com/kamil05-ship-it/GeoAPP/releases/tag/v0.8.12).
+Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bieżącej linii (**0.8.27**). Pełne wpisy techniczne: [`Changelog.txt`](Changelog.txt). Artefakty: [Releases](https://github.com/kamil05-ship-it/GeoAPP/releases) — najnowsze: [v0.8.12](https://github.com/kamil05-ship-it/GeoAPP/releases/tag/v0.8.12).
 
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
+
+### 0.8.27
+- Składaj: MaxFrames=0 (wszystkie) — stary cap 200 ucinał trasę; ★ pin Off gdy ucięte; IMU seed sanitize + anti-fold LC
+
+### 0.8.26
+- Natywne kernelle przestrzenne (Rust `geoapp_kernels`) za `GEOAPP_NATIVE_KERNELS`
+
+### 0.8.25
+- IMU CSV auto-detect HDM `gx gy gz ax ay az` vs ax-first (col6≈g jako gz → zwijanie)
 
 ### 0.8.24
 - MLS closed-loop: ICP first↔last + rozkład luki + pin; LC nie odrzuca residuali ~0.5 m; ICP̄odom ≠ first↔last

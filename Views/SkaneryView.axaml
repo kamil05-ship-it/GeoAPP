@@ -622,9 +622,10 @@
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                 <StackPanel Spacing="2" MinWidth="100">
-                                    <TextBlock Text="Max klatek" Foreground="Gray" FontSize="10"/>
-                                    <NumericUpDown Value="{Binding AssembleMaxFrames}" Minimum="2" Maximum="200"
-                                                   Increment="2" FormatString="0" Height="28" MinWidth="96"
+                                    <TextBlock Text="Max klatek" Foreground="Gray" FontSize="10"
+                                               ToolTip.Tip="0 = wszystkie lidar w folderze (pełna trasa). Limit &lt; liczby plików ucina L i wyłącza ★ pin."/>
+                                    <NumericUpDown Value="{Binding AssembleMaxFrames}" Minimum="0" Maximum="10000"
+                                                   Increment="10" FormatString="0" Height="28" MinWidth="96"
                                                    Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                                 </StackPanel>
                                 <StackPanel Spacing="2" MinWidth="100">
