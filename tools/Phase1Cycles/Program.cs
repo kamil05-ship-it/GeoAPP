@@ -507,10 +507,13 @@ if (Has(args, "--imu-layout"))
             return 13;
         }
 
-        // Bundle resolve: session_poses.mrp + scan_lio_* (HDM 0.93 path GeoAPP must auto-use)
+        // Bundle resolve for explicit HDM button / --hdm-mrp-assemble — NOT auto Składaj hijack.
         File.WriteAllBytes(Path.Combine(lio0, "scan_lio_0.laz"), [0]);
         File.WriteAllBytes(Path.Combine(lio0, "scan_lio_1.laz"), [0]);
         File.WriteAllBytes(Path.Combine(lio0, "scan_lio_2.laz"), [0]);
+        // Parent also has raw lidar* → Składaj default = raw path (AssembleFromHdMappingPoses=false).
+        File.WriteAllBytes(Path.Combine(nestedRoot, "lidar_0.laz"), [0]);
+        File.WriteAllBytes(Path.Combine(nestedRoot, "lidar_1.laz"), [0]);
         if (!ContinuousScanAssembler.TryResolveHdMappingPoseBundle(nestedRoot, out string bundlePoses, out string bundleLaz)
             || !bundlePoses.EndsWith("session_poses.mrp", StringComparison.OrdinalIgnoreCase)
             || !string.Equals(bundleLaz, lio0, StringComparison.OrdinalIgnoreCase))
@@ -524,7 +527,30 @@ if (Has(args, "--imu-layout"))
             Console.WriteLine($"FAIL: LoadPosesReg(session_poses.mrp) count={regPoses.Count}");
             return 15;
         }
-        Console.WriteLine($"HDM bundle OK: {Path.GetFileName(bundlePoses)} n={regPoses.Count} yaw1={regPoses[1].T.Yaw * 180 / Math.PI:F1}°");
+        Console.WriteLine($"HDM bundle OK (explicit only): {Path.GetFileName(bundlePoses)} n={regPoses.Count}");
+
+        // Hybrid★ raw profile: CT-split + denser chunks (HDM-like), not LI0* default.
+        var hybrid = LioOdometryProfile.For(LioMethodId.GeoAppHybrid);
+        if (!hybrid.ContinuousTimeSplit || hybrid.TargetChunkPoints > 20_000)
+        {
+            Console.WriteLine(
+                $"FAIL: Hybrid raw profile CT={hybrid.ContinuousTimeSplit} chunk={hybrid.TargetChunkPoints}");
+            return 16;
+        }
+        // TrajContactDetector: crossing + near-miss on synthetic out-and-back
+        var traj = new List<TrajectoryPose>();
+        for (int i = 0; i < 40; i++)
+            traj.Add(new TrajectoryPose { Time = i, X = i * 2.0, Y = 0, Z = 0, Label = $"p{i}" });
+        // Return path near pose 5 at index 35
+        for (int i = 40; i < 60; i++)
+            traj.Add(new TrajectoryPose { Time = i, X = (59 - i) * 2.0, Y = 0.8, Z = 0, Label = $"p{i}" });
+        var contacts = TrajContactDetector.Detect(traj, 4.0, 12.0, 15, 20);
+        if (contacts.Count < 1)
+        {
+            Console.WriteLine("FAIL: TrajContactDetector expected ≥1 contact on synthetic return");
+            return 17;
+        }
+        Console.WriteLine($"AI contacts smoke: n={contacts.Count} first={contacts[0].Label}");
 
         Console.WriteLine("IMU_LAYOUT_OK");
         return 0;
