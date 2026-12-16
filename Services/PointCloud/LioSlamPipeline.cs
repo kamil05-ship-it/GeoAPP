@@ -993,17 +993,39 @@ public static class LioSlamPipeline
     {
         if (poses.Count < 8) return;
         double gapBefore = FirstLastGapMeters(poses);
+        double gapXyBefore = FirstLastGapXyMeters(poses);
         double ext = PathExtentXyMeters(poses);
-        // Przy zdrowej rozciągłości XY (droga ~300 m) pozwól domknąć większy dryf niż 40 m —
-        // PC 141c27c: first↔last=661 z Z-blowup; po flatten Z gap XY nadal bywa >40.
+        double pathLen = 0;
+        for (int i = 1; i < poses.Count; i++)
+        {
+            double dx = poses[i].Tx - poses[i - 1].Tx;
+            double dy = poses[i].Ty - poses[i - 1].Ty;
+            double dz = poses[i].Tz - poses[i - 1].Tz;
+            pathLen += Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+        double ratio = ext / Math.Max(pathLen, 1e-6);
+        // Road-like (HDM ~0.26): pozwól ★ domknąć większy dryf XY (PC dd5fb3b: gap≈233, maxGap=120 za mało).
         double maxGap = 40;
-        if (ext >= 150)
+        if (ext >= 150 && ratio >= 0.18 && ratio <= 0.60)
+            maxGap = Math.Clamp(pathLen * 0.30, 100, 280);
+        else if (ext >= 150)
             maxGap = Math.Clamp(ext * 0.45, 60, 120);
         TryFirstLastIcpAlign(chunks, poses, trajectory, log, tag);
         DistributeReturnGap(poses, trajectory, log, tag, maxGapMeters: maxGap);
-        TryReturnPin(poses, trajectory, log, tag, maxPasses: 10, positionPriority: true, maxGapMeters: maxGap);
+        TryReturnPin(poses, trajectory, log, tag, maxPasses: 12, positionPriority: true, maxGapMeters: maxGap);
         double gapAfter = FirstLastGapMeters(poses);
-        log.Add($"{tag} closed-loop: first↔last |Δ| {gapBefore:F3}→{gapAfter:F3} m (maxGap={maxGap:F0}, XY≈{ext:F0})");
+        log.Add($"{tag} closed-loop: first↔last |Δ| {gapBefore:F3}→{gapAfter:F3} m " +
+                $"(XY {gapXyBefore:F1}→{FirstLastGapXyMeters(poses):F1}, maxGap={maxGap:F0}, XY≈{ext:F0}, ratio={ratio:F2})");
+    }
+
+    /// <summary>|pozycja last − first| tylko XY [m] — pin przy Z-drift.</summary>
+    public static double FirstLastGapXyMeters(IReadOnlyList<PointCloudIcp.RigidTransform> poses)
+    {
+        if (poses.Count < 2) return 0;
+        var a = poses[0];
+        var b = poses[^1];
+        double dx = b.Tx - a.Tx, dy = b.Ty - a.Ty;
+        return Math.Sqrt(dx * dx + dy * dy);
     }
 
     /// <summary>|pozycja last − first| [m].</summary>

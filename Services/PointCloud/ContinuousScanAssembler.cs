@@ -587,7 +587,10 @@ public static class ContinuousScanAssembler
                 // Przy weak T zacieśnij próg — ICP yaw wander → L↑ extent↓ (PC 66×108).
                 double maxCorrDeg = options.ImuMaxCorrectionAngleDeg;
                 bool gateAngles = maxCorrDeg > 0 && (seedOk || yawOk);
-                if (gateAngles && weakImuT && yawOk)
+                // MLS planar: ciasny yaw — ICP nie może skręcać trasy w „tłusty” korytarz Y.
+                if (gateAngles && options.PlanarMotionIcp)
+                    maxCorrDeg = Math.Min(maxCorrDeg, weakImuT && yawOk ? 8.0 : 10.0);
+                else if (gateAngles && weakImuT && yawOk)
                     maxCorrDeg = Math.Min(maxCorrDeg, 12.0);
                 if (!reject && gateAngles)
                 {
@@ -625,7 +628,7 @@ public static class ContinuousScanAssembler
                         refine = new PointCloudIcp.RigidTransform
                         {
                             Tx = refine.Tx * keep,
-                            Ty = refine.Ty * keep * (options.PlanarMotionIcp ? 0.55 : 1.0),
+                            Ty = refine.Ty * keep * (options.PlanarMotionIcp ? 0.30 : 1.0),
                             Tz = options.PlanarMotionIcp ? refine.Tz * keep * 0.20 : refine.Tz * keep,
                             Yaw = refine.Yaw * yawKeep,
                             Pitch = options.PlanarMotionIcp ? 0 : refine.Pitch * yawKeep,
@@ -644,7 +647,7 @@ public static class ContinuousScanAssembler
                             yawOk ? imuSeedRaw.Yaw : prevDelta.Yaw,
                             0, 0,
                             prevDelta.Tx,
-                            options.PlanarMotionIcp ? prevDelta.Ty * 0.55 : prevDelta.Ty,
+                            options.PlanarMotionIcp ? prevDelta.Ty * 0.25 : prevDelta.Ty,
                             options.PlanarMotionIcp ? 0 : prevDelta.Tz));
                         refine = PointCloudIcp.RigidTransform.Identity;
                         log.Add($"ICP→CV @ okno {i}: {rejectReason} (weak IMU |T|, prev|T|={prevT0:F2}).");
@@ -655,7 +658,7 @@ public static class ContinuousScanAssembler
                         refine = new PointCloudIcp.RigidTransform
                         {
                             Tx = refine.Tx,
-                            Ty = refine.Ty * (options.PlanarMotionIcp ? 0.55 : 1.0),
+                            Ty = refine.Ty * (options.PlanarMotionIcp ? 0.30 : 1.0),
                             Tz = options.PlanarMotionIcp ? refine.Tz * 0.20 : refine.Tz,
                             Yaw = refine.Yaw * 0.25,
                             Pitch = options.PlanarMotionIcp ? 0 : refine.Pitch * 0.25,
@@ -689,7 +692,7 @@ public static class ContinuousScanAssembler
                         refine = new PointCloudIcp.RigidTransform
                         {
                             Tx = refine.Tx,
-                            Ty = refine.Ty * (options.PlanarMotionIcp ? 0.55 : 1.0),
+                            Ty = refine.Ty * (options.PlanarMotionIcp ? 0.30 : 1.0),
                             Tz = options.PlanarMotionIcp ? refine.Tz * 0.25 : refine.Tz,
                             Yaw = refine.Yaw * 0.40,
                             Pitch = options.PlanarMotionIcp ? 0 : refine.Pitch * 0.40,
@@ -701,7 +704,7 @@ public static class ContinuousScanAssembler
                     {
                         refine = new PointCloudIcp.RigidTransform
                         {
-                            Tx = refine.Tx, Ty = refine.Ty * 0.70, Tz = refine.Tz * 0.25,
+                            Tx = refine.Tx, Ty = refine.Ty * 0.35, Tz = refine.Tz * 0.25,
                             Yaw = refine.Yaw, Pitch = 0, Roll = 0,
                             Rmse = refine.Rmse, Iterations = refine.Iterations
                         };
@@ -727,7 +730,9 @@ public static class ContinuousScanAssembler
                 double yawCap = options.ImuMaxCorrectionAngleDeg > 0
                     ? options.ImuMaxCorrectionAngleDeg * Math.PI / 180.0
                     : 0.45;
-                if (weakImuT && yawOk)
+                if (options.PlanarMotionIcp)
+                    yawCap = Math.Min(yawCap, 8.0 * Math.PI / 180.0);
+                else if (weakImuT && yawOk)
                     yawCap = Math.Min(yawCap, 12.0 * Math.PI / 180.0);
                 delta = ClampStepDelta(delta, maxTransMeters: 4.0, maxYawRad: yawCap, log, i);
                 if (options.PlanarMotionIcp)
@@ -1310,18 +1315,28 @@ public static class ContinuousScanAssembler
         Math.Sqrt(s.Tx * s.Tx + s.Ty * s.Ty + s.Tz * s.Tz);
 
     /// <summary>
-    /// MLS naziemne: zamroź pitch/roll, mocno ogranicz Tz i lateral Ty (PC Z=581 / Y=242).
+    /// MLS naziemne: zamroź pitch/roll, mocno ogranicz Tz / lateral Ty / yaw-step
+    /// (PC: Z OK po flatten, ale Y≈236 vs HDM ~85 — lateral+yaw drift).
     /// </summary>
     private static PointCloudIcp.RigidTransform ClampMlsGroundDelta(PointCloudIcp.RigidTransform d)
     {
-        const double maxTz = 0.06;
-        const double lateralKeep = 0.45;
+        const double maxTz = 0.05;
+        const double lateralKeep = 0.22;
+        const double maxYaw = 8.0 * Math.PI / 180.0;
+        double yaw = NormalizeAngle(d.Yaw);
+        if (Math.Abs(yaw) > maxYaw)
+            yaw = Math.Sign(yaw) * maxYaw;
+        double tx = d.Tx, ty = d.Ty * lateralKeep;
+        // Non-holonomic: |Ty| nie może dominować nad |Tx| (boczny dryf → Y extent).
+        double ax = Math.Abs(tx), ay = Math.Abs(ty);
+        if (ay > ax * 0.28 && ay > 1e-6)
+            ty *= (ax * 0.28) / ay;
         return new PointCloudIcp.RigidTransform
         {
-            Tx = d.Tx,
-            Ty = d.Ty * lateralKeep,
+            Tx = tx,
+            Ty = ty,
             Tz = Math.Clamp(d.Tz, -maxTz, maxTz),
-            Yaw = d.Yaw,
+            Yaw = yaw,
             Pitch = 0,
             Roll = 0,
             Rmse = d.Rmse,
