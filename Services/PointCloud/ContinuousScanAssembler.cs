@@ -18,7 +18,8 @@ public static class ContinuousScanAssembler
 {
     public sealed class AssembleOptions
     {
-        public int MaxFrames { get; set; } = 40;
+        /// <summary>0 = wszystkie pliki lidar w folderze; &gt;0 = limit (nie ucinaj długich MLS).</summary>
+        public int MaxFrames { get; set; }
         public int EveryNthPoint { get; set; } = 20;
         public int MaxPointsPerFrame { get; set; } = 40_000;
         public double MaxRangeMeters { get; set; } = 70;
@@ -172,13 +173,30 @@ public static class ContinuousScanAssembler
         if (lidarFiles.Count == 0)
             throw new InvalidOperationException("Brak lidar*.laz / scan_lio_*.laz w folderze continuousScanning.");
 
-        int take = Math.Min(options.MaxFrames, lidarFiles.Count);
+        int take = options.MaxFrames <= 0
+            ? lidarFiles.Count
+            : Math.Min(options.MaxFrames, lidarFiles.Count);
         // Szacunek wstępny (okna ≈ denser×split) — doprecyzujemy po split.
         double etaTotalHint = JobEtaManual.Assemble.EstimateTotalSeconds(take, take * 4, options.Slam);
         PointCloudProgress.Report(progress,
-            $"ContinuousScan: {lidarFiles.Count} plików, biorę {take} (co {options.EveryNthPoint}-ty pkt, max {options.MaxPointsPerFrame}/klatkę).",
+            $"ContinuousScan: {lidarFiles.Count} plików, biorę {take}" +
+            (options.MaxFrames <= 0 ? " (wszystkie)" : "") +
+            $" (co {options.EveryNthPoint}-ty pkt, max {options.MaxPointsPerFrame}/klatkę).",
             0.02, "assemble", etaTotalHint);
-        Msg($"ContinuousScan: {lidarFiles.Count} plików, biorę {take} (co {options.EveryNthPoint}-ty pkt, max {options.MaxPointsPerFrame}/klatkę).");
+        Msg($"ContinuousScan: {lidarFiles.Count} plików, biorę {take}" +
+            (options.MaxFrames <= 0 ? " (wszystkie)" : $" (MaxFrames={options.MaxFrames})") +
+            $" (co {options.EveryNthPoint}-ty pkt, max {options.MaxPointsPerFrame}/klatkę).");
+        if (take < lidarFiles.Count)
+        {
+            Msg($"UWAGA: MaxFrames={options.MaxFrames} ucina trasę ({take}/{lidarFiles.Count}) — " +
+                "L i kształt ≠ pełny skan (HDM ~całość). Ustaw MaxFrames=0 (wszystkie).");
+            // ★ pin first↔last na niepełnym out-and-back zgniata trajektorię w start.
+            if (options.ClosedLoop == ClosedLoopPolicy.CharacteristicPoint)
+            {
+                Msg("ClosedLoop ★ → Off na uciętej trasie (nie domykaj mid-route).");
+                options.ClosedLoop = ClosedLoopPolicy.Off;
+            }
+        }
 
         var imuByIndex = LoadImuIndex(folder, out var imuLayout);
         var frames = new PointCloudBuffer[take];
@@ -251,14 +269,16 @@ public static class ContinuousScanAssembler
                 parts = PointCloudProcessingPipeline.SplitStationsPublic(frames[i], preferTime: true, profile.TargetChunkPoints);
                 if (parts.Count == 0) parts.Add(frames[i]);
             }
-            var seed = imuDeltas[i];
+            var seed = SanitizeImuSeed(imuDeltas[i]);
             for (int p = 0; p < parts.Count; p++)
             {
                 windows.Add(parts[p]);
                 double f = (parts.Count <= 1 ? 1.0 : 1.0 / parts.Count) * imuBlend;
-                windowSeeds.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                if (!IsImuSeedTrustworthy(seed))
+                    f *= 0.25;
+                windowSeeds.Add(SanitizeImuSeed(PointCloudIcp.RigidTransform.FromYawPitchRoll(
                     seed.Yaw * f, seed.Pitch * f, seed.Roll * f,
-                    seed.Tx * f, seed.Ty * f, seed.Tz * f));
+                    seed.Tx * f, seed.Ty * f, seed.Tz * f)));
             }
         }
         if (options.RejectBadIcp)
@@ -339,11 +359,13 @@ public static class ContinuousScanAssembler
         var windowSeeds = new List<PointCloudIcp.RigidTransform>(frames.Count);
         for (int i = 0; i < frames.Count; i++)
         {
-            var seed = imuSeeds[i];
+            var seed = SanitizeImuSeed(imuSeeds[i]);
             double f = imuBlend;
-            windowSeeds.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(
+            if (!IsImuSeedTrustworthy(seed))
+                f *= 0.25;
+            windowSeeds.Add(SanitizeImuSeed(PointCloudIcp.RigidTransform.FromYawPitchRoll(
                 seed.Yaw * f, seed.Pitch * f, seed.Roll * f,
-                seed.Tx * f, seed.Ty * f, seed.Tz * f));
+                seed.Tx * f, seed.Ty * f, seed.Tz * f)));
         }
         if (options.RejectBadIcp)
             (windows, windowSeeds) = SplitWindowsForDenserOdometry(windows, windowSeeds, log);
@@ -423,7 +445,8 @@ public static class ContinuousScanAssembler
             }
             else
             {
-                var seed = windowSeeds[i];
+                var seed = SanitizeImuSeed(windowSeeds[i]);
+                bool seedOk = IsImuSeedTrustworthy(seed);
                 // Constant-velocity only when IMU seed disagrees with last accepted delta (spike).
                 // Blind blend hurts poseRMSE on already-good seeds — gate on disagreement.
                 if (options.ConstantVelocitySeed && i >= 2)
@@ -438,13 +461,15 @@ public static class ContinuousScanAssembler
                         double cv = Math.Clamp(
                             options.ConstantVelocityBlend + 0.25 * Math.Min(disagree, 1.5),
                             0.2, 0.75);
-                        seed = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                        if (!seedOk) cv = Math.Max(cv, 0.55);
+                        seed = SanitizeImuSeed(PointCloudIcp.RigidTransform.FromYawPitchRoll(
                             seed.Yaw * (1 - cv) + prevDelta.Yaw * cv,
                             seed.Pitch * (1 - cv) + prevDelta.Pitch * cv,
                             seed.Roll * (1 - cv) + prevDelta.Roll * cv,
                             seed.Tx * (1 - cv) + prevDelta.Tx * cv,
                             seed.Ty * (1 - cv) + prevDelta.Ty * cv,
-                            seed.Tz * (1 - cv) + prevDelta.Tz * cv);
+                            seed.Tz * (1 - cv) + prevDelta.Tz * cv));
+                        seedOk = IsImuSeedTrustworthy(seed);
                     }
                 }
                 var seeded = PointCloudProcessingPipeline.TransformCopyPublic(chunk, seed);
@@ -476,9 +501,9 @@ public static class ContinuousScanAssembler
                     }
                 }
 
-                // Przemielenie po IMU: odrzuć poprawkę ICP gdy kąt względem seeda IMU > próg użytkownika.
+                // Bramka kąta tylko przy wiarygodnym seedzie — inaczej blokuje naprawę spirali.
                 double maxCorrDeg = options.ImuMaxCorrectionAngleDeg;
-                if (!reject && maxCorrDeg > 0)
+                if (!reject && maxCorrDeg > 0 && seedOk)
                 {
                     double maxAbsRad = Math.Max(
                         Math.Abs(NormalizeAngle(refine.Yaw)),
@@ -489,6 +514,10 @@ public static class ContinuousScanAssembler
                         reject = true;
                         rejectReason = $"kąt ICP vs IMU {maxAbsDeg:F1}° > {maxCorrDeg:F0}°";
                     }
+                }
+                else if (!reject && maxCorrDeg > 0 && !seedOk && i % 12 == 0)
+                {
+                    log.Add($"IMU gate skip @ okno {i}: seed niewiarygodny (spin/krzywizna) — ICP prowadzi.");
                 }
 
                 if (reject)
@@ -568,21 +597,28 @@ public static class ContinuousScanAssembler
 
             if (i > 6 && LioSlamPipeline.UsesOnlineLoops(options.Slam))
             {
-                double lcRadius = options.Slam == SlamMethodId.SoftProximityLoops ? 18 : 12;
-                var before = abs;
-                // ★ CharacteristicPoint: pozwól first↔last już online. Auto: pin w ApplySlam.
-                bool allowRet = options.ClosedLoop == ClosedLoopPolicy.CharacteristicPoint;
-                PointCloudProcessingPipeline.TryLoopClosurePublic(
-                    trajectory, i, windows, ref abs, log, radiusMeters: lcRadius, allowReturnToStart: allowRet);
-                // LC też może dać skok — odrzuć jeśli |Δ| > 6 m od pozycji przed LC.
-                double ldx = abs.Tx - before.Tx, ldy = abs.Ty - before.Ty, ldz = abs.Tz - before.Tz;
-                if (ldx * ldx + ldy * ldy + ldz * ldz > 36.0)
+                if (LioSlamPipeline.LooksFolded(poseList, out double foldExt, out double foldLen))
                 {
-                    log.Add($"LC odrzucony @ okno {i}: skok {Math.Sqrt(ldx * ldx + ldy * ldy + ldz * ldz):F1} m.");
-                    abs = before;
+                    if (i == 7 || i + 1 == windows.Count || i % 20 == 0)
+                        log.Add($"Anti-fold: skip online LC @ {i} (XY≈{foldExt:F1} m / L≈{foldLen:F1} m).");
                 }
-                poseList[^1] = abs;
-                trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
+                else
+                {
+                    double lcRadius = options.Slam == SlamMethodId.SoftProximityLoops ? 18 : 12;
+                    var before = abs;
+                    // ★ CharacteristicPoint: pozwól first↔last już online. Auto: pin w ApplySlam.
+                    bool allowRet = options.ClosedLoop == ClosedLoopPolicy.CharacteristicPoint;
+                    PointCloudProcessingPipeline.TryLoopClosurePublic(
+                        trajectory, i, windows, ref abs, log, radiusMeters: lcRadius, allowReturnToStart: allowRet);
+                    double ldx = abs.Tx - before.Tx, ldy = abs.Ty - before.Ty, ldz = abs.Tz - before.Tz;
+                    if (ldx * ldx + ldy * ldy + ldz * ldz > 36.0)
+                    {
+                        log.Add($"LC odrzucony @ okno {i}: skok {Math.Sqrt(ldx * ldx + ldy * ldy + ldz * ldz):F1} m.");
+                        abs = before;
+                    }
+                    poseList[^1] = abs;
+                    trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
+                }
             }
         }
 
@@ -615,13 +651,19 @@ public static class ContinuousScanAssembler
 
         double avgRmse = rmseN > 0 ? rmseSum / rmseN : 0;
         double flGap = LioSlamPipeline.FirstLastGapMeters(poseList);
+        double pathLen = TrajectoryLength(trajectory);
+        double xyExt = LioSlamPipeline.PathExtentXyMeters(poseList);
+        if (LioSlamPipeline.LooksFolded(poseList, out _, out _))
+            log.Add($"Anti-fold WARN: trajektoria zwinięta — XY≈{xyExt:F1} m / L≈{pathLen:F1} m (szukaj IMU scale/yaw).");
+        else
+            log.Add($"Trajektoria extent XY≈{xyExt:F1} m / L≈{pathLen:F1} m (ratio={(pathLen > 1e-6 ? xyExt / pathLen : 0):F2}).");
         if (options.ClosedLoop != ClosedLoopPolicy.Off)
             log.Add($"Closed-loop first↔last |Δ|≈{flGap:F3} m (ICP̄ odom={avgRmse:F3} m — metryka odometrii, nie luki pętli).");
         return new OdometryRun
         {
             Poses = poseList,
             Trajectory = trajectory,
-            Length = TrajectoryLength(trajectory),
+            Length = pathLen,
             MeanIcpRmse = avgRmse
         };
     }
@@ -739,7 +781,7 @@ public static class ContinuousScanAssembler
         var poses = LoadPosesReg(posesPath);
         msg($"HDMapping poses.reg: {poses.Count} skanów — składanie referencyjne.");
 
-        int take = Math.Min(options.MaxFrames, poses.Count);
+        int take = options.MaxFrames <= 0 ? poses.Count : Math.Min(options.MaxFrames, poses.Count);
         var world = new PointCloudBuffer { Name = "hdm_poses_assembled", ScannerKind = ScannerKind.Mls };
         var traj = new List<TrajectoryPose>();
         for (int i = 0; i < take; i++)
@@ -916,7 +958,7 @@ public static class ContinuousScanAssembler
     {
         order = DetectImuCsvColumnOrder(path);
         var list = new List<ImuSample>();
-        foreach (var line in File.ReadLines(path).Take(2000))
+        foreach (var line in File.ReadLines(path).Take(100_000))
         {
             if (!TryParseImuRow(line, out long t, out double c1, out double c2, out double c3, out double c4, out double c5, out double c6))
                 continue;
@@ -973,7 +1015,8 @@ public static class ContinuousScanAssembler
             folderOrder ??= DetectImuCsvColumnOrder(path);
             var order = folderOrder.Value;
             var list = new List<ImuSample>();
-            foreach (var line in File.ReadLines(path).Take(2000))
+            // Pełny plik (cap 100k ≈ 16 min @100 Hz) — Take(2000) ucinało Δ IMU na długich klatkach.
+            foreach (var line in File.ReadLines(path).Take(100_000))
             {
                 if (!TryParseImuRow(line, out long t, out double c1, out double c2, out double c3, out double c4, out double c5, out double c6))
                     continue;
@@ -1010,26 +1053,108 @@ public static class ContinuousScanAssembler
                && TryD(p[4], out c4) && TryD(p[5], out c5) && TryD(p[6], out c6);
     }
 
+    /// <summary>
+    /// Seed IMU (publiczny dla smoke). Gyro→yaw (bias), accel→T po odjęciu g z prefixu.
+    /// Gdy |T| clampowane — yaw też (asymetria scale/yaw → spiral).
+    /// </summary>
+    public static PointCloudIcp.RigidTransform EstimateImuDeltaPublic(
+        IReadOnlyList<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)> samples)
+    {
+        if (samples.Count < 2) return PointCloudIcp.RigidTransform.Identity;
+        var list = new List<ImuSample>(samples.Count);
+        foreach (var s in samples)
+            list.Add(new ImuSample(s.T, s.Ax, s.Ay, s.Az, s.Gx, s.Gy, s.Gz));
+        return EstimateImuDelta(list);
+    }
+
+    public static bool IsImuSeedTrustworthy(PointCloudIcp.RigidTransform seed)
+    {
+        double t = Math.Sqrt(seed.Tx * seed.Tx + seed.Ty * seed.Ty + seed.Tz * seed.Tz);
+        double yaw = Math.Abs(NormalizeAngle(seed.Yaw));
+        if (t < 0.04 && yaw > 4.0 * Math.PI / 180.0) return false;
+        if (yaw / Math.Max(t, 0.08) > 1.15) return false;
+        return true;
+    }
+
+    public static PointCloudIcp.RigidTransform SanitizeImuSeed(PointCloudIcp.RigidTransform seed)
+    {
+        double yaw = NormalizeAngle(seed.Yaw);
+        double t = Math.Sqrt(seed.Tx * seed.Tx + seed.Ty * seed.Ty + seed.Tz * seed.Tz);
+        double yawAbs = Math.Abs(yaw);
+        double trust = 1.0;
+        if (t < 0.08 && yawAbs > 3.0 * Math.PI / 180.0)
+            trust = Math.Clamp(t / 0.08, 0.05, 0.35);
+        else
+        {
+            double curv = yawAbs / Math.Max(t, 0.08);
+            if (curv > 0.55)
+                trust = Math.Clamp(0.55 / curv, 0.12, 1.0);
+        }
+        const double maxYaw = 32.0 * Math.PI / 180.0;
+        if (yawAbs * trust > maxYaw && yawAbs > 1e-9)
+            trust *= maxYaw / (yawAbs * trust);
+        if (trust >= 0.999) return seed;
+        return PointCloudIcp.RigidTransform.FromYawPitchRoll(
+            yaw * trust, seed.Pitch * trust, seed.Roll * trust,
+            seed.Tx, seed.Ty, seed.Tz);
+    }
+
     private static PointCloudIcp.RigidTransform EstimateImuDelta(List<ImuSample> samples)
     {
         if (samples.Count < 2) return PointCloudIcp.RigidTransform.Identity;
+        int n = samples.Count;
+        int biasN = Math.Clamp(n / 10, 4, 24);
+        double gAx = 0, gAy = 0, gAz = 0;
+        double bGx = 0, bGy = 0, bGz = 0;
+        for (int i = 0; i < biasN; i++)
+        {
+            gAx += samples[i].Ax;
+            gAy += samples[i].Ay;
+            gAz += samples[i].Az;
+            bGx += samples[i].Gx;
+            bGy += samples[i].Gy;
+            bGz += samples[i].Gz;
+        }
+        gAx /= biasN; gAy /= biasN; gAz /= biasN;
+        bGx /= biasN; bGy /= biasN; bGz /= biasN;
+        double gMag = Math.Sqrt(gAx * gAx + gAy * gAy + gAz * gAz);
+        if (gMag > 0.2)
+        {
+            double targetG = gMag < 3.0 ? 1.0 : 9.81;
+            double s = targetG / gMag;
+            gAx *= s; gAy *= s; gAz *= s;
+        }
+
         double yaw = 0;
         double vx = 0, vy = 0;
         double x = 0, y = 0, z = 0;
-        for (int i = 1; i < samples.Count; i++)
+        const double velLeak = 0.992;
+        for (int i = 1; i < n; i++)
         {
             double dt = (samples[i].T - samples[i - 1].T) * 1e-9;
             if (dt <= 0 || dt > 0.05) dt = 0.01;
-            yaw += samples[i].Gz * dt;
-            vx += samples[i].Ax * dt;
-            vy += samples[i].Ay * dt;
+            yaw += (samples[i].Gz - bGz) * dt;
+            double ax = samples[i].Ax - gAx;
+            double ay = samples[i].Ay - gAy;
+            double az = samples[i].Az - gAz;
+            vx = vx * velLeak + ax * dt;
+            vy = vy * velLeak + ay * dt;
             x += vx * dt;
             y += vy * dt;
-            z += samples[i].Az * dt * dt * 0.5;
+            z += az * dt * dt * 0.5;
         }
+
         double len = Math.Sqrt(x * x + y * y);
-        double scale = len > 5 ? 5 / len : 1.0;
-        return PointCloudIcp.RigidTransform.FromYawPitchRoll(yaw, 0, 0, x * scale, y * scale, Math.Clamp(z, -0.5, 0.5));
+        const double maxT = 5.0;
+        double scaleT = len > maxT && len > 1e-9 ? maxT / len : 1.0;
+        double yawScaled = yaw * scaleT;
+        const double maxYaw = 35.0 * Math.PI / 180.0;
+        double yawAbs = Math.Abs(yawScaled);
+        if (yawAbs > maxYaw && yawAbs > 1e-9)
+            yawScaled *= maxYaw / yawAbs;
+        var raw = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+            yawScaled, 0, 0, x * scaleT, y * scaleT, Math.Clamp(z * scaleT, -0.5, 0.5));
+        return SanitizeImuSeed(raw);
     }
 
     private static PointCloudBuffer FilterRange(PointCloudBuffer cloud, double minR, double maxR)
@@ -1111,15 +1236,21 @@ public static class ContinuousScanAssembler
             scaleT = maxTransMeters / t;
             hit = true;
         }
-        double yawScale = 1.0;
-        if (Math.Abs(yaw) > maxYawRad)
+        // Gdy skracamy |T|, skróć też yaw — inaczej clamp produkuje wir (scale≠yaw).
+        double yawScale = scaleT;
+        if (Math.Abs(yaw * yawScale) > maxYawRad && Math.Abs(yaw) > 1e-9)
+        {
+            yawScale = Math.Min(yawScale, maxYawRad / Math.Abs(yaw));
+            hit = true;
+        }
+        else if (Math.Abs(yaw) > maxYawRad && Math.Abs(yaw) > 1e-9)
         {
             yawScale = maxYawRad / Math.Abs(yaw);
             hit = true;
         }
         if (!hit) return d;
         log.Add(
-            $"Clamp kroku @{windowIndex}: |T|={t:F2} m → {t * scaleT:F2}, |yaw|={yaw * 180 / Math.PI:F1}°.");
+            $"Clamp kroku @{windowIndex}: |T|={t:F2}→{t * scaleT:F2} m, |yaw|={yaw * 180 / Math.PI:F1}→{yaw * yawScale * 180 / Math.PI:F1}° (spójne scale).");
         return new PointCloudIcp.RigidTransform
         {
             Tx = d.Tx * scaleT,

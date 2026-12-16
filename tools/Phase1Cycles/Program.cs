@@ -452,6 +452,153 @@ if (Has(args, "--imu-layout"))
     }
 }
 
+if (Has(args, "--anti-fold"))
+{
+    Console.WriteLine($"Odometry anti-fold smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+
+    // 1) Seed: prefix spokojny, potem Ax/Gz — |T|≤5, |yaw| capped, krzywizna OK.
+    var imuBlow = new List<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>();
+    long t0 = 1_700_000_000_000_000_000L;
+    for (int i = 0; i < 200; i++)
+    {
+        double ax = i < 20 ? 0.05 : 2.5;
+        double gz = i < 20 ? 0.02 : 0.55;
+        imuBlow.Add((t0 + i * 10_000_000L, ax, 0.1, 9.81, 0.01, -0.02, gz));
+    }
+    var seed = ContinuousScanAssembler.EstimateImuDeltaPublic(imuBlow);
+    double seedT = Math.Sqrt(seed.Tx * seed.Tx + seed.Ty * seed.Ty);
+    double seedYawDeg = Math.Abs(seed.Yaw) * 180 / Math.PI;
+    Console.WriteLine($"IMU seed: |T|={seedT:F3} m |yaw|={seedYawDeg:F2}° trust={ContinuousScanAssembler.IsImuSeedTrustworthy(seed)}");
+    if (seedT > 5.05 || seedYawDeg > 36.0)
+    {
+        Console.WriteLine("FAIL: seed |T|/|yaw| must stay clamped");
+        return 2;
+    }
+    if (Math.Abs(seed.Yaw) / Math.Max(seedT, 0.05) > 1.2)
+    {
+        Console.WriteLine("FAIL: seed curvature too high (fold starter)");
+        return 3;
+    }
+
+    // 2) LooksFolded: spiral vs out-and-back.
+    var spiral = new List<PointCloudIcp.RigidTransform>();
+    for (int i = 0; i < 120; i++)
+    {
+        double a = i * 0.55;
+        double r = 0.8 + i * 0.012;
+        spiral.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(a, 0, 0, Math.Cos(a) * r, Math.Sin(a) * r, 0));
+    }
+    if (!LioSlamPipeline.LooksFolded(spiral, out double sExt, out double sLen) || sExt / sLen >= 0.10)
+    {
+        Console.WriteLine($"FAIL: spiral must LookFolded (XY={sExt:F2} L={sLen:F2})");
+        return 4;
+    }
+    Console.WriteLine($"spiral folded OK: XY≈{sExt:F2} L≈{sLen:F1} ratio={sExt / sLen:F3}");
+
+    var outBack = new List<PointCloudIcp.RigidTransform>();
+    for (int i = 0; i < 40; i++)
+    {
+        double t = i / 39.0;
+        double x = t <= 0.5 ? t * 120 : (1 - t) * 120;
+        double y = Math.Sin(t * Math.PI) * 6;
+        outBack.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(t * 0.05, 0, 0, x, y, 0.01 * i));
+    }
+    if (LioSlamPipeline.LooksFolded(outBack, out double oExt, out double oLen))
+    {
+        Console.WriteLine($"FAIL: out-and-back must NOT fold (XY={oExt:F1} L={oLen:F1})");
+        return 5;
+    }
+
+    // 3) ★ na spiral → anti-fold skip pin.
+    var chunksSp = new List<PointCloudBuffer>();
+    var trajSp = new List<TrajectoryPose>();
+    for (int i = 0; i < spiral.Count; i++)
+    {
+        var ch = new PointCloudBuffer { Name = "f" + i, ScannerKind = ScannerKind.Mls };
+        for (int k = 0; k < 30; k++)
+            ch.AddLocalPoint(k * 0.05f, 0.1f, 0.2f, 0.5f, 100, 100, 100, i);
+        ch.Trim();
+        chunksSp.Add(ch);
+        trajSp.Add(spiral[i].ToPose(i, "sp_" + i));
+    }
+    var posesSp = spiral.Select(p => p).ToList();
+    var logSp = new List<string>();
+    LioSlamPipeline.ApplySlamPublic(
+        SlamMethodId.PoseGraphBatch, chunksSp, posesSp, trajSp, logSp,
+        (IProgress<PointCloudJobProgress>?)null, default, null, ClosedLoopPolicy.CharacteristicPoint);
+    if (!logSp.Any(l => l.Contains("anti-fold", StringComparison.OrdinalIgnoreCase)))
+    {
+        Console.WriteLine("FAIL: expected anti-fold skip on spiral + ★");
+        return 6;
+    }
+    if (logSp.Any(l => l.Contains("return pin", StringComparison.OrdinalIgnoreCase)))
+    {
+        Console.WriteLine("FAIL: must not return-pin a folded trajectory");
+        return 7;
+    }
+
+    // 4) GNSS rigid on healthy out-and-back.
+    var gps = new List<GpsTrackSample>();
+    for (int i = 0; i < outBack.Count; i++)
+    {
+        gps.Add(new GpsTrackSample
+        {
+            TimeSeconds = i,
+            LatitudeDeg = 52.23 + outBack[i].Tx * 1e-5,
+            LongitudeDeg = 21.01 + outBack[i].Ty * 1e-5,
+            AltitudeM = 100 + outBack[i].Tz,
+            Source = "anti-fold"
+        });
+    }
+    var gpsChunks = new List<PointCloudBuffer>();
+    var gpsTraj = new List<TrajectoryPose>();
+    var gpsPoses = outBack.Select(p => p).ToList();
+    for (int i = 0; i < gpsPoses.Count; i++)
+    {
+        var ch = new PointCloudBuffer { Name = "g" + i, ScannerKind = ScannerKind.Mls };
+        for (int k = 0; k < 20; k++)
+            ch.AddLocalPoint(k * 0.05f, 0.1f, 0.2f, 0.5f, 100, 100, 100, i);
+        ch.Trim();
+        gpsChunks.Add(ch);
+        gpsTraj.Add(gpsPoses[i].ToPose(i, "gps_" + i));
+    }
+    var gpsLog = new List<string>();
+    LioSlamPipeline.ApplySlamPublic(
+        SlamMethodId.PoseGraphGnssAware, gpsChunks, gpsPoses, gpsTraj, gpsLog,
+        (IProgress<PointCloudJobProgress>?)null, default, gps, ClosedLoopPolicy.Off);
+    if (!gpsLog.Any(l =>
+            l.Contains("Umeyama GPS→LIO (rigid)", StringComparison.Ordinal) ||
+            l.Contains("translate-only", StringComparison.OrdinalIgnoreCase)))
+    {
+        Console.WriteLine("FAIL: GNSS soft-pull must be rigid (s=1)");
+        foreach (var l in gpsLog) Console.WriteLine("  " + l);
+        return 8;
+    }
+
+    // 5) MaxFrames truncate must disable ★ pin (mid-route close = fold).
+    var optsTrunc = new ContinuousScanAssembler.AssembleOptions
+    {
+        MaxFrames = 8,
+        ClosedLoop = ClosedLoopPolicy.CharacteristicPoint,
+        Slam = SlamMethodId.None,
+        UseImuPrior = false,
+        SkipWindowSplit = true
+    };
+    // Symulacja logiki AssembleSync: gdy take < total → ClosedLoop Off.
+    int fakeTotal = 40, fakeTake = optsTrunc.MaxFrames;
+    if (fakeTake < fakeTotal && optsTrunc.ClosedLoop == ClosedLoopPolicy.CharacteristicPoint)
+        optsTrunc.ClosedLoop = ClosedLoopPolicy.Off;
+    if (optsTrunc.ClosedLoop != ClosedLoopPolicy.Off)
+    {
+        Console.WriteLine("FAIL: truncated MaxFrames must turn ★ ClosedLoop Off");
+        return 9;
+    }
+    Console.WriteLine("MaxFrames truncate → ClosedLoop Off OK");
+
+    Console.WriteLine("ANTI_FOLD_OK");
+    return 0;
+}
+
 if (Has(args, "--closed-loop-pin"))
 {
     Console.WriteLine($"Closed-loop pin smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");

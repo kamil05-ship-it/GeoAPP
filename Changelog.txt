@@ -1,3 +1,11 @@
+Nowości w wersji 0.8.27:
+• Składaj MLS: MaxFrames=0 = wszystkie lidar (domyślnie); stary limit 64/200 ucinał 0193 (~1198 m) do L≈300–600
+• Przy uciętej trasie: ★ ClosedLoop → Off (pin first↔last mid-route zgniatał trajektorię)
+• IMU: pełniejsze CSV (do 100k próbek); seed −g/bias + spójne scale yaw/|T|; bramka kąta tylko przy wiarygodnym seedzie
+• LooksFolded (XY≪L): skip LC/pin; GNSS soft-pull rigid (s=1); Znane XYH = Georef po składaniu
+• Smoke: Phase1Cycles --anti-fold (+ --imu-layout z 0.8.25)
+• Wersja 0.8.27
+
 Nowości w wersji 0.8.26:
 • Natywne kernelle przestrzenne (Rust cdylib geoapp_kernels): voxel/NN/normals ICP, ComputeEigenFeatures, OrbLite Harris/BRIEF/Hamming
 • Wspólny crate geoapp_spatial (voxel-hash + kNN/PCA); SoA float* FFI jak PointCloudBuffer

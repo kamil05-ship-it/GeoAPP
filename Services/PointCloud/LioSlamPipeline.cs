@@ -332,6 +332,47 @@ public static class LioSlamPipeline
         return false;
     }
 
+    /// <summary>Max(ΔX, ΔY) poz trajektorii — rozciągłość w planie (nie L ścieżki).</summary>
+    public static double PathExtentXyMeters(IReadOnlyList<PointCloudIcp.RigidTransform> poses)
+    {
+        if (poses.Count == 0) return 0;
+        double minX = poses[0].Tx, maxX = poses[0].Tx;
+        double minY = poses[0].Ty, maxY = poses[0].Ty;
+        for (int i = 1; i < poses.Count; i++)
+        {
+            double x = poses[i].Tx, y = poses[i].Ty;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+        return Math.Max(maxX - minX, maxY - minY);
+    }
+
+    /// <summary>
+    /// Wir / kłębek: długa ścieżka, mały extent XY (out-and-back ≈0.4–0.5).
+    /// Przy fold LC+pin zbija chmurę w jednym miejscu.
+    /// </summary>
+    public static bool LooksFolded(
+        IReadOnlyList<PointCloudIcp.RigidTransform> poses,
+        out double extentXyMeters,
+        out double pathLenMeters)
+    {
+        extentXyMeters = 0;
+        pathLenMeters = 0;
+        if (poses.Count < 10) return false;
+        for (int i = 1; i < poses.Count; i++)
+        {
+            double dx = poses[i].Tx - poses[i - 1].Tx;
+            double dy = poses[i].Ty - poses[i - 1].Ty;
+            double dz = poses[i].Tz - poses[i - 1].Tz;
+            pathLenMeters += Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+        extentXyMeters = PathExtentXyMeters(poses);
+        if (pathLenMeters < 40) return false;
+        return extentXyMeters / pathLenMeters < 0.10;
+    }
+
     private static bool ResolveClosedLoop(
         ClosedLoopPolicy policy,
         IReadOnlyList<PointCloudIcp.RigidTransform> poses,
@@ -342,15 +383,22 @@ public static class LioSlamPipeline
             log.Add("ClosedLoop=Off — bez return-pin first↔last.");
             return false;
         }
+        if (LooksFolded(poses, out double ext, out double len))
+        {
+            log.Add(
+                $"ClosedLoop=skip anti-fold: XY≈{ext:F1} m / L≈{len:F1} m (ratio={ext / Math.Max(len, 1e-6):F3}) — " +
+                "napraw odometrię/IMU, nie pin. Znane XYH = Georef po składaniu.");
+            return false;
+        }
         if (policy == ClosedLoopPolicy.CharacteristicPoint)
         {
             log.Add("ClosedLoop=★ CharacteristicPoint — zakładaj zamknięcie (pin pozycji, yaw słaby).");
             return true;
         }
-        bool hit = LooksLikeClosedLoop(poses, out double gap, out double len);
+        bool hit = LooksLikeClosedLoop(poses, out double gap, out double pathLen);
         log.Add(hit
-            ? $"ClosedLoop=Auto: wykryty powrót |Δ|={gap:F2} m / L≈{len:F1} m → pin pozycji."
-            : $"ClosedLoop=Auto: brak powrotu (|Δ|={gap:F2} m / L≈{len:F1} m) — otwarta trasa.");
+            ? $"ClosedLoop=Auto: wykryty powrót |Δ|={gap:F2} m / L≈{pathLen:F1} m → pin pozycji."
+            : $"ClosedLoop=Auto: brak powrotu (|Δ|={gap:F2} m / L≈{pathLen:F1} m) — otwarta trasa.");
         return hit;
     }
 
@@ -366,6 +414,15 @@ public static class LioSlamPipeline
         ClosedLoopPolicy closedLoop = ClosedLoopPolicy.CharacteristicPoint)
     {
         bool closeLoop = ResolveClosedLoop(closedLoop, poses, log);
+        if (LooksFolded(poses, out double foldExt, out double foldLen))
+        {
+            log.Add(
+                $"SLAM anti-fold: zachowaj odometrię bez LC/refine/pin " +
+                $"(XY≈{foldExt:F1} m / L≈{foldLen:F1} m). Znane XYH = Georef po składaniu.");
+            PointCloudProgress.Report(progress, "SLAM: anti-fold — odometria bez LC", 0.915, "slam",
+                poses.Count * JobEtaManual.Assemble.MergePerWindowSec);
+            return;
+        }
         switch (slamId)
         {
             case SlamMethodId.None:
@@ -798,8 +855,10 @@ public static class LioSlamPipeline
             SimilarityTransform3D xf;
             if (pairs.Count >= 3)
             {
-                xf = UmeyamaSimilarity3D.Fit(pairs, allowScale: true);
-                log.Add("GNSS-aware Umeyama GPS→LIO: " + xf.Summary);
+                // Rigid (s=1): swobodna skala na out-and-back ściska trajektorię.
+                // Znane XYH osnowy ≠ GPS track — Georef po składaniu.
+                xf = UmeyamaSimilarity3D.Fit(pairs, allowScale: false);
+                log.Add("GNSS-aware Umeyama GPS→LIO (rigid): " + xf.Summary);
             }
             else
             {

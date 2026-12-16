@@ -124,7 +124,8 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private bool _trainStratifyByClass = true;
     [ObservableProperty] private bool _trainSkipUnlabeled = true;
     [ObservableProperty] private int _trainMaxDepth = 6;
-    [ObservableProperty] private int _assembleMaxFrames = 64;
+    /// <summary>0 = wszystkie lidar*.laz w folderze (zalecane na długich MLS); &gt;0 = limit.</summary>
+    [ObservableProperty] private int _assembleMaxFrames;
     [ObservableProperty] private int _assembleEveryNth = 25;
     /// <summary>Max kąt poprawki ICP vs IMU (°). Domyślnie 20 — powyżej algorytm zwykle się gubi.</summary>
     [ObservableProperty] private double _assembleImuMaxAngleDeg = 20;
@@ -1900,7 +1901,8 @@ public partial class SkaneryViewModel : ViewModelBase
                 : 0;
             var opts = new ContinuousScanAssembler.AssembleOptions
             {
-                MaxFrames = Math.Clamp(AssembleMaxFrames, 2, 200),
+                // 0 = wszystkie pliki (pełna trasa jak HDM). Stary cap 200 ucinał 0193 ~1198 m → L≈300–600.
+                MaxFrames = AssembleMaxFrames <= 0 ? 0 : Math.Clamp(AssembleMaxFrames, 2, 10_000),
                 EveryNthPoint = Math.Max(1, AssembleEveryNth),
                 MaxPointsPerFrame = 35_000,
                 Lio = SelectedLioMethod.LioId ?? LioMethodId.GeoAppHybrid,
