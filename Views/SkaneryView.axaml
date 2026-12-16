@@ -685,6 +685,75 @@
                             <TextBlock Grid.Row="1" Text="Składanie continuousScanning — auto skaner + opcjonalnie Probe→best / makro E2E" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <StackPanel Spacing="2" MinWidth="140">
+                                    <TextBlock Text="Pozycja A" Foreground="Gray" FontSize="10"
+                                               ToolTip.Tip="Referencyjna klatka lidar (układ lokalny)."/>
+                                    <ComboBox ItemsSource="{Binding ManualAlignFrames}"
+                                              SelectedItem="{Binding SelectedManualFrameA}"
+                                              MinWidth="130" Height="28"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"
+                                              ToolTip.Tip="Lista lidar*.laz z folderu continuous (kolejność numeryczna)"/>
+                                </StackPanel>
+                                <StackPanel Spacing="2" MinWidth="140">
+                                    <TextBlock Text="Pozycja B" Foreground="Gray" FontSize="10"
+                                               ToolTip.Tip="Ruchoma klatka — dopasuj do A (T_AB)."/>
+                                    <ComboBox ItemsSource="{Binding ManualAlignFrames}"
+                                              SelectedItem="{Binding SelectedManualFrameB}"
+                                              MinWidth="130" Height="28"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
+                                </StackPanel>
+                                <CheckBox Content="4-DOF" IsChecked="{Binding ManualAlignPlanar}"
+                                          Foreground="#B0BEC5" FontSize="10" VerticalAlignment="Center"
+                                          ToolTip.Tip="Tx,Ty,Tz,Yaw (MLS). Odznacz = pełne 6-DOF."/>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding PreviewManualPairCommand}"
+                                        ToolTip.Tip="Podgląd 2 chmur lokalnych + fine-tune B→A">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="👁" FontSize="16" HorizontalAlignment="Center" Foreground="#FFB74D"/>
+                                        <TextBlock Text="Podgląd" FontSize="10" Foreground="#FFB74D" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding SnapManualPairIcpCommand}"
+                                        ToolTip.Tip="Snap ICP z seedem ręcznym (B→A)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🧲" FontSize="16" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Snap ICP" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding SaveManualPairCommand}"
+                                        ToolTip.Tip="Zapisz T_AB jako hard edge dla Składaj">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="📌" FontSize="16" HorizontalAlignment="Center" Foreground="#81C784"/>
+                                        <TextBlock Text="Zapisz T_AB" FontSize="10" Foreground="#81C784" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding ClearManualPairsCommand}"
+                                        ToolTip.Tip="Wyczyść wszystkie ręczne więzy A↔B">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="✕" FontSize="16" HorizontalAlignment="Center" Foreground="#EF9A9A"/>
+                                        <TextBlock Text="Wyczyść" FontSize="10" Foreground="#EF9A9A" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RefreshManualAlignFramesCommand}"
+                                        ToolTip.Tip="Odśwież listę pozycji z folderu">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="↻" FontSize="16" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="List" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="{Binding ManualPairSummary}" Foreground="#FFB74D" FontSize="11"
+                                       HorizontalAlignment="Center" Margin="0,4,0,2" TextWrapping="Wrap"
+                                       ToolTip.Tip="Zapisane T_AB trafiają do Składaj jako hard edge pose-graph."/>
+                        </Grid>
+                    </Border>
 
                 </StackPanel>
                 <StackPanel IsVisible="{Binding IsToolbarWidok}" Orientation="Horizontal" Spacing="10">

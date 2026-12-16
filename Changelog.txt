@@ -1,3 +1,11 @@
+Nowości w wersji 0.8.29:
+• MLS Manual A/B: po imporcie surowych lidar wybierz 2 pozycje → podgląd + translate/yaw (4-DOF) lub 6-DOF
+• Opcjonalny Snap ICP z seedem ręcznym; Zapisz T_AB → hard edge pose-graph przy Składaj
+• AssembleOptions.ManualPairConstraints + mapowanie klatka→okno (denser split)
+• UI: panel Składanie (A/B, Podgląd, Snap ICP, Zapisz T_AB, Wyczyść)
+• Smoke: Phase1Cycles --manual-pair-align
+• Wersja 0.8.29
+
 Nowości w wersji 0.8.28:
 • Import continuousScanning: surowe lidar*.laz BEZ auto-LIO — Przetwórz / Składaj dopiero na żądanie
 • Kolejność klatek/IMU numeryczna (lidar_2 przed lidar_10) — lex sort dawał kłębek na początku trasy
