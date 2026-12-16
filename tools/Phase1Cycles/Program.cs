@@ -693,11 +693,11 @@ if (Has(args, "--anti-fold"))
     }
     Console.WriteLine("return-window gate OK");
 
-    // Weak IMU |T| (MLS const-speed) must NOT be "trustworthy" — else angle gate freezes ICP.
+    // Weak IMU |T| (MLS const-speed): full-seed untrusted, but gyro yaw kept + yaw-trustworthy.
     var weakT = PointCloudIcp.RigidTransform.FromYawPitchRoll(0.02, 0, 0, 0.05, 0.02, 0);
     if (ContinuousScanAssembler.IsImuSeedTrustworthy(weakT))
     {
-        Console.WriteLine("FAIL: |T|<0.25 m seed must be untrusted (angle gate would kill ICP)");
+        Console.WriteLine("FAIL: |T|<0.25 m seed must be untrusted for full T+yaw trust");
         return 17;
     }
     var okT = PointCloudIcp.RigidTransform.FromYawPitchRoll(0.05, 0, 0, 0.80, 0.10, 0);
@@ -706,7 +706,20 @@ if (Has(args, "--anti-fold"))
         Console.WriteLine("FAIL: healthy |T| seed should be trustworthy");
         return 18;
     }
-    Console.WriteLine("weak-IMU trust gate OK");
+    double yawKeep = 12.0 * Math.PI / 180.0;
+    var weakYaw = PointCloudIcp.RigidTransform.FromYawPitchRoll(yawKeep, 0, 0, 0.04, 0.01, 0);
+    var sanYaw = ContinuousScanAssembler.SanitizeImuSeed(weakYaw);
+    if (Math.Abs(sanYaw.Yaw) < yawKeep * 0.85)
+    {
+        Console.WriteLine($"FAIL: Sanitize must keep gyro yaw when |T|≈0 (got {sanYaw.Yaw * 180 / Math.PI:F1}°)");
+        return 19;
+    }
+    if (!ContinuousScanAssembler.IsImuYawTrustworthy(sanYaw))
+    {
+        Console.WriteLine("FAIL: gyro yaw at weak |T| must be yaw-trustworthy (anti-wander gate)");
+        return 20;
+    }
+    Console.WriteLine("weak-IMU trust gate OK (T untrusted, yaw kept)");
 
     // 3) ★ na spiral → anti-fold skip pin.
     var chunksSp = new List<PointCloudBuffer>();

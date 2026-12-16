@@ -490,19 +490,23 @@ public static class ContinuousScanAssembler
             }
             else
             {
-                var seed = SanitizeImuSeed(windowSeeds[i]);
+                var imuSeedRaw = SanitizeImuSeed(windowSeeds[i]);
+                var seed = imuSeedRaw;
                 bool seedOk = IsImuSeedTrustworthy(seed);
+                bool yawOk = IsImuYawTrustworthy(imuSeedRaw);
                 double seedT0 = SeedTranslationMeters(seed);
                 double prevT0 = SeedTranslationMeters(prevDelta);
-                // Constant-velocity: (a) słaby IMU |T| → bierz translację z prevΔ;
+                // Constant-velocity: (a) słaby IMU |T| → T z prevΔ, yaw ZOSTAW z gyro;
                 // (b) inaczej tylko gdy seed mocno nie zgadza się z prev (spike).
                 if (options.ConstantVelocitySeed && i >= 2)
                 {
                     if (seedT0 < 0.25 && prevT0 >= 0.12)
                     {
                         double cv = Math.Clamp(0.72 + 0.20 * ((0.25 - seedT0) / 0.25), 0.70, 0.92);
+                        // Yaw: lekko ku prev tylko gdy gyro milczy; inaczej trzymaj IMU yaw.
+                        double yawCv = yawOk ? 0.12 : cv * 0.55;
                         seed = SanitizeImuSeed(PointCloudIcp.RigidTransform.FromYawPitchRoll(
-                            seed.Yaw * (1 - cv * 0.55) + prevDelta.Yaw * (cv * 0.55),
+                            seed.Yaw * (1 - yawCv) + prevDelta.Yaw * yawCv,
                             seed.Pitch * (1 - cv) + prevDelta.Pitch * cv,
                             seed.Roll * (1 - cv) + prevDelta.Roll * cv,
                             seed.Tx * (1 - cv) + prevDelta.Tx * cv,
@@ -510,7 +514,7 @@ public static class ContinuousScanAssembler
                             seed.Tz * (1 - cv) + prevDelta.Tz * cv));
                         seedOk = IsImuSeedTrustworthy(seed);
                         if (i % 25 == 0)
-                            log.Add($"CV seed (weak IMU |T|={seedT0:F2}→{SeedTranslationMeters(seed):F2}) @ okno {i}.");
+                            log.Add($"CV seed T (weak IMU |T|={seedT0:F2}→{SeedTranslationMeters(seed):F2}, yawOk={yawOk}) @ okno {i}.");
                     }
                     else
                     {
@@ -537,9 +541,14 @@ public static class ContinuousScanAssembler
                     }
                 }
                 var seeded = PointCloudProcessingPipeline.TransformCopyPublic(chunk, seed);
-                PointCloudBuffer refCloud = profile.ScanToMap && localMap is not null
+                // Anti-fold: gdy traj już zwija się w miejscu, nie matchuj do blobowej local-map.
+                bool mapFolded = i > 30 && poseList.Count >= 10
+                                 && LioSlamPipeline.LooksFolded(poseList, out _, out _);
+                PointCloudBuffer refCloud = profile.ScanToMap && localMap is not null && !mapFolded
                     ? localMap
                     : prev!;
+                if (mapFolded && i % 20 == 0)
+                    log.Add($"Anti-fold: scan-to-scan (nie local-map) @ okno {i}.");
                 var refine = PointCloudIcp.Align(
                     seeded, refCloud,
                     profile.MaxIterations, profile.VoxelSize, profile.PointToPlane, profile.MaxSamples,
@@ -551,7 +560,7 @@ public static class ContinuousScanAssembler
 
                 bool reject = false;
                 string rejectReason = "";
-                bool weakImuT = SeedTranslationMeters(seed) < 0.25 && seedT0 < 0.25;
+                bool weakImuT = seedT0 < 0.25;
                 if (options.FallBackImuOnBadIcp)
                 {
                     // Słaby IMU: wyższy próg RMSE — lepiej niedoskonały ICP niż freeze (Identity).
@@ -568,9 +577,13 @@ public static class ContinuousScanAssembler
                     }
                 }
 
-                // Bramka kąta tylko przy wiarygodnym seedzie — inaczej blokuje naprawę spirali.
+                // Bramka kąta: ufaj gyro yaw nawet przy słabym |T| (osobno od trust T).
+                // Przy weak T zacieśnij próg — ICP yaw wander → L↑ extent↓ (PC 66×108).
                 double maxCorrDeg = options.ImuMaxCorrectionAngleDeg;
-                if (!reject && maxCorrDeg > 0 && seedOk)
+                bool gateAngles = maxCorrDeg > 0 && (seedOk || yawOk);
+                if (gateAngles && weakImuT && yawOk)
+                    maxCorrDeg = Math.Min(maxCorrDeg, 12.0);
+                if (!reject && gateAngles)
                 {
                     double maxAbsRad = Math.Max(
                         Math.Abs(NormalizeAngle(refine.Yaw)),
@@ -582,9 +595,9 @@ public static class ContinuousScanAssembler
                         rejectReason = $"kąt ICP vs IMU {maxAbsDeg:F1}° > {maxCorrDeg:F0}°";
                     }
                 }
-                else if (!reject && maxCorrDeg > 0 && !seedOk && i % 12 == 0)
+                else if (!reject && maxCorrDeg > 0 && !seedOk && !yawOk && i % 12 == 0)
                 {
-                    log.Add($"IMU gate skip @ okno {i}: seed niewiarygodny (weak|T|/spin) — ICP prowadzi.");
+                    log.Add($"IMU gate skip @ okno {i}: brak yaw/T prior — ICP prowadzi.");
                 }
 
                 if (reject)
@@ -597,36 +610,45 @@ public static class ContinuousScanAssembler
                     if ((options.SoftImuFallback || weakImuT) && double.IsFinite(refine.Rmse) && refine.Rmse > 1e-9
                         && rmseReject)
                     {
-                        // keep ∈ (0, ~0.70]: barely over gate → retain partial ICP; gross fail → low.
+                        // keep ∈ (0, ~0.70]: T z ICP; yaw mocniej tłumiony (anti-wander).
                         double over = refine.Rmse / gateUsed;
                         double keepMax = weakImuT ? 0.70 : 0.55;
                         double keep = Math.Clamp(1.15 / Math.Max(over, 1e-6), 0.0, keepMax);
                         if (weakImuT) keep = Math.Max(keep, 0.22);
+                        double yawKeep = keep * (yawOk ? 0.30 : 0.55);
                         refine = new PointCloudIcp.RigidTransform
                         {
                             Tx = refine.Tx * keep,
                             Ty = refine.Ty * keep,
                             Tz = refine.Tz * keep,
-                            Yaw = refine.Yaw * keep,
-                            Pitch = refine.Pitch * keep,
-                            Roll = refine.Roll * keep,
+                            Yaw = refine.Yaw * yawKeep,
+                            Pitch = refine.Pitch * yawKeep,
+                            Roll = refine.Roll * yawKeep,
                             Rmse = refine.Rmse,
                             Iterations = refine.Iterations
                         };
                         refine = LioSlamPipeline.DampMotion(refine, profile.MotionDamping);
-                        log.Add($"ICP soft-fallback→IMU @ okno {i}: keep={keep:F2}, {rejectReason}" +
+                        log.Add($"ICP soft-fallback→IMU @ okno {i}: keep={keep:F2}/yaw={yawKeep:F2}, {rejectReason}" +
                                 (weakImuT ? " (weakIMU)" : "") + ".");
                     }
                     else if (weakImuT && prevT0 >= 0.12)
                     {
-                        // Kątowy reject / gross fail przy słabym IMU: trzymaj CV, nie Identity×IMU0.
-                        seed = SanitizeImuSeed(prevDelta);
+                        // Kątowy reject: T z CV, yaw z IMU (nie prevΔ yaw — unikaj kopiowania wander).
+                        seed = SanitizeImuSeed(PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                            yawOk ? imuSeedRaw.Yaw : prevDelta.Yaw,
+                            0, 0, prevDelta.Tx, prevDelta.Ty, prevDelta.Tz));
                         refine = PointCloudIcp.RigidTransform.Identity;
                         log.Add($"ICP→CV @ okno {i}: {rejectReason} (weak IMU |T|, prev|T|={prevT0:F2}).");
                     }
                     else if (weakImuT && double.IsFinite(refine.Rmse) && refine.Rmse < 1.6)
                     {
-                        // Cold start: przyjmij stłumiony ICP zamiast postoju.
+                        // Cold start: T z ICP, yaw stłumiony.
+                        refine = new PointCloudIcp.RigidTransform
+                        {
+                            Tx = refine.Tx, Ty = refine.Ty, Tz = refine.Tz,
+                            Yaw = refine.Yaw * 0.25, Pitch = refine.Pitch * 0.25, Roll = refine.Roll * 0.25,
+                            Rmse = refine.Rmse, Iterations = refine.Iterations
+                        };
                         refine = LioSlamPipeline.DampMotion(refine, Math.Max(profile.MotionDamping, 0.40));
                         log.Add($"ICP keep-damped @ okno {i}: {rejectReason} (weak IMU cold-start).");
                     }
@@ -647,6 +669,16 @@ public static class ContinuousScanAssembler
                             double over = refine.Rmse / Math.Max(med, 1e-6);
                             damp = Math.Clamp(damp + 0.12 * Math.Min(over - 1.0, 2.0), 0, 0.55);
                         }
+                    }
+                    // Przy weak T dodatkowo tłum yaw refine (gyro prowadzi heading).
+                    if (weakImuT && yawOk)
+                    {
+                        refine = new PointCloudIcp.RigidTransform
+                        {
+                            Tx = refine.Tx, Ty = refine.Ty, Tz = refine.Tz,
+                            Yaw = refine.Yaw * 0.40, Pitch = refine.Pitch * 0.40, Roll = refine.Roll * 0.40,
+                            Rmse = refine.Rmse, Iterations = refine.Iterations
+                        };
                     }
                     refine = LioSlamPipeline.DampMotion(refine, damp);
                     if (double.IsFinite(refine.Rmse))
@@ -669,7 +701,26 @@ public static class ContinuousScanAssembler
                 double yawCap = options.ImuMaxCorrectionAngleDeg > 0
                     ? options.ImuMaxCorrectionAngleDeg * Math.PI / 180.0
                     : 0.45;
+                if (weakImuT && yawOk)
+                    yawCap = Math.Min(yawCap, 12.0 * Math.PI / 180.0);
                 delta = ClampStepDelta(delta, maxTransMeters: 4.0, maxYawRad: yawCap, log, i);
+                // Anti-reverse: nie pozwalaj CV/ICP odwracać kierunku vs prev (zygzak → L↑ extent↓).
+                if (i >= 3 && prevT0 >= 0.20)
+                {
+                    double dot = delta.Tx * prevDelta.Tx + delta.Ty * prevDelta.Ty;
+                    double dt = SeedTranslationMeters(delta);
+                    if (dt > 0.15 && dot < -0.15 * prevT0 * dt)
+                    {
+                        delta = new PointCloudIcp.RigidTransform
+                        {
+                            Tx = delta.Tx * 0.25, Ty = delta.Ty * 0.25, Tz = delta.Tz * 0.25,
+                            Yaw = delta.Yaw, Pitch = delta.Pitch, Roll = delta.Roll,
+                            Rmse = delta.Rmse, Iterations = delta.Iterations
+                        };
+                        if (i % 30 == 0)
+                            log.Add($"Anti-reverse damp @ okno {i} (dot<0 vs prevΔ).");
+                    }
+                }
                 prevDelta = delta;
             }
 
@@ -1175,13 +1226,24 @@ public static class ContinuousScanAssembler
 
     public static bool IsImuSeedTrustworthy(PointCloudIcp.RigidTransform seed)
     {
-        double t = Math.Sqrt(seed.Tx * seed.Tx + seed.Ty * seed.Ty + seed.Tz * seed.Tz);
+        double t = SeedTranslationMeters(seed);
         double yaw = Math.Abs(NormalizeAngle(seed.Yaw));
-        // MLS const-speed: double-integracja accel daje |T|≈0 — NIE ufaj bramce kąta ICP,
-        // inaczej każdy sensowny refine (>ImuMax°) → Identity → freeze odometrii.
+        // Pełny trust (T+yaw) tylko gdy jest sensowna translacja.
         if (t < 0.25) return false;
-        if (t < 0.04 && yaw > 4.0 * Math.PI / 180.0) return false;
         if (yaw / Math.Max(t, 0.08) > 1.15) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// Gyro yaw jest użyteczny także gdy |T|≈0 (MLS const-speed).
+    /// Osobno od <see cref="IsImuSeedTrustworthy"/> — bramka kąta ICP vs wander.
+    /// </summary>
+    public static bool IsImuYawTrustworthy(PointCloudIcp.RigidTransform seed)
+    {
+        double yaw = Math.Abs(NormalizeAngle(seed.Yaw));
+        // Pusty seed / absurd — nie gate'uj; umiarkowany yaw z gyro — tak.
+        if (yaw < 1e-6) return false;
+        if (yaw > 40.0 * Math.PI / 180.0) return false;
         return true;
     }
 
@@ -1191,17 +1253,23 @@ public static class ContinuousScanAssembler
     public static PointCloudIcp.RigidTransform SanitizeImuSeed(PointCloudIcp.RigidTransform seed)
     {
         double yaw = NormalizeAngle(seed.Yaw);
-        double t = Math.Sqrt(seed.Tx * seed.Tx + seed.Ty * seed.Ty + seed.Tz * seed.Tz);
+        double t = SeedTranslationMeters(seed);
         double yawAbs = Math.Abs(yaw);
-        double trust = 1.0;
-        if (t < 0.08 && yawAbs > 3.0 * Math.PI / 180.0)
-            trust = Math.Clamp(t / 0.08, 0.05, 0.35);
-        else
+        // GEO-227: przy |T|≈0 (MLS const-speed) NIE tłum yaw przez t/0.08 —
+        // to zabijało jedyny dobry sygnał IMU (gyro) → ICP yaw wander → L↑ extent↓.
+        if (t < 0.25)
         {
-            double curv = yawAbs / Math.Max(t, 0.08);
-            if (curv > 0.55)
-                trust = Math.Clamp(0.55 / curv, 0.12, 1.0);
+            const double maxYawWeak = 28.0 * Math.PI / 180.0;
+            if (yawAbs > maxYawWeak && yawAbs > 1e-9)
+                yaw *= maxYawWeak / yawAbs;
+            return PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                yaw, seed.Pitch * 0.25, seed.Roll * 0.25,
+                seed.Tx, seed.Ty, seed.Tz);
         }
+        double trust = 1.0;
+        double curv = yawAbs / Math.Max(t, 0.08);
+        if (curv > 0.55)
+            trust = Math.Clamp(0.55 / curv, 0.12, 1.0);
         const double maxYaw = 32.0 * Math.PI / 180.0;
         if (yawAbs * trust > maxYaw && yawAbs > 1e-9)
             trust *= maxYaw / (yawAbs * trust);

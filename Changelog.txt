@@ -2,8 +2,9 @@ Nowości w wersji 0.8.30:
 • Składaj MLS anti-blob: LC return-to-start tylko w ostatniej ćwiartce (nie mid-route → pose 0)
 • LooksFolded szerszy (ratio<0.18 + kompaktowy extent) — ★ pin nie domyka smeared blob
 • Continuous: ConstantVelocitySeed przy IMU (const-speed |T|≈0); IMU maxT 5→12 m/plik
-• Weak-IMU odometry: |T|<0.25 nie trust (kąt ICP); CV seed z prevΔ; SoftImuFallback; ICP→CV zamiast freeze
-• Smoke: Phase1Cycles --anti-fold (smear + return-window + weak-IMU trust)
+• Weak-IMU odometry: |T|<0.25 nie trust T; CV seed z prevΔ; SoftImuFallback; ICP→CV zamiast freeze
+• Extent/yaw: Sanitize nie tłumi gyro przy |T|≈0; yaw-trust osobno; CV tylko T; anti-reverse; scan-to-scan gdy fold
+• Smoke: Phase1Cycles --anti-fold (smear + return-window + weak-IMU T/yaw)
 • Wersja 0.8.30
 
 Nowości w wersji 0.8.29:
