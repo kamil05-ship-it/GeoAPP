@@ -9,6 +9,7 @@ Nowości w wersji 0.8.30:
 • IMU Δt: auto-detect ns/µs/ms/s (vs LAZ clock); ★ close maxGap z powrotem ≤120 przy zdrowym extent
 • HDM soft-align fix: progress msg (nie tylko log); final pass po SLAM/polish; recursive MRP; soft-scale L→refLen
 • HDM polish: scale→cross-track (nie odwrotnie); ★ PostAlign po soft-align (gap~58); final pull w=0.70
+• Progress crash fix: SyncProgress + lock log (PC cbfc577 Destination too short); SLAM tick co 16
 • Smoke: Phase1Cycles --anti-fold / --imu-layout (MRP + time-scale)
 • Wersja 0.8.30
 

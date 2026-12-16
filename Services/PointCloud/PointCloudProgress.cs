@@ -56,12 +56,46 @@ public static class PointCloudProgress
         });
 
     /// <summary>Mostek job → string (legacy Assemble/probe callers).</summary>
+    /// <remarks>
+    /// Synchroniczny mostek — <see cref="Progress{T}"/> na ThreadPool + niesynchroniczny
+    /// StringBuilder w handlerze → ArgumentException „Destination is too short” (PC cbfc577).
+    /// </remarks>
     public static IProgress<PointCloudJobProgress>? FromString(IProgress<string>? text) =>
-        text is null
-            ? null
-            : new Progress<PointCloudJobProgress>(p =>
+        text is null ? null : new SyncJobToStringProgress(text);
+
+    /// <summary>Mostek string → job bez ThreadPool (smoke).</summary>
+    public static IProgress<string> AsStringProgressSync(IProgress<PointCloudJobProgress>? job) =>
+        new SyncStringToJobProgress(job);
+
+    private sealed class SyncJobToStringProgress(IProgress<string> text) : IProgress<PointCloudJobProgress>
+    {
+        public void Report(PointCloudJobProgress value)
+        {
+            try
             {
-                if (!string.IsNullOrWhiteSpace(p.Message))
-                    text.Report(p.Message);
-            });
+                if (!string.IsNullOrWhiteSpace(value.Message))
+                    text.Report(value.Message);
+            }
+            catch
+            {
+                /* nigdy nie crashuj joba przez log/UI progress */
+            }
+        }
+    }
+
+    private sealed class SyncStringToJobProgress(IProgress<PointCloudJobProgress>? job) : IProgress<string>
+    {
+        public void Report(string value)
+        {
+            try
+            {
+                if (job is null || string.IsNullOrWhiteSpace(value)) return;
+                job.Report(PointCloudJobProgress.Of(value, 0, "log"));
+            }
+            catch
+            {
+                /* ignore */
+            }
+        }
+    }
 }

@@ -515,7 +515,7 @@ public static class LioSlamPipeline
                     PointCloudProcessingPipeline.TryLoopClosurePublic(
                         trajectory, i, chunks, ref abs, log, radiusMeters: 8, allowReturnToStart: ret);
                     poses[i] = abs;
-                    if ((i % 8) == 0 || i + 1 == poses.Count)
+                    if ((i % 16) == 0 || i + 1 == poses.Count)
                         ReportSlamLoopTick(progress, i + 1, poses.Count, 0.72, 0.78, slamId);
                 }
                 GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false, progress: progress);
@@ -563,7 +563,7 @@ public static class LioSlamPipeline
                     PointCloudProcessingPipeline.TryLoopClosurePublic(
                         trajectory, i, chunks, ref abs, log, radiusMeters: 6, allowReturnToStart: ret);
                     poses[i] = abs;
-                    if ((i % 8) == 0 || i + 1 == poses.Count)
+                    if ((i % 16) == 0 || i + 1 == poses.Count)
                         ReportSlamLoopTick(progress, i + 1, poses.Count, 0.72, 0.78, slamId);
                 }
                 GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false, progress: progress);
@@ -587,7 +587,8 @@ public static class LioSlamPipeline
                         trajectory, i, chunks, ref abs, log, radiusMeters: 10, allowReturnToStart: ret);
                     poses[i] = abs;
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
-                    if ((i % 8) == 0 || i + 1 == poses.Count)
+                    // Co 16 (nie 8) — mniej Progress flood (PC cbfc577: Progress+StringBuilder race).
+                    if ((i % 16) == 0 || i + 1 == poses.Count)
                         ReportSlamLoopTick(progress, i + 1, poses.Count, 0.72, 0.78, slamId, "pętle");
                 }
                 // Mid + closing passes (SoftProximity-style) before global refine.

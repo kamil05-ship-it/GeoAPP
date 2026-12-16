@@ -1325,10 +1325,16 @@ int clsMaxPts = int.Parse(Arg(args, "--cls-max-pts", "100_000".Replace("_", ""))
 string clsMethod = Arg(args, "--cls-method", "GeoAppHybrid");
 
 var log = new StringBuilder();
+var logGate = new object();
 void L(string s)
 {
-    Console.WriteLine(s);
-    log.AppendLine(s);
+    // Progress<T> woła handlery z ThreadPool — StringBuilder nie jest thread-safe
+    // (PC @ cbfc577: ArgumentException Destination is too short w AppendWithExpansion).
+    lock (logGate)
+    {
+        Console.WriteLine(s);
+        log.AppendLine(s);
+    }
 }
 
 L($"Phase1 {mode} {label} — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
@@ -1358,8 +1364,9 @@ if (mode.Equals("assemble", StringComparison.OrdinalIgnoreCase))
         Slam = SlamMethodId.PoseGraphBatch
     };
     L($"assemble opts: frames={opts.MaxFrames} everyNth={opts.EveryNthPoint} maxPts/frame={opts.MaxPointsPerFrame}");
+    // SyncProgress: nie kolejkuj na ThreadPool (unikaj wyścigu StringBuilder / Progress).
     var assemble = ContinuousScanAssembler.AssembleSync(
-        continuous, opts, new Progress<string>(m => L("  " + m)), default);
+        continuous, opts, new SyncStringProgress(m => L("  " + m)), default);
     L(assemble.Summary);
     foreach (var line in assemble.Log.Where(l =>
                  l.Contains("HDM soft", StringComparison.OrdinalIgnoreCase)
@@ -1517,18 +1524,36 @@ var metrics = new Dictionary<string, object?>
 string jsonPath = Path.Combine(outDir, "metrics.json");
 await File.WriteAllTextAsync(jsonPath, JsonSerializer.Serialize(metrics, new JsonSerializerOptions { WriteIndented = true }));
 string reportPath = Path.Combine(outDir, "report.txt");
-log.AppendLine();
-log.AppendLine("--- metrics ---");
-log.AppendLine($"wall_s={wallSec:F2}");
-log.AppendLine($"cpu_time_s={cpuSec:F2} cpu_avg%={cpuPct:F1}");
-log.AppendLine($"ram_peak_ws_mb={snap.PeakWorkingSetMb:F1} ram_avg_ws_mb={snap.AvgWorkingSetMb:F1}");
-log.AppendLine($"gpu_avg%={snap.GpuAvgPct} gpu_peak%={snap.GpuPeakPct} ({snap.GpuNote})");
-await File.WriteAllTextAsync(reportPath, log.ToString());
+string reportBody;
+lock (logGate)
+{
+    log.AppendLine();
+    log.AppendLine("--- metrics ---");
+    log.AppendLine($"wall_s={wallSec:F2}");
+    log.AppendLine($"cpu_time_s={cpuSec:F2} cpu_avg%={cpuPct:F1}");
+    log.AppendLine($"ram_peak_ws_mb={snap.PeakWorkingSetMb:F1} ram_avg_ws_mb={snap.AvgWorkingSetMb:F1}");
+    log.AppendLine($"gpu_avg%={snap.GpuAvgPct} gpu_peak%={snap.GpuPeakPct} ({snap.GpuNote})");
+    reportBody = log.ToString();
+}
+await File.WriteAllTextAsync(reportPath, reportBody);
 
 L($"METRICS wall_s={wallSec:F2} cpu%={cpuPct:F1} ram_peak_mb={snap.PeakWorkingSetMb:F0} gpu_avg%={snap.GpuAvgPct}");
 L("JSON=" + jsonPath);
 L("REPORT=" + reportPath);
 return 0;
+
+/// <summary>
+/// IProgress bez ThreadPool — <see cref="Progress{T}"/> w konsoli woła handlery asynchronicznie
+/// i psuje niesynchroniczny StringBuilder (PC cbfc577 crash).
+/// </summary>
+sealed class SyncStringProgress(Action<string> handler) : IProgress<string>
+{
+    public void Report(string value)
+    {
+        try { handler(value); }
+        catch { /* nigdy nie crashuj assemble przez log */ }
+    }
+}
 
 sealed class ResourceSampler : IDisposable
 {
