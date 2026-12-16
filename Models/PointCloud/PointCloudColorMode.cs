@@ -41,7 +41,7 @@ public static class PointCloudColorModeCatalog
         {
             Mode = PointCloudColorMode.Intensity,
             DisplayName = "Intensywność",
-            Description = "Skala ciepła po kanale intensywności LAS/LAZ."
+            Description = "Odcienie szarości → białego po kanale intensywności LAS/LAZ."
         },
         new()
         {

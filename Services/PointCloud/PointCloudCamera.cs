@@ -32,6 +32,21 @@ public sealed class PointCloudCamera
         Near = Math.Clamp(Distance * 0.0005, 0.01, Math.Max(0.05, Distance * 0.01));
     }
 
+    /// <summary>Orto z góry (nadir): Pitch≈max, Yaw=0 — czysty top-down jak FLAI/MANUAL map.</summary>
+    public void FitTopDown(PointCloudBounds bounds, double padding = 1.35)
+    {
+        Fit(bounds, padding);
+        Yaw = 0;
+        Pitch = 1.45; // clamp max in Orbit — nearly straight down (+Z up)
+        // Prefer XY extent for distance so the whole footprint fills the view.
+        if (bounds.IsValid)
+        {
+            double xy = Math.Max(bounds.MaxX - bounds.MinX, bounds.MaxY - bounds.MinY);
+            if (xy > 1 && xy < PointCloudBounds.AbsurdDiagonalMeters)
+                Distance = Math.Clamp(xy * padding * 0.65, 1.0, 1e7);
+        }
+    }
+
     public void Orbit(double dYaw, double dPitch)
     {
         Yaw += dYaw;

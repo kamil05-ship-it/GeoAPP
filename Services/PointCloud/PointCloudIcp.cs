@@ -27,12 +27,47 @@ public static class PointCloudIcp
         public double Rmse { get; init; }
         public int Iterations { get; init; }
 
-        public static RigidTransform Identity => new();
+        /// <summary>When set, <see cref="Apply"/> uses exact 3×3 R (HDM poses.reg / MRP) — no Euler round-trip.</summary>
+        public bool HasMatrix { get; init; }
+        public double R00 { get; init; }
+        public double R01 { get; init; }
+        public double R02 { get; init; }
+        public double R10 { get; init; }
+        public double R11 { get; init; }
+        public double R12 { get; init; }
+        public double R20 { get; init; }
+        public double R21 { get; init; }
+        public double R22 { get; init; }
 
-        public static RigidTransform FromYawPitchRoll(double yaw, double pitch, double roll, double tx, double ty, double tz) =>
-            new() { Yaw = yaw, Pitch = pitch, Roll = roll, Tx = tx, Ty = ty, Tz = tz };
+        public static RigidTransform Identity => new()
+        {
+            HasMatrix = true,
+            R00 = 1, R11 = 1, R22 = 1
+        };
 
-        /// <summary>Wiersze macierzy 3×4 [R|t] jak w poses.reg HDMapping.</summary>
+        public static RigidTransform FromYawPitchRoll(double yaw, double pitch, double roll, double tx, double ty, double tz)
+        {
+            double cy = Math.Cos(yaw), sy = Math.Sin(yaw);
+            double cp = Math.Cos(pitch), sp = Math.Sin(pitch);
+            double cr = Math.Cos(roll), sr = Math.Sin(roll);
+            // R = Rz(yaw) * Ry(pitch) * Rx(roll) — same as TrajectoryPose
+            return new RigidTransform
+            {
+                Yaw = yaw, Pitch = pitch, Roll = roll, Tx = tx, Ty = ty, Tz = tz,
+                HasMatrix = true,
+                R00 = cy * cp,
+                R01 = cy * sp * sr - sy * cr,
+                R02 = cy * sp * cr + sy * sr,
+                R10 = sy * cp,
+                R11 = sy * sp * sr + cy * cr,
+                R12 = sy * sp * cr - cy * sr,
+                R20 = -sp,
+                R21 = cp * sr,
+                R22 = cp * cr
+            };
+        }
+
+        /// <summary>Wiersze macierzy 3×4 [R|t] jak w poses.reg HDMapping — zachowuje R (bez utraty w Euler).</summary>
         public static RigidTransform FromMatrixRows(double[] r0, double[] r1, double[] r2)
         {
             // R = [[r00 r01 r02],[r10 r11 r12],[r20 r21 r22]], t = (r03,r13,r23)
@@ -51,11 +86,25 @@ public static class PointCloudIcp
                 yaw = Math.Atan2(r10, r00);
                 roll = Math.Atan2(r21, r22);
             }
-            return new RigidTransform { Tx = tx, Ty = ty, Tz = tz, Yaw = yaw, Pitch = pitch, Roll = roll };
+            return new RigidTransform
+            {
+                Tx = tx, Ty = ty, Tz = tz, Yaw = yaw, Pitch = pitch, Roll = roll,
+                HasMatrix = true,
+                R00 = r00, R01 = r01, R02 = r02,
+                R10 = r10, R11 = r11, R12 = r12,
+                R20 = r20, R21 = r21, R22 = r22
+            };
         }
 
         public void Apply(double x, double y, double z, out double ox, out double oy, out double oz)
         {
+            if (HasMatrix)
+            {
+                ox = R00 * x + R01 * y + R02 * z + Tx;
+                oy = R10 * x + R11 * y + R12 * z + Ty;
+                oz = R20 * x + R21 * y + R22 * z + Tz;
+                return;
+            }
             var pose = new TrajectoryPose
             {
                 X = Tx, Y = Ty, Z = Tz, Yaw = Yaw, Pitch = Pitch, Roll = Roll

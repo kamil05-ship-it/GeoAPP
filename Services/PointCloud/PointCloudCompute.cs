@@ -200,7 +200,11 @@ public static class PointCloudCompute
 
         bool usedGpu = false;
 #if GEOAPP_GPU_DX12
-        if (!ForceCpu && PreferredBackend != GpuBackendKind.Cpu && ComputeResourceBudget.AllowGpuCompute)
+        // HDM MRP/poses.reg: HasMatrix = exact R|t. GPU path is Euler-only → ghost walls.
+        if (!pose.HasMatrix
+            && !ForceCpu
+            && PreferredBackend != GpuBackendKind.Cpu
+            && ComputeResourceBudget.AllowGpuCompute)
         {
             EnsureCalibrated();
             if (_chosen == GpuBackendKind.OpenCl || PreferredBackend == GpuBackendKind.OpenCl)

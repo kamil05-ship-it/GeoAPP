@@ -1,3 +1,18 @@
+Nowości w wersji 0.8.36:
+• HDM assemble: exact R|t z MRP (bez utraty w Euler); GPU Euler skip gdy HasMatrix
+• Bez ponownego filtra XY na scan_lio (już po HDM 0.3–70); Compose zachowuje macierz
+• AI traj-contacts / near-miss (np. 15↔115): soft ICP przy HDM + UI „AI kontakt” / „AI wszystko”
+• Parallel LAZ load (laszip I/O); Rust LAZ ≠ win — geoapp_kernels = voxel/normals/NN
+• Wersja 0.8.36
+
+Nowości w wersji 0.8.35:
+• Składaj: gdy jest HDM lio_result_*/session_poses.mrp + scan_lio_* — złóż pozami HDM (bez ponownego LIO)
+• HDM fidelity: nie thinnuj ponownie (EveryNth→1, MaxPts→∞); filtr XY 0.3–70 m od sensora (nie centroid)
+• Parallel load scan_lio (bottleneck=laszip I/O; Rust rewrite LAZ nie wygrywa vs LASzip.Net)
+• Naprawia rozrzut/ghost: scan_lio lokalny; MRP = pełne 4×4; auto-detect lio_result_*
+• Intensywność: szarość→biały; Widok „Bud+auta”
+• Wersja 0.8.35
+
 Nowości w wersji 0.8.34:
 • Survey close PRZED merge: HDM arc-pull + ★ gap na pozach, potem remesh LAZ tymi pozami (zamknięta traj + cloud na niej)
 • Nie traj-only po locku LAZ (0.8.32 desync) i nie zostawianie otwartej luki ~292 m jako produktu

@@ -418,7 +418,7 @@ public sealed class PointCloudRenderEngine : IDisposable
             case PointCloudColorMode.Intensity when _cloud!.HasIntensity:
             {
                 float t = (_cloud.Intensity[i] - minI) / (maxI - minI);
-                Heat(t, out r, out g, out b);
+                Gray(t, out r, out g, out b);
                 return;
             }
             case PointCloudColorMode.Uniform:
@@ -525,6 +525,16 @@ public sealed class PointCloudRenderEngine : IDisposable
             case 4: r = (byte)(f * 255); g = 0; b = 255; break;
             default: r = 255; g = 0; b = (byte)((1 - f) * 255); break;
         }
+    }
+
+    /// <summary>Intensywność: ciemnoszary → biały (niska→wysoka).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void Gray(float t, out byte r, out byte g, out byte b)
+    {
+        t = Math.Clamp(t, 0f, 1f);
+        // floor ~32 so very dark returns stay visible on black viewport
+        byte v = (byte)(32 + t * 223f);
+        r = g = b = v;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

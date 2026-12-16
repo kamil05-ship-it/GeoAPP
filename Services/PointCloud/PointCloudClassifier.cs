@@ -177,6 +177,24 @@ public static class PointCloudClassifier
         return d;
     }
 
+    /// <summary>
+    /// True gdy chmura ma semantykę urban (budynek/pojazd/…), nie tylko Created(0)/Unclassified(1)
+    /// jak surowy HDM <c>scan_lio_*</c> / assemble LAZ.
+    /// </summary>
+    public static bool HasSemanticClassification(PointCloudBuffer? cloud, int minSemanticPoints = 50)
+    {
+        if (cloud is null || !cloud.HasClassification || cloud.Count == 0) return false;
+        int semantic = 0;
+        var cls = cloud.Classification;
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            byte c = cls[i];
+            if (c is AsprsClassification.Created or AsprsClassification.Unclassified) continue;
+            if (++semantic >= minSemanticPoints) return true;
+        }
+        return false;
+    }
+
     public static double Agreement(PointCloudBuffer predicted, PointCloudBuffer reference, int everyNth = 1)
     {
         if (!predicted.HasClassification || !reference.HasClassification) return 0;
