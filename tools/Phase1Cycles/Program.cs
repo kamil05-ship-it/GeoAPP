@@ -693,6 +693,21 @@ if (Has(args, "--anti-fold"))
     }
     Console.WriteLine("return-window gate OK");
 
+    // Weak IMU |T| (MLS const-speed) must NOT be "trustworthy" — else angle gate freezes ICP.
+    var weakT = PointCloudIcp.RigidTransform.FromYawPitchRoll(0.02, 0, 0, 0.05, 0.02, 0);
+    if (ContinuousScanAssembler.IsImuSeedTrustworthy(weakT))
+    {
+        Console.WriteLine("FAIL: |T|<0.25 m seed must be untrusted (angle gate would kill ICP)");
+        return 17;
+    }
+    var okT = PointCloudIcp.RigidTransform.FromYawPitchRoll(0.05, 0, 0, 0.80, 0.10, 0);
+    if (!ContinuousScanAssembler.IsImuSeedTrustworthy(okT))
+    {
+        Console.WriteLine("FAIL: healthy |T| seed should be trustworthy");
+        return 18;
+    }
+    Console.WriteLine("weak-IMU trust gate OK");
+
     // 3) ★ na spiral → anti-fold skip pin.
     var chunksSp = new List<PointCloudBuffer>();
     var trajSp = new List<TrajectoryPose>();

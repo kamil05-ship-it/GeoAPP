@@ -104,7 +104,7 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
 
 ### 0.8.30
-- Składaj MLS anti-blob: LC return-to-start tylko w ostatniej ćwiartce; szerszy LooksFolded; CV seed + IMU maxT 12 m
+- Składaj MLS anti-blob: LC return-to-start tylko w ostatniej ćwiartce; szerszy LooksFolded; CV seed + IMU maxT 12 m; weak-IMU nie frezuje ICP (SoftImuFallback / ICP→CV)
 
 ### 0.8.29
 - MLS Manual A/B: podgląd dwóch pozycji lidar + translate/yaw (4-DOF) / 6-DOF + Snap ICP → T_AB hard edge przy Składaj
