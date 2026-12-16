@@ -862,6 +862,29 @@ if (Has(args, "--anti-fold"))
     }
     Console.WriteLine("MaxFrames truncate → ClosedLoop Off OK");
 
+    // 5) Frame-level merge indices: densify 2×/frame → mid window as cloud pose (anti-ghost).
+    var srcMap = new List<int>();
+    for (int f = 0; f < 5; f++)
+    {
+        srcMap.Add(f); srcMap.Add(f); srcMap.Add(f); srcMap.Add(f); // 4 okna / klatka
+    }
+    var mid = ContinuousScanAssembler.BuildFramePoseIndices(srcMap, srcMap.Count);
+    if (mid.Length != 5)
+    {
+        Console.WriteLine($"FAIL: expected 5 frame pose indices, got {mid.Length}");
+        return 21;
+    }
+    for (int f = 0; f < 5; f++)
+    {
+        int expect = f * 4 + 1; // first + (4-1)/2 = +1
+        if (mid[f] != expect)
+        {
+            Console.WriteLine($"FAIL: frame {f} mid window want {expect} got {mid[f]}");
+            return 22;
+        }
+    }
+    Console.WriteLine("frame-merge mid-window indices OK");
+
     Console.WriteLine("ANTI_FOLD_OK");
     return 0;
 }
