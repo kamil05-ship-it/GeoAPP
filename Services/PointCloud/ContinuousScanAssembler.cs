@@ -340,8 +340,8 @@ public static class ContinuousScanAssembler
             Path.GetFileName(folder.TrimEnd('\\', '/')) + "_assembled",
             log, Msg);
 
-        // Chmura zablokowana (1 poza/klatka, rigid HDM). Traj gap/Y vs HDM — tylko CSV/metryki.
-        TryTrajOnlySurveyClose(folder, odom.Poses, odom.Trajectory, options.ClosedLoop, log, Msg);
+        // Traj = te same pozy co merge LAZ (0.8.32 traj-only po locku → cloud/traj desync w UI).
+        NoteCloudTrajBound(odom.Poses, log, Msg);
 
         TryCompareToHdMapping(folder, odom.Trajectory, out double? refLen, out double? poseRmse, log);
 
@@ -424,8 +424,8 @@ public static class ContinuousScanAssembler
         var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, jobProgress, ct, log, frameToWindow);
         var world = MergeWorldBySourceFrames(
             frames, windowSourceFrame, odom.Poses, "frames_assembled", log, Msg);
-        // Jak AssembleSync: chmura locked → traj-only survey close (bez folderu HDM).
-        TryTrajOnlySurveyClose(null, odom.Poses, odom.Trajectory, options.ClosedLoop, log, Msg);
+        // Traj = pozy merge (bez traj-only morph po locku — spójność cloud↔CSV).
+        NoteCloudTrajBound(odom.Poses, log, Msg);
         double pathLen = TrajectoryLength(odom.Trajectory);
         double flGap = LioSlamPipeline.FirstLastGapMeters(odom.Poses);
         string summary =
@@ -1197,97 +1197,22 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Po merge LAZ: dopasuj trajektorię do HDM (arc-length XY pull + ★ gap) bez ruszania chmury.
-    /// Per-pose / cross-track przed merge dawały ghost — tu tylko CSV/metryki po locku LAZ.
+    /// Po merge: nie ruszaj traj (0.8.32 traj-only HDM pull/★ po locku LAZ → cyan cloud ≠ orange traj).
+    /// Gap/Y = geometria rigid HDM użyta przy składaniu; morph chmury nadal OFF.
     /// </summary>
-    private static void TryTrajOnlySurveyClose(
-        string? folder,
-        List<PointCloudIcp.RigidTransform> poses,
-        List<TrajectoryPose> trajectory,
-        ClosedLoopPolicy policy,
+    private static void NoteCloudTrajBound(
+        IReadOnlyList<PointCloudIcp.RigidTransform> poses,
         List<string> log,
         Action<string>? msg = null)
     {
-        void Note(string m)
-        {
-            log.Add(m);
-            msg?.Invoke(m);
-        }
-
-        if (poses.Count < 8 || policy == ClosedLoopPolicy.Off)
-            return;
-
-        double gap0 = LioSlamPipeline.FirstLastGapMeters(poses);
-        PoseXyExtents(poses, out double x0, out double y0);
-        Note(
-            $"Traj-only survey close: LAZ locked (gap≈{gap0:F1} m, XY≈{x0:F0}×{y0:F0}) — " +
-            "HDM pull/gap tylko na trajektorii (bez morph chmury).");
-
-        double? refLen = null;
-        bool pulledToHdm = false;
-        if (!string.IsNullOrWhiteSpace(folder))
-        {
-            refLen = TryReadHdMappingRefLength(folder);
-            string? mrp = FindSessionPosesMrp(folder);
-            if (mrp is not null)
-            {
-                try
-                {
-                    var hdm = LoadSessionPosesMrp(mrp);
-                    if (hdm.Count >= 4)
-                    {
-                        // Arc-length soft-pull XY → HDM (w≈0.85). Nie wraca do merge.
-                        const double w = 0.85;
-                        for (int i = 0; i < poses.Count; i++)
-                        {
-                            double f = poses.Count == 1 ? 0 : i / (double)(poses.Count - 1);
-                            int hi = (int)Math.Round(f * (hdm.Count - 1));
-                            var hp = hdm[hi];
-                            var p = poses[i];
-                            poses[i] = new PointCloudIcp.RigidTransform
-                            {
-                                Tx = p.Tx * (1 - w) + hp.X * w,
-                                Ty = p.Ty * (1 - w) + hp.Y * w,
-                                Tz = p.Tz,
-                                Yaw = p.Yaw,
-                                Pitch = 0,
-                                Roll = 0,
-                                Rmse = p.Rmse,
-                                Iterations = p.Iterations
-                            };
-                            trajectory[i] = poses[i].ToPose(
-                                trajectory[i].Time, trajectory[i].Label + "_trajHdm");
-                        }
-                        PoseXyExtents(poses, out double xp, out double yp);
-                        Note(
-                            $"Traj-only HDM arc-pull w={w:F2}: {Path.GetFileName(mrp)} n={hdm.Count} → " +
-                            $"XY≈{xp:F0}×{yp:F0} (LAZ untouched).");
-                        pulledToHdm = true;
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Note($"Traj-only HDM pull skip: {ex.Message}");
-                }
-            }
-        }
-
-        // Bez MRP: lekki cross-track na traj (nie LAZ) → korytarz ~0.30.
-        if (!pulledToHdm)
-            TrySoftShrinkCrossTrack(poses, trajectory, log, msg, targetAspect: 0.30, blend: 0.75);
-
-        // Po HDM pull L jest blisko ref — scale tylko gdy wciąż krótko (mały blend).
-        if (refLen is double rl)
-            TrySoftScalePathLength(poses, trajectory, rl, log, msg, blend: pulledToHdm ? 0.25 : 0.45);
-
-        LioSlamPipeline.ApplyTrajOnlyClosedLoopPublic(
-            poses, trajectory, log, policy, "TrajOnly");
-
-        double gap1 = LioSlamPipeline.FirstLastGapMeters(poses);
-        PoseXyExtents(poses, out double x1, out double y1);
-        Note(
-            $"Traj-only po close: gap {gap0:F1}→{gap1:F3} m, XY {x0:F0}×{y0:F0}→{x1:F0}×{y1:F0} " +
-            "(LAZ bez zmian).");
+        if (poses.Count < 2) return;
+        double gap = LioSlamPipeline.FirstLastGapMeters(poses);
+        PoseXyExtents(poses, out double x, out double y);
+        string line =
+            $"Cloud↔traj bound: LAZ+CSV z tych samych poz (gap≈{gap:F1} m, XY≈{x:F0}×{y:F0}) — " +
+            "bez traj-only morph po merge.";
+        log.Add(line);
+        msg?.Invoke(line);
     }
 
     private static void PoseXyExtents(
@@ -1575,18 +1500,16 @@ public static class ContinuousScanAssembler
 
         static string? PickBest(IEnumerable<string> files)
         {
-            var list = files.Where(f => f.EndsWith(".mrp", StringComparison.OrdinalIgnoreCase)).ToList();
+            var list = files
+                .Where(f => f.EndsWith(".mrp", StringComparison.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
             if (list.Count == 0) return null;
-            // Prefer *session_poses*.mrp over random .mrp; prefer shorter name / "1session"
+            // Exact session_poses.mrp ≫ numbered 1/2/3session_poses.mrp (0193: 1session yawΔ≈163° vs session ≈1.7°).
+            // Alpha sort otherwise picks "1session…" first ('1' < 's') and rigid HDM mis-orients the cloud.
             return list
-                .OrderBy(f =>
-                {
-                    string n = Path.GetFileName(f) ?? "";
-                    if (n.Contains("session_poses", StringComparison.OrdinalIgnoreCase)) return 0;
-                    if (n.Contains("poses", StringComparison.OrdinalIgnoreCase)) return 1;
-                    return 2;
-                })
-                .ThenBy(f => (Path.GetFileName(f) ?? "").Length)
+                .OrderBy(f => SessionPosesMrpRank(Path.GetFileName(f) ?? ""))
+                .ThenBy(f => Path.GetFileName(f) ?? "", StringComparer.OrdinalIgnoreCase)
                 .FirstOrDefault();
         }
 
@@ -1617,6 +1540,28 @@ public static class ContinuousScanAssembler
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Rank MRP for HDM align: 0 = exact <c>session_poses.mrp</c>, 1 = other unnumbered *session_poses*,
+    /// 2 = <c>Nsession_poses.mrp</c> (relative/partial), 3 = *poses*, 4 = other .mrp.
+    /// </summary>
+    internal static int SessionPosesMrpRank(string fileName)
+    {
+        string n = fileName ?? "";
+        if (n.Equals("session_poses.mrp", StringComparison.OrdinalIgnoreCase))
+            return 0;
+        if (n.Contains("session_poses", StringComparison.OrdinalIgnoreCase))
+        {
+            // 1session_poses.mrp / 2session_poses.mrp — relative frames, not absolute HDM path
+            char c0 = n.Length > 0 ? n[0] : '\0';
+            if (c0 >= '0' && c0 <= '9')
+                return 2;
+            return 1;
+        }
+        if (n.Contains("poses", StringComparison.OrdinalIgnoreCase))
+            return 3;
+        return 4;
     }
 
     /// <summary>Odczyt <c>total_length_calculated</c> z HDMapping_results*.json (wcześnie, przed TryCompare).</summary>

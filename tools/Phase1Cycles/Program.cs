@@ -487,15 +487,24 @@ if (Has(args, "--imu-layout"))
         string lio0 = Path.Combine(nestedRoot, "lio_result_0");
         Directory.CreateDirectory(lio0);
         File.Copy(mrp, Path.Combine(lio0, "session_poses.mrp"));
+        // Numbered MRP first alphabetically ('1' < 's') — must NOT win over exact session_poses.mrp
+        File.Copy(mrp, Path.Combine(lio0, "1session_poses.mrp"));
+        File.Copy(mrp, Path.Combine(lio0, "2session_poses.mrp"));
         File.WriteAllText(Path.Combine(lio0, "HDMapping_results_test.json"),
             "{\"total_length_calculated\": 1197.6}");
         string? nested = ContinuousScanAssembler.FindSessionPosesMrp(nestedRoot);
         double? refL = ContinuousScanAssembler.TryReadHdMappingRefLength(nestedRoot);
-        Console.WriteLine($"nested MRP={nested is not null} refL={refL}");
+        Console.WriteLine($"nested MRP={Path.GetFileName(nested)} refL={refL}");
         if (nested is null || refL is null || Math.Abs(refL.Value - 1197.6) > 0.01)
         {
             Console.WriteLine("FAIL: nested lio_result_0 MRP / refLen discovery");
             return 12;
+        }
+        if (!string.Equals(Path.GetFileName(nested), "session_poses.mrp", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine(
+                $"FAIL: FindSessionPosesMrp must prefer session_poses.mrp over Nsession_poses (got {Path.GetFileName(nested)})");
+            return 13;
         }
 
         Console.WriteLine("IMU_LAYOUT_OK");
@@ -999,8 +1008,8 @@ if (Has(args, "--closed-loop-pin"))
         return 9;
     }
 
-    // Duża luka jak po rigid HDM (~292 m): pre-merge pin NIE domyka (maxGap≤120),
-    // traj-only po locku chmury — tak (cloud-safe).
+    // Duża luka jak po rigid HDM (~292 m): pre-merge pin NIE domyka (maxGap≤120).
+    // 0.8.33: assemble NIE woła traj-only po merge (cloud↔traj bound); API zostaje do diagnostyki.
     var posesBig = new List<PointCloudIcp.RigidTransform>();
     var trajBig = new List<TrajectoryPose>();
     var chunksBig = new List<PointCloudBuffer>();
@@ -1040,21 +1049,52 @@ if (Has(args, "--closed-loop-pin"))
         Console.WriteLine("FAIL: pre-merge close must NOT swallow ~300 m gaps (would morph LAZ)");
         return 11;
     }
+    // API traj-only nadal zamyka dużą lukę — ale AssembleSync jej nie stosuje po locku LAZ.
     var posesTraj = posesBig.Select(p => p).ToList();
     var trajTraj = trajBig.ToList();
     var logTraj = new List<string>();
     LioSlamPipeline.ApplyTrajOnlyClosedLoopPublic(
         posesTraj, trajTraj, logTraj, ClosedLoopPolicy.CharacteristicPoint, "TrajOnlySmoke");
     double gapTraj = LioSlamPipeline.FirstLastGapMeters(posesTraj);
-    Console.WriteLine($"TrajOnly large-gap {gapBig0:F1}→{gapTraj:F3} m");
+    Console.WriteLine($"TrajOnly API large-gap {gapBig0:F1}→{gapTraj:F3} m (not used post-merge in assemble)");
     if (gapTraj > 0.35)
     {
-        Console.WriteLine("FAIL: traj-only close must pin large first↔last after cloud lock");
+        Console.WriteLine("FAIL: ApplyTrajOnlyClosedLoopPublic should still pin large first↔last");
         return 12;
     }
-    if (!logTraj.Any(l => l.Contains("traj-only close", StringComparison.OrdinalIgnoreCase)
-                          || l.Contains("distribute gap", StringComparison.OrdinalIgnoreCase)))
-        Console.WriteLine("WARN: expected traj-only / distribute log line");
+    // AssembleFromFrames must keep exported traj = merge poses (no post-lock morph).
+    var framesBind = new List<PointCloudBuffer>();
+    var imuBind = new List<PointCloudIcp.RigidTransform>();
+    for (int i = 0; i < 12; i++)
+    {
+        var fr = new PointCloudBuffer { Name = "bind_" + i, ScannerKind = ScannerKind.Mls };
+        for (int k = 0; k < 40; k++)
+            fr.AddLocalPoint((float)(k * 0.05), 0.05f, 0.1f, 0.5f, 100, 100, 100, i);
+        fr.Trim();
+        framesBind.Add(fr);
+        imuBind.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(0.02 * i, 0, 0, i * 2.0, 0.1 * i, 0));
+    }
+    var bound = ContinuousScanAssembler.AssembleFromFrames(framesBind, imuBind,
+        new ContinuousScanAssembler.AssembleOptions
+        {
+            Lio = LioMethodId.GeoAppHybrid,
+            Slam = SlamMethodId.None,
+            ClosedLoop = ClosedLoopPolicy.CharacteristicPoint,
+            UseImuPrior = true,
+            SkipWindowSplit = true
+        });
+    bool sawBound = bound.Log.Any(l =>
+        l.Contains("Cloud↔traj bound", StringComparison.OrdinalIgnoreCase));
+    bool sawTrajOnlyMorph = bound.Log.Any(l =>
+        l.Contains("Traj-only survey close", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("Traj-only HDM arc-pull", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("traj-only close", StringComparison.OrdinalIgnoreCase));
+    Console.WriteLine($"AssembleFromFrames bound={sawBound} trajOnlyMorph={sawTrajOnlyMorph} gap={bound.FirstLastGapMeters:F3}");
+    if (!sawBound || sawTrajOnlyMorph)
+    {
+        Console.WriteLine("FAIL: assemble must keep cloud↔traj bound (no traj-only morph after merge)");
+        return 14;
+    }
 
     // Otwarta trasa: duże |Δ| — Auto nie pinuje.
     var open = poses.Select(p => p).ToList();
@@ -1457,6 +1497,7 @@ if (mode.Equals("assemble", StringComparison.OrdinalIgnoreCase))
                  || l.Contains("Closed-loop first", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("Traj-only", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("traj-only", StringComparison.OrdinalIgnoreCase)
+                 || l.Contains("Cloud↔traj", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("Cloud merge", StringComparison.OrdinalIgnoreCase)))
         L("  log: " + line);
 

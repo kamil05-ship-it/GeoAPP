@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.33:
+• Cloud↔traj: po merge LAZ eksportowana traj = te same pozy co składanie (bez traj-only HDM pull/★ po locku)
+• FindSessionPosesMrp: preferuj exact session_poses.mrp nad 1/2/3session_poses (0193: yawΔ≈163° z numbered MRP)
+• Cross-track morph nadal OFF; gap/Y = geometria rigid HDM użyta przy LAZ (spójny podgląd/eksport)
+• Smoke: --imu-layout preferuje session_poses; --closed-loop-pin sprawdza Cloud↔traj bound
+• Wersja 0.8.33
+
 Nowości w wersji 0.8.32:
 • Traj gap/Y po rigid HDM: survey close TYLKO po merge LAZ (cloud locked, 1 poza/klatka)
 • Pre-merge ★ pin nadal maxGap≤120 (bez morph chmury); traj-only maxGap~0.32·L na residual ~200–300 m
