@@ -99,9 +99,12 @@ Od **0.6.1**: **Monitoring epok** — rejestr pomiarów w czasie, wyrównanie ch
 
 ## Historia wydań
 
-Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bieżącej linii (**0.8.27**). Pełne wpisy techniczne: [`Changelog.txt`](Changelog.txt). Artefakty: [Releases](https://github.com/kamil05-ship-it/GeoAPP/releases) — najnowsze: [v0.8.12](https://github.com/kamil05-ship-it/GeoAPP/releases/tag/v0.8.12).
+Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bieżącej linii (**0.8.28**). Pełne wpisy techniczne: [`Changelog.txt`](Changelog.txt). Artefakty: [Releases](https://github.com/kamil05-ship-it/GeoAPP/releases) — najnowsze: [v0.8.12](https://github.com/kamil05-ship-it/GeoAPP/releases/tag/v0.8.12).
 
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
+
+### 0.8.28
+- Import continuousScanning: surowe LAZ bez auto-LIO (Przetwórz/Składaj na żądanie); kolejność klatek numeryczna; IMU↔lidar tylko po indeksie; filtr drgań |ω|
 
 ### 0.8.27
 - Składaj: MaxFrames=0 (wszystkie) — stary cap 200 ucinał trasę; ★ pin Off gdy ucięte; IMU seed sanitize + anti-fold LC
@@ -136,7 +139,7 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 
 ### 0.8.18
 - Skanery: `imu*.csv` continuousScanning nie jest importowane jako chmura XYZ (timestamp → bbox ~1e12 m → pusty Fit)
-- Zaznaczenie lidar+IMU → auto Składaj raw; Fit/SetCloud z robust bounds; Assemble czyści IsBusy (BeginJob/EndJob)
+- Zaznaczenie lidar+IMU → (wówczas) auto Składaj raw — od **0.8.28** import jest surowy, LIO dopiero Przetwórz/Składaj; Fit/SetCloud z robust bounds; Assemble czyści IsBusy
 
 ### 0.8.17
 - Rysowanie GML: **kategorie → przyciski obiektów** (bez ComboBox); Enter/PPM → zapis + atrybuty; edycja = modyfikacja GML (U)

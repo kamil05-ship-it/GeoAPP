@@ -399,23 +399,38 @@ public partial class SkaneryViewModel : ViewModelBase
     {
         if (paths.Length == 0 || IsBusy) return;
 
-        // continuousScanning: lidar*.laz + imu*.csv → LIO assemble (CSV to IMU prior, nie XYZ).
+        // continuousScanning: zapamiętaj folder + pokaż surowe LAZ (BEZ LIO).
+        // Przetwórz / Składaj raw uruchamiają assemble dopiero na żądanie.
+        string? pendingContinuousFolder = null;
         if (PointCloudIo.TryGetContinuousScanFolder(paths, out string continuousFolder))
         {
+            pendingContinuousFolder = continuousFolder;
+            LastAssembleFolder = continuousFolder;
+            _lastAssembleFromHdMapping = false;
+            CanReassembleLast = Directory.Exists(continuousFolder);
+            AssembleSummary = "";
+            PipelineSummary = "";
+            SetTrajectory(Array.Empty<TrajectoryPose>());
             AppendLog(
                 $"Wykryto continuousScanning ({Path.GetFileName(continuousFolder)}): " +
                 $"{paths.Count(p => p.EndsWith(".laz", StringComparison.OrdinalIgnoreCase))} LAZ + " +
-                $"{paths.Count(p => Path.GetFileName(p).StartsWith("imu", StringComparison.OrdinalIgnoreCase))} IMU CSV → Składaj raw.");
-            StatusText = "ContinuousScanning: składanie LIO zamiast importu CSV jako chmury…";
-            await AssembleContinuousFolderAsync(continuousFolder, fromHdMappingPoses: false).ConfigureAwait(true);
-            return;
+                $"{paths.Count(p => Path.GetFileName(p).StartsWith("imu", StringComparison.OrdinalIgnoreCase))} IMU CSV — " +
+                "import surowych lidar (bez przetwarzania). Przetwórz / Składaj = LIO.");
+            StatusText = "ContinuousScanning: import surowych LAZ (Przetwórz = składanie)…";
+        }
+        else
+        {
+            // Zwykły import — nie trzymaj starego folderu continuous (Przetwórz ≠ Składaj).
+            LastAssembleFolder = "";
+            CanReassembleLast = false;
+            _lastAssembleFromHdMapping = false;
         }
 
         string[] cloudPaths = paths
             .Where(p => !PointCloudIo.IsPointCloudSidecar(p))
             .ToArray();
         int skipped = paths.Length - cloudPaths.Length;
-        if (skipped > 0)
+        if (skipped > 0 && pendingContinuousFolder is null)
             AppendLog($"Pominięto {skipped} sidecar(ów) IMU/GNSS (nie są chmurą XYZ) — użyj „Składaj raw” dla continuousScanning.");
         if (cloudPaths.Length == 0)
         {
@@ -465,7 +480,16 @@ public partial class SkaneryViewModel : ViewModelBase
             }
 
             if (merged is not null)
+            {
                 await SetRawCloudAsync(merged, ct).ConfigureAwait(true);
+                if (pendingContinuousFolder is not null)
+                {
+                    ShowProcessed = false;
+                    StatusText =
+                        $"Import continuousScanning: {merged.Count:N0} pkt surowych — kliknij Przetwórz lub Składaj.";
+                    AppendLog(StatusText);
+                }
+            }
         }
         catch (OperationCanceledException)
         {
@@ -493,6 +517,22 @@ public partial class SkaneryViewModel : ViewModelBase
 
         if (IsBusy) return;
         bool fromAssemble = !string.IsNullOrWhiteSpace(AssembleSummary) && _lastTrajectory.Count >= 3;
+        bool pendingContinuous =
+            !fromAssemble
+            && !string.IsNullOrWhiteSpace(LastAssembleFolder)
+            && Directory.Exists(LastAssembleFolder);
+
+        // Import continuousScanning zostawił surowe LAZ — Przetwórz = pierwsze składanie LIO.
+        if (pendingContinuous)
+        {
+            AppendLog(
+                "Przetwórz: continuousScanning (surowy import) → składanie LIO z lidar+IMU" +
+                (ProbeBestLioMethod ? " (Probe→best)." : "."));
+            StatusText = "Przetwórz → Składanie continuousScanning…";
+            await AssembleContinuousFolderAsync(LastAssembleFolder, _lastAssembleFromHdMapping)
+                .ConfigureAwait(true);
+            return;
+        }
 
         // Po Składaj chmura jest już w układzie world. ProbeMlsCloud/RunMls bez IMU na takiej
         // chmurze kończy ≥1/3 ICP Inf → RefineRejected → FAIL→Składaj dla Hybrid/Leica/HDM
@@ -1880,7 +1920,9 @@ public partial class SkaneryViewModel : ViewModelBase
                 var rec = CurrentRecommendation();
                 IReadOnlyList<GpsTrackSample>? gpsProbe =
                     _gpsTrack.Count >= 3 ? _gpsTrack : null;
-                int probeN = Math.Clamp(ProbeFrameCount, 3, Math.Min(16, AssembleMaxFrames));
+                // MaxFrames=0 (wszystkie) → probe cap 16; wcześniej Min(16,0)=0 → Clamp throws.
+                int probeCap = AssembleMaxFrames <= 0 ? 16 : Math.Min(16, AssembleMaxFrames);
+                int probeN = Math.Clamp(ProbeFrameCount, 3, Math.Max(3, probeCap));
                 AppendLog($"Probe→apply continuous: {probeN} klatek na metodę, zwycięzca → pełne MaxFrames={AssembleMaxFrames}.");
                 var probe = await LioMethodAdvisor.ProbeContinuousAsync(
                     folder, rec, probeN, AssembleEveryNth, textProgress, ct, gpsProbe).ConfigureAwait(true);

@@ -1,3 +1,13 @@
+Nowości w wersji 0.8.28:
+• Import continuousScanning: surowe lidar*.laz BEZ auto-LIO — Przetwórz / Składaj dopiero na żądanie
+• Kolejność klatek/IMU numeryczna (lidar_2 przed lidar_10) — lex sort dawał kłębek na początku trasy
+• IMU↔klatka: tylko po indeksie z nazwy (lidar_N↔imu_N); usunięty zły fallback Tx=Ty=0→imu[i]
+• IMU: filtr spike |ω| vs mediana (drgania w ruchu); angle-reject = pełny seed (bez soft-ICP)
+• Probe→best + MaxFrames=0: cap probe 16 (wcześniej Clamp(…,0) rzucał)
+• Tooltipy: Max klatek / Co n-ty pkt / IMU max ° — co naprawdę robią
+• Smoke: Phase1Cycles --frame-order
+• Wersja 0.8.28
+
 Nowości w wersji 0.8.27:
 • Składaj MLS: MaxFrames=0 = wszystkie lidar (domyślnie); stary limit 64/200 ucinał 0193 (~1198 m) do L≈300–600
 • Przy uciętej trasie: ★ ClosedLoop → Off (pin first↔last mid-route zgniatał trajektorię)
