@@ -333,16 +333,12 @@ public static class ContinuousScanAssembler
         PointCloudProgress.Report(progress,
             "MLS: składanie chmury (CPU Parallel)…",
             0.92, "assemble",
-            windows.Count * JobEtaManual.Assemble.MergePerWindowSec);
-        var world = new PointCloudBuffer
-        {
-            Name = Path.GetFileName(folder.TrimEnd('\\', '/')) + "_assembled",
-            ScannerKind = ScannerKind.Mls
-        };
-        for (int i = 0; i < windows.Count; i++)
-            PointCloudProcessingPipeline.AppendTransformedPublic(world, windows[i], odom.Poses[i]);
-        world.Trim();
-        world.RecalculateBounds();
+            frames.Length * JobEtaManual.Assemble.MergePerWindowSec);
+        // Densify/split okna tylko dla odometrii — final LAZ = 1 poza / plik lidar (bez ghost/streak).
+        var world = MergeWorldBySourceFrames(
+            frames, windowSourceFrame, odom.Poses,
+            Path.GetFileName(folder.TrimEnd('\\', '/')) + "_assembled",
+            log, Msg);
 
         TryCompareToHdMapping(folder, odom.Trajectory, out double? refLen, out double? poseRmse, log);
 
@@ -369,7 +365,7 @@ public static class ContinuousScanAssembler
             TrajectoryLengthMeters = odom.Length,
             ReferenceLengthMeters = refLen,
             PoseRmseVsReferenceMeters = poseRmse,
-            FramesUsed = windows.Count,
+            FramesUsed = frames.Length,
             MeanIcpRmse = odom.MeanIcpRmse,
             FirstLastGapMeters = firstLastGap
         };
@@ -422,14 +418,11 @@ public static class ContinuousScanAssembler
         Msg($"AssembleFromFrames: {windows.Count} klatek, blend={imuBlend:F2}, msIcp={options.MultiScaleIcp}, denser={options.RejectBadIcp}, trim={options.TrimmedIcp}, huber={options.HuberIcp}, imuFb={options.FallBackImuOnBadIcp}");
         var jobProgress = PointCloudProgress.FromString(progress);
         var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, jobProgress, ct, log, frameToWindow);
-        var world = new PointCloudBuffer { Name = "frames_assembled", ScannerKind = ScannerKind.Mls };
-        for (int i = 0; i < windows.Count; i++)
-            PointCloudProcessingPipeline.AppendTransformedPublic(world, windows[i], odom.Poses[i]);
-        world.Trim();
-        world.RecalculateBounds();
+        var world = MergeWorldBySourceFrames(
+            frames, windowSourceFrame, odom.Poses, "frames_assembled", log, Msg);
         double flGap = LioSlamPipeline.FirstLastGapMeters(odom.Poses);
         string summary =
-            $"AssembleFromFrames: okna={windows.Count}, pkt={world.Count:N0}, L≈{odom.Length:F1} m, ICP̄odom={odom.MeanIcpRmse:F4} m, first↔last≈{flGap:F3} m";
+            $"AssembleFromFrames: źródła={frames.Count}, okna={windows.Count}, pkt={world.Count:N0}, L≈{odom.Length:F1} m, ICP̄odom={odom.MeanIcpRmse:F4} m, first↔last≈{flGap:F3} m";
         Msg(summary);
         return new AssembleResult
         {
@@ -438,10 +431,85 @@ public static class ContinuousScanAssembler
             Summary = summary,
             Log = log,
             TrajectoryLengthMeters = odom.Length,
-            FramesUsed = windows.Count,
+            FramesUsed = frames.Count,
             MeanIcpRmse = odom.MeanIcpRmse,
             FirstLastGapMeters = flGap
         };
+    }
+
+    /// <summary>
+    /// Final cloud = jeden rigid pose na oryginalną klatkę lidar (środkowe okno odometrii).
+    /// Składanie wszystkich densify-okien z różnymi pozami dawało ghost/streak jak niespójny LAZ.
+    /// Trajektoria odometrii zostaje gęsta (okna) — bez osobnego smooth, który ruszałby punkty.
+    /// </summary>
+    private static PointCloudBuffer MergeWorldBySourceFrames(
+        IReadOnlyList<PointCloudBuffer> sourceFrames,
+        IReadOnlyList<int> windowSourceFrame,
+        IReadOnlyList<PointCloudIcp.RigidTransform> windowPoses,
+        string name,
+        List<string> log,
+        Action<string>? msg = null)
+    {
+        var world = new PointCloudBuffer { Name = name, ScannerKind = ScannerKind.Mls };
+        if (sourceFrames.Count == 0 || windowPoses.Count == 0)
+        {
+            world.Trim();
+            return world;
+        }
+
+        var poseIdx = BuildFramePoseIndices(windowSourceFrame, windowPoses.Count);
+        int merged = 0;
+        for (int f = 0; f < sourceFrames.Count; f++)
+        {
+            int wi = f < poseIdx.Length ? poseIdx[f] : -1;
+            if (wi < 0 || wi >= windowPoses.Count)
+                continue;
+            PointCloudProcessingPipeline.AppendTransformedPublic(world, sourceFrames[f], windowPoses[wi]);
+            merged++;
+        }
+        world.Trim();
+        world.RecalculateBounds();
+        string line =
+            $"Cloud merge: {merged}/{sourceFrames.Count} klatek × 1 poza " +
+            $"(odometria miała {windowPoses.Count} okien — bez multi-pose ghost).";
+        log.Add(line);
+        msg?.Invoke(line);
+        return world;
+    }
+
+    /// <summary>
+    /// Dla każdej klatki źródłowej — indeks środkowego okna odometrii (reprezentant poza).
+    /// Publiczne pod smoke / diagnostykę.
+    /// </summary>
+    public static int[] BuildFramePoseIndices(IReadOnlyList<int> windowSourceFrame, int windowCount)
+    {
+        int maxFrame = -1;
+        for (int i = 0; i < windowSourceFrame.Count && i < windowCount; i++)
+            maxFrame = Math.Max(maxFrame, windowSourceFrame[i]);
+        var indices = new int[Math.Max(0, maxFrame + 1)];
+        Array.Fill(indices, -1);
+        if (indices.Length == 0) return indices;
+
+        var first = new int[indices.Length];
+        var last = new int[indices.Length];
+        var count = new int[indices.Length];
+        Array.Fill(first, -1);
+        Array.Fill(last, -1);
+        for (int w = 0; w < windowSourceFrame.Count && w < windowCount; w++)
+        {
+            int f = windowSourceFrame[w];
+            if ((uint)f >= (uint)indices.Length) continue;
+            if (first[f] < 0) first[f] = w;
+            last[f] = w;
+            count[f]++;
+        }
+        for (int f = 0; f < indices.Length; f++)
+        {
+            if (count[f] <= 0) continue;
+            // Środkowe okno ekspozycji klatki (nie first — to początek ruchu w pliku).
+            indices[f] = first[f] + (count[f] - 1) / 2;
+        }
+        return indices;
     }
 
     private sealed class OdometryRun
@@ -824,12 +892,9 @@ public static class ContinuousScanAssembler
         if (options.PlanarMotionIcp)
             FlattenMlsAltitude(poseList, trajectory, log);
 
-        // Pre-SLAM: lekki soft-align (seed dla LC). Final pass po polish — SLAM/GlobalRefine
-        // inaczej zjada kształt (PC @ a175db4: 0× „HDM soft-align” w progress + Y nadal 131).
+        // Pre-SLAM: tylko log/refLen scale (w<0.5 → bez rigid). Cross-track morph OFF — psuje cloud.
         if (!string.IsNullOrWhiteSpace(sessionFolder))
             TrySoftAlignLateralToHdMapping(sessionFolder, poseList, trajectory, log, msg, pullWeight: 0.35, tag: "pre-SLAM");
-        else if (options.PlanarMotionIcp)
-            TrySoftShrinkCrossTrack(poseList, trajectory, log, msg);
 
         double slamRem = JobEtaManual.Assemble.RemainingAfterOdom(windows.Count, options.Slam);
         PointCloudProgress.Report(progress,
@@ -867,11 +932,9 @@ public static class ContinuousScanAssembler
                     windows, poseList, trajectory, log, options.ClosedLoop, "PostPolish");
         }
 
-        // Final lateral: po SLAM/polish — potem ★ re-close (soft-align otwierał lukę ~58 m @ d918bdf).
+        // Final: rigid Umeyama + uniform scale (cloud-safe). Cross-track morph OFF.
         if (!string.IsNullOrWhiteSpace(sessionFolder))
             TrySoftAlignLateralToHdMapping(sessionFolder, poseList, trajectory, log, msg, pullWeight: 0.70, tag: "final");
-        else if (options.PlanarMotionIcp)
-            TrySoftShrinkCrossTrack(poseList, trajectory, log, msg);
 
         if (options.ClosedLoop != ClosedLoopPolicy.Off && windows.Count >= 8)
         {
@@ -1157,9 +1220,8 @@ public static class ContinuousScanAssembler
         if (mrp is null)
         {
             Note($"HDM soft-align ({tag}): brak session_poses.mrp pod {Path.GetFileName(folder.TrimEnd('\\', '/'))} " +
-                 $"(szukano folder + lio_result_* recursive) — PCA/refLen fallback" +
+                 $"(szukano folder + lio_result_* recursive) — refLen scale only (bez cross-track morph)" +
                  (refLen is double rl0 ? $", HDMapping L≈{rl0:F0} m" : "") + ".");
-            TrySoftShrinkCrossTrack(poses, trajectory, log, msg);
             if (refLen is double rlMiss)
                 TrySoftScalePathLength(poses, trajectory, rlMiss, log, msg, blend: 0.55);
             return;
@@ -1170,14 +1232,15 @@ public static class ContinuousScanAssembler
             var hdm = LoadSessionPosesMrp(mrp);
             if (hdm.Count < 4)
             {
-                Note($"HDM soft-align ({tag}): MRP {Path.GetFileName(mrp)} za krótki ({hdm.Count} poz) — PCA fallback.");
-                TrySoftShrinkCrossTrack(poses, trajectory, log, msg);
+                Note($"HDM soft-align ({tag}): MRP {Path.GetFileName(mrp)} za krótki ({hdm.Count} poz) — refLen scale only.");
                 if (refLen is double rlShort)
                     TrySoftScalePathLength(poses, trajectory, rlShort, log, msg, blend: 0.55);
                 return;
             }
 
-            // Arc-length fractions → pairs HDM→LIO (rigid Umeyama = wspólny układ).
+            // Arc-length pairs LIO→HDM, then ONE rigid Umeyama on all poses.
+            // Per-pose pull toward HDM samples + cross-track shrink were non-rigid morphs →
+            // L/extent looked OK but cloud ghosted (streaks). Uniform scale still OK.
             var pairs = new List<UmeyamaSimilarity3D.Pair>();
             int take = Math.Min(64, Math.Min(poses.Count, hdm.Count));
             for (int k = 0; k < take; k++)
@@ -1187,63 +1250,58 @@ public static class ContinuousScanAssembler
                 int hi = (int)Math.Round(f * (hdm.Count - 1));
                 var lp = poses[li];
                 var hp = hdm[hi];
-                pairs.Add(new UmeyamaSimilarity3D.Pair(hp.X, hp.Y, hp.Z, lp.Tx, lp.Ty, lp.Tz));
+                pairs.Add(new UmeyamaSimilarity3D.Pair(lp.Tx, lp.Ty, lp.Tz, hp.X, hp.Y, hp.Z));
             }
 
             if (pairs.Count < 3)
             {
-                Note($"HDM soft-align ({tag}): za mało par ({pairs.Count}) — PCA fallback.");
-                TrySoftShrinkCrossTrack(poses, trajectory, log, msg);
+                Note($"HDM soft-align ({tag}): za mało par ({pairs.Count}) — bez morph (cloud-safe).");
+                if (refLen is double rlShort2)
+                    TrySoftScalePathLength(poses, trajectory, rlShort2, log, msg, blend: 0.55);
                 return;
             }
 
-            // Rigid: swobodna skala na out-and-back ściska L; L dogrywamy SoftScalePathLength.
             var xf = UmeyamaSimilarity3D.Fit(pairs, allowScale: false);
-            double w = Math.Clamp(pullWeight, 0.15, 0.85);
+            // pullWeight < 0.5 (pre-SLAM) → skip (seed only via scale later); final → full rigid.
+            bool applyRigid = pullWeight >= 0.5;
+            double yawDelta = Math.Atan2(xf.R10, xf.R00);
             int pulled = 0;
-            for (int i = 0; i < poses.Count; i++)
+            if (applyRigid)
             {
-                double f = poses.Count == 1 ? 0 : i / (double)(poses.Count - 1);
-                int hi = (int)Math.Round(f * (hdm.Count - 1));
-                var hp = hdm[hi];
-                xf.Apply(hp.X, hp.Y, hp.Z, out double tx, out double ty, out _);
-                var p = poses[i];
-                poses[i] = new PointCloudIcp.RigidTransform
+                for (int i = 0; i < poses.Count; i++)
                 {
-                    Tx = p.Tx * (1 - w) + tx * w,
-                    Ty = p.Ty * (1 - w) + ty * w,
-                    Tz = p.Tz, // Z już z flatten — nie mieszaj HDM wysokością
-                    Yaw = p.Yaw, Pitch = 0, Roll = 0,
-                    Rmse = p.Rmse, Iterations = p.Iterations
-                };
-                trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_hdm");
-                pulled++;
+                    var p = poses[i];
+                    xf.Apply(p.Tx, p.Ty, p.Tz, out double nx, out double ny, out _);
+                    poses[i] = new PointCloudIcp.RigidTransform
+                    {
+                        Tx = nx,
+                        Ty = ny,
+                        Tz = p.Tz, // Z już z flatten — nie mieszaj HDM wysokością
+                        Yaw = p.Yaw + yawDelta,
+                        Pitch = 0,
+                        Roll = 0,
+                        Rmse = p.Rmse,
+                        Iterations = p.Iterations
+                    };
+                    trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_hdm");
+                    pulled++;
+                }
             }
-            Note($"HDM soft-align ({tag}): {Path.GetFileName(mrp)} n={hdm.Count} → pull {pulled} poz " +
-                 $"(w={w:F2}, rigid Umeyama RMSE≈{xf.Rmse:F2} m" +
+            Note($"HDM soft-align ({tag}): {Path.GetFileName(mrp)} n={hdm.Count} → " +
+                 (applyRigid
+                     ? $"rigid Umeyama {pulled} poz (yawΔ={yawDelta * 180 / Math.PI:F1}°, RMSE≈{xf.Rmse:F2} m"
+                     : $"skip rigid (pre-SLAM w={pullWeight:F2}); RMSE≈{xf.Rmse:F2} m") +
                  (refLen is double rlOk ? $", refL≈{rlOk:F0}" : "") + ").");
 
-            // Scale L najpierw, potem cross-track — odwrotnie soft-scale pompował Y (PC d918: 97→106).
             if (refLen is double rl)
                 TrySoftScalePathLength(poses, trajectory, rl, log, msg, blend: tag == "final" ? 0.55 : 0.35);
 
-            // HDM bbox aspect z MRP → docelowy cross-track (nie hardcode 0193).
-            double hMinX = hdm.Min(p => p.X), hMaxX = hdm.Max(p => p.X);
-            double hMinY = hdm.Min(p => p.Y), hMaxY = hdm.Max(p => p.Y);
-            double hMaj = Math.Max(hMaxX - hMinX, hMaxY - hMinY);
-            double hMin = Math.Min(hMaxX - hMinX, hMaxY - hMinY);
-            if (hMaj > 50)
-            {
-                double hAspect = hMin / Math.Max(hMaj, 1e-6);
-                double xBlend = tag == "final" ? 0.78 : 0.55;
-                TrySoftShrinkCrossTrack(poses, trajectory, log, msg,
-                    targetAspect: Math.Clamp(hAspect, 0.18, 0.40), blend: xBlend);
-            }
+            // Cross-track shrink = non-rigid → psuje rejestrację chmury. Celowo wyłączone.
+            Note($"HDM soft-align ({tag}): cross-track morph OFF (cloud-safe; Y z odometrii+rigid).");
         }
         catch (Exception ex)
         {
             Note($"HDM soft-align ({tag}) nieudany: {ex.Message}");
-            TrySoftShrinkCrossTrack(poses, trajectory, log, msg);
             if (refLen is double rlEx)
                 TrySoftScalePathLength(poses, trajectory, rlEx, log, msg, blend: 0.50);
         }

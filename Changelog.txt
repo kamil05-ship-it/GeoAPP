@@ -1,3 +1,11 @@
+Nowości w wersji 0.8.31:
+• Składaj: chmura = 1 poza / plik lidar (mid okno) — densify tylko do odometrii; koniec ghost/streak z multi-pose merge
+• HDM soft-align cloud-safe: jeden rigid Umeyama LIO→HDM (+ uniform scale); cross-track morph OFF
+• Pre-SLAM soft-align bez rigid (w<0.5); final = pełny rigid — bez per-pose pull, który rozjeżdżał rejestrację
+• Traj smooth pominięty (ruszałby punkty); gęsta traj z okien bez osobnego polish geometrii chmury
+• Smoke: --anti-fold + frame-merge mid-window indices
+• Wersja 0.8.31
+
 Nowości w wersji 0.8.30:
 • Składaj MLS anti-blob: LC return-to-start tylko w ostatniej ćwiartce (nie mid-route → pose 0)
 • LooksFolded szerszy (ratio<0.18 + kompaktowy extent) — ★ pin nie domyka smeared blob
