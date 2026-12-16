@@ -214,20 +214,22 @@ public readonly struct LioOdometryProfile
             ImuBlend = 0.97,
             MotionDamping = 0.28
         },
-        _ => new LioOdometryProfile // GeoAppHybrid ★
+        _ => new LioOdometryProfile // GeoAppHybrid ★ — bliżej HDM LI0 (CT-split, gęstsze okna ~5 s)
         {
             Id = LioMethodId.GeoAppHybrid,
             ScanToMap = true,
             PointToPlane = true,
-            MaxIterations = 20,
-            VoxelSize = 0.28,
-            MaxSamples = 5000,
-            LocalMapMaxPoints = 110_000,
-            LocalMapVoxel = 0.22,
+            MaxIterations = 22,
+            VoxelSize = 0.26,
+            MaxSamples = 5500,
+            LocalMapMaxPoints = 120_000,
+            LocalMapVoxel = 0.20,
             AdaptiveVoxel = true,
-            TargetChunkPoints = 22_000,
-            ImuBlend = 0.9,
-            MotionDamping = 0.1
+            ContinuousTimeSplit = true,
+            // HDM scan_lio ≈ 5 s / chunk; gęstsze TargetChunk → więcej okien jak 98 lidar→~194 poses
+            TargetChunkPoints = 18_000,
+            ImuBlend = 0.93,
+            MotionDamping = 0.12
         }
     };
 }

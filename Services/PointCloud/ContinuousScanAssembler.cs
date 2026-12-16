@@ -22,8 +22,10 @@ public static class ContinuousScanAssembler
         public int MaxFrames { get; set; }
         public int EveryNthPoint { get; set; } = 20;
         public int MaxPointsPerFrame { get; set; } = 40_000;
+        /// <summary>HDM <c>filter_threshold_xy_outer</c> (m) — XY od sensora.</summary>
         public double MaxRangeMeters { get; set; } = 70;
-        public double MinRangeMeters { get; set; } = 0.4;
+        /// <summary>HDM <c>filter_threshold_xy_inner</c> (m) — XY od sensora (domyślnie 0.3).</summary>
+        public double MinRangeMeters { get; set; } = 0.3;
         public LioMethodId Lio { get; set; } = LioMethodId.GeoAppHybrid;
         public SlamMethodId Slam { get; set; } = SlamMethodId.PoseGraphBatch;
         public bool UseImuPrior { get; set; } = true;
@@ -163,16 +165,16 @@ public static class ContinuousScanAssembler
             PointCloudProgress.Report(progress, m, 0, "log");
         }
 
+        // HDM compose (scan_lio × session_poses.mrp) = TYLKO na wyraźne żądanie (przycisk HDM /
+        // AssembleFromHdMappingPoses). Składaj na parent continuousScanning* = raw lidar*.laz+IMU
+        // → Hybrid LIO (sukces = kształt ≈ lio_result, nie shortcut MRP×scan_lio).
         if (options.AssembleFromHdMappingPoses)
             return AssembleFromPosesReg(folder, options, Msg, ct);
 
-        // Gdy HDM już policzył LIO (lio_result_*/session_poses.mrp + scan_lio_*), złóż TĄ
-        // chmurę zamiast własnego LIO — własne odometry na lidar*.laz rozrzuca ściany (ghost).
         if (TryResolveHdMappingPoseBundle(folder, out _, out _))
         {
-            Msg("Wykryto HDM lio_result (session_poses.mrp / poses.reg + scan_lio_*) — " +
-                "składanie referencyjne pozami HDM (bez ponownego LIO).");
-            return AssembleFromPosesReg(folder, options, Msg, ct);
+            Msg("HDM lio_result wykryty obok raw — Składaj idzie RAW (lidar*.laz+IMU). " +
+                "MRP może soft-align traj; compose scan_lio×MRP tylko przyciskiem HDM.");
         }
 
         // MLS continuous: accel≈0 at const speed → IMU |T|≈0; keep last accepted Δ as seed.
@@ -244,7 +246,8 @@ public static class ContinuousScanAssembler
             string path = lidarFiles[i];
             loadLog.Enqueue($"Wczytuję klatkę {i + 1}/{take}: {Path.GetFileName(path)}");
             var cloud = PointCloudLazIo.LoadSync(path, everyNth: options.EveryNthPoint, maxPoints: options.MaxPointsPerFrame, ct: ct);
-            cloud = FilterRange(cloud, options.MinRangeMeters, options.MaxRangeMeters);
+            // HDM filter_threshold_xy 0.3–70 od sensora (wiki / params.toml) — XY, nie 3D centroid.
+            cloud = FilterRangeXyFromSensor(cloud, options.MinRangeMeters, options.MaxRangeMeters);
             cloud.ScannerKind = ScannerKind.Mls;
             if (!cloud.HasTime)
             {
@@ -343,6 +346,15 @@ public static class ContinuousScanAssembler
         // Survey close NA POZACH przed merge → LAZ i CSV z tej samej zamkniętej traj (nie traj-only po locku).
         // Cross-track morph OFF — tylko HDM arc-pull + ★ gap / soft-scale.
         TrySurveyCloseBeforeMerge(folder, odom.Poses, odom.Trajectory, options.ClosedLoop, log, Msg);
+
+        // AI crossing/near-miss na raw traj (jak na HDM compose) — soft ICP przed remesh lidar*.
+        int contactHits = RefineRawFrameContacts(
+            frames, windowSourceFrame, odom.Poses, odom.Trajectory, Msg, ct);
+        if (contactHits > 0)
+            Msg($"AI traj-contacts (raw): dopracowano {contactHits} par przed merge.");
+
+        // Deskew każdej klatki lidar do środka ekspozycji (HDM scan_lio = undistorted local).
+        DeskewSourceFramesToMid(frames, windowSourceFrame, odom.Poses, imuDeltas, Msg);
 
         PointCloudProgress.Report(progress,
             "MLS: składanie chmury (CPU Parallel)…",
@@ -1197,6 +1209,128 @@ public static class ContinuousScanAssembler
                     Math.Pow(traj[^1].Z - traj[0].Z, 2))
                 : 0
         };
+    }
+
+    /// <summary>
+    /// Raw path: AI kontakty na 1 poza/plik (środkowe okno) + soft ICP — te same pary co UI „AI kontakt”.
+    /// Aktualizuje window poses → merge i traj zostają spójne.
+    /// </summary>
+    private static int RefineRawFrameContacts(
+        IReadOnlyList<PointCloudBuffer> sourceFrames,
+        IReadOnlyList<int> windowSourceFrame,
+        List<PointCloudIcp.RigidTransform> windowPoses,
+        List<TrajectoryPose> trajectory,
+        Action<string> msg,
+        CancellationToken ct)
+    {
+        if (sourceFrames.Count < 20 || windowPoses.Count < 20) return 0;
+        var poseIdx = BuildFramePoseIndices(windowSourceFrame, windowPoses.Count);
+        int n = sourceFrames.Count;
+        var framePoses = new PointCloudIcp.RigidTransform[n];
+        var frameClouds = new PointCloudBuffer?[n];
+        int mapped = 0;
+        for (int f = 0; f < n; f++)
+        {
+            int wi = f < poseIdx.Length ? poseIdx[f] : -1;
+            if (wi < 0 || wi >= windowPoses.Count) continue;
+            framePoses[f] = windowPoses[wi];
+            // Voxel downsample for ICP only (full frame stays for merge after deskew).
+            frameClouds[f] = PointCloudIcp.VoxelDownsample(sourceFrames[f], 0.40, 10_000);
+            mapped++;
+        }
+        if (mapped < 20) return 0;
+
+        int ok = RefinePosesAtTrajContacts(framePoses, frameClouds, msg, ct);
+        if (ok <= 0) return 0;
+
+        // Propaguj poprawione poza klatki z powrotem na środkowe okna + traj.
+        for (int f = 0; f < n; f++)
+        {
+            int wi = f < poseIdx.Length ? poseIdx[f] : -1;
+            if (wi < 0 || wi >= windowPoses.Count) continue;
+            windowPoses[wi] = framePoses[f];
+            if (wi < trajectory.Count)
+                trajectory[wi] = framePoses[f].ToPose(trajectory[wi].Time, trajectory[wi].Label + "_ai");
+        }
+        return ok;
+    }
+
+    /// <summary>
+    /// Deskew raw lidar* do mid-frame (jak HDM undistort → scan_lio local). Używa seed IMU / CV Δ.
+    /// </summary>
+    private static void DeskewSourceFramesToMid(
+        PointCloudBuffer[] frames,
+        IReadOnlyList<int> windowSourceFrame,
+        IReadOnlyList<PointCloudIcp.RigidTransform> windowPoses,
+        PointCloudIcp.RigidTransform[] imuDeltas,
+        Action<string> msg)
+    {
+        if (frames.Length == 0) return;
+        int deskewed = 0;
+        for (int f = 0; f < frames.Length; f++)
+        {
+            var cloud = frames[f];
+            if (cloud is null || cloud.Count < 200 || !cloud.HasTime || cloud.Time is null)
+                continue;
+
+            // Intra-frame Δ: prefer window first→last for this source; else IMU seed.
+            PointCloudIcp.RigidTransform delta = PointCloudIcp.RigidTransform.Identity;
+            int firstW = -1, lastW = -1;
+            for (int w = 0; w < windowSourceFrame.Count && w < windowPoses.Count; w++)
+            {
+                if (windowSourceFrame[w] != f) continue;
+                if (firstW < 0) firstW = w;
+                lastW = w;
+            }
+            if (firstW >= 0 && lastW > firstW)
+            {
+                // Relative motion across the frame in world ≈ compose(inv(first), last) approx via Euler Δ.
+                var a = windowPoses[firstW];
+                var b = windowPoses[lastW];
+                delta = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                    NormalizeAngle(b.Yaw - a.Yaw),
+                    0, 0,
+                    b.Tx - a.Tx, b.Ty - a.Ty, Math.Clamp(b.Tz - a.Tz, -0.4, 0.4));
+            }
+            else if ((uint)f < (uint)imuDeltas.Length)
+            {
+                delta = imuDeltas[f];
+            }
+
+            double jump = Math.Abs(delta.Tx) + Math.Abs(delta.Ty) + Math.Abs(delta.Tz)
+                          + 2.0 * Math.Abs(delta.Yaw);
+            // Skip tiny motion or wild jumps (bad odom window span).
+            if (jump < 0.08 || jump > 18.0) continue;
+
+            double tMin = cloud.Time[0], tMax = cloud.Time[0];
+            for (int i = 1; i < cloud.Count; i++)
+            {
+                double t = cloud.Time[i];
+                if (t < tMin) tMin = t;
+                if (t > tMax) tMax = t;
+            }
+            double span = tMax - tMin;
+            if (span < 1e-9) continue;
+
+            // Warp each point from its timestamp toward mid-exposure (α=0 at mid).
+            // first→last ≈ pełny Δ; α∈[−0.5,+0.5] → offset = α·Δ; undo → mid frame.
+            double tMid = 0.5 * (tMin + tMax);
+            for (int i = 0; i < cloud.Count; i++)
+            {
+                double alpha = (cloud.Time[i] - tMid) / span; // −0.5 … +0.5
+                double x = cloud.X[i] - delta.Tx * alpha;
+                double y = cloud.Y[i] - delta.Ty * alpha;
+                double z = cloud.Z[i] - delta.Tz * alpha * 0.5;
+                double yaw = -delta.Yaw * alpha;
+                double c = Math.Cos(yaw), s = Math.Sin(yaw);
+                cloud.X[i] = (float)(c * x - s * y);
+                cloud.Y[i] = (float)(s * x + c * y);
+                cloud.Z[i] = (float)z;
+            }
+            deskewed++;
+        }
+        if (deskewed > 0)
+            msg($"Deskew mid-frame: {deskewed}/{frames.Length} klatek (HDM-like undistort before merge).");
     }
 
     /// <summary>

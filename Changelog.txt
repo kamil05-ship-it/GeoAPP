@@ -1,3 +1,11 @@
+Nowości w wersji 0.8.37:
+• Składaj RAW: parent continuousScanning (lidar*.laz+IMU) = Hybrid LIO — bez auto compose scan_lio×MRP
+• Compose HDM tylko przyciskiem / AssembleFromHdMappingPoses (lio_result = referencja shape, nie shortcut)
+• Hybrid★: ContinuousTimeSplit + gęstsze okna (~HDM 5 s); filtr XY 0.3–70 od sensora
+• Deskew mid-frame przed merge; AI traj-contacts soft ICP też na raw path
+• Smoke: Hybrid CT + TrajContactDetector; bundle resolve = explicit HDM only
+• Wersja 0.8.37
+
 Nowości w wersji 0.8.36:
 • HDM assemble: exact R|t z MRP (bez utraty w Euler); GPU Euler skip gdy HasMatrix
 • Bez ponownego filtra XY na scan_lio (już po HDM 0.3–70); Compose zachowuje macierz

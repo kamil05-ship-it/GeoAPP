@@ -659,7 +659,7 @@
                                 </StackPanel>
                                 <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="AssembleFolder_Click"
-                                        ToolTip.Tip="Składaj continuousScanning (lidar+IMU → LIO GeoAPP)">
+                                        ToolTip.Tip="Składaj RAW: parent continuousScanning (lidar*.laz+IMU → Hybrid LIO). Cel = kształt ≈ HDM lio_result (nie compose scan_lio×MRP).">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="🧩" FontSize="18" HorizontalAlignment="Center"/>
                                         <TextBlock Text="Składaj raw" FontSize="10" Foreground="#81C784" HorizontalAlignment="Center"/>
@@ -675,7 +675,7 @@
                                 </Button>
                                 <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="AssembleHdMapping_Click"
-                                        ToolTip.Tip="Referencja HDM: session_poses.mrp / poses.reg + scan_lio_* (lio_result_*) — bez ponownego LIO">
+                                        ToolTip.Tip="Explicit HDM compose: session_poses.mrp + scan_lio_* (nie cel jakości — Składaj raw = lidar+IMU→Hybrid)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="📐" FontSize="18" HorizontalAlignment="Center"/>
                                         <TextBlock Text="HDM poses" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>

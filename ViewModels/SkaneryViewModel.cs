@@ -2345,6 +2345,10 @@ public partial class SkaneryViewModel : ViewModelBase
 
             await DetectScannerFromPathAsync(folder).ConfigureAwait(true);
 
+            AppendLog(fromHdMappingPoses
+                ? "Składaj: explicit HDM compose (scan_lio × session_poses.mrp) — referencja, nie cel jakości."
+                : "Składaj RAW: lidar*.laz + IMU → Hybrid LIO (cel ≈ HDM lio_result shape; bez auto MRP×scan_lio).");
+
             if (ProbeBestLioMethod && !fromHdMappingPoses)
             {
                 var rec = CurrentRecommendation();
