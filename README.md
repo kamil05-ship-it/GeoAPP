@@ -104,7 +104,7 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
 
 ### 0.8.33
-- Cloud↔traj bound: eksportowana traj = pozy merge LAZ; MRP = exact `session_poses.mrp` (nie `Nsession_poses`)
+- Survey close pre-merge (HDM pull+★) → remesh LAZ na tych pozach; MRP = exact `session_poses.mrp`; bez cross-track
 
 ### 0.8.32
 - Traj gap/Y po rigid HDM: survey close tylko po merge LAZ (HDM arc-pull + ★ pin); chmura bez morph (1 poza/klatka)
