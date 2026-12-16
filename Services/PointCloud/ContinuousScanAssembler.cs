@@ -87,6 +87,11 @@ public static class ContinuousScanAssembler
         /// Off = otwarta; Auto = wykryj powrót. Pin pozycji, yaw słaby.
         /// </summary>
         public ClosedLoopPolicy ClosedLoop { get; set; } = ClosedLoopPolicy.CharacteristicPoint;
+        /// <summary>
+        /// Ręczne więzy A↔B (T_AB) — hard edge / seed po odometrii+SLAM.
+        /// Ordinal = pozycja w liście lidar po MaxFrames (0-based).
+        /// </summary>
+        public IReadOnlyList<ManualPairConstraint>? ManualPairConstraints { get; set; }
     }
 
     public sealed class AssembleResult
@@ -265,6 +270,7 @@ public static class ContinuousScanAssembler
         // ImuBlend z profilu (Leica-like / LI0 ≈ 0.95–0.97) skaluje seed przed ICP.
         var windows = new List<PointCloudBuffer>();
         var windowSeeds = new List<PointCloudIcp.RigidTransform>();
+        var windowSourceFrame = new List<int>();
         for (int i = 0; i < frames.Length; i++)
         {
             List<PointCloudBuffer> parts;
@@ -279,6 +285,7 @@ public static class ContinuousScanAssembler
             for (int p = 0; p < parts.Count; p++)
             {
                 windows.Add(parts[p]);
+                windowSourceFrame.Add(i);
                 double f = (parts.Count <= 1 ? 1.0 : 1.0 / parts.Count) * imuBlend;
                 if (!IsImuSeedTrustworthy(seed))
                     f *= 0.25;
@@ -288,7 +295,18 @@ public static class ContinuousScanAssembler
             }
         }
         if (options.RejectBadIcp)
-            (windows, windowSeeds) = SplitWindowsForDenserOdometry(windows, windowSeeds, log);
+            (windows, windowSeeds, windowSourceFrame) =
+                SplitWindowsForDenserOdometry(windows, windowSeeds, windowSourceFrame, log);
+
+        // Ordinal klatki → pierwsze okno odometrii (reprezentant do hard edge A/B).
+        var frameToWindow = new int[frames.Length];
+        Array.Fill(frameToWindow, -1);
+        for (int w = 0; w < windowSourceFrame.Count; w++)
+        {
+            int f = windowSourceFrame[w];
+            if ((uint)f < (uint)frameToWindow.Length && frameToWindow[f] < 0)
+                frameToWindow[f] = w;
+        }
 
         Msg($"Okna odometrii: {windows.Count} (z {frames.Length} plików lidar); IMU blend={imuBlend:F2}, damping={profile.MotionDamping:F2}.");
         PointCloudProgress.Report(progress,
@@ -296,7 +314,7 @@ public static class ContinuousScanAssembler
             0.14, "assemble",
             JobEtaManual.Assemble.EstimateTotalSeconds(0, windows.Count, options.Slam));
 
-        var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, progress, ct, log);
+        var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, progress, ct, log, frameToWindow);
         PointCloudProgress.Report(progress,
             "MLS: składanie chmury (CPU Parallel)…",
             0.92, "assemble",
@@ -363,6 +381,7 @@ public static class ContinuousScanAssembler
         double imuBlend = options.UseImuPrior ? Math.Clamp(profile.ImuBlend, 0, 1) : 0;
         var windows = frames.ToList();
         var windowSeeds = new List<PointCloudIcp.RigidTransform>(frames.Count);
+        var windowSourceFrame = new List<int>(frames.Count);
         for (int i = 0; i < frames.Count; i++)
         {
             var seed = SanitizeImuSeed(imuSeeds[i]);
@@ -372,12 +391,22 @@ public static class ContinuousScanAssembler
             windowSeeds.Add(SanitizeImuSeed(PointCloudIcp.RigidTransform.FromYawPitchRoll(
                 seed.Yaw * f, seed.Pitch * f, seed.Roll * f,
                 seed.Tx * f, seed.Ty * f, seed.Tz * f)));
+            windowSourceFrame.Add(i);
         }
         if (options.RejectBadIcp)
-            (windows, windowSeeds) = SplitWindowsForDenserOdometry(windows, windowSeeds, log);
+            (windows, windowSeeds, windowSourceFrame) =
+                SplitWindowsForDenserOdometry(windows, windowSeeds, windowSourceFrame, log);
+        var frameToWindow = new int[frames.Count];
+        Array.Fill(frameToWindow, -1);
+        for (int w = 0; w < windowSourceFrame.Count; w++)
+        {
+            int f = windowSourceFrame[w];
+            if ((uint)f < (uint)frameToWindow.Length && frameToWindow[f] < 0)
+                frameToWindow[f] = w;
+        }
         Msg($"AssembleFromFrames: {windows.Count} klatek, blend={imuBlend:F2}, msIcp={options.MultiScaleIcp}, denser={options.RejectBadIcp}, trim={options.TrimmedIcp}, huber={options.HuberIcp}, imuFb={options.FallBackImuOnBadIcp}");
         var jobProgress = PointCloudProgress.FromString(progress);
-        var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, jobProgress, ct, log);
+        var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, jobProgress, ct, log, frameToWindow);
         var world = new PointCloudBuffer { Name = "frames_assembled", ScannerKind = ScannerKind.Mls };
         for (int i = 0; i < windows.Count; i++)
             PointCloudProcessingPipeline.AppendTransformedPublic(world, windows[i], odom.Poses[i]);
@@ -416,7 +445,8 @@ public static class ContinuousScanAssembler
         Action<string> msg,
         IProgress<PointCloudJobProgress>? progress,
         CancellationToken ct,
-        List<string> log)
+        List<string> log,
+        IReadOnlyList<int>? frameToWindow = null)
     {
         var trajectory = new List<TrajectoryPose>(windows.Count);
         var poseList = new List<PointCloudIcp.RigidTransform>(windows.Count);
@@ -642,6 +672,15 @@ public static class ContinuousScanAssembler
             options.Slam, windows, poseList, trajectory, log, progress, ct, options.GpsTrack,
             options.ClosedLoop);
 
+        // Ręczne A↔B (T_AB) — hard edge / soft seed; po SLAM, przed polish (polish nie zdejmie pin B).
+        if (options.ManualPairConstraints is { Count: > 0 } pairs && frameToWindow is not null)
+        {
+            int n = ManualPairAligner.ApplyConstraints(
+                pairs, frameToWindow, poseList, trajectory, log);
+            if (n > 0)
+                msg($"Manual pair: zastosowano {n}/{pairs.Count} więzów A↔B.");
+        }
+
         // ★ CharacteristicPoint: polish poz względem mapy lokalnej, potem ponowne domknięcie
         // (polish może lekko otworzyć lukę first↔last).
         bool polish = options.NeighborPosePolish
@@ -649,6 +688,9 @@ public static class ContinuousScanAssembler
         if (polish && windows.Count >= 3)
         {
             PolishNeighborPoses(windows, poseList, trajectory, options, log, ct);
+            // Po polish: ponów hard edges A/B (polish może lekko ruszyć B).
+            if (options.ManualPairConstraints is { Count: > 0 } pairs2 && frameToWindow is not null)
+                ManualPairAligner.ApplyConstraints(pairs2, frameToWindow, poseList, trajectory, log);
             if (options.ClosedLoop != ClosedLoopPolicy.Off)
                 LioSlamPipeline.ApplyClosedLoopPublic(
                     windows, poseList, trajectory, log, options.ClosedLoop, "PostPolish");
@@ -751,32 +793,36 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>Hillclimb B2: każde okno → 2 podokna czasowe; seed IMU dzielony na pół.</summary>
-    private static (List<PointCloudBuffer> Windows, List<PointCloudIcp.RigidTransform> Seeds)
+    private static (List<PointCloudBuffer> Windows, List<PointCloudIcp.RigidTransform> Seeds, List<int> SourceFrames)
         SplitWindowsForDenserOdometry(
             List<PointCloudBuffer> windows,
             List<PointCloudIcp.RigidTransform> seeds,
+            List<int> sourceFrames,
             List<string> log)
     {
         var outW = new List<PointCloudBuffer>(windows.Count * 2);
         var outS = new List<PointCloudIcp.RigidTransform>(windows.Count * 2);
+        var outF = new List<int>(windows.Count * 2);
         for (int i = 0; i < windows.Count; i++)
         {
+            int frame = i < sourceFrames.Count ? sourceFrames[i] : i;
             var (a, b) = LioSlamPipeline.SplitChunkInHalfPublic(windows[i]);
             if (a.Count < 80 || b.Count < 80)
             {
                 outW.Add(windows[i]);
                 outS.Add(seeds[i]);
+                outF.Add(frame);
                 continue;
             }
             var s = seeds[i];
             var half = PointCloudIcp.RigidTransform.FromYawPitchRoll(
                 s.Yaw * 0.5, s.Pitch * 0.5, s.Roll * 0.5,
                 s.Tx * 0.5, s.Ty * 0.5, s.Tz * 0.5);
-            outW.Add(a); outS.Add(half);
-            outW.Add(b); outS.Add(half);
+            outW.Add(a); outS.Add(half); outF.Add(frame);
+            outW.Add(b); outS.Add(half); outF.Add(frame);
         }
         log.Add($"Denser odometry: {windows.Count} → {outW.Count} okien (split ½).");
-        return (outW, outS);
+        return (outW, outS, outF);
     }
 
     private static AssembleResult AssembleFromPosesReg(

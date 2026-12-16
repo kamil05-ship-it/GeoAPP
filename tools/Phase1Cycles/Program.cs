@@ -452,6 +452,114 @@ if (Has(args, "--imu-layout"))
     }
 }
 
+if (Has(args, "--manual-pair-align"))
+{
+    Console.WriteLine($"Manual A/B pair align smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+
+    // 1) FineTune pivot → rigid round-trip
+    var ft = new ManualFineTuneTransform
+    {
+        Tx = 1.5, Ty = -0.8, Tz = 0.2,
+        Yaw = 12 * Math.PI / 180, Pitch = 0, Roll = 0,
+        PivotX = 3, PivotY = 4, PivotZ = 1
+    };
+    ft.ToRigid(out double rtx, out double rty, out double rtz, out double ryaw, out _, out _);
+    var ft2 = new ManualFineTuneTransform();
+    ft2.FromRigid(rtx, rty, rtz, ryaw, 0, 0, 3, 4, 1);
+    ft2.ToRigid(out double rtx2, out double rty2, out double rtz2, out double ryaw2, out _, out _);
+    if (Math.Abs(rtx - rtx2) > 1e-9 || Math.Abs(rty - rty2) > 1e-9 || Math.Abs(rtz - rtz2) > 1e-9
+        || Math.Abs(ryaw - ryaw2) > 1e-9)
+    {
+        Console.WriteLine("FAIL: FineTune↔rigid round-trip");
+        return 2;
+    }
+
+    // 2) Synthetic: A = T_AB ∘ B w tym samym origin=0 (jak lokalne lidar)
+    var cloudB = new PointCloudBuffer { Name = "B", ScannerKind = ScannerKind.Mls };
+    var cloudA = new PointCloudBuffer { Name = "A", ScannerKind = ScannerKind.Mls };
+    var rng = new Random(42);
+    var truth = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+        8 * Math.PI / 180, 0, 0, 2.0, -1.5, 0.3);
+    for (int i = 0; i < 6000; i++)
+    {
+        double u = rng.NextDouble() * 16 - 8;
+        double v = rng.NextDouble() * 4;
+        int face = i % 3;
+        double x = face == 0 ? u : (face == 1 ? 8 : -8);
+        double y = face == 0 ? (i % 2 == 0 ? 8 : -8) : u;
+        double z = face == 2 ? 0.05 * rng.NextDouble() : v;
+        cloudB.AddLocalPoint((float)x, (float)y, (float)z);
+        truth.Apply(x, y, z, out double ax, out double ay, out double az);
+        cloudA.AddLocalPoint((float)ax, (float)ay, (float)az);
+    }
+    cloudB.Trim();
+    cloudA.Trim();
+
+    // Seed blisko prawdy (ręczny pre-align) — Snap doprecyzowuje
+    var seedFt = new ManualFineTuneTransform
+    {
+        Tx = truth.Tx + 0.12, Ty = truth.Ty - 0.10, Tz = truth.Tz + 0.04,
+        Yaw = truth.Yaw + 1.2 * Math.PI / 180
+    };
+    var (snapT, snapRmse) = ManualPairAligner.SnapIcp(cloudA, cloudB, seedFt, planarMotion: true);
+    Console.WriteLine($"Snap ICP: RMSE={snapRmse:F4} T=({snapT.Tx:F3},{snapT.Ty:F3},{snapT.Tz:F3}) yaw={snapT.Yaw * 180 / Math.PI:F2}°");
+    if (!double.IsFinite(snapRmse) || snapRmse > 0.20)
+    {
+        Console.WriteLine("FAIL: snap ICP RMSE too high");
+        return 3;
+    }
+    if (Math.Abs(snapT.Tx - truth.Tx) > 0.30 || Math.Abs(snapT.Ty - truth.Ty) > 0.30
+        || Math.Abs(snapT.Yaw - truth.Yaw) > 3.5 * Math.PI / 180)
+    {
+        Console.WriteLine($"FAIL: snap T vs truth (|ΔTxy| or Δyaw)");
+        return 4;
+    }
+
+    // 3) Hard edge: poses[0]=I, poses[5] wrong → ApplyConstraints restores Compose(I, T)
+    var manPoses = new List<PointCloudIcp.RigidTransform>();
+    var manTraj = new List<TrajectoryPose>();
+    for (int i = 0; i < 8; i++)
+    {
+        manPoses.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, i * 0.5, 0, 0));
+        manTraj.Add(manPoses[^1].ToPose(i, $"p{i}"));
+    }
+    // Corrupt pose 5
+    manPoses[5] = PointCloudIcp.RigidTransform.FromYawPitchRoll(0.4, 0, 0, 10, 3, 1);
+    manTraj[5] = manPoses[5].ToPose(5, "p5");
+    var constraint = ManualPairAligner.FromRigid(
+        ordinalA: 0, ordinalB: 5,
+        nameIndexA: 0, nameIndexB: 5,
+        t: truth, planarMotion: true, hardEdge: true);
+    var frameToWindow = new[] { 0, 1, 2, 3, 4, 5, 6, 7 };
+    var manLog = new List<string>();
+    int nApplied = ManualPairAligner.ApplyConstraints([constraint], frameToWindow, manPoses, manTraj, manLog);
+    if (nApplied != 1)
+    {
+        Console.WriteLine("FAIL: expected 1 constraint applied");
+        return 5;
+    }
+    var expected = PointCloudProcessingPipeline.ComposePublic(manPoses[0], truth);
+    double edx = manPoses[5].Tx - expected.Tx, edy = manPoses[5].Ty - expected.Ty, edz = manPoses[5].Tz - expected.Tz;
+    double egap = Math.Sqrt(edx * edx + edy * edy + edz * edz);
+    if (egap > 0.05 || Math.Abs(manPoses[5].Yaw - expected.Yaw) > 1e-6)
+    {
+        Console.WriteLine($"FAIL: hard edge gap={egap:F4} (want ≈0)");
+        return 6;
+    }
+    foreach (var line in manLog)
+        Console.WriteLine("  " + line);
+
+    // 4) ListFrames empty folder → empty
+    if (ManualPairAligner.ListFrames("/tmp/geoapp-no-such-folder-xyz").Count != 0)
+    {
+        Console.WriteLine("FAIL: ListFrames on missing dir");
+        return 7;
+    }
+
+    Console.WriteLine("MANUAL_PAIR_ALIGN_OK");
+    return 0;
+}
+
 if (Has(args, "--frame-order"))
 {
     Console.WriteLine($"Continuous frame order smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");

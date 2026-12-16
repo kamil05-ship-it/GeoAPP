@@ -138,6 +138,16 @@ public partial class SkaneryViewModel : ViewModelBase
     public ClosedLoopPolicy AssembleClosedLoop => AssembleClosedLoopOption?.Policy ?? ClosedLoopPolicy.CharacteristicPoint;
     [ObservableProperty] private string _lastAssembleFolder = "";
     [ObservableProperty] private bool _canReassembleLast;
+    /// <summary>Lista lidar*.laz z LastAssembleFolder (kolejność numeryczna) do ręcznego A/B.</summary>
+    public ObservableCollection<ManualPairAligner.FrameItem> ManualAlignFrames { get; } = new();
+    [ObservableProperty] private ManualPairAligner.FrameItem? _selectedManualFrameA;
+    [ObservableProperty] private ManualPairAligner.FrameItem? _selectedManualFrameB;
+    /// <summary>4-DOF (Tx,Ty,Tz,Yaw) — domyślnie ON dla MLS.</summary>
+    [ObservableProperty] private bool _manualAlignPlanar = true;
+    [ObservableProperty] private bool _isManualPairSession;
+    [ObservableProperty] private string _manualPairSummary = "Brak ręcznych więzów A↔B";
+    private readonly List<ManualPairConstraint> _manualPairConstraints = new();
+    private double? _lastManualSnapRmse;
     [ObservableProperty] private SceneAiModelItem? _selectedSceneAiModel;
     [ObservableProperty] private string _sceneAiCatalogSummary = "Scene AI: katalog nie załadowany";
     [ObservableProperty] private string _sceneAiLicenseSummary = "";
@@ -417,6 +427,7 @@ public partial class SkaneryViewModel : ViewModelBase
                 $"{paths.Count(p => Path.GetFileName(p).StartsWith("imu", StringComparison.OrdinalIgnoreCase))} IMU CSV — " +
                 "import surowych lidar (bez przetwarzania). Przetwórz / Składaj = LIO.");
             StatusText = "ContinuousScanning: import surowych LAZ (Przetwórz = składanie)…";
+            RefreshManualAlignFrames();
         }
         else
         {
@@ -424,6 +435,9 @@ public partial class SkaneryViewModel : ViewModelBase
             LastAssembleFolder = "";
             CanReassembleLast = false;
             _lastAssembleFromHdMapping = false;
+            ManualAlignFrames.Clear();
+            SelectedManualFrameA = null;
+            SelectedManualFrameB = null;
         }
 
         string[] cloudPaths = paths
@@ -1075,7 +1089,201 @@ public partial class SkaneryViewModel : ViewModelBase
             StatusText = "Brak chmur do doprecyzowania — uruchom auto (epoki/tarcze/pipeline).";
             return;
         }
+        IsManualPairSession = false;
         await EnterFineTuneAsync(reference, moving).ConfigureAwait(true);
+    }
+
+    partial void OnLastAssembleFolderChanged(string value)
+    {
+        if (!string.IsNullOrWhiteSpace(value) && Directory.Exists(value))
+            RefreshManualAlignFrames();
+    }
+
+    [RelayCommand]
+    private void RefreshManualAlignFrames()
+    {
+        ManualAlignFrames.Clear();
+        if (string.IsNullOrWhiteSpace(LastAssembleFolder) || !Directory.Exists(LastAssembleFolder))
+        {
+            SelectedManualFrameA = null;
+            SelectedManualFrameB = null;
+            return;
+        }
+        var frames = ManualPairAligner.ListFrames(LastAssembleFolder);
+        foreach (var f in frames)
+            ManualAlignFrames.Add(f);
+        if (frames.Count >= 1)
+            SelectedManualFrameA ??= frames[0];
+        if (frames.Count >= 2)
+            SelectedManualFrameB ??= frames[Math.Min(1, frames.Count - 1)];
+        AppendLog($"Manual A/B: {frames.Count} pozycji lidar w {Path.GetFileName(LastAssembleFolder)}.");
+    }
+
+    [RelayCommand]
+    private async Task PreviewManualPairAsync()
+    {
+        if (SelectedManualFrameA is null || SelectedManualFrameB is null)
+        {
+            StatusText = "Wybierz dwie pozycje A i B (Składanie → Manual A/B).";
+            return;
+        }
+        if (SelectedManualFrameA.Ordinal == SelectedManualFrameB.Ordinal)
+        {
+            StatusText = "A i B muszą być różnymi klatkami.";
+            return;
+        }
+        if (IsBusy) return;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
+        try
+        {
+            StatusText = $"Podgląd A/B: {SelectedManualFrameA.DisplayName} ↔ {SelectedManualFrameB.DisplayName}…";
+            int every = Math.Max(1, AssembleEveryNth);
+            var cloudA = await Task.Run(
+                () => ManualPairAligner.LoadFramePreview(SelectedManualFrameA.FilePath, every, 30_000), ct)
+                .ConfigureAwait(true);
+            var cloudB = await Task.Run(
+                () => ManualPairAligner.LoadFramePreview(SelectedManualFrameB.FilePath, every, 30_000), ct)
+                .ConfigureAwait(true);
+            _lastManualSnapRmse = null;
+            IsManualPairSession = true;
+            await EnterFineTuneAsync(cloudA, cloudB, ct).ConfigureAwait(true);
+            if (ManualAlignPlanar)
+            {
+                _fineTune.Pitch = 0;
+                _fineTune.Roll = 0;
+                FineTuneSummary = _fineTune.Summary + " [4DOF]";
+            }
+            StatusText =
+                $"Manual A/B: dopasuj B→A (LMB obrót, Shift/MMB przesuw)" +
+                (ManualAlignPlanar ? " · 4-DOF" : " · 6-DOF") +
+                ", potem Snap ICP / Zapisz T_AB.";
+            AppendLog(
+                $"Podgląd manual: A={SelectedManualFrameA.DisplayName} ({cloudA.Count:N0}) · " +
+                $"B={SelectedManualFrameB.DisplayName} ({cloudB.Count:N0}).");
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Podgląd A/B anulowany.";
+            IsManualPairSession = false;
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Podgląd A/B: " + ex.Message;
+            IsManualPairSession = false;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            EndJob();
+        }
+    }
+
+    [RelayCommand]
+    private async Task SnapManualPairIcpAsync()
+    {
+        if (!IsManualPairSession || _fineTuneReference is null || _fineTuneMoving is null)
+        {
+            StatusText = "Najpierw Podgląd A/B.";
+            return;
+        }
+        if (IsBusy) return;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
+        try
+        {
+            StatusText = "Snap ICP A←B (seed = ręczne)…";
+            var refCloud = _fineTuneReference;
+            var movCloud = _fineTuneMoving;
+            var ft = _fineTune;
+            bool planar = ManualAlignPlanar;
+            var (t, rmse) = await Task.Run(
+                () => ManualPairAligner.SnapIcp(refCloud, movCloud, ft, planar), ct)
+                .ConfigureAwait(true);
+            _lastManualSnapRmse = double.IsFinite(rmse) ? rmse : null;
+            var b = movCloud.Bounds;
+            double px = b.IsValid ? b.CenterX : 0;
+            double py = b.IsValid ? b.CenterY : 0;
+            double pz = b.IsValid ? b.CenterZ : 0;
+            _fineTune.FromRigid(t.Tx, t.Ty, t.Tz, t.Yaw, planar ? 0 : t.Pitch, planar ? 0 : t.Roll, px, py, pz);
+            FineTuneSummary = _fineTune.Summary +
+                (double.IsFinite(rmse) ? $" · snap ICP RMSE={rmse:F3} m" : " · snap ICP FAIL");
+            GetEngine?.Invoke()?.NotifyFineTuneChanged();
+            RequestViewportRefresh?.Invoke();
+            StatusText = FineTuneSummary;
+            AppendLog(StatusText);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Snap ICP anulowany.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Snap ICP: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            EndJob();
+        }
+    }
+
+    [RelayCommand]
+    private void SaveManualPair()
+    {
+        if (SelectedManualFrameA is null || SelectedManualFrameB is null)
+        {
+            StatusText = "Wybierz A i B.";
+            return;
+        }
+        if (!IsManualPairSession && _fineTune.IsIdentity)
+        {
+            StatusText = "Najpierw Podgląd A/B i dopasuj (lub Snap ICP).";
+            return;
+        }
+        if (ManualAlignPlanar)
+        {
+            _fineTune.Pitch = 0;
+            _fineTune.Roll = 0;
+        }
+        var constraint = ManualPairAligner.FromFineTune(
+            SelectedManualFrameA.Ordinal,
+            SelectedManualFrameB.Ordinal,
+            SelectedManualFrameA.NameIndex,
+            SelectedManualFrameB.NameIndex,
+            _fineTune,
+            ManualAlignPlanar,
+            hardEdge: true,
+            snapRmse: _lastManualSnapRmse);
+        // Zamień istniejącą więź dla tej samej pary (kolejność A/B lub odwrotna).
+        _manualPairConstraints.RemoveAll(c =>
+            (c.FrameOrdinalA == constraint.FrameOrdinalA && c.FrameOrdinalB == constraint.FrameOrdinalB) ||
+            (c.FrameOrdinalA == constraint.FrameOrdinalB && c.FrameOrdinalB == constraint.FrameOrdinalA));
+        _manualPairConstraints.Add(constraint);
+        UpdateManualPairSummary();
+        AppendLog("Zapisano T_AB: " + constraint.Summary);
+        StatusText = "T_AB zapisane — Składaj użyje hard edge. " + ManualPairSummary;
+        ExitFineTuneSession();
+        IsManualPairSession = false;
+    }
+
+    [RelayCommand]
+    private void ClearManualPairs()
+    {
+        _manualPairConstraints.Clear();
+        _lastManualSnapRmse = null;
+        UpdateManualPairSummary();
+        AppendLog("Wyczyszczono ręczne więzy A↔B.");
+        StatusText = ManualPairSummary;
+    }
+
+    private void UpdateManualPairSummary()
+    {
+        ManualPairSummary = _manualPairConstraints.Count == 0
+            ? "Brak ręcznych więzów A↔B"
+            : string.Join(" · ", _manualPairConstraints.Select(c => c.Label + (c.HardEdge ? " hard" : "")));
     }
 
     private async Task EnterFineTuneAsync(
@@ -1157,6 +1365,13 @@ public partial class SkaneryViewModel : ViewModelBase
             return;
         }
 
+        // Sesja Manual A/B: „Zastosuj” = zapisz T_AB (nie merge chmur epok).
+        if (IsManualPairSession)
+        {
+            SaveManualPair();
+            return;
+        }
+
         if (IsBusy) return;
         _processCts?.Cancel();
         _processCts = new CancellationTokenSource();
@@ -1212,6 +1427,7 @@ public partial class SkaneryViewModel : ViewModelBase
     private void ExitFineTuneSession()
     {
         IsFineTuneMode = false;
+        IsManualPairSession = false;
         GetEngine?.Invoke()?.ClearFineTuneOverlay();
         SetViewportInteraction?.Invoke(ViewportInteractionMode.Navigate, null);
         _fineTuneReference = null;
@@ -1955,6 +2171,9 @@ public partial class SkaneryViewModel : ViewModelBase
                 ClosedLoop = AssembleClosedLoop,
                 GpsTrack = slamId == SlamMethodId.PoseGraphGnssAware && _gpsTrack.Count >= 3
                     ? _gpsTrack
+                    : null,
+                ManualPairConstraints = _manualPairConstraints.Count > 0
+                    ? _manualPairConstraints.ToList()
                     : null
             };
             if (opts.GpsTrack is not null)
@@ -1967,8 +2186,15 @@ public partial class SkaneryViewModel : ViewModelBase
             AppendLog(
                 $"ClosedLoop={AssembleClosedLoop} — {AssembleClosedLoopOption?.Label ?? AssembleClosedLoop.ToString()} " +
                 "(★ ICP first↔last + pin; znane XYH = Georef po składaniu).");
+            if (_manualPairConstraints.Count > 0)
+            {
+                AppendLog($"Manual pair: {_manualPairConstraints.Count} więz(ów) A↔B → hard edge Składaj.");
+                foreach (var c in _manualPairConstraints)
+                    AppendLog("  · " + c.Summary);
+            }
             var result = await ContinuousScanAssembler.AssembleAsync(folder, opts, progress, ct).ConfigureAwait(true);
             LastAssembleFolder = folder;
+            RefreshManualAlignFrames();
             _lastAssembleFromHdMapping = fromHdMappingPoses;
             CanReassembleLast = Directory.Exists(folder);
             _processedCloud = result.Cloud;
