@@ -5,8 +5,9 @@ Nowości w wersji 0.8.30:
 • Weak-IMU odometry: |T|<0.25 nie trust T; CV seed z prevΔ; SoftImuFallback; ICP→CV zamiast freeze
 • Extent/yaw: Sanitize nie tłumi gyro przy |T|≈0; yaw-trust osobno; CV tylko T; anti-reverse; scan-to-scan gdy fold
 • MLS ground: PlanarMotion 4-DOF; clamp Tz/Ty; flatten |ΔZ|±2.5; pin gate na XY; maxGap↑ gdy extent duży
-• Lateral/yaw: Ty×0.22 + non-holonomic; yaw-step≤8°; ★ close maxGap do ~0.30×L gdy road-like ratio
-• Smoke: Phase1Cycles --anti-fold (smear + return-window + weak-IMU T/yaw)
+• Lateral: cofnięcie Ty×0.22 / oversized maxGap (PC regresja Y/close); soft-align do session_poses.mrp + PCA cross-track
+• IMU Δt: auto-detect ns/µs/ms/s (vs LAZ clock); ★ close maxGap z powrotem ≤120 przy zdrowym extent
+• Smoke: Phase1Cycles --anti-fold / --imu-layout (MRP + time-scale)
 • Wersja 0.8.30
 
 Nowości w wersji 0.8.29:

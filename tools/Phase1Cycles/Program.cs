@@ -443,6 +443,45 @@ if (Has(args, "--imu-layout"))
             return 7;
         }
 
+        // Time-scale auto-detect from median Δt (bias kills constant-gz yaw — assert scale itself)
+        var tsNs = Enumerable.Range(0, 60).Select(i => t0 + i * 10_000_000L).ToList();
+        var tsUs = Enumerable.Range(0, 60).Select(i => 1_700_000_000_000L + i * 10_000L).ToList();
+        var tsMs = Enumerable.Range(0, 60).Select(i => 1_700_000_000L + i * 10L).ToList(); // Δt=10 ms units
+        // Already-seconds stored as fixed-point ×1000 (Δt=10 → 0.01 s after /1000) — use raw Δt=0 via double path:
+        // long can't hold 0.01; smoke seconds via parse→ns instead (median Δt_ns≈1e7 → 1e-9).
+        double sNs = ContinuousScanAssembler.DetectImuTimeScaleToSeconds(tsNs);
+        double sUs = ContinuousScanAssembler.DetectImuTimeScaleToSeconds(tsUs);
+        double sMs = ContinuousScanAssembler.DetectImuTimeScaleToSeconds(tsMs);
+        Console.WriteLine($"Δt scale ns={sNs:g} µs={sUs:g} ms={sMs:g}");
+        if (Math.Abs(sNs - 1e-9) > 1e-15 || Math.Abs(sUs - 1e-6) > 1e-15
+            || Math.Abs(sMs - 1e-3) > 1e-15)
+        {
+            Console.WriteLine("FAIL: IMU Δt auto-detect scales");
+            return 8;
+        }
+
+        // MRP soft-align loader: 3 poses with known translations
+        string mrp = Path.Combine(dir, "1session_poses.mrp");
+        File.WriteAllText(mrp, string.Create(CultureInfo.InvariantCulture,
+            $"3\n" +
+            $"scan_lio_0.laz\n1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n" +
+            $"scan_lio_1.laz\n1 0 0 100\n0 1 0 10\n0 0 1 0\n0 0 0 1\n" +
+            $"scan_lio_2.laz\n1 0 0 200\n0 1 0 0\n0 0 1 0\n0 0 0 1\n"));
+        var loaded = ContinuousScanAssembler.LoadSessionPosesMrp(mrp);
+        if (loaded.Count != 3
+            || Math.Abs(loaded[1].X - 100) > 1e-6
+            || Math.Abs(loaded[1].Y - 10) > 1e-6)
+        {
+            Console.WriteLine($"FAIL: MRP loader got {loaded.Count} poses");
+            return 9;
+        }
+        string? found = ContinuousScanAssembler.FindSessionPosesMrp(dir);
+        if (found is null || !found.EndsWith(".mrp", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine("FAIL: FindSessionPosesMrp");
+            return 10;
+        }
+
         Console.WriteLine("IMU_LAYOUT_OK");
         return 0;
     }

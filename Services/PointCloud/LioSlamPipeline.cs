@@ -995,27 +995,17 @@ public static class LioSlamPipeline
         double gapBefore = FirstLastGapMeters(poses);
         double gapXyBefore = FirstLastGapXyMeters(poses);
         double ext = PathExtentXyMeters(poses);
-        double pathLen = 0;
-        for (int i = 1; i < poses.Count; i++)
-        {
-            double dx = poses[i].Tx - poses[i - 1].Tx;
-            double dy = poses[i].Ty - poses[i - 1].Ty;
-            double dz = poses[i].Tz - poses[i - 1].Tz;
-            pathLen += Math.Sqrt(dx * dx + dy * dy + dz * dz);
-        }
-        double ratio = ext / Math.Max(pathLen, 1e-6);
-        // Road-like (HDM ~0.26): pozwól ★ domknąć większy dryf XY (PC dd5fb3b: gap≈233, maxGap=120 za mało).
+        // Zdrowa rozciągłość XY (droga ~300 m): maxGap ∈ [60,120] — nie 0.30×L (58c36ab
+        // podbiło maxGap→~280 i PC first↔last 233→508; lateral fix = HDM soft-align, nie pin).
         double maxGap = 40;
-        if (ext >= 150 && ratio >= 0.18 && ratio <= 0.60)
-            maxGap = Math.Clamp(pathLen * 0.30, 100, 280);
-        else if (ext >= 150)
+        if (ext >= 150)
             maxGap = Math.Clamp(ext * 0.45, 60, 120);
         TryFirstLastIcpAlign(chunks, poses, trajectory, log, tag);
         DistributeReturnGap(poses, trajectory, log, tag, maxGapMeters: maxGap);
-        TryReturnPin(poses, trajectory, log, tag, maxPasses: 12, positionPriority: true, maxGapMeters: maxGap);
+        TryReturnPin(poses, trajectory, log, tag, maxPasses: 10, positionPriority: true, maxGapMeters: maxGap);
         double gapAfter = FirstLastGapMeters(poses);
         log.Add($"{tag} closed-loop: first↔last |Δ| {gapBefore:F3}→{gapAfter:F3} m " +
-                $"(XY {gapXyBefore:F1}→{FirstLastGapXyMeters(poses):F1}, maxGap={maxGap:F0}, XY≈{ext:F0}, ratio={ratio:F2})");
+                $"(XY {gapXyBefore:F1}→{FirstLastGapXyMeters(poses):F1}, maxGap={maxGap:F0}, XY≈{ext:F0})");
     }
 
     /// <summary>|pozycja last − first| tylko XY [m] — pin przy Z-drift.</summary>

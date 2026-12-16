@@ -329,7 +329,7 @@ public static class ContinuousScanAssembler
             0.14, "assemble",
             JobEtaManual.Assemble.EstimateTotalSeconds(0, windows.Count, options.Slam));
 
-        var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, progress, ct, log, frameToWindow);
+        var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, progress, ct, log, frameToWindow, folder);
         PointCloudProgress.Report(progress,
             "MLS: składanie chmury (CPU Parallel)…",
             0.92, "assemble",
@@ -461,7 +461,8 @@ public static class ContinuousScanAssembler
         IProgress<PointCloudJobProgress>? progress,
         CancellationToken ct,
         List<string> log,
-        IReadOnlyList<int>? frameToWindow = null)
+        IReadOnlyList<int>? frameToWindow = null,
+        string? sessionFolder = null)
     {
         var trajectory = new List<TrajectoryPose>(windows.Count);
         var poseList = new List<PointCloudIcp.RigidTransform>(windows.Count);
@@ -585,12 +586,10 @@ public static class ContinuousScanAssembler
 
                 // Bramka kąta: ufaj gyro yaw nawet przy słabym |T| (osobno od trust T).
                 // Przy weak T zacieśnij próg — ICP yaw wander → L↑ extent↓ (PC 66×108).
+                // Nie ściskaj ≤8° (58c36ab) — PC: Y/close regresja; lateral → HDM soft-align.
                 double maxCorrDeg = options.ImuMaxCorrectionAngleDeg;
                 bool gateAngles = maxCorrDeg > 0 && (seedOk || yawOk);
-                // MLS planar: ciasny yaw — ICP nie może skręcać trasy w „tłusty” korytarz Y.
-                if (gateAngles && options.PlanarMotionIcp)
-                    maxCorrDeg = Math.Min(maxCorrDeg, weakImuT && yawOk ? 8.0 : 10.0);
-                else if (gateAngles && weakImuT && yawOk)
+                if (gateAngles && weakImuT && yawOk)
                     maxCorrDeg = Math.Min(maxCorrDeg, 12.0);
                 if (!reject && gateAngles)
                 {
@@ -628,7 +627,7 @@ public static class ContinuousScanAssembler
                         refine = new PointCloudIcp.RigidTransform
                         {
                             Tx = refine.Tx * keep,
-                            Ty = refine.Ty * keep * (options.PlanarMotionIcp ? 0.30 : 1.0),
+                            Ty = refine.Ty * keep * (options.PlanarMotionIcp ? 0.55 : 1.0),
                             Tz = options.PlanarMotionIcp ? refine.Tz * keep * 0.20 : refine.Tz * keep,
                             Yaw = refine.Yaw * yawKeep,
                             Pitch = options.PlanarMotionIcp ? 0 : refine.Pitch * yawKeep,
@@ -647,7 +646,7 @@ public static class ContinuousScanAssembler
                             yawOk ? imuSeedRaw.Yaw : prevDelta.Yaw,
                             0, 0,
                             prevDelta.Tx,
-                            options.PlanarMotionIcp ? prevDelta.Ty * 0.25 : prevDelta.Ty,
+                            options.PlanarMotionIcp ? prevDelta.Ty * 0.55 : prevDelta.Ty,
                             options.PlanarMotionIcp ? 0 : prevDelta.Tz));
                         refine = PointCloudIcp.RigidTransform.Identity;
                         log.Add($"ICP→CV @ okno {i}: {rejectReason} (weak IMU |T|, prev|T|={prevT0:F2}).");
@@ -658,7 +657,7 @@ public static class ContinuousScanAssembler
                         refine = new PointCloudIcp.RigidTransform
                         {
                             Tx = refine.Tx,
-                            Ty = refine.Ty * (options.PlanarMotionIcp ? 0.30 : 1.0),
+                            Ty = refine.Ty * (options.PlanarMotionIcp ? 0.55 : 1.0),
                             Tz = options.PlanarMotionIcp ? refine.Tz * 0.20 : refine.Tz,
                             Yaw = refine.Yaw * 0.25,
                             Pitch = options.PlanarMotionIcp ? 0 : refine.Pitch * 0.25,
@@ -692,7 +691,7 @@ public static class ContinuousScanAssembler
                         refine = new PointCloudIcp.RigidTransform
                         {
                             Tx = refine.Tx,
-                            Ty = refine.Ty * (options.PlanarMotionIcp ? 0.30 : 1.0),
+                            Ty = refine.Ty * (options.PlanarMotionIcp ? 0.55 : 1.0),
                             Tz = options.PlanarMotionIcp ? refine.Tz * 0.25 : refine.Tz,
                             Yaw = refine.Yaw * 0.40,
                             Pitch = options.PlanarMotionIcp ? 0 : refine.Pitch * 0.40,
@@ -704,7 +703,7 @@ public static class ContinuousScanAssembler
                     {
                         refine = new PointCloudIcp.RigidTransform
                         {
-                            Tx = refine.Tx, Ty = refine.Ty * 0.35, Tz = refine.Tz * 0.25,
+                            Tx = refine.Tx, Ty = refine.Ty * 0.70, Tz = refine.Tz * 0.25,
                             Yaw = refine.Yaw, Pitch = 0, Roll = 0,
                             Rmse = refine.Rmse, Iterations = refine.Iterations
                         };
@@ -730,9 +729,7 @@ public static class ContinuousScanAssembler
                 double yawCap = options.ImuMaxCorrectionAngleDeg > 0
                     ? options.ImuMaxCorrectionAngleDeg * Math.PI / 180.0
                     : 0.45;
-                if (options.PlanarMotionIcp)
-                    yawCap = Math.Min(yawCap, 8.0 * Math.PI / 180.0);
-                else if (weakImuT && yawOk)
+                if (weakImuT && yawOk)
                     yawCap = Math.Min(yawCap, 12.0 * Math.PI / 180.0);
                 delta = ClampStepDelta(delta, maxTransMeters: 4.0, maxYawRad: yawCap, log, i);
                 if (options.PlanarMotionIcp)
@@ -826,6 +823,13 @@ public static class ContinuousScanAssembler
 
         if (options.PlanarMotionIcp)
             FlattenMlsAltitude(poseList, trajectory, log);
+
+        // Lateral shape: soft-pull do HDM session_poses.mrp (gdy jest) albo PCA cross-track shrink.
+        // Nie Ty×0.22+big pin — PC 58c36ab regresja Y/close.
+        if (!string.IsNullOrWhiteSpace(sessionFolder))
+            TrySoftAlignLateralToHdMapping(sessionFolder, poseList, trajectory, log);
+        else if (options.PlanarMotionIcp)
+            TrySoftShrinkCrossTrack(poseList, trajectory, log);
 
         double slamRem = JobEtaManual.Assemble.RemainingAfterOdom(windows.Count, options.Slam);
         PointCloudProgress.Report(progress,
@@ -1076,6 +1080,280 @@ public static class ContinuousScanAssembler
         return a;
     }
 
+    /// <summary>
+    /// Auto-detect: median |Δt| raw → skala do sekund (ns / µs / ms / s).
+    /// HDM Mandeye: timestamp w ns (Δ≈1e7 @100 Hz → *1e-9).
+    /// </summary>
+    private static double DetectImuTimeScaleToSeconds(IReadOnlyList<ImuSample> samples)
+    {
+        if (samples.Count < 3) return 1e-9;
+        var ts = new long[samples.Count];
+        for (int i = 0; i < samples.Count; i++) ts[i] = samples[i].T;
+        return DetectImuTimeScaleToSeconds(ts);
+    }
+
+    /// <summary>Smoke/diagnostics: ns / µs / ms / s z mediany |Δt|.</summary>
+    public static double DetectImuTimeScaleToSeconds(IReadOnlyList<long> timestamps)
+    {
+        if (timestamps.Count < 3) return 1e-9;
+        var dts = new List<double>(Math.Min(timestamps.Count - 1, 400));
+        for (int i = 1; i < timestamps.Count && dts.Count < 400; i++)
+        {
+            double d = timestamps[i] - timestamps[i - 1];
+            if (d > 0) dts.Add(d);
+        }
+        if (dts.Count == 0) return 1e-9;
+        dts.Sort();
+        double med = dts[dts.Count / 2];
+        // Typowy IMU 50–200 Hz: ns≈5e6–2e7, µs≈5e3–2e4, ms≈5–20, s≈0.005–0.02
+        if (med > 1e5) return 1e-9;   // nanoseconds
+        if (med > 200) return 1e-6;   // microseconds
+        if (med > 0.2) return 1e-3;   // milliseconds
+        return 1.0;                  // already seconds
+    }
+
+    /// <summary>
+    /// Soft-pull odometrii do HDM <c>session_poses.mrp</c> (arc-length + rigid Umeyama).
+    /// Gdy brak MRP: PCA cross-track shrink (corridor aspect).
+    /// </summary>
+    private static void TrySoftAlignLateralToHdMapping(
+        string folder,
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        List<string> log)
+    {
+        if (poses.Count < 8) return;
+        string? mrp = FindSessionPosesMrp(folder);
+        if (mrp is null)
+        {
+            TrySoftShrinkCrossTrack(poses, trajectory, log);
+            return;
+        }
+
+        try
+        {
+            var hdm = LoadSessionPosesMrp(mrp);
+            if (hdm.Count < 4)
+            {
+                log.Add($"HDM soft-align: MRP za krótki ({hdm.Count}) — PCA fallback.");
+                TrySoftShrinkCrossTrack(poses, trajectory, log);
+                return;
+            }
+
+            // Arc-length fractions → pairs HDM→LIO (rigid Umeyama = wspólny układ).
+            var pairs = new List<UmeyamaSimilarity3D.Pair>();
+            int take = Math.Min(48, Math.Min(poses.Count, hdm.Count));
+            for (int k = 0; k < take; k++)
+            {
+                double f = take == 1 ? 0 : k / (double)(take - 1);
+                int li = (int)Math.Round(f * (poses.Count - 1));
+                int hi = (int)Math.Round(f * (hdm.Count - 1));
+                var lp = poses[li];
+                var hp = hdm[hi];
+                pairs.Add(new UmeyamaSimilarity3D.Pair(hp.X, hp.Y, hp.Z, lp.Tx, lp.Ty, lp.Tz));
+            }
+
+            if (pairs.Count < 3)
+            {
+                TrySoftShrinkCrossTrack(poses, trajectory, log);
+                return;
+            }
+
+            // Rigid: swobodna skala na out-and-back ściska L; aspect naprawia soft-pull XY.
+            var xf = UmeyamaSimilarity3D.Fit(pairs, allowScale: false);
+            const double w = 0.48;
+            int pulled = 0;
+            for (int i = 0; i < poses.Count; i++)
+            {
+                double f = poses.Count == 1 ? 0 : i / (double)(poses.Count - 1);
+                int hi = (int)Math.Round(f * (hdm.Count - 1));
+                var hp = hdm[hi];
+                xf.Apply(hp.X, hp.Y, hp.Z, out double tx, out double ty, out double tz);
+                var p = poses[i];
+                poses[i] = new PointCloudIcp.RigidTransform
+                {
+                    Tx = p.Tx * (1 - w) + tx * w,
+                    Ty = p.Ty * (1 - w) + ty * w,
+                    Tz = p.Tz, // Z już z flatten — nie mieszaj HDM wysokością
+                    Yaw = p.Yaw, Pitch = 0, Roll = 0,
+                    Rmse = p.Rmse, Iterations = p.Iterations
+                };
+                trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_hdm");
+                pulled++;
+            }
+            log.Add($"HDM soft-align: {Path.GetFileName(mrp)} n={hdm.Count} → pull {pulled} poz " +
+                    $"(w={w:F2}, rigid Umeyama RMSE≈{xf.Rmse:F2} m).");
+        }
+        catch (Exception ex)
+        {
+            log.Add("HDM soft-align nieudany: " + ex.Message);
+            TrySoftShrinkCrossTrack(poses, trajectory, log);
+        }
+    }
+
+    /// <summary>
+    /// Bez MRP: gdy minor/major XY ≫ typowy korytarz MLS (~0.30), soft-shrink osi poprzecznej PCA.
+    /// </summary>
+    private static void TrySoftShrinkCrossTrack(
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        List<string> log,
+        double targetAspect = 0.30,
+        double blend = 0.70)
+    {
+        if (poses.Count < 12) return;
+        double cx = 0, cy = 0;
+        for (int i = 0; i < poses.Count; i++)
+        {
+            cx += poses[i].Tx;
+            cy += poses[i].Ty;
+        }
+        cx /= poses.Count;
+        cy /= poses.Count;
+
+        double sxx = 0, sxy = 0, syy = 0;
+        for (int i = 0; i < poses.Count; i++)
+        {
+            double dx = poses[i].Tx - cx, dy = poses[i].Ty - cy;
+            sxx += dx * dx;
+            sxy += dx * dy;
+            syy += dy * dy;
+        }
+        // Eigen 2×2: λ = (tr ± √((a−d)²+4b²))/2 for [[a,b],[b,d]]
+        double tr = sxx + syy;
+        double detDisc = (sxx - syy) * (sxx - syy) + 4.0 * sxy * sxy;
+        double disc = Math.Sqrt(Math.Max(0, detDisc));
+        double l1 = 0.5 * (tr + disc);
+        double l2 = 0.5 * (tr - disc);
+        if (l1 < 1e-6) return;
+        double major = Math.Sqrt(l1 / poses.Count) * 2.0; // ~RMS→extent-ish
+        double minor = Math.Sqrt(Math.Max(l2, 0) / poses.Count) * 2.0;
+        // Prefer axis-aligned extent as sanity for "fat" Y
+        double minX = double.PositiveInfinity, maxX = double.NegativeInfinity;
+        double minY = double.PositiveInfinity, maxY = double.NegativeInfinity;
+        for (int i = 0; i < poses.Count; i++)
+        {
+            minX = Math.Min(minX, poses[i].Tx);
+            maxX = Math.Max(maxX, poses[i].Tx);
+            minY = Math.Min(minY, poses[i].Ty);
+            maxY = Math.Max(maxY, poses[i].Ty);
+        }
+        double extX = maxX - minX, extY = maxY - minY;
+        double majorExt = Math.Max(extX, extY);
+        double minorExt = Math.Min(extX, extY);
+        if (majorExt < 150) return;
+        double aspect = minorExt / Math.Max(majorExt, 1e-6);
+        if (aspect <= targetAspect * 1.15) return; // już wąski korytarz
+
+        // PCA eigenvectors for major (λ1)
+        double vx, vy;
+        if (Math.Abs(sxy) > 1e-12 || Math.Abs(sxx - l1) > 1e-12)
+        {
+            vx = sxy;
+            vy = l1 - sxx;
+            if (Math.Abs(vx) + Math.Abs(vy) < 1e-12) { vx = l1 - syy; vy = sxy; }
+        }
+        else
+        {
+            vx = 1; vy = 0;
+        }
+        double vlen = Math.Sqrt(vx * vx + vy * vy);
+        if (vlen < 1e-12) return;
+        vx /= vlen; vy /= vlen;
+        double ux = -vy, uy = vx; // minor axis
+
+        double sy = Math.Clamp(targetAspect / aspect, 0.20, 0.95);
+        double sMinor = 1.0 + blend * (sy - 1.0);
+        for (int i = 0; i < poses.Count; i++)
+        {
+            var p = poses[i];
+            double dx = p.Tx - cx, dy = p.Ty - cy;
+            double along = dx * vx + dy * vy;
+            double across = dx * ux + dy * uy;
+            across *= sMinor;
+            poses[i] = new PointCloudIcp.RigidTransform
+            {
+                Tx = cx + along * vx + across * ux,
+                Ty = cy + along * vy + across * uy,
+                Tz = p.Tz,
+                Yaw = p.Yaw, Pitch = 0, Roll = 0,
+                Rmse = p.Rmse, Iterations = p.Iterations
+            };
+            trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_xtrack");
+        }
+        log.Add($"MLS cross-track shrink: aspect {aspect:F2}→~{targetAspect:F2} " +
+                $"(s⊥={sMinor:F2}, XY {extX:F0}×{extY:F0}, PCA major≈{major:F0}).");
+    }
+
+    /// <summary>Szuka <c>*session_poses.mrp</c> w folderze / lio_result_*.</summary>
+    public static string? FindSessionPosesMrp(string folder)
+    {
+        if (!Directory.Exists(folder)) return null;
+        string? direct = Directory.GetFiles(folder, "*session_poses.mrp").FirstOrDefault()
+                         ?? Directory.GetFiles(folder, "*.mrp").FirstOrDefault();
+        if (direct is not null) return direct;
+        foreach (var sub in EnumerateLioResultDirs(folder))
+        {
+            string? hit = Directory.GetFiles(sub, "*session_poses.mrp").FirstOrDefault()
+                          ?? Directory.GetFiles(sub, "*.mrp").FirstOrDefault();
+            if (hit is not null) return hit;
+        }
+        return null;
+    }
+
+    private static IEnumerable<string> EnumerateLioResultDirs(string folder)
+    {
+        if (!Directory.Exists(folder)) yield break;
+        // Prefer step1 (_0) then others
+        var dirs = Directory.GetDirectories(folder, "lio_result_*")
+            .OrderBy(p =>
+            {
+                string name = Path.GetFileName(p) ?? "";
+                if (name.EndsWith("_0", StringComparison.Ordinal)) return 0;
+                if (name.EndsWith("_1", StringComparison.Ordinal)) return 1;
+                return 2;
+            })
+            .ThenBy(p => p, StringComparer.OrdinalIgnoreCase);
+        foreach (var d in dirs)
+            yield return d;
+    }
+
+    /// <summary>
+    /// HDM MRP: count + (filename + 4×4 row-major) × N → lista translacji (tx,ty,tz).
+    /// </summary>
+    public static List<(double X, double Y, double Z)> LoadSessionPosesMrp(string path)
+    {
+        var list = new List<(double X, double Y, double Z)>();
+        var lines = File.ReadAllLines(path);
+        int i = 0;
+        while (i < lines.Length && string.IsNullOrWhiteSpace(lines[i])) i++;
+        if (i >= lines.Length) return list;
+        // optional count line
+        if (int.TryParse(lines[i].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+            i++;
+        while (i < lines.Length)
+        {
+            while (i < lines.Length && string.IsNullOrWhiteSpace(lines[i])) i++;
+            if (i >= lines.Length) break;
+            // filename
+            i++;
+            var row = new double[4][];
+            for (int r = 0; r < 4; r++)
+            {
+                while (i < lines.Length && string.IsNullOrWhiteSpace(lines[i])) i++;
+                if (i >= lines.Length) return list;
+                var parts = lines[i].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                row[r] = new double[4];
+                for (int c = 0; c < 4 && c < parts.Length; c++)
+                    double.TryParse(parts[c], NumberStyles.Float, CultureInfo.InvariantCulture, out row[r][c]);
+                i++;
+            }
+            // translation = last column of R|t (row-major 3×4 + 0 0 0 1)
+            list.Add((row[0][3], row[1][3], row[2][3]));
+        }
+        return list;
+    }
+
     private static void TryCompareToHdMapping(
         string folder,
         List<TrajectoryPose> trajectory,
@@ -1085,33 +1363,32 @@ public static class ContinuousScanAssembler
     {
         refLen = null;
         poseRmse = null;
-        string lioDir = Path.Combine(folder, "lio_result_1");
-        if (Directory.Exists(lioDir))
+        // Prefer lio_result_0 (step1), then _1, then any lio_result_*
+        foreach (var lioDir in EnumerateLioResultDirs(folder))
         {
             string? resultsJson = Directory.GetFiles(lioDir, "HDMapping_results*.json").FirstOrDefault();
-            if (resultsJson is not null)
+            if (resultsJson is null) continue;
+            try
             {
-                try
+                string txt = File.ReadAllText(resultsJson);
+                const string key = "\"total_length_calculated\"";
+                int idx = txt.IndexOf(key, StringComparison.Ordinal);
+                if (idx >= 0)
                 {
-                    string txt = File.ReadAllText(resultsJson);
-                    const string key = "\"total_length_calculated\"";
-                    int idx = txt.IndexOf(key, StringComparison.Ordinal);
-                    if (idx >= 0)
+                    int colon = txt.IndexOf(':', idx);
+                    int end = txt.IndexOfAny([',', '}'], colon + 1);
+                    if (colon > 0 && end > colon &&
+                        double.TryParse(txt.AsSpan(colon + 1, end - colon - 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double L))
                     {
-                        int colon = txt.IndexOf(':', idx);
-                        int end = txt.IndexOfAny([',', '}'], colon + 1);
-                        if (colon > 0 && end > colon &&
-                            double.TryParse(txt.AsSpan(colon + 1, end - colon - 1).Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double L))
-                        {
-                            refLen = L;
-                            log.Add($"HDMapping results: L={L:F2} m ({Path.GetFileName(resultsJson)})");
-                        }
+                        refLen = L;
+                        log.Add($"HDMapping results: L={L:F2} m ({Path.GetFileName(resultsJson)})");
+                        break;
                     }
                 }
-                catch (Exception ex)
-                {
-                    log.Add("Nie odczytano HDMapping_results: " + ex.Message);
-                }
+            }
+            catch (Exception ex)
+            {
+                log.Add("Nie odczytano HDMapping_results: " + ex.Message);
             }
         }
 
@@ -1269,9 +1546,29 @@ public static class ContinuousScanAssembler
         if (ch0 is '#' or '/' or 'a' or 'A' or 't' or 'T') return false; // header / comment
         var p = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (p.Length < 7) return false;
-        if (!long.TryParse(p[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out t)) return false;
+        if (!TryParseImuTimestamp(p[0], out t)) return false;
         return TryD(p[1], out c1) && TryD(p[2], out c2) && TryD(p[3], out c3)
                && TryD(p[4], out c4) && TryD(p[5], out c5) && TryD(p[6], out c6);
+    }
+
+    /// <summary>
+    /// Timestamp → long. Integer ns/µs as-is; fractional / small → sekundy×1e9 (ns),
+    /// żeby EstimateImuDelta mógł auto-wykryć skalę spójnie z Mandeye.
+    /// </summary>
+    private static bool TryParseImuTimestamp(string raw, out long t)
+    {
+        t = 0;
+        if (long.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out t))
+            return true;
+        if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double td)
+            || !double.IsFinite(td))
+            return false;
+        // Unix-sec / boot-sec z ułamkiem (< ~3e4 lat w ns) → zapisz jako ns.
+        if (Math.Abs(td) < 1e12)
+            t = (long)Math.Round(td * 1e9);
+        else
+            t = (long)Math.Round(td);
+        return true;
     }
 
     /// <summary>
@@ -1315,28 +1612,19 @@ public static class ContinuousScanAssembler
         Math.Sqrt(s.Tx * s.Tx + s.Ty * s.Ty + s.Tz * s.Tz);
 
     /// <summary>
-    /// MLS naziemne: zamroź pitch/roll, mocno ogranicz Tz / lateral Ty / yaw-step
-    /// (PC: Z OK po flatten, ale Y≈236 vs HDM ~85 — lateral+yaw drift).
+    /// MLS naziemne: zamroź pitch/roll, ogranicz Tz i lateral Ty (PC Z=581 / Y=242).
+    /// Soft keep=0.45 — agresywne Ty×0.22+non-holonomic (58c36ab) rozdmuchało Y/close.
     /// </summary>
     private static PointCloudIcp.RigidTransform ClampMlsGroundDelta(PointCloudIcp.RigidTransform d)
     {
-        const double maxTz = 0.05;
-        const double lateralKeep = 0.22;
-        const double maxYaw = 8.0 * Math.PI / 180.0;
-        double yaw = NormalizeAngle(d.Yaw);
-        if (Math.Abs(yaw) > maxYaw)
-            yaw = Math.Sign(yaw) * maxYaw;
-        double tx = d.Tx, ty = d.Ty * lateralKeep;
-        // Non-holonomic: |Ty| nie może dominować nad |Tx| (boczny dryf → Y extent).
-        double ax = Math.Abs(tx), ay = Math.Abs(ty);
-        if (ay > ax * 0.28 && ay > 1e-6)
-            ty *= (ax * 0.28) / ay;
+        const double maxTz = 0.06;
+        const double lateralKeep = 0.45;
         return new PointCloudIcp.RigidTransform
         {
-            Tx = tx,
-            Ty = ty,
+            Tx = d.Tx,
+            Ty = d.Ty * lateralKeep,
             Tz = Math.Clamp(d.Tz, -maxTz, maxTz),
-            Yaw = yaw,
+            Yaw = d.Yaw,
             Pitch = 0,
             Roll = 0,
             Rmse = d.Rmse,
@@ -1440,13 +1728,14 @@ public static class ContinuousScanAssembler
         double gyroMed = gyroSorted[n / 2];
         double gyroCap = Math.Max(gyroMed * 4.5, 0.35); // rad/s-ish; poniżej → wszystko OK
 
+        double timeScale = DetectImuTimeScaleToSeconds(samples);
         double yaw = 0;
         double vx = 0, vy = 0;
         double x = 0, y = 0, z = 0;
         const double velLeak = 0.992;
         for (int i = 1; i < n; i++)
         {
-            double dt = (samples[i].T - samples[i - 1].T) * 1e-9;
+            double dt = (samples[i].T - samples[i - 1].T) * timeScale;
             if (dt <= 0 || dt > 0.05) dt = 0.01;
             bool spike = gyroAbs[i] > gyroCap;
             double gzUse = spike ? 0 : (samples[i].Gz - bGz);
