@@ -1403,6 +1403,75 @@ if (Has(args, "--closed-loop-pin"))
         return 18;
     }
 
+    // 0.8.43: bounded HDM shape morph — square-ish LIO → corridor HDM (frame-align, not arc-pull w=0.85).
+    var posesShape = new List<PointCloudIcp.RigidTransform>();
+    var trajShape = new List<TrajectoryPose>();
+    int ns = 64;
+    for (int i = 0; i < ns; i++)
+    {
+        double t = i / (double)(ns - 1);
+        // ~250×240 nearly-square closed loop (0193-class after ★).
+        double x = 125 * Math.Sin(t * 2 * Math.PI);
+        double y = 120 * (1 - Math.Cos(t * 2 * Math.PI));
+        var p = PointCloudIcp.RigidTransform.FromYawPitchRoll(t * 2 * Math.PI, 0, 0, x, y, 0.01);
+        posesShape.Add(p);
+        trajShape.Add(p.ToPose(i, "shp_" + i));
+    }
+    // HDM corridor in a different frame (offset + rotated ~35°) — morph must frame-align first.
+    var hdmCorridor = new List<(double X, double Y, double Z)>();
+    double yawH = 35.0 * Math.PI / 180.0;
+    double cH = Math.Cos(yawH), sH = Math.Sin(yawH);
+    for (int i = 0; i < 80; i++)
+    {
+        double t = i / 79.0;
+        double lx = 210 * Math.Sin(t * 2 * Math.PI);       // ~420 major
+        double ly = 95 * (1 - Math.Cos(t * 2 * Math.PI)); // ~190 minor
+        hdmCorridor.Add((1000 + cH * lx - sH * ly, -500 + sH * lx + cH * ly, 0));
+    }
+    double maj0 = Math.Max(
+        posesShape.Max(p => p.Tx) - posesShape.Min(p => p.Tx),
+        posesShape.Max(p => p.Ty) - posesShape.Min(p => p.Ty));
+    double min0 = Math.Min(
+        posesShape.Max(p => p.Tx) - posesShape.Min(p => p.Tx),
+        posesShape.Max(p => p.Ty) - posesShape.Min(p => p.Ty));
+    double aspect0 = min0 / Math.Max(maj0, 1e-6);
+    var logShape = new List<string>();
+    ContinuousScanAssembler.ApplyBoundedHdmShapeMorphPublic(
+        posesShape, trajShape, hdmCorridor, logShape);
+    double maj1 = Math.Max(
+        posesShape.Max(p => p.Tx) - posesShape.Min(p => p.Tx),
+        posesShape.Max(p => p.Ty) - posesShape.Min(p => p.Ty));
+    double min1 = Math.Min(
+        posesShape.Max(p => p.Tx) - posesShape.Min(p => p.Tx),
+        posesShape.Max(p => p.Ty) - posesShape.Min(p => p.Ty));
+    double aspect1 = min1 / Math.Max(maj1, 1e-6);
+    double gapShape = LioSlamPipeline.FirstLastGapMeters(posesShape);
+    bool sawShapeLog = logShape.Any(l =>
+        l.Contains("HDM shape morph", StringComparison.OrdinalIgnoreCase));
+    bool sawBadArcPull = logShape.Any(l =>
+        (l.Contains("Survey HDM arc-pull", StringComparison.OrdinalIgnoreCase)
+         && l.Contains("w=0.85", StringComparison.OrdinalIgnoreCase))
+        || l.Contains("cross-track shrink", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("MLS cross-track", StringComparison.OrdinalIgnoreCase));
+    Console.WriteLine(
+        $"HDM shape morph aspect {aspect0:F2}→{aspect1:F2} major {maj0:F0}→{maj1:F0} " +
+        $"gap={gapShape:F3} log={sawShapeLog} badPull={sawBadArcPull}");
+    if (!sawShapeLog || sawBadArcPull)
+    {
+        Console.WriteLine("FAIL: shape morph must log HDM shape morph without legacy arc-pull/cross-track");
+        return 19;
+    }
+    if (aspect1 > aspect0 - 0.04 && maj1 < maj0 + 20)
+    {
+        Console.WriteLine("FAIL: bounded shape morph should lean toward corridor (lower aspect / longer major)");
+        return 20;
+    }
+    if (gapShape > 1.0)
+    {
+        Console.WriteLine("FAIL: shape morph must keep first↔last closed (≤1 m)");
+        return 21;
+    }
+
     // AssembleFromFrames: survey close pre-merge + Cloud↔traj bound; no post-lock traj-only.
     var framesBind = new List<PointCloudBuffer>();
     var imuBind = new List<PointCloudIcp.RigidTransform>();
@@ -1850,6 +1919,7 @@ if (mode.Equals("assemble", StringComparison.OrdinalIgnoreCase))
                  || l.Contains("Survey close", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("Survey HDM", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("SurveyPreMerge", StringComparison.OrdinalIgnoreCase)
+                 || l.Contains("HDM shape morph", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("Cloud↔traj", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("Cloud merge", StringComparison.OrdinalIgnoreCase)))
         L("  log: " + line);
