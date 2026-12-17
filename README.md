@@ -103,6 +103,8 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
 
+### 0.8.65
+- RAW×MRP remesh: A/B lock deskew vs HDM scan_lio (time/SE(3)/scale); no blind ×motion; PreferRawMrpRemesh ON
 ### 0.8.64
 - RAW×MRP remesh: dense-CT×1.25 under-deskew fix + no IMU mix + radial ghost collapse; PreferRawMrpRemesh ON
 ### 0.8.63
