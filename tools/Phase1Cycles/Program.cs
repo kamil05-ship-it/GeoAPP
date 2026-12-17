@@ -916,7 +916,7 @@ if (Has(args, "--anti-fold"))
     }
     Console.WriteLine("MaxFrames truncate → ClosedLoop Off OK");
 
-    // 5) Mid-window indices still used for AI contacts / frame→pose map (merge = all windows).
+    // 5) Mid-window indices for frame / primary → pose (merge = 1 primary × mid densify poza).
     var srcMap = new List<int>();
     for (int f = 0; f < 5; f++)
     {
@@ -938,6 +938,29 @@ if (Has(args, "--anti-fold"))
         }
     }
     Console.WriteLine("frame-merge mid-window indices OK");
+
+    // 6) Primary pose map: densify children share primary id → mid child index.
+    var primMap = new List<int>();
+    for (int p = 0; p < 4; p++)
+    {
+        primMap.Add(p); primMap.Add(p); // 2 densify / primary
+    }
+    var primMid = ContinuousScanAssembler.BuildPrimaryPoseIndices(primMap, primMap.Count);
+    if (primMid.Length != 4)
+    {
+        Console.WriteLine($"FAIL: expected 4 primary pose indices, got {primMid.Length}");
+        return 23;
+    }
+    for (int p = 0; p < 4; p++)
+    {
+        int expect = p * 2; // first + (2-1)/2 = first
+        if (primMid[p] != expect)
+        {
+            Console.WriteLine($"FAIL: primary {p} mid want {expect} got {primMid[p]}");
+            return 24;
+        }
+    }
+    Console.WriteLine("primary-merge 1:1 mid indices OK");
 
     Console.WriteLine("ANTI_FOLD_OK");
     return 0;

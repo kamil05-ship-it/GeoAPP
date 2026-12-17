@@ -1,3 +1,12 @@
+Nowości w wersji 0.8.39:
+• Raw merge 1:1 — primary chunk × mid-poza densify (CSV=te same poza co LAZ; bez LAZ×N na jedną traj)
+• Usunięty double-motion 0.8.38: deskew full-frame + first/last → deskew primary→mid + merge mid-poza
+• SplitChunkInHalf po czasie (nie indeksie pierścieni); filtr XY 0.3–70 od sensora (local, nie world 0,0)
+• Silniejsze AI joins: kontakty na primary + adjacent primary ICP; densify tylko odometria
+• Bez non-rigid HDM arc-pull przed merge (źle przypisywał poza); Umeyama rigid tylko przy RMSE≤40 m
+• ContinuousTimeSplit włączony w Składaj RunOdometry (Hybrid★ — wcześniej martwy flag)
+• Wersja 0.8.39
+
 Nowości w wersji 0.8.38:
 • Raw Składaj: merge ≈ HDM — 2 chunki czasowe / lidar*.laz × poza first/last okna (nie 1 poza/plik = smear, nie wszystkie densify-okna = streak)
 • Deskew mid-frame; AI kontakt propaguje Δ na wszystkie okna źródła
