@@ -1729,7 +1729,7 @@ public static class ContinuousScanAssembler
 
     /// <summary>
     /// Przed merge: ★ gap → soft-scale L → bounded HDM shape morph (bez arc-pull w=0.85 / cross-track).
-    /// Kolejność: pin first↔last, scale od startu, potem frame-align + aniso + capped residual pull.
+    /// Kolejność: pin first↔last, scale od startu, potem frame-align + aniso + mid-route capped pull.
     /// Soft-scale przed ★ (0.8.40) powiększał lukę ponad maxGap → no-op pin.
     /// Stary arc-pull mieszał LIO XY z absolutnym MRP (inna rama) → ghost walls.
     /// </summary>
@@ -1811,11 +1811,12 @@ public static class ContinuousScanAssembler
         ApplyBoundedHdmShapeMorph(poses, trajectory, hdmXy, log, msg);
 
     /// <summary>
-    /// Cloud-safe shape toward HDM after ★ close:
+    /// Cloud-safe shape toward HDM after ★ close (0.8.44: stronger mid-route):
     /// 1) frame-align MRP into LIO (start + heading) — unika blendu obcych ram,
-    /// 2) soft anisotropic XY scale (centroid) → aspect korytarza,
-    /// 3) residual arc-fraction pull z capem |Δ| (nie w=0.85 arc-pull),
-    /// 4) soft re-pin first↔last jeśli morph otworzył lukę.
+    /// 2) soft anisotropic XY (prefer grow; shrink floor chroni L — 0193 −16% @0.8.43),
+    /// 3) residual arc-fraction pull z silniejszym cap/w + mid-route boost (nie w=0.85),
+    /// 4) mild L recover → HDM arc gdy aniso/pull skróciło ścieżkę,
+    /// 5) soft re-pin first↔last jeśli morph otworzył lukę.
     /// Yaw zostaje z LIO (bez mieszania R z MRP).
     /// </summary>
     private static void ApplyBoundedHdmShapeMorph(
@@ -1842,13 +1843,15 @@ public static class ContinuousScanAssembler
         FrameAlignPathToLio(poses, hdmXy, hdmAligned);
 
         // --- 2) Soft anisotropic XY toward aligned HDM extents (centroid) ---
+        // Prefer grow into HDM footprint; shrink floor 0.92 (0.8.43 clamp 0.65 + blend
+        // gave syEff≈0.81 on 0193 and undid soft-scale L).
         PoseXyExtents(poses, out double lioX, out double lioY);
         ExtentsOfXy(hdmAligned, out double hdmX, out double hdmY);
-        const double anisoBlend = 0.55;
+        const double anisoBlend = 0.72;
         double sx = lioX > 40 && hdmX > 40 ? hdmX / lioX : 1.0;
         double sy = lioY > 40 && hdmY > 40 ? hdmY / lioY : 1.0;
-        sx = Math.Clamp(sx, 0.65, 1.55);
-        sy = Math.Clamp(sy, 0.65, 1.55);
+        sx = Math.Clamp(sx, 0.92, 1.85);
+        sy = Math.Clamp(sy, 0.92, 1.85);
         double sxEff = 1.0 + anisoBlend * (sx - 1.0);
         double syEff = 1.0 + anisoBlend * (sy - 1.0);
         bool didAniso = Math.Abs(sxEff - 1.0) >= 0.03 || Math.Abs(syEff - 1.0) >= 0.03;
@@ -1878,50 +1881,64 @@ public static class ContinuousScanAssembler
         }
 
         // --- 3) Bounded residual pull (arc fraction, same frame, cap |Δ|) ---
-        const double pullW = 0.32;
-        const double maxDisp = 22.0;
-        var lioArc = BuildArcLengthsXy(poses);
+        // 0.8.43: w=0.32 cap=22 → maxΔ≈7 m (za słabo vs HDM site). Stronger mid-route
+        // toward aligned MRP; ends faded so ★ pin stays; still ≪ legacy w=0.85 uncapped.
+        const double pullW = 0.50;
+        const double maxDisp = 55.0;
         var hdmArc = BuildArcLengthsXy(hdmAligned);
-        double lioLen = lioArc[^1];
         double hdmLen = hdmArc[^1];
         int pulled = 0;
         double maxApplied = 0;
-        if (lioLen > 40 && hdmLen > 40)
+        double maxWUsed = 0;
+        ApplyBoundedArcPull(
+            poses, trajectory, hdmAligned, hdmArc, hdmLen,
+            pullW, maxDisp, labelSuffix: "_shp",
+            ref pulled, ref maxApplied, ref maxWUsed);
+
+        // Second lighter pass closes residual mid-route without uncapped arc-pull.
+        const double pullW2 = 0.28;
+        const double maxDisp2 = 40.0;
+        int pulled2 = 0;
+        double maxApplied2 = 0;
+        double maxW2 = 0;
+        ApplyBoundedArcPull(
+            poses, trajectory, hdmAligned, hdmArc, hdmLen,
+            pullW2, maxDisp2, labelSuffix: "_shp2",
+            ref pulled2, ref maxApplied2, ref maxW2);
+        if (maxApplied2 > maxApplied) maxApplied = maxApplied2;
+        if (maxW2 > maxWUsed) maxWUsed = maxW2;
+        pulled += pulled2;
+
+        // --- 4) Mild L recover when morph undershot aligned HDM arc (0193 class) ---
+        string lRecoverNote = "";
+        var lioArcAfter = BuildArcLengthsXy(poses);
+        double lioLenAfter = lioArcAfter[^1];
+        if (hdmLen > 80 && lioLenAfter > 50)
         {
-            for (int i = 0; i < poses.Count; i++)
+            double ratio = hdmLen / lioLenAfter;
+            if (ratio > 1.08 && ratio < 1.60)
             {
-                double f = lioLen < 1e-6 ? 0 : lioArc[i] / lioLen;
-                SampleXyAtArcFraction(hdmAligned, hdmArc, f, out double tx, out double ty);
-                var p = poses[i];
-                double dx = tx - p.Tx;
-                double dy = ty - p.Ty;
-                double dist = Math.Sqrt(dx * dx + dy * dy);
-                if (dist < 0.05) continue;
-                if (dist > maxDisp)
+                const double recoverBlend = 0.45;
+                double sEff = 1.0 + recoverBlend * (ratio - 1.0);
+                double x0 = poses[0].Tx, y0 = poses[0].Ty;
+                for (int i = 0; i < poses.Count; i++)
                 {
-                    double s = maxDisp / dist;
-                    dx *= s;
-                    dy *= s;
-                    dist = maxDisp;
+                    var p = poses[i];
+                    poses[i] = new PointCloudIcp.RigidTransform
+                    {
+                        Tx = x0 + (p.Tx - x0) * sEff,
+                        Ty = y0 + (p.Ty - y0) * sEff,
+                        Tz = p.Tz,
+                        Yaw = p.Yaw, Pitch = 0, Roll = 0,
+                        Rmse = p.Rmse, Iterations = p.Iterations
+                    };
+                    trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_Lrec");
                 }
-                double ax = dx * pullW;
-                double ay = dy * pullW;
-                double applied = Math.Sqrt(ax * ax + ay * ay);
-                if (applied > maxApplied) maxApplied = applied;
-                poses[i] = new PointCloudIcp.RigidTransform
-                {
-                    Tx = p.Tx + ax,
-                    Ty = p.Ty + ay,
-                    Tz = p.Tz,
-                    Yaw = p.Yaw, Pitch = 0, Roll = 0,
-                    Rmse = p.Rmse, Iterations = p.Iterations
-                };
-                trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_shp");
-                pulled++;
+                lRecoverNote = $" Lrec s={sEff:F3} ({lioLenAfter:F0}→~{lioLenAfter * sEff:F0}/{hdmLen:F0}m)";
             }
         }
 
-        // --- 4) Soft re-pin if morph opened first↔last ---
+        // --- 5) Soft re-pin if morph opened first↔last ---
         double gapMid = LioSlamPipeline.FirstLastGapMeters(poses);
         if (gapMid > 0.40)
         {
@@ -1936,9 +1953,69 @@ public static class ContinuousScanAssembler
             (didAniso
                 ? $"aniso sXY={sxEff:F3}×{syEff:F3} "
                 : "aniso skip ") +
-            $"bounded-pull w={pullW:F2} cap={maxDisp:F0}m n={pulled}/{poses.Count} maxΔ≈{maxApplied:F1}m — " +
-            $"XY {xBefore:F0}×{yBefore:F0}→{xAfter:F0}×{yAfter:F0}, gap {gapBefore:F2}→{gapAfter:F3} " +
+            $"bounded-pull w≤{maxWUsed:F2} cap={maxDisp:F0}m n={pulled}/{poses.Count} maxΔ≈{maxApplied:F1}m" +
+            lRecoverNote +
+            $" — XY {xBefore:F0}×{yBefore:F0}→{xAfter:F0}×{yAfter:F0}, gap {gapBefore:F2}→{gapAfter:F3} " +
             "(cloud-safe; legacy high-weight arc pull OFF).");
+    }
+
+    /// <summary>
+    /// Arc-fraction XY pull toward frame-aligned HDM with |Δ| cap and mid-route weight boost.
+    /// Ends fade (~0.62·w) so closed-loop pin stays; mid gets full w (parking wings / site span).
+    /// </summary>
+    private static void ApplyBoundedArcPull(
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        IReadOnlyList<(double X, double Y, double Z)> hdmAligned,
+        double[] hdmArc,
+        double hdmLen,
+        double pullW,
+        double maxDisp,
+        string labelSuffix,
+        ref int pulled,
+        ref double maxApplied,
+        ref double maxWUsed)
+    {
+        var lioArc = BuildArcLengthsXy(poses);
+        double lioLen = lioArc[^1];
+        if (lioLen <= 40 || hdmLen <= 40)
+            return;
+
+        for (int i = 0; i < poses.Count; i++)
+        {
+            double f = lioLen < 1e-6 ? 0 : lioArc[i] / lioLen;
+            SampleXyAtArcFraction(hdmAligned, hdmArc, f, out double tx, out double ty);
+            var p = poses[i];
+            double dx = tx - p.Tx;
+            double dy = ty - p.Ty;
+            double dist = Math.Sqrt(dx * dx + dy * dy);
+            if (dist < 0.05) continue;
+            if (dist > maxDisp)
+            {
+                double s = maxDisp / dist;
+                dx *= s;
+                dy *= s;
+                dist = maxDisp;
+            }
+            // Mid-route emphasis: sin(πf) ∈ [0,1], ends keep more LIO (anti ghost / gap).
+            double mid = Math.Sin(Math.PI * Math.Clamp(f, 0, 1));
+            double wPose = pullW * (0.62 + 0.38 * mid);
+            if (wPose > maxWUsed) maxWUsed = wPose;
+            double ax = dx * wPose;
+            double ay = dy * wPose;
+            double applied = Math.Sqrt(ax * ax + ay * ay);
+            if (applied > maxApplied) maxApplied = applied;
+            poses[i] = new PointCloudIcp.RigidTransform
+            {
+                Tx = p.Tx + ax,
+                Ty = p.Ty + ay,
+                Tz = p.Tz,
+                Yaw = p.Yaw, Pitch = 0, Roll = 0,
+                Rmse = p.Rmse, Iterations = p.Iterations
+            };
+            trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + labelSuffix);
+            pulled++;
+        }
     }
 
     /// <summary>Przenieś ścieżkę HDM do ramy LIO: start + heading (bez skalowania).</summary>
