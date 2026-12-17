@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.54:
+• GEO-246: PC gateable remesh — MaxPts cap 120k/frame (nie ∞), N-split ≤6, fast clean
+• Skip radiusOR/heavy dedupe on multi-M clouds (0.8.52 hang ~107M); keep hybrid deskew|CT
+• PreferRawMrpRemesh ON; whole-cloud sharpness; traj=MRP; bez compose scan_lio
+• Smoke --closed-loop-pin: hybrid + gateable clean
+• Wersja 0.8.54
+
 Nowości w wersji 0.8.53:
 • GEO-246: per-primary remesh — short MRP arcs → deskew+rigid (HDM-like); long → CT own-arc
 • N-split ceil(nMrp/nFrames) 2..32; global clean (cała chmura); PreferRawMrpRemesh ON

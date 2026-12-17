@@ -1517,7 +1517,7 @@ if (Has(args, "--closed-loop-pin"))
         return 21;
     }
 
-    // 0.8.53: RAW×MRP — per-primary hybrid rigid+deskew|CT; global clean; no soft-stitch.
+    // 0.8.54: RAW×MRP — hybrid deskew|CT; MaxPts cap; thin N-split; fast gateable clean; no soft-stitch.
     var remeshFrames = new List<PointCloudBuffer>();
     for (int i = 0; i < 8; i++)
     {
@@ -1592,8 +1592,10 @@ if (Has(args, "--closed-loop-pin"))
     bool sawClean = remesh.Log.Any(l =>
         l.Contains("RAW×MRP clean", StringComparison.OrdinalIgnoreCase)
         && (l.Contains("global sharpness", StringComparison.OrdinalIgnoreCase)
+            || l.Contains("gateable", StringComparison.OrdinalIgnoreCase)
             || l.Contains("SOR", StringComparison.OrdinalIgnoreCase)
-            || l.Contains("dedupe", StringComparison.OrdinalIgnoreCase)));
+            || l.Contains("dedupe", StringComparison.OrdinalIgnoreCase)
+            || l.Contains("intensity", StringComparison.OrdinalIgnoreCase)));
     bool sawFacadeOnly = remesh.Log.Any(l =>
         l.Contains("wall-thin", StringComparison.OrdinalIgnoreCase)
         || l.Contains("anisotropic wall", StringComparison.OrdinalIgnoreCase));
