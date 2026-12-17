@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.61:
+• GEO-246: mid-centered half-step deskew (PC 0.8.60 arcs — uncentered mid→next / 2× motion)
+• Polarity Mid^{-1}·T(u)·p (=HDM scan_lio undistort); unit-test synthetic wall vs inverse
+• PreferRawMrpRemesh ON; 1:1 MRP; SE(3) lerp; spray+sparseXY
+• Smoke --closed-loop-pin: deskew polarity + mid-centered half-step
+• Wersja 0.8.61
+
 Nowości w wersji 0.8.60:
 • GEO-246: one-step deskew mid→next (not mid±N) + SE(3) matrix lerp; fix 0.8.59 sweep arcs
 • Preserve GPS time; PreferRawMrpRemesh ON; 1:1 MRP; spray+sparseXY
