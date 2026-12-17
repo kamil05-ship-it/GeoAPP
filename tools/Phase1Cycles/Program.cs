@@ -1403,7 +1403,7 @@ if (Has(args, "--closed-loop-pin"))
         return 18;
     }
 
-    // 0.8.44: stronger bounded HDM shape morph — square→corridor + mid-route site span (not arc-pull w=0.85).
+    // 0.8.45: denser mid-route pose-lock (not soft w-bump) — square→corridor + parking lobes.
     var posesShape = new List<PointCloudIcp.RigidTransform>();
     var trajShape = new List<TrajectoryPose>();
     int ns = 64;
@@ -1418,7 +1418,7 @@ if (Has(args, "--closed-loop-pin"))
         trajShape.Add(p.ToPose(i, "shp_" + i));
     }
     // HDM corridor in a different frame (offset + rotated ~35°) — morph must frame-align first.
-    // Mid-route bulges (~parking wings) so stronger pull must grow site span, not only aspect.
+    // Mid-route bulges (~parking wings) — soft w=0.50 left them fuzzy; pose-lock must capture.
     var hdmCorridor = new List<(double X, double Y, double Z)>();
     double yawH = 35.0 * Math.PI / 180.0;
     double cH = Math.Cos(yawH), sH = Math.Sin(yawH);
@@ -1427,7 +1427,7 @@ if (Has(args, "--closed-loop-pin"))
         double t = i / 79.0;
         double lx = 210 * Math.Sin(t * 2 * Math.PI);       // ~420 major
         double ly = 95 * (1 - Math.Cos(t * 2 * Math.PI)); // ~190 minor
-        // Two mid-route side lobes (HDM parking-bay class) — 0.8.43 maxΔ≈7 left them behind.
+        // Two mid-route side lobes (HDM parking-bay class).
         if (t > 0.22 && t < 0.38)
             lx += 55;
         if (t > 0.55 && t < 0.70)
@@ -1454,12 +1454,14 @@ if (Has(args, "--closed-loop-pin"))
     double gapShape = LioSlamPipeline.FirstLastGapMeters(posesShape);
     bool sawShapeLog = logShape.Any(l =>
         l.Contains("HDM shape morph", StringComparison.OrdinalIgnoreCase));
+    bool sawPoseLock = logShape.Any(l =>
+        l.Contains("pose-lock", StringComparison.OrdinalIgnoreCase));
     bool sawBadArcPull = logShape.Any(l =>
         (l.Contains("Survey HDM arc-pull", StringComparison.OrdinalIgnoreCase)
          && l.Contains("w=0.85", StringComparison.OrdinalIgnoreCase))
         || l.Contains("cross-track shrink", StringComparison.OrdinalIgnoreCase)
         || l.Contains("MLS cross-track", StringComparison.OrdinalIgnoreCase));
-    // Parse maxΔ from morph log — 0.8.44 must move mid-route harder than ~7 m @0.8.43.
+    // Parse maxΔ from morph log — pose-lock must move mid-route harder than soft 0.8.44.
     double maxDeltaLogged = 0;
     foreach (var line in logShape)
     {
@@ -1475,23 +1477,36 @@ if (Has(args, "--closed-loop-pin"))
                 System.Globalization.CultureInfo.InvariantCulture, out double md))
             maxDeltaLogged = Math.Max(maxDeltaLogged, md);
     }
+    // Mid-route lobe capture: max |X| should approach HDM wing (~210+55) after frame-align.
+    double wingSpan = posesShape.Max(p => Math.Abs(p.Tx));
     Console.WriteLine(
         $"HDM shape morph aspect {aspect0:F2}→{aspect1:F2} major {maj0:F0}→{maj1:F0} " +
-        $"gap={gapShape:F3} maxΔ≈{maxDeltaLogged:F1} log={sawShapeLog} badPull={sawBadArcPull}");
+        $"gap={gapShape:F3} maxΔ≈{maxDeltaLogged:F1} wing|X|={wingSpan:F0} " +
+        $"log={sawShapeLog} poseLock={sawPoseLock} badPull={sawBadArcPull}");
     if (!sawShapeLog || sawBadArcPull)
     {
         Console.WriteLine("FAIL: shape morph must log HDM shape morph without legacy arc-pull/cross-track");
         return 19;
     }
-    if (aspect1 > aspect0 - 0.06 || maj1 < maj0 + 40)
+    if (!sawPoseLock)
     {
-        Console.WriteLine("FAIL: stronger morph should lean corridor (Δaspect≥0.06 / major +≥40 m)");
+        Console.WriteLine("FAIL: 0.8.45 must log denser mid-route pose-lock (not soft w-bump only)");
+        return 23;
+    }
+    if (aspect1 > aspect0 - 0.06 || maj1 < maj0 + 80)
+    {
+        Console.WriteLine("FAIL: pose-lock should lean corridor (Δaspect≥0.06 / major +≥80 m)");
         return 20;
     }
-    if (maxDeltaLogged < 12.0)
+    if (maxDeltaLogged < 20.0)
     {
-        Console.WriteLine("FAIL: 0.8.44 mid-route pull should exceed ~12 m maxΔ (was ≈7 @0.8.43)");
+        Console.WriteLine("FAIL: 0.8.45 mid-route pose-lock should exceed ~20 m maxΔ (soft 0.8.44 ≈25 with fuzzy wings)");
         return 22;
+    }
+    if (wingSpan < 200.0)
+    {
+        Console.WriteLine("FAIL: pose-lock should capture parking-wing lobe (|X|≳200 after lock)");
+        return 24;
     }
     if (gapShape > 1.0)
     {

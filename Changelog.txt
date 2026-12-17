@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.45:
+• GEO-240: denser mid-route HDM pose-lock (per-frame MRP warp) zamiast kolejnego soft w-bump — skrzydła/bloki bliżej HDM
+• Po locku: AI traj contact-snap na near-miss/crossing; L undershoot recover + overshoot clamp (0194)
+• Nadal raw lidar remesh (cloud↔traj bound); bez scan_lio×MRP compose / arc-pull w=0.85 / cross-track ghosts
+• Smoke --closed-loop-pin: pose-lock log, major +≥80 m, wing |X|≳200, maxΔ≳20 m, gap≤1 m
+• Wersja 0.8.45
+
 Nowości w wersji 0.8.44:
 • Silniejszy bounded HDM shape morph (GEO-240): aniso prefer grow (shrink≥0.92), pull w=0.50 cap=55 m + 2. pass + mid-route boost; mild L recover
 • Cel: footprint/skrzydła parkingu bliżej HDM (0.8.43 maxΔ≈7 m za słabo); nadal bez arc-pull w=0.85 / cross-track ghost walls
