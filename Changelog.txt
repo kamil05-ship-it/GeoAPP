@@ -1,3 +1,8 @@
+Nowości w wersji 0.8.41:
+• DroneSmoke: ScanToolkitCatalog expect 30 (ObjectNmptBufferDenoise) — koniec Exception po MS-gaps / przed końcem toolkit smoke
+• GEO-238: RunDemoBundle (MS-gaps) OK na 0.8.40+; awaria to stale count 29 vs katalog 30
+• Wersja 0.8.41
+
 Nowości w wersji 0.8.40:
 • SHP/GeoJSON → szafury: heurystyki EWMAPA/EWS (Szrafury, Szafurami, SZAFUR*/SZRAF*, hatch/kreskow…) → poligony z atrybutami szafur
 • SHP↑ zapisuje pola szafur / szafur_id (DBF); GeoJSON↓ też odtwarza szafur Pattern

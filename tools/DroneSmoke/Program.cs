@@ -687,8 +687,8 @@ foreach (var fail in droneTk.Where(r => !r.Ok))
 if (droneOk < droneTk.Count)
     throw new Exception($"Drone toolkit smoke failures: {droneOk}/{droneTk.Count}");
 
-if (ScanToolkitCatalog.Count != 29)
-    throw new Exception($"Expected 29 scan toolkit tools, got {ScanToolkitCatalog.Count}");
+if (ScanToolkitCatalog.Count != 30)
+    throw new Exception($"Expected 30 scan toolkit tools, got {ScanToolkitCatalog.Count}");
 var scanTk = ScanCloudToolkit.RunCatalogSmoke();
 int scanOk = scanTk.Count(r => r.Ok);
 Log($"Scan toolkit: {scanOk}/{scanTk.Count}");
@@ -696,7 +696,7 @@ foreach (var fail in scanTk.Where(r => !r.Ok))
     Log($"  FAIL {(int)fail.Id} {fail.Id}: {fail.Message}");
 if (scanOk < scanTk.Count)
     throw new Exception($"Scan toolkit smoke failures: {scanOk}/{scanTk.Count}");
-Log($"SCAN+DRONE TOOLKIT SMOKE PASSED ({scanOk}+{droneOk}=50)");
+Log($"SCAN+DRONE TOOLKIT SMOKE PASSED ({scanOk}+{droneOk}={scanOk + droneOk})");
 
 Log("SMOKE OK");
 return;
