@@ -190,7 +190,7 @@ public static class ContinuousScanAssembler
                 var slamLbl = PipelineMethodCatalog.FindSlam(options.Slam).ShortLabel;
                 Msg(
                     $"session_poses.mrp wykryty ({Path.GetFileName(mrpForRemesh)}, {mrpPoses.Count} poz) — " +
-                    "remesh RAW lidar*.laz×MRP (rigid-first exact mid stack + spray/sparse crisp; traj=MRP; bez Hybrid LIO / bez scan_lio compose). " +
+                    "remesh RAW lidar*.laz×MRP (1:1 MRP deskew→mid + spray/sparse; traj=MRP; bez Hybrid LIO / bez scan_lio compose). " +
                     $"LIO/SLAM UI={lioLbl}+{slamLbl} (nie użyte — PreferRawMrpRemesh=ON).");
                 return AssembleRawLidarOntoMrp(
                     folder, rawLidarFiles, mrpForRemesh, mrpPoses, options, progress, Msg, ct);
@@ -1394,7 +1394,7 @@ public static class ContinuousScanAssembler
         Note(
             $"RAW×MRP remesh: lidar={take}, MRP={Path.GetFileName(mrpPath)} n={mrpPoses.Count} " +
             $"(everyNth={everyNth}, maxPts={maxPts}) — " +
-            "rigid-first exact-MRP stack + spray/sparse crisp; bez Hybrid LIO; bez scan_lio×MRP compose.");
+            "1:1 MRP deskew→mid + spray/sparse; bez Hybrid LIO; bez scan_lio×MRP compose.");
 
         var frames = new PointCloudBuffer[take];
         var loadOpts = ComputeResourceBudget.ParallelOptions(ct);
@@ -1518,13 +1518,10 @@ public static class ContinuousScanAssembler
 
         var profile = LioOdometryProfile.For(options.Lio);
         int targetPts = Math.Max(8_000, profile.TargetChunkPoints);
-        // 0.8.57: N-split ≤4 — fewer seams (less streak spray) + denser MaxPts without 107M hang.
-        int partsPerFile = 2;
-        if (!options.SkipWindowSplit && frames.Count > 0 && mrpPoses.Count >= frames.Count * 2 - 4)
-        {
-            partsPerFile = (int)Math.Ceiling(mrpPoses.Count / (double)Math.Max(1, frames.Count));
-            partsPerFile = Math.Clamp(partsPerFile, 2, 4);
-        }
+        int nMrpTarget = mrpPoses.Count;
+        // 0.8.58: target ~1 primary per MRP (PC 0.8.57: 558 vs 194 shared mid → ghost walls).
+        int partsPerFile = Math.Max(1, (int)Math.Round(nMrpTarget / (double)Math.Max(1, frames.Count)));
+        partsPerFile = Math.Clamp(partsPerFile, 1, 3);
 
         var primaryWindows = new List<PointCloudBuffer>();
         var primarySourceFrame = new List<int>();
@@ -1538,20 +1535,19 @@ public static class ContinuousScanAssembler
                 parts = [fr];
             else
             {
-                parts = PointCloudProcessingPipeline.SplitStationsPublic(fr, preferTime: true, targetPts);
+                // Prefer time N-way matched to MRP density — avoid SplitStations explosion.
+                if (fr.Count >= partsPerFile * 40 && partsPerFile >= 2)
+                    parts = LioSlamPipeline.SplitChunkIntoNPublic(fr, partsPerFile);
+                else
+                    parts = PointCloudProcessingPipeline.SplitStationsPublic(fr, preferTime: true, targetPts);
                 if (parts.Count == 0) parts.Add(fr);
-                // Prefer MRP-matched N-way split (≥~40 pkt/part) over single mid-pose / coarse 2-way.
-                if (parts.Count < partsPerFile && fr.Count >= partsPerFile * 40)
+                if (parts.Count > partsPerFile)
+                    parts = CoalesceCloudParts(parts, partsPerFile);
+                else if (parts.Count == 1 && partsPerFile >= 2 && fr.Count >= targetPts / 2)
                 {
                     var nWay = LioSlamPipeline.SplitChunkIntoNPublic(fr, partsPerFile);
-                    if (nWay.Count >= parts.Count)
+                    if (nWay.Count >= 2)
                         parts = nWay;
-                }
-                else if (parts.Count == 1 && fr.Count >= targetPts / 2 && mrpPoses.Count >= frames.Count * 2 - 4)
-                {
-                    var (ha, hb) = LioSlamPipeline.SplitChunkInHalfPublic(fr);
-                    if (ha.Count > 0 && hb.Count > 0)
-                        parts = [ha, hb];
                 }
             }
             for (int p = 0; p < parts.Count; p++)
@@ -1564,8 +1560,15 @@ public static class ContinuousScanAssembler
         if (primaryWindows.Count == 0)
             throw new InvalidOperationException("Remesh RAW×MRP: puste okna po split.");
 
-        int nPri = primaryWindows.Count;
         int nMrp = mrpPoses.Count;
+        if (primaryWindows.Count > nMrp)
+        {
+            int beforeCoalesce = primaryWindows.Count;
+            CoalescePrimariesToCount(primaryWindows, primarySourceFrame, nMrp);
+            msg($"RAW×MRP coalesce: primary {beforeCoalesce}→{primaryWindows.Count} (1:1 MRP; bez shared mid).");
+        }
+
+        int nPri = primaryWindows.Count;
         var windowPoses = new List<PointCloudIcp.RigidTransform>(nPri);
         for (int p = 0; p < nPri; p++)
         {
@@ -1575,9 +1578,8 @@ public static class ContinuousScanAssembler
 
         msg(
             $"RAW×MRP okna: primary={nPri} z {frames.Count} lidar → mapowane na {nMrp} poz MRP " +
-            $"(parts/file≈{partsPerFile}; per-primary CT-first|rigid + spray clean; global sharpness).");
+            $"(parts/file≈{partsPerFile}; 1:1 deskew→mid + spray; global sharpness).");
 
-        // 0.8.56: per-primary spray thin before merge (intensity + light radiusOR on small windows).
         int sprayCleaned = 0;
         for (int i = 0; i < primaryWindows.Count; i++)
         {
@@ -1594,7 +1596,7 @@ public static class ContinuousScanAssembler
         if (sprayCleaned > 0)
             msg($"RAW×MRP primary spray clean: {sprayCleaned}/{primaryWindows.Count} okien (intensity+radiusOR).");
 
-        // 0.8.55/56: CT-first own-arc (proper pose-lerp); short-arc CT no longer bails to rigid.
+        // 0.8.58: deskew→mid then rigid place (HDM-like); no CT world smear / no shared mid.
         var merge = MergeWorldByRemeshHybrid(
             primaryWindows, primarySourceFrame, windowPoses, mrpPoses,
             cloudName, log, msg, ct);
@@ -1614,7 +1616,7 @@ public static class ContinuousScanAssembler
         string summary =
             $"RAW×MRP remesh: pliki={frames.Count}, primary={nPri}, MRP={nMrp}, pkt={merge.Cloud.Count:N0}, " +
             $"L≈{pathLen:F1} m, XY≈{xExt:F0}×{yExt:F0}, first↔last≈{flGap:F3} m " +
-            "(traj=MRP; cloud=raw rigid-first stack + spray/sparse; nie scan_lio compose)";
+            "(traj=MRP; cloud=raw 1:1 deskew→mid + spray/sparse; nie scan_lio compose)";
         msg(summary);
         return new RemeshCoreResult
         {
@@ -1628,9 +1630,8 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Per-primary remesh merge (0.8.57): HDM-like exact MRP mid rigid for stack on same raw×MRP.
-    /// PC @0.8.56: CT-first=381/476 ghosted double walls. Prefer rigid mid; CT only on long own-arcs.
-    /// Never mid±1 expand; never approx yaw deskew.
+    /// Per-primary remesh merge (0.8.58): 1:1 MRP mid + sensor-frame deskew→mid (no CT world place).
+    /// PC @0.8.57: exact-mid rigid with nPri≫nMrp still ghosted walls; CT-first smeared.
     /// </summary>
     private static PrimaryMergeResult MergeWorldByRemeshHybrid(
         IReadOnlyList<PointCloudBuffer> primaryWindows,
@@ -1653,10 +1654,8 @@ public static class ContinuousScanAssembler
 
         int nPri = primaryWindows.Count;
         int nMrp = mrpPoses.Count;
-        // When primaries≈MRP density, force rigid mids (HDM scan_lio style) — CT ghosts stack.
-        bool denseRigid = nPri >= (int)(nMrp * 0.70);
         long expectedPts = 0;
-        int merged = 0, rigidN = 0, ctN = 0;
+        int merged = 0, rigidN = 0, deskewed = 0;
 
         for (int p = 0; p < nPri; p++)
         {
@@ -1664,35 +1663,15 @@ public static class ContinuousScanAssembler
             var cloud = primaryWindows[p];
             if (cloud is null || cloud.Count == 0 || p >= windowPoses.Count) continue;
 
-            // Exact mapped MRP mid — same pose path as HDM; buildings stack onto themselves.
-            var poseMid = windowPoses[p];
-            var (iLo, iHi) = RemeshPrimaryMrpArc(p, nPri, nMrp);
-            iLo = Math.Clamp(iLo, 0, nMrp - 1);
-            iHi = Math.Clamp(iHi, 0, nMrp - 1);
-            if (iHi < iLo) (iLo, iHi) = (iHi, iLo);
+            int midIdx = MapPrimaryIndexToMrp(p, nPri, nMrp);
+            var poseMid = mrpPoses[midIdx];
+            int iLo = Math.Max(0, midIdx - 1);
+            int iHi = Math.Min(nMrp - 1, midIdx + 1);
 
-            var poseA = mrpPoses[iLo];
-            var poseB = mrpPoses[iHi];
-            double jump = Math.Abs(poseB.Tx - poseA.Tx) + Math.Abs(poseB.Ty - poseA.Ty)
-                          + Math.Abs(poseB.Tz - poseA.Tz)
-                          + 2.0 * Math.Abs(NormalizeAngle(poseB.Yaw - poseA.Yaw));
-            int arcSteps = iHi - iLo;
-
-            // Rigid-first (HDM stack). CT only when primary spans long motion and not dense-rigid.
-            bool preferRigid = denseRigid || arcSteps <= 2 || jump < 1.0 || jump > 18.0;
-            bool usedCt = false;
-            if (!preferRigid && cloud.HasTime && cloud.Count >= 40)
-            {
-                usedCt = AppendTransformedContinuousTimeAlongMrp(
-                    world, cloud, mrpPoses, iLo, iHi, poseMid);
-            }
-            if (usedCt)
-                ctN++;
-            else
-            {
-                PointCloudProcessingPipeline.AppendTransformedPublic(world, cloud, poseMid);
-                rigidN++;
-            }
+            if (TryDeskewRawPrimaryToMid(cloud, mrpPoses[iLo], poseMid, mrpPoses[iHi]))
+                deskewed++;
+            PointCloudProcessingPipeline.AppendTransformedPublic(world, cloud, poseMid);
+            rigidN++;
 
             expectedPts += cloud.Count;
             poses.Add(poseMid);
@@ -1711,11 +1690,147 @@ public static class ContinuousScanAssembler
             msg(dup);
         }
         string line =
-            $"Cloud merge hybrid: {merged} primary (exact-mid rigid={rigidN}, CT-own-arc={ctN}" +
-            $"{(denseRigid ? "; dense-rigid" : "")}; pkt={world.Count:N0}; building stack + crisp).";
+            $"Cloud merge hybrid: {merged} primary (deskew→mid={deskewed}/{rigidN}, 1:1 MRP; " +
+            $"pkt={world.Count:N0}; building stack + crisp).";
         log.Add(line);
         msg(line);
         return new PrimaryMergeResult { Cloud = world, Poses = poses, Trajectory = traj };
+    }
+
+    /// <summary>
+    /// HDM-like local undistort: place with poseLerp(A→B,u), pull back by mid inverse, keep mid place.
+    /// Avoids CT world smear (overlapping arcs) while compensating raw motion vs scan_lio.
+    /// </summary>
+    private static bool TryDeskewRawPrimaryToMid(
+        PointCloudBuffer cloud,
+        PointCloudIcp.RigidTransform poseA,
+        PointCloudIcp.RigidTransform poseMid,
+        PointCloudIcp.RigidTransform poseB)
+    {
+        if (cloud is null || cloud.Count < 40 || !cloud.HasTime || cloud.Time is null)
+            return false;
+
+        double jump = Math.Abs(poseB.Tx - poseA.Tx) + Math.Abs(poseB.Ty - poseA.Ty)
+                      + Math.Abs(poseB.Tz - poseA.Tz)
+                      + 2.0 * Math.Abs(NormalizeAngle(poseB.Yaw - poseA.Yaw));
+        if (jump < 0.04 || jump > 12.0) return false;
+
+        double tMin = cloud.Time[0], tMax = cloud.Time[0];
+        for (int i = 1; i < cloud.Count; i++)
+        {
+            double t = cloud.Time[i];
+            if (t < tMin) tMin = t;
+            if (t > tMax) tMax = t;
+        }
+        double span = tMax - tMin;
+        if (span < 1e-9) return false;
+
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            double u = (cloud.Time[i] - tMin) / span;
+            u = Math.Clamp(u, 0.0, 1.0);
+            var poseU = LerpRigidYawXy(poseA, poseB, u);
+            poseU.Apply(cloud.X[i], cloud.Y[i], cloud.Z[i], out double wx, out double wy, out double wz);
+            InverseApplyRigid(poseMid, wx, wy, wz, out double lx, out double ly, out double lz);
+            cloud.X[i] = (float)lx;
+            cloud.Y[i] = (float)ly;
+            cloud.Z[i] = (float)lz;
+        }
+        return true;
+    }
+
+    private static void InverseApplyRigid(
+        PointCloudIcp.RigidTransform pose, double x, double y, double z,
+        out double ox, out double oy, out double oz)
+    {
+        double dx = x - pose.Tx, dy = y - pose.Ty, dz = z - pose.Tz;
+        if (pose.HasMatrix)
+        {
+            ox = pose.R00 * dx + pose.R10 * dy + pose.R20 * dz;
+            oy = pose.R01 * dx + pose.R11 * dy + pose.R21 * dz;
+            oz = pose.R02 * dx + pose.R12 * dy + pose.R22 * dz;
+            return;
+        }
+        double c = Math.Cos(-pose.Yaw), s = Math.Sin(-pose.Yaw);
+        ox = c * dx - s * dy;
+        oy = s * dx + c * dy;
+        oz = dz;
+    }
+
+    /// <summary>Merge consecutive parts down to <paramref name="targetCount"/> (time order preserved).</summary>
+    private static List<PointCloudBuffer> CoalesceCloudParts(List<PointCloudBuffer> parts, int targetCount)
+    {
+        if (parts.Count <= targetCount || targetCount < 1) return parts;
+        var result = new List<PointCloudBuffer>(targetCount);
+        for (int t = 0; t < targetCount; t++)
+        {
+            int a = t * parts.Count / targetCount;
+            int b = (t + 1) * parts.Count / targetCount;
+            if (b <= a) b = a + 1;
+            result.Add(ConcatCloudParts(parts, a, Math.Min(b, parts.Count)));
+        }
+        return result;
+    }
+
+    private static void CoalescePrimariesToCount(
+        List<PointCloudBuffer> windows, List<int> sourceFrames, int targetCount)
+    {
+        if (windows.Count <= targetCount || targetCount < 1) return;
+        var newW = new List<PointCloudBuffer>(targetCount);
+        var newS = new List<int>(targetCount);
+        for (int t = 0; t < targetCount; t++)
+        {
+            int a = t * windows.Count / targetCount;
+            int b = (t + 1) * windows.Count / targetCount;
+            if (b <= a) b = a + 1;
+            b = Math.Min(b, windows.Count);
+            newW.Add(ConcatCloudParts(windows, a, b));
+            newS.Add(sourceFrames[Math.Clamp((a + b - 1) / 2, 0, sourceFrames.Count - 1)]);
+        }
+        windows.Clear();
+        windows.AddRange(newW);
+        sourceFrames.Clear();
+        sourceFrames.AddRange(newS);
+    }
+
+    private static PointCloudBuffer ConcatCloudParts(IReadOnlyList<PointCloudBuffer> parts, int from, int to)
+    {
+        to = Math.Clamp(to, from + 1, parts.Count);
+        if (to - from == 1) return parts[from];
+        long n = 0;
+        for (int i = from; i < to; i++) n += parts[i].Count;
+        var dst = new PointCloudBuffer
+        {
+            Name = parts[from].Name,
+            ScannerKind = parts[from].ScannerKind,
+            SourcePath = parts[from].SourcePath
+        };
+        dst.SetOrigin(parts[from].OriginX, parts[from].OriginY, parts[from].OriginZ);
+        dst.EnsureCapacity((int)Math.Min(n, int.MaxValue));
+        bool needCls = false, needTime = false;
+        for (int i = from; i < to; i++)
+        {
+            if (parts[i].HasClassification) needCls = true;
+            if (parts[i].HasTime) needTime = true;
+        }
+        if (needCls) dst.EnableClassificationChannel();
+        if (needTime) dst.EnableTimeChannel();
+        for (int i = from; i < to; i++)
+        {
+            var src = parts[i];
+            for (int p = 0; p < src.Count; p++)
+            {
+                dst.AddLocalPoint(
+                    src.X[p], src.Y[p], src.Z[p],
+                    src.Intensity[p], src.R[p], src.G[p], src.B[p],
+                    needTime && src.HasTime && src.Time is not null ? src.Time[p] : null,
+                    needCls && src.HasClassification && src.Classification is not null
+                        ? src.Classification[p]
+                        : null);
+            }
+        }
+        dst.Trim();
+        return dst;
     }
 
     /// <summary>

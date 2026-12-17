@@ -1517,7 +1517,7 @@ if (Has(args, "--closed-loop-pin"))
         return 21;
     }
 
-    // 0.8.57: RAW×MRP — exact-mid stack + CT-own-arc; spray+sparseXY crisp; MaxPts 200k.
+    // 0.8.58: RAW×MRP — 1:1 MRP + deskew→mid; spray+sparseXY; MaxPts 200k.
     var remeshFrames = new List<PointCloudBuffer>();
     for (int i = 0; i < 8; i++)
     {
@@ -1584,6 +1584,9 @@ if (Has(args, "--closed-loop-pin"))
     bool sawDenseOrCt = remesh.Log.Any(l =>
         l.Contains("hybrid", StringComparison.OrdinalIgnoreCase)
         || l.Contains("exact-mid", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("deskew→mid", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("deskew->mid", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("1:1 MRP", StringComparison.OrdinalIgnoreCase)
         || l.Contains("dense-rigid", StringComparison.OrdinalIgnoreCase)
         || l.Contains("building stack", StringComparison.OrdinalIgnoreCase)
         || l.Contains("CT-first", StringComparison.OrdinalIgnoreCase)
