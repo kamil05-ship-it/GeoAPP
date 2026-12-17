@@ -103,6 +103,8 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
 
+### 0.8.71
+- RAW×MRP remesh: HDM time sync (IMU remap + uniform point timestamps) so |Δt|≤0.01 deskew fires; PreferRawMrpRemesh ON
 ### 0.8.70
 - RAW×MRP remesh: HDM IMU-dense intermediate traj + |Δt|≤0.01s point→pose (rigid submap); PreferRawMrpRemesh ON
 ### 0.8.69

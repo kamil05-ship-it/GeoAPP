@@ -1747,7 +1747,7 @@ public static class ContinuousScanAssembler
             msg($"RAW×MRP primary spray clean: {sprayCleaned}/{merged} okien (after deskew; intensity+radiusOR).");
         string line =
             $"Cloud merge hybrid: {merged} primary (imuDense={imuDense}, deskew={deskewed}/{rigidN}, " +
-            $"1:1 HDM |Δt|≤0.01 locked {lockParams.Describe()}+mid-fuse; pkt={world.Count:N0}).";
+            $"1:1 HDM sync+|Δt|≤0.01 locked {lockParams.Describe()}+mid-fuse; pkt={world.Count:N0}).";
         log.Add(line);
         msg(line);
         _ = imuDeltas;
@@ -2491,10 +2491,11 @@ public static class ContinuousScanAssembler
     private const double HdmIndexPoseMaxDtSeconds = 0.01;
 
     /// <summary>
-    /// HDM/Będkowski deskew (0.8.70): build timed intermediate traj (IMU-dense when available,
-    /// else SE(3) First→Next), assign each point to nearest pose with <c>|Δt|≤0.01s</c>,
-    /// then <c>p' = T_ref^{-1} * T[k] * p</c> (rigid submap). Unmatched points keep sensor frame
-    /// at <c>T_ref</c> (identity). Inverse polarity = A/B only (no IMU).
+    /// HDM/Będkowski deskew (0.8.71): IMU-dense intermediate traj with times remapped onto the
+    /// cloud window (no absolute GPS↔IMU clock trust — PC 0.8.70 |Δt| miss → deskew 0).
+    /// HDM <c>use_uniform_point_timestamps=true</c>: re-space point times across traj span, then
+    /// assign <c>|Δt|≤0.01s</c> → <c>p' = T_ref^{-1}*T[k]*p</c>. Unmatched → SE(3) lerp neighbors
+    /// (never silent identity). Inverse = A/B only.
     /// </summary>
     private static bool TryApplyDenseMrpDeskew(
         PointCloudBuffer cloud,
@@ -2517,23 +2518,24 @@ public static class ContinuousScanAssembler
         if (!TryResolveChunkSpan(mrpPoses, midIdx, spanSteps, out int iPrev, out int iNext, out var poseRef))
             return false;
 
+        double tMax = tMin + span;
+
         // Prefer IMU-dense intermediate traj (forward only — HDM polarity).
         if (!inversePolarity
             && imuSamples is { Count: >= 8 }
             && TryBuildImuAnchoredIntermediateTraj(
-                imuSamples, poseRef, mrpPoses[iNext], tMin, tMin + span,
-                out var imuPoses, out var imuTimes)
-            && TryAssignIndexPoseDeskew(cloud, poseRef, imuPoses, imuTimes, inversePolarity: false))
+                imuSamples, poseRef, mrpPoses[iNext], tMin, tMax,
+                out var imuPoses, out var imuTimes))
         {
-            return true;
+            ApplyUniformPointTimestampsHdm(cloud, tMin, tMax);
+            if (TryAssignIndexPoseDeskew(cloud, poseRef, imuPoses, imuTimes, inversePolarity: false))
+                return true;
         }
 
-        // Fallback: dense SE(3) First→Next with uniform timestamps + |Δt|≤0.01 assign.
-        // High subdiv ≈ IMU-rate samples when only MRP anchors exist.
+        // Fallback: dense SE(3) First→Next + uniform stamps + |Δt|≤0.01 assign.
         const int subdiv = 64;
-        int steps = Math.Max(1, (iNext - iPrev) * subdiv);
-        var chain = new List<PointCloudIcp.RigidTransform>(steps + 1);
-        var times = new List<double>(steps + 1);
+        var chain = new List<PointCloudIcp.RigidTransform>((iNext - iPrev) * subdiv + 1);
+        var times = new List<double>((iNext - iPrev) * subdiv + 1);
         for (int s = iPrev; s < iNext; s++)
         {
             for (int k = 0; k < subdiv; k++)
@@ -2545,8 +2547,24 @@ public static class ContinuousScanAssembler
             }
         }
         chain.Add(mrpPoses[iNext]);
-        times.Add(tMin + span);
+        times.Add(tMax);
+        ApplyUniformPointTimestampsHdm(cloud, tMin, tMax);
         return TryAssignIndexPoseDeskew(cloud, poseRef, chain, times, inversePolarity);
+    }
+
+    /// <summary>
+    /// HDM <c>use_uniform_point_timestamps</c> (default ON): re-space point times evenly across
+    /// the intermediate traj window so |Δt|≤0.01s assign fires against dense IMU stamps.
+    /// </summary>
+    private static void ApplyUniformPointTimestampsHdm(
+        PointCloudBuffer cloud, double tBegin, double tEnd)
+    {
+        if (cloud.Count < 2 || cloud.Time is null) return;
+        double span = tEnd - tBegin;
+        if (span < 1e-12) return;
+        int n = cloud.Count;
+        for (int i = 0; i < n; i++)
+            cloud.Time[i] = tBegin + span * (i / (double)(n - 1));
     }
 
     private static bool TryResolveChunkSpan(
@@ -2639,12 +2657,11 @@ public static class ContinuousScanAssembler
             ? Math.Clamp(targetYaw / endYaw, 0.15, 4.0)
             : 1.0;
 
-        // Remap IMU absolute times onto cloud span when clocks don't overlap.
+        // 0.8.71: ALWAYS remap IMU stamps onto the cloud window. Absolute GPS↔IMU clocks
+        // diverge on Mandeye LAZ+CSV → |Δt|≤0.01 never fired (PC 0.8.70 deskew 0).
         double imuT0 = relT[0], imuT1 = relT[^1];
         double imuSpan = imuT1 - imuT0;
-        bool absoluteOverlap = imuSpan > 1e-6
-            && !(imuT1 < tCloudMin - 1.0 || imuT0 > tCloudMax + 1.0)
-            && Math.Abs(imuT0) > 10; // GPS-ish absolute
+        double cloudSpan = tCloudMax - tCloudMin;
         for (int k = 0; k < relX.Count; k++)
         {
             double rx = relX[k] * scaleXy;
@@ -2657,22 +2674,17 @@ public static class ContinuousScanAssembler
             double wyaw = poseRef.Yaw + ryaw;
             poses.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(
                 wyaw, poseRef.Pitch, poseRef.Roll, wx, wy, wz));
-            double t;
-            if (absoluteOverlap)
-                t = relT[k];
-            else
-            {
-                double u = imuSpan > 1e-12 ? (relT[k] - imuT0) / imuSpan : k / (double)Math.Max(1, relX.Count - 1);
-                t = tCloudMin + u * (tCloudMax - tCloudMin);
-            }
-            times.Add(t);
+            double u = imuSpan > 1e-12
+                ? (relT[k] - imuT0) / imuSpan
+                : k / (double)Math.Max(1, relX.Count - 1);
+            times.Add(tCloudMin + u * cloudSpan);
         }
         return poses.Count >= 8;
     }
 
     /// <summary>
-    /// HDM index_pose assign: nearest traj stamp with <c>|Δt|≤maxDt</c>; else leave point
-    /// (identity in <paramref name="poseRef"/> frame).
+    /// HDM index_pose assign: nearest traj stamp with <c>|Δt|≤maxDt</c>; else SE(3) lerp
+    /// neighbors by time (never silent identity — PC 0.8.70 left most points undeskewed).
     /// </summary>
     private static bool TryAssignIndexPoseDeskew(
         PointCloudBuffer cloud,
@@ -2685,24 +2697,36 @@ public static class ContinuousScanAssembler
             return false;
         if (!TryTimeSpan(cloud, out _, out double span) || span < 1e-12) return false;
 
-        // HDM uses 0.01s absolute with ~100–200 Hz IMU. Floor by half mean traj Δt so
-        // SE(3) First→Next fallback (coarser stamps) still assigns (smoke + sparse MRP).
         double trajSpan = trajTimes[^1] - trajTimes[0];
         double meanTrajDt = Math.Abs(trajSpan) / Math.Max(1, trajTimes.Count - 1);
+        // After uniform stamps + remapped IMU, HDM 0.01s absolute; floor by half traj step.
         double maxDt = Math.Max(HdmIndexPoseMaxDtSeconds, meanTrajDt * 0.55);
-        if (span < 0.2 || span > 120.0)
-            maxDt = Math.Max(maxDt, Math.Clamp(0.02 * span, 1e-4, meanTrajDt));
 
-        int matched = 0;
+        int hardMatched = 0;
         for (int i = 0; i < cloud.Count; i++)
         {
             double t = cloud.Time[i];
             int k = FindNearestTrajIndex(trajTimes, t);
-            if (k < 0 || Math.Abs(trajTimes[k] - t) > maxDt)
-                continue; // keep sensor-local (= identity in poseRef frame)
+            if (k < 0) continue;
 
-            matched++;
-            var poseU = trajPoses[k];
+            PointCloudIcp.RigidTransform poseU;
+            if (Math.Abs(trajTimes[k] - t) <= maxDt)
+            {
+                hardMatched++;
+                poseU = trajPoses[k];
+            }
+            else
+            {
+                // Soft: lerp between neighbors by time (covers Livox gaps / sparse traj).
+                int k0 = k;
+                int k1 = k;
+                if (trajTimes[k] > t && k > 0) { k0 = k - 1; k1 = k; }
+                else if (k + 1 < trajTimes.Count) { k0 = k; k1 = k + 1; }
+                double den = trajTimes[k1] - trajTimes[k0];
+                double u = den > 1e-15 ? Math.Clamp((t - trajTimes[k0]) / den, 0.0, 1.0) : 0.0;
+                poseU = LerpRigidSe3(trajPoses[k0], trajPoses[k1], u);
+            }
+
             if (!inversePolarity)
             {
                 poseU.Apply(cloud.X[i], cloud.Y[i], cloud.Z[i], out double wx, out double wy, out double wz);
@@ -2720,7 +2744,8 @@ public static class ContinuousScanAssembler
                 cloud.Z[i] = (float)lz;
             }
         }
-        return matched >= Math.Max(10, cloud.Count / 50);
+        // After uniform stamps, hard |Δt|≤0.01 should hit nearly all points against dense traj.
+        return hardMatched >= Math.Max(20, (cloud.Count * 7) / 10);
     }
 
     private static int FindNearestTrajIndex(IReadOnlyList<double> times, double t)
