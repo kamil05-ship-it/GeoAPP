@@ -1,3 +1,8 @@
+Nowości w wersji 0.8.71:
+• GEO-246: fix HDM time sync — remap IMU onto cloud window + uniform point timestamps (default HDM)
+• |Δt|≤0.01 assign actually fires (PC 0.8.70 imuDense but deskew 0); soft SE(3) lerp if miss
+• PreferRawMrpRemesh ON; gate 0193-first; Wersja 0.8.71
+
 Nowości w wersji 0.8.70:
 • GEO-246: HDM/Będkowski IMU-dense intermediate traj + point→pose |Δt|≤0.01s (rigid submap)
 • Fallback First→Next timed chain with same index_pose gate; PreferRawMrpRemesh ON
