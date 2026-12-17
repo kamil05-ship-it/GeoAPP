@@ -1635,6 +1635,48 @@ if (Has(args, "--closed-loop-pin"))
             Console.WriteLine($"FAIL: AbCompare must pick dense-forward or rigid, got {ab.Mode}");
             return 43;
         }
+
+        // 0.8.65: LockDeskew vs synthetic scan_lio (truth mid-local) must lock forward×~1.0.
+        var scanTruth = new PointCloudBuffer { Name = "scan_lio_truth", ScannerKind = ScannerKind.Mls };
+        for (int k = 0; k < truthLocal.Count; k++)
+        {
+            var (tx, ty, tz) = truthLocal[k];
+            scanTruth.AddLocalPoint((float)tx, (float)ty, (float)tz, 50f, 120, 120, 120, null);
+        }
+        scanTruth.Trim();
+        var rawLock = new PointCloudBuffer { Name = "deskew_lock", ScannerKind = ScannerKind.Mls };
+        rawLock.EnableTimeChannel();
+        for (int k = 0; k < 40; k++)
+        {
+            double u = k / 39.0;
+            double arcU = 0.5 + (u - 0.5) * 0.5;
+            double tx = 4.0 * arcU;
+            double wy = -2.0 + 4.0 * u;
+            rawLock.AddLocalPoint((float)(10.0 - tx), (float)wy, 1f, 50f, 120, 120, 120, null);
+            rawLock.Time![rawLock.Count - 1] = u;
+        }
+        rawLock.Trim();
+        var locked = ContinuousScanAssembler.LockDeskewAgainstScanLioPublic(
+            rawLock, deskewMrp, midPose, scanTruth);
+        Console.WriteLine($"Deskew lock A/B: {locked.Describe()}");
+        if (!locked.ApplyDeskew || locked.InversePolarity)
+        {
+            Console.WriteLine($"FAIL: LockDeskew must lock forward deskew, got {locked.Describe()}");
+            return 44;
+        }
+        if (Math.Abs(locked.MotionScale - 1.0) > 0.26)
+        {
+            Console.WriteLine(
+                $"FAIL: LockDeskew scale should be ~1.0 on synthetic wall, got {locked.MotionScale}");
+            return 45;
+        }
+        var noScan = ContinuousScanAssembler.LockDeskewAgainstScanLioPublic(rawLock, deskewMrp, midPose);
+        if (!noScan.ApplyDeskew || noScan.InversePolarity || Math.Abs(noScan.MotionScale - 1.0) > 1e-9)
+        {
+            Console.WriteLine($"FAIL: no-scan_lio lock must be default forward×1.0, got {noScan.Describe()}");
+            return 46;
+        }
+        Console.WriteLine("Deskew lock A/B OK (forward×~1 vs scan_lio; default without)");
     }
 
     // 0.8.62: RAW×MRP — dense-CT + rigid fallback + spray-after; PreferRawMrpRemesh ON.
@@ -1713,6 +1755,8 @@ if (Has(args, "--closed-loop-pin"))
         || l.Contains("dense-CT+fallback", StringComparison.OrdinalIgnoreCase)
         || l.Contains("dense-CT ON", StringComparison.OrdinalIgnoreCase)
         || l.Contains("dense-CT×1.25", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("dense-CT locked", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("deskew lock", StringComparison.OrdinalIgnoreCase)
         || l.Contains("radial-collapse", StringComparison.OrdinalIgnoreCase)
         || l.Contains("radialCollapse", StringComparison.OrdinalIgnoreCase)
         || l.Contains("mid-fuse", StringComparison.OrdinalIgnoreCase)

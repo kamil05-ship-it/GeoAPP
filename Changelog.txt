@@ -1,3 +1,9 @@
+Nowości w wersji 0.8.65:
+• GEO-246: deskew lock via real A/B one-primary vs HDM scan_lio (time/SE(3)/scale)
+• Stop blind ×motion knobs — remesh uses locked params; default forward×1.0 without scan_lio
+• PreferRawMrpRemesh ON; mid-fuse + spray-after; smoke LockDeskewAgainstScanLioPublic
+• Wersja 0.8.65
+
 Nowości w wersji 0.8.64:
 • GEO-246: dense-CT motion×1.25 (PC 0.8.63 deskew ON but thick/smear under-deskew)
 • No IMU deskew mix; mid±2 fallback; radial ghost-layer collapse along traj

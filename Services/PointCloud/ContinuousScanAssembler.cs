@@ -1394,9 +1394,10 @@ public static class ContinuousScanAssembler
         Note(
             $"RAW×MRP remesh: lidar={take}, MRP={Path.GetFileName(mrpPath)} n={mrpPoses.Count} " +
             $"(stride+maxPts={maxPts}) — " +
-            "1:1 MRP dense-CT×1.25 + radial-collapse + spray-after; bez Hybrid LIO; bez scan_lio×MRP compose.");
+            "1:1 MRP dense-CT locked via scan_lio A/B + radial-collapse + spray-after; " +
+            "bez Hybrid LIO; bez scan_lio×MRP compose.");
 
-        // Optional IMU for local undistort fallback when MRP deskew rejects (arcs).
+        // Optional IMU kept for diagnostics; 0.8.65 merge does not mix IMU deskew.
         var imuByIndex = LoadImuIndex(folder, out _);
         var frames = new PointCloudBuffer[take];
         var imuDeltas = new PointCloudIcp.RigidTransform[take];
@@ -1441,6 +1442,10 @@ public static class ContinuousScanAssembler
             }
         });
 
+        // 0.8.65: lock deskew time/SE(3)/scale from real A/B vs HDM scan_lio — no blind ×motion.
+        var deskewLock = LockDeskewFromScanLioSession(folder, frames, mrpPoses, Note, ct);
+        Note($"RAW×MRP deskew lock: {deskewLock.Describe()}");
+
         var mrpOnly = new PointCloudIcp.RigidTransform[mrpPoses.Count];
         for (int i = 0; i < mrpPoses.Count; i++)
             mrpOnly[i] = mrpPoses[i].T;
@@ -1448,7 +1453,7 @@ public static class ContinuousScanAssembler
         var result = RemeshRawFramesOntoMrpPoses(
             frames, mrpOnly, options, log, Note, ct,
             Path.GetFileName(folder.TrimEnd('\\', '/')) + "_raw_mrp",
-            imuDeltas);
+            imuDeltas, deskewLock);
         TryCompareToHdMapping(folder, result.Trajectory.ToList(), out double? refLen, out double? poseRmse, log);
         PointCloudProgress.Report(progress, result.Summary, 1, "assemble", 0);
 
@@ -1482,7 +1487,9 @@ public static class ContinuousScanAssembler
         options ??= new AssembleOptions();
         var log = new List<string>();
         void Msg(string m) { log.Add(m); progress?.Report(m); }
-        var r = RemeshRawFramesOntoMrpPoses(frames, mrpPoses, options, log, Msg, ct, "frames_raw_mrp", imuDeltas: null);
+        var r = RemeshRawFramesOntoMrpPoses(
+            frames, mrpPoses, options, log, Msg, ct, "frames_raw_mrp",
+            imuDeltas: null, deskewLock: DeskewLock.HdmSafeDefault);
         return new AssembleResult
         {
             Cloud = r.Cloud,
@@ -1524,8 +1531,10 @@ public static class ContinuousScanAssembler
         Action<string> msg,
         CancellationToken ct,
         string cloudName,
-        IReadOnlyList<PointCloudIcp.RigidTransform>? imuDeltas = null)
+        IReadOnlyList<PointCloudIcp.RigidTransform>? imuDeltas = null,
+        DeskewLock? deskewLock = null)
     {
+        var lockParams = deskewLock ?? DeskewLock.HdmSafeDefault;
         if (frames.Count == 0)
             throw new ArgumentException("Brak klatek lidar do remesh RAW×MRP.");
         if (mrpPoses.Count < 2)
@@ -1604,7 +1613,7 @@ public static class ContinuousScanAssembler
 
         msg(
             $"RAW×MRP okna: primary={nPri} z {frames.Count} lidar → mapowane na {nMrp} poz MRP " +
-            $"(parts/file≈{partsPerFile}; 1:1 dense-CT×1.25 + mid-fuse + radial-collapse; global sharpness).");
+            $"(parts/file≈{partsPerFile}; 1:1 dense-CT locked {lockParams.Describe()} + mid-fuse + radial-collapse; global sharpness).");
 
         // 0.8.63: collapse multi-pass ghosts that share the same MRP mid before place.
         int beforeFuse = primaryWindows.Count;
@@ -1615,10 +1624,10 @@ public static class ContinuousScanAssembler
             nPri = primaryWindows.Count;
         }
 
-        // Deskew ON (forward dense-CT); spray after; rigid mid place.
+        // Deskew with locked time/SE(3)/scale (0.8.65 A/B); spray after; rigid mid place.
         var merge = MergeWorldByRemeshHybrid(
             primaryWindows, primarySourceFrame, windowPoses, mrpPoses,
-            cloudName, log, msg, ct, imuDeltas);
+            cloudName, log, msg, ct, imuDeltas, lockParams);
         NoteCloudTrajBound(merge.Poses, log, msg);
 
         var cleaned = CleanRemeshUnifiedCloud(merge.Cloud, merge.Poses, msg);
@@ -1635,7 +1644,7 @@ public static class ContinuousScanAssembler
         string summary =
             $"RAW×MRP remesh: pliki={frames.Count}, primary={nPri}, MRP={nMrp}, pkt={merge.Cloud.Count:N0}, " +
             $"L≈{pathLen:F1} m, XY≈{xExt:F0}×{yExt:F0}, first↔last≈{flGap:F3} m " +
-            "(traj=MRP; cloud=raw 1:1 dense-CT×1.25 + mid-fuse + radial-collapse; nie scan_lio compose)";
+            $"(traj=MRP; cloud=raw 1:1 dense-CT locked {lockParams.Describe()} + mid-fuse + radial-collapse; nie scan_lio compose)";
         msg(summary);
         return new RemeshCoreResult
         {
@@ -1649,8 +1658,8 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Per-primary remesh merge (0.8.62): dense MRP CT deskew→mid + polarity pick + rigid/IMU fallback;
-    /// spray after deskew; one rigid mid place (HDM-like, no world CT smear).
+    /// Per-primary remesh merge (0.8.65): dense MRP CT deskew→mid with A/B-locked time/SE(3)/scale;
+    /// spray after deskew; one rigid mid place (HDM-like, no world CT smear). No blind ×motion.
     /// </summary>
     private static PrimaryMergeResult MergeWorldByRemeshHybrid(
         IReadOnlyList<PointCloudBuffer> primaryWindows,
@@ -1661,8 +1670,10 @@ public static class ContinuousScanAssembler
         List<string> log,
         Action<string> msg,
         CancellationToken ct,
-        IReadOnlyList<PointCloudIcp.RigidTransform>? imuDeltas = null)
+        IReadOnlyList<PointCloudIcp.RigidTransform>? imuDeltas = null,
+        DeskewLock? deskewLock = null)
     {
+        var lockParams = deskewLock ?? DeskewLock.HdmSafeDefault;
         var world = new PointCloudBuffer { Name = name, ScannerKind = ScannerKind.Mls };
         var poses = new List<PointCloudIcp.RigidTransform>();
         var traj = new List<TrajectoryPose>();
@@ -1689,8 +1700,8 @@ public static class ContinuousScanAssembler
             NormalizeLidarStampTime(cloud, frameIndexHint: p);
 
             int src = p < primarySourceFrame.Count ? primarySourceFrame[p] : p;
-            // 0.8.64: no IMU deskew mix (PC 0.8.63 imuLocal mixed polarity → residual ghosts).
-            var mode = DeskewPrimaryWithFallback(cloud, mrpPoses, midIdx, imuDelta: null);
+            // 0.8.65: locked deskew only (no IMU mix, no blind scale loop).
+            var mode = DeskewPrimaryWithLockedParams(cloud, mrpPoses, midIdx, lockParams);
             if (mode == DeskewApplyMode.DenseForward || mode == DeskewApplyMode.DenseInverse)
                 deskewed++;
             else if (mode == DeskewApplyMode.ImuLocal)
@@ -1726,14 +1737,43 @@ public static class ContinuousScanAssembler
             msg($"RAW×MRP primary spray clean: {sprayCleaned}/{merged} okien (after deskew; intensity+radiusOR).");
         string line =
             $"Cloud merge hybrid: {merged} primary (deskew→mid={deskewed}/{rigidN}, imuLocal={imuDeskew}, " +
-            $"1:1 dense-CT×1.25+mid-fuse; pkt={world.Count:N0}; building stack + crisp).";
+            $"1:1 dense-CT locked {lockParams.Describe()}+mid-fuse; pkt={world.Count:N0}; building stack + crisp).";
         log.Add(line);
         msg(line);
-        _ = imuDeltas; // loaded for future A/B; unused in 0.8.64 merge (no IMU mix)
+        _ = imuDeltas; // unused in 0.8.65 merge (no IMU mix)
         return new PrimaryMergeResult { Cloud = world, Poses = poses, Trajectory = traj };
     }
 
     private enum DeskewApplyMode { Rigid, DenseForward, DenseInverse, ImuLocal }
+
+    /// <summary>
+    /// Locked dense-CT deskew params from one-primary A/B vs HDM <c>scan_lio</c>.
+    /// When A/B is unavailable, <see cref="HdmSafeDefault"/> = forward×1.0 (no blind ×motion knobs).
+    /// </summary>
+    public readonly record struct DeskewLock(
+        bool ApplyDeskew,
+        bool InversePolarity,
+        int SpanSteps,
+        double MotionScale,
+        string Source,
+        double? MeanScanLioRmse = null)
+    {
+        public static DeskewLock HdmSafeDefault { get; } =
+            new(true, false, 1, 1.0, "default-forward×1.0");
+
+        public static DeskewLock Rigid(string source, double? rmse = null) =>
+            new(false, false, 1, 0.0, source, rmse);
+
+        public string ModeLabel =>
+            !ApplyDeskew ? "rigid"
+            : InversePolarity
+                ? $"dense-inverse×{MotionScale:0.##}/±{SpanSteps}"
+                : $"dense-forward×{MotionScale:0.##}/±{SpanSteps}";
+
+        public string Describe() =>
+            $"{ModeLabel} [{Source}]" +
+            (MeanScanLioRmse is double r && !double.IsInfinity(r) ? $" RMSE={r:F3}m" : "");
+    }
 
     /// <summary>
     /// Collapse primaries that map to the same MRP mid into one cloud (multi-pass ghosts → single place).
@@ -1820,16 +1860,25 @@ public static class ContinuousScanAssembler
     /// <summary>
     /// Public deskew for unit-test / PC A/B vs HDM <c>scan_lio</c> (same mid pose, local frame).
     /// Uses dense-CT forward polarity (HDM/FAST-LIO): <c>p' = Mid^{-1} * T(u) * p</c>.
+    /// Optional <paramref name="lockParams"/> applies A/B-locked scale/span/polarity.
     /// </summary>
     public static bool DeskewRawPrimaryToMidPublic(
         PointCloudBuffer cloud,
         IReadOnlyList<PointCloudIcp.RigidTransform> mrpPoses,
-        int midIdx) =>
-        TryApplyDenseMrpDeskew(cloud, mrpPoses, midIdx, inversePolarity: false);
+        int midIdx,
+        DeskewLock? lockParams = null)
+    {
+        var lp = lockParams ?? DeskewLock.HdmSafeDefault;
+        if (!lp.ApplyDeskew)
+            return false;
+        return TryApplyDenseMrpDeskew(
+            cloud, mrpPoses, midIdx, lp.InversePolarity, lp.SpanSteps, lp.MotionScale);
+    }
 
     /// <summary>
     /// A/B deskew modes vs optional HDM <c>scan_lio</c> local cloud at the same mid.
-    /// Returns the chosen mode label and scores (lower XY-RMS = tighter / better).
+    /// When <paramref name="scanLioLocal"/> is present, locks winning time/SE(3)/scale by NN-RMSE
+    /// (0.8.65). Without it, polarity-only at forward×1.0 (no blind ×motion).
     /// Does not mutate <paramref name="rawPrimary"/>; copies internally.
     /// </summary>
     public static (string Mode, double RigidScore, double ForwardScore, double InverseScore, double? ScanLioRmse)
@@ -1842,57 +1891,339 @@ public static class ContinuousScanAssembler
         NormalizeLidarStampTime(rawPrimary, frameIndexHint: midIdx);
         double rigidScore = LocalXyRms(rawPrimary);
 
-        var fwd = rawPrimary.CloneTransformed((x, y, z) => (x, y, z));
-        fwd.Name = rawPrimary.Name + "_fwd";
+        var fwd = CloneLocalExact(rawPrimary, rawPrimary.Name + "_fwd");
         bool fwdOk = TryApplyDenseMrpDeskew(fwd, mrpPoses, midIdx, inversePolarity: false);
         double fwdScore = fwdOk ? LocalXyRms(fwd) : double.PositiveInfinity;
 
-        var inv = rawPrimary.CloneTransformed((x, y, z) => (x, y, z));
-        inv.Name = rawPrimary.Name + "_inv";
+        var inv = CloneLocalExact(rawPrimary, rawPrimary.Name + "_inv");
         bool invOk = TryApplyDenseMrpDeskew(inv, mrpPoses, midIdx, inversePolarity: true);
         double invScore = invOk ? LocalXyRms(inv) : double.PositiveInfinity;
 
-        string mode = "rigid";
-        double best = rigidScore;
-        PointCloudBuffer bestCloud = rawPrimary;
-        if (fwdOk && fwdScore < best * 0.98)
-        {
-            mode = "dense-forward";
-            best = fwdScore;
-            bestCloud = fwd;
-        }
-        if (invOk && invScore < best * 0.98)
-        {
-            mode = "dense-inverse";
-            best = invScore;
-            bestCloud = inv;
-        }
-        // Prefer forward when close (HDM polarity).
-        if (fwdOk && mode == "dense-inverse" && fwdScore <= invScore * 1.02)
-        {
-            mode = "dense-forward";
-            bestCloud = fwd;
-        }
-
-        double? scanRmse = null;
         if (scanLioLocal is { Count: > 20 })
-            scanRmse = MeanNearestXyRmse(bestCloud, scanLioLocal, maxSamples: 800);
+        {
+            var locked = LockDeskewAgainstScanLioPublic(rawPrimary, mrpPoses, midIdx, scanLioLocal);
+            return (locked.ModeLabel, rigidScore, fwdScore, invScore, locked.MeanScanLioRmse);
+        }
 
-        return (mode, rigidScore, fwdScore, invScore, scanRmse);
+        // No scan_lio: polarity at forward×1.0 only (stop blind ×motion knobs).
+        string mode = "rigid";
+        if (fwdOk && fwdScore < rigidScore * 0.98)
+            mode = "dense-forward";
+        if (invOk && invScore < (mode == "rigid" ? rigidScore : fwdScore) * 0.98)
+            mode = "dense-inverse";
+        if (fwdOk && mode == "dense-inverse" && fwdScore <= invScore * 1.02)
+            mode = "dense-forward";
+
+        return (mode, rigidScore, fwdScore, invScore, null);
     }
 
     /// <summary>
-    /// 0.8.64: HDM-forward dense-CT with motion scale (PC 0.8.63 under-deskew → thick/smear).
-    /// No IMU mix. Arc-guard = |Δp| vs jump. Tries scale 1.25 then 1.0; optional mid±2.
+    /// 0.8.65: grid one-primary deskew candidates vs HDM <c>scan_lio</c> and lock the winner
+    /// (polarity + span + motion scale) by NN-RMSE. Without scan_lio → <see cref="DeskewLock.HdmSafeDefault"/>.
+    /// Does not mutate <paramref name="rawPrimary"/>.
     /// </summary>
-    private static DeskewApplyMode DeskewPrimaryWithFallback(
+    public static DeskewLock LockDeskewAgainstScanLioPublic(
+        PointCloudBuffer rawPrimary,
+        IReadOnlyList<PointCloudIcp.RigidTransform> mrpPoses,
+        int midIdx,
+        PointCloudBuffer? scanLioLocal = null)
+    {
+        if (rawPrimary is null || rawPrimary.Count < 20 || mrpPoses.Count < 2)
+            return DeskewLock.HdmSafeDefault;
+        if (scanLioLocal is null || scanLioLocal.Count < 20)
+            return DeskewLock.HdmSafeDefault with { Source = "default-no-scan_lio" };
+
+        NormalizeLidarStampTime(rawPrimary, frameIndexHint: midIdx);
+        midIdx = Math.Clamp(midIdx, 0, mrpPoses.Count - 1);
+
+        // Candidates: rigid + forward/inverse × scales × spans. Winner locks remesh (no further fishing).
+        (bool apply, bool inv, int span, double scale)[] cands =
+        [
+            (false, false, 1, 0.0),
+            (true, false, 1, 0.75),
+            (true, false, 1, 1.0),
+            (true, false, 1, 1.25),
+            (true, false, 1, 1.5),
+            (true, true, 1, 1.0),
+            (true, true, 1, 1.25),
+            (true, false, 2, 0.35),
+            (true, false, 2, 0.5),
+            (true, false, 2, 0.75)
+        ];
+
+        double rigidRmse = MeanNearestXyRmse(rawPrimary, scanLioLocal, maxSamples: 600);
+        double bestRmse = rigidRmse;
+        var best = DeskewLock.Rigid("scan_lio-A/B", rigidRmse);
+
+        int n = rawPrimary.Count;
+        var sx = new float[n];
+        var sy = new float[n];
+        var sz = new float[n];
+        for (int i = 0; i < n; i++)
+        {
+            sx[i] = rawPrimary.X[i];
+            sy[i] = rawPrimary.Y[i];
+            sz[i] = rawPrimary.Z[i];
+        }
+
+        foreach (var (apply, inv, span, scale) in cands)
+        {
+            if (!apply)
+                continue;
+
+            var trial = CloneLocalExact(rawPrimary, rawPrimary.Name + "_ab");
+            if (!TryAcceptDenseDeskew(trial, mrpPoses, midIdx, sx, sy, sz, inv, span, scale))
+                continue;
+
+            double rmse = MeanNearestXyRmse(trial, scanLioLocal, maxSamples: 600);
+            if (double.IsInfinity(rmse) || double.IsNaN(rmse))
+                continue;
+
+            // Prefer forward when within 2% of inverse (HDM polarity).
+            bool preferOverBest = rmse < bestRmse * 0.999
+                || (best.InversePolarity && !inv && rmse <= bestRmse * 1.02);
+            if (!preferOverBest)
+                continue;
+
+            bestRmse = rmse;
+            best = new DeskewLock(true, inv, span, scale, "scan_lio-A/B", rmse);
+        }
+
+        // Deskew must beat rigid by ≥2%; else lock rigid (still no blind knobs).
+        if (best.ApplyDeskew && bestRmse > rigidRmse * 0.98)
+            return DeskewLock.Rigid("scan_lio-A/B-rigid", rigidRmse);
+
+        return best;
+    }
+
+    /// <summary>
+    /// Session-level A/B: sample mid primaries vs matching HDM <c>scan_lio_*.laz</c>,
+    /// lock one (polarity, span, scale) for the whole remesh. No blind ×motion without A/B.
+    /// </summary>
+    private static DeskewLock LockDeskewFromScanLioSession(
+        string folder,
+        IReadOnlyList<PointCloudBuffer> frames,
+        IReadOnlyList<(string File, PointCloudIcp.RigidTransform T)> mrpPoses,
+        Action<string> msg,
+        CancellationToken ct)
+    {
+        if (!TryResolveHdMappingPoseBundle(folder, out _, out string lazDir))
+        {
+            msg("RAW×MRP deskew lock: no scan_lio A/B — locked default forward×1.0 (no blind ×motion)");
+            return DeskewLock.HdmSafeDefault with { Source = "default-no-scan_lio" };
+        }
+
+        int nMrp = mrpPoses.Count;
+        if (nMrp < 3 || frames.Count == 0)
+        {
+            msg("RAW×MRP deskew lock: MRP/frames too short — locked default forward×1.0");
+            return DeskewLock.HdmSafeDefault with { Source = "default-short-session" };
+        }
+
+        var mids = new SortedSet<int>
+        {
+            Math.Clamp(nMrp / 4, 1, nMrp - 2),
+            Math.Clamp(nMrp / 2, 1, nMrp - 2),
+            Math.Clamp((3 * nMrp) / 4, 1, nMrp - 2)
+        };
+
+        (bool apply, bool inv, int span, double scale)[] cands =
+        [
+            (false, false, 1, 0.0),
+            (true, false, 1, 0.75),
+            (true, false, 1, 1.0),
+            (true, false, 1, 1.25),
+            (true, false, 1, 1.5),
+            (true, true, 1, 1.0),
+            (true, true, 1, 1.25),
+            (true, false, 2, 0.35),
+            (true, false, 2, 0.5),
+            (true, false, 2, 0.75)
+        ];
+
+        var sumRmse = new double[cands.Length];
+        var hitCount = new int[cands.Length];
+        int samplesUsed = 0;
+        var mrpOnly = new PointCloudIcp.RigidTransform[nMrp];
+        for (int i = 0; i < nMrp; i++)
+            mrpOnly[i] = mrpPoses[i].T;
+
+        foreach (int midIdx in mids)
+        {
+            ct.ThrowIfCancellationRequested();
+            string? lazPath = ResolvePoseLazPath(mrpPoses[midIdx].File, lazDir, folder);
+            if (lazPath is null || !File.Exists(lazPath))
+            {
+                msg($"RAW×MRP deskew A/B: skip mid={midIdx} (brak {mrpPoses[midIdx].File})");
+                continue;
+            }
+
+            PointCloudBuffer scanLio;
+            try
+            {
+                int stride = 1;
+                try
+                {
+                    long nEst = PointCloudLazIo.PeekPointCount(lazPath);
+                    if (nEst > 12_000)
+                        stride = Math.Max(1, (int)((nEst + 11_999) / 12_000));
+                }
+                catch { /* peek optional */ }
+
+                scanLio = PointCloudLazIo.LoadSync(lazPath, everyNth: stride, maxPoints: 12_000, ct: ct);
+            }
+            catch (Exception ex)
+            {
+                msg($"RAW×MRP deskew A/B: load fail mid={midIdx}: {ex.Message}");
+                continue;
+            }
+
+            if (scanLio.Count < 20)
+                continue;
+
+            var rawPrimary = PickRawPrimaryForMrpMid(frames, midIdx, nMrp);
+            if (rawPrimary is null || rawPrimary.Count < 20)
+                continue;
+
+            NormalizeLidarStampTime(rawPrimary, frameIndexHint: midIdx);
+            samplesUsed++;
+
+            int n = rawPrimary.Count;
+            var sx = new float[n];
+            var sy = new float[n];
+            var sz = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                sx[i] = rawPrimary.X[i];
+                sy[i] = rawPrimary.Y[i];
+                sz[i] = rawPrimary.Z[i];
+            }
+
+            for (int c = 0; c < cands.Length; c++)
+            {
+                var (apply, inv, span, scale) = cands[c];
+                double rmse;
+                if (!apply)
+                {
+                    rmse = MeanNearestXyRmse(rawPrimary, scanLio, maxSamples: 500);
+                }
+                else
+                {
+                    var trial = CloneLocalExact(rawPrimary, rawPrimary.Name + "_ab");
+                    if (!TryAcceptDenseDeskew(trial, mrpOnly, midIdx, sx, sy, sz, inv, span, scale))
+                        continue;
+                    rmse = MeanNearestXyRmse(trial, scanLio, maxSamples: 500);
+                }
+
+                if (double.IsInfinity(rmse) || double.IsNaN(rmse))
+                    continue;
+                sumRmse[c] += rmse;
+                hitCount[c]++;
+            }
+
+            msg(
+                $"RAW×MRP deskew A/B sample mid={midIdx} scan_lio={Path.GetFileName(lazPath)} " +
+                $"rawPts={rawPrimary.Count} scanPts={scanLio.Count}");
+        }
+
+        if (samplesUsed == 0)
+        {
+            msg("RAW×MRP deskew lock: A/B samples failed — locked default forward×1.0 (no blind ×motion)");
+            return DeskewLock.HdmSafeDefault with { Source = "default-ab-empty" };
+        }
+
+        int bestC = -1;
+        double bestMean = double.PositiveInfinity;
+        double rigidMean = double.PositiveInfinity;
+        for (int c = 0; c < cands.Length; c++)
+        {
+            if (hitCount[c] == 0) continue;
+            double mean = sumRmse[c] / hitCount[c];
+            if (!cands[c].apply)
+                rigidMean = mean;
+
+            bool better = mean < bestMean * 0.999;
+            // Prefer forward when within 2% of current best inverse.
+            if (!better && bestC >= 0 && cands[bestC].inv && !cands[c].inv && cands[c].apply
+                && mean <= bestMean * 1.02)
+                better = true;
+
+            if (!better) continue;
+            bestMean = mean;
+            bestC = c;
+        }
+
+        if (bestC < 0)
+        {
+            msg("RAW×MRP deskew lock: no valid A/B candidate — locked default forward×1.0");
+            return DeskewLock.HdmSafeDefault with { Source = "default-ab-invalid" };
+        }
+
+        var win = cands[bestC];
+        if (!win.apply || bestMean > rigidMean * 0.98)
+        {
+            var rigidLock = DeskewLock.Rigid("scan_lio-A/B-session", rigidMean);
+            msg($"RAW×MRP deskew lock winner: {rigidLock.Describe()} (samples={samplesUsed})");
+            return rigidLock;
+        }
+
+        // If inverse won but a forward cand is within 2%, prefer forward at scale 1.0 when available.
+        if (win.inv)
+        {
+            for (int c = 0; c < cands.Length; c++)
+            {
+                if (!cands[c].apply || cands[c].inv || hitCount[c] == 0) continue;
+                double mean = sumRmse[c] / hitCount[c];
+                if (mean <= bestMean * 1.02)
+                {
+                    win = cands[c];
+                    bestMean = mean;
+                    break;
+                }
+            }
+        }
+
+        var locked = new DeskewLock(true, win.inv, win.span, win.scale, "scan_lio-A/B-session", bestMean);
+        msg($"RAW×MRP deskew lock winner: {locked.Describe()} (samples={samplesUsed}/{mids.Count})");
+        return locked;
+    }
+
+    /// <summary>Approximate raw primary window for MRP mid (HDM 2-parts/file or 1:1).</summary>
+    private static PointCloudBuffer? PickRawPrimaryForMrpMid(
+        IReadOnlyList<PointCloudBuffer> frames, int midIdx, int nMrp)
+    {
+        if (frames.Count == 0 || nMrp < 1) return null;
+        midIdx = Math.Clamp(midIdx, 0, nMrp - 1);
+
+        if (frames.Count >= nMrp)
+        {
+            int fi = nMrp <= 1 ? 0
+                : (int)Math.Round(midIdx * (frames.Count - 1) / (double)(nMrp - 1));
+            fi = Math.Clamp(fi, 0, frames.Count - 1);
+            return frames[fi];
+        }
+
+        int partsPer = Math.Max(2, (int)Math.Ceiling(nMrp / (double)frames.Count));
+        int fi2 = Math.Clamp(midIdx / partsPer, 0, frames.Count - 1);
+        int part = midIdx % partsPer;
+        var parts = LioSlamPipeline.SplitChunkIntoNPublic(frames[fi2], partsPer);
+        if (parts.Count == 0) return frames[fi2];
+        return parts[Math.Min(part, parts.Count - 1)];
+    }
+
+    /// <summary>
+    /// 0.8.65: apply A/B-locked dense-CT only (no blind scale loop, no IMU mix).
+    /// Arc-guard = |Δp| vs jump; reject → rigid.
+    /// </summary>
+    private static DeskewApplyMode DeskewPrimaryWithLockedParams(
         PointCloudBuffer cloud,
         IReadOnlyList<PointCloudIcp.RigidTransform> mrpPoses,
         int midIdx,
-        PointCloudIcp.RigidTransform? imuDelta)
+        DeskewLock lockParams)
     {
-        _ = imuDelta; // intentionally unused — IMU deskew disabled for remesh (mixed ghosts)
         midIdx = Math.Clamp(midIdx, 0, mrpPoses.Count - 1);
+        if (!lockParams.ApplyDeskew)
+            return DeskewApplyMode.Rigid;
 
         int n = cloud.Count;
         var sx = new float[n];
@@ -1905,17 +2236,15 @@ public static class ContinuousScanAssembler
             sz[i] = cloud.Z[i];
         }
 
-        // Prefer slight over-correction of half-step (1.25) to kill under-deskew thickness;
-        // fall back to 1.0; then mid±2 with scale 0.35 if mid±1 cannot run.
-        ReadOnlySpan<double> scales = [1.25, 1.0];
-        foreach (double scale in scales)
+        if (TryAcceptDenseDeskew(
+                cloud, mrpPoses, midIdx, sx, sy, sz,
+                lockParams.InversePolarity, lockParams.SpanSteps, lockParams.MotionScale))
         {
-            if (TryAcceptDenseDeskew(cloud, mrpPoses, midIdx, sx, sy, sz, spanSteps: 1, motionScale: scale))
-                return DeskewApplyMode.DenseForward;
-            RestoreXyz(cloud, sx, sy, sz);
+            return lockParams.InversePolarity
+                ? DeskewApplyMode.DenseInverse
+                : DeskewApplyMode.DenseForward;
         }
-        if (TryAcceptDenseDeskew(cloud, mrpPoses, midIdx, sx, sy, sz, spanSteps: 2, motionScale: 0.35))
-            return DeskewApplyMode.DenseForward;
+
         RestoreXyz(cloud, sx, sy, sz);
         return DeskewApplyMode.Rigid;
     }
@@ -1925,10 +2254,11 @@ public static class ContinuousScanAssembler
         IReadOnlyList<PointCloudIcp.RigidTransform> mrpPoses,
         int midIdx,
         float[] sx, float[] sy, float[] sz,
+        bool inversePolarity,
         int spanSteps,
         double motionScale)
     {
-        if (!TryApplyDenseMrpDeskew(cloud, mrpPoses, midIdx, inversePolarity: false, spanSteps, motionScale))
+        if (!TryApplyDenseMrpDeskew(cloud, mrpPoses, midIdx, inversePolarity, spanSteps, motionScale))
             return false;
         int iPrev = Math.Max(0, midIdx - spanSteps);
         int iNext = Math.Min(mrpPoses.Count - 1, midIdx + spanSteps);
@@ -1948,6 +2278,35 @@ public static class ContinuousScanAssembler
             cloud.Y[i] = sy[i];
             cloud.Z[i] = sz[i];
         }
+    }
+
+    /// <summary>
+    /// Exact local-frame copy (XYZ + time + intensity). Do NOT use
+    /// <see cref="PointCloudBuffer.CloneTransformed"/> — it re-bases Origin on the first
+    /// world point and destroys sensor-local deskew geometry.
+    /// </summary>
+    private static PointCloudBuffer CloneLocalExact(PointCloudBuffer src, string name)
+    {
+        var dst = new PointCloudBuffer
+        {
+            Name = name,
+            SourcePath = src.SourcePath,
+            ScannerKind = src.ScannerKind
+        };
+        dst.SetOrigin(src.OriginX, src.OriginY, src.OriginZ);
+        dst.EnsureCapacity(src.Count);
+        if (src.HasTime) dst.EnableTimeChannel();
+        if (src.HasClassification) dst.EnableClassificationChannel();
+        for (int i = 0; i < src.Count; i++)
+        {
+            dst.AddLocalPoint(
+                src.X[i], src.Y[i], src.Z[i], src.Intensity[i],
+                src.R[i], src.G[i], src.B[i],
+                src.HasTime ? src.Time![i] : null,
+                src.HasClassification ? src.Classification[i] : null);
+        }
+        dst.Trim();
+        return dst;
     }
 
     private static void MeanMaxDisplacement(
