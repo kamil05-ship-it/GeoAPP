@@ -1403,7 +1403,7 @@ if (Has(args, "--closed-loop-pin"))
         return 18;
     }
 
-    // 0.8.43: bounded HDM shape morph — square-ish LIO → corridor HDM (frame-align, not arc-pull w=0.85).
+    // 0.8.44: stronger bounded HDM shape morph — square→corridor + mid-route site span (not arc-pull w=0.85).
     var posesShape = new List<PointCloudIcp.RigidTransform>();
     var trajShape = new List<TrajectoryPose>();
     int ns = 64;
@@ -1418,6 +1418,7 @@ if (Has(args, "--closed-loop-pin"))
         trajShape.Add(p.ToPose(i, "shp_" + i));
     }
     // HDM corridor in a different frame (offset + rotated ~35°) — morph must frame-align first.
+    // Mid-route bulges (~parking wings) so stronger pull must grow site span, not only aspect.
     var hdmCorridor = new List<(double X, double Y, double Z)>();
     double yawH = 35.0 * Math.PI / 180.0;
     double cH = Math.Cos(yawH), sH = Math.Sin(yawH);
@@ -1426,6 +1427,11 @@ if (Has(args, "--closed-loop-pin"))
         double t = i / 79.0;
         double lx = 210 * Math.Sin(t * 2 * Math.PI);       // ~420 major
         double ly = 95 * (1 - Math.Cos(t * 2 * Math.PI)); // ~190 minor
+        // Two mid-route side lobes (HDM parking-bay class) — 0.8.43 maxΔ≈7 left them behind.
+        if (t > 0.22 && t < 0.38)
+            lx += 55;
+        if (t > 0.55 && t < 0.70)
+            lx -= 48;
         hdmCorridor.Add((1000 + cH * lx - sH * ly, -500 + sH * lx + cH * ly, 0));
     }
     double maj0 = Math.Max(
@@ -1453,18 +1459,39 @@ if (Has(args, "--closed-loop-pin"))
          && l.Contains("w=0.85", StringComparison.OrdinalIgnoreCase))
         || l.Contains("cross-track shrink", StringComparison.OrdinalIgnoreCase)
         || l.Contains("MLS cross-track", StringComparison.OrdinalIgnoreCase));
+    // Parse maxΔ from morph log — 0.8.44 must move mid-route harder than ~7 m @0.8.43.
+    double maxDeltaLogged = 0;
+    foreach (var line in logShape)
+    {
+        int idx = line.IndexOf("maxΔ≈", StringComparison.OrdinalIgnoreCase);
+        if (idx < 0) idx = line.IndexOf("maxΔ≈", StringComparison.Ordinal);
+        if (idx < 0) continue;
+        int start = idx + "maxΔ≈".Length;
+        int end = start;
+        while (end < line.Length && (char.IsDigit(line[end]) || line[end] is ',' or '.'))
+            end++;
+        var num = line[start..end].Replace(',', '.');
+        if (double.TryParse(num, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out double md))
+            maxDeltaLogged = Math.Max(maxDeltaLogged, md);
+    }
     Console.WriteLine(
         $"HDM shape morph aspect {aspect0:F2}→{aspect1:F2} major {maj0:F0}→{maj1:F0} " +
-        $"gap={gapShape:F3} log={sawShapeLog} badPull={sawBadArcPull}");
+        $"gap={gapShape:F3} maxΔ≈{maxDeltaLogged:F1} log={sawShapeLog} badPull={sawBadArcPull}");
     if (!sawShapeLog || sawBadArcPull)
     {
         Console.WriteLine("FAIL: shape morph must log HDM shape morph without legacy arc-pull/cross-track");
         return 19;
     }
-    if (aspect1 > aspect0 - 0.04 && maj1 < maj0 + 20)
+    if (aspect1 > aspect0 - 0.06 || maj1 < maj0 + 40)
     {
-        Console.WriteLine("FAIL: bounded shape morph should lean toward corridor (lower aspect / longer major)");
+        Console.WriteLine("FAIL: stronger morph should lean corridor (Δaspect≥0.06 / major +≥40 m)");
         return 20;
+    }
+    if (maxDeltaLogged < 12.0)
+    {
+        Console.WriteLine("FAIL: 0.8.44 mid-route pull should exceed ~12 m maxΔ (was ≈7 @0.8.43)");
+        return 22;
     }
     if (gapShape > 1.0)
     {
