@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.50:
+• GEO-246 cont.: RAW×MRP — MRP-matched N-split (parts/file 2..8) → krótsze CT-łuki ≈ 1 poza HDM
+• MaxPts→∞ / EveryNth→1; bez soft-stitch na remesh (exact MRP mids); wall-band thin + tighter SOR/OR
+• Traj=MRP + continuous fill; PreferRawMrpRemesh default ON; bez compose scan_lio
+• Smoke --closed-loop-pin: SplitChunkIntoN + no soft-stitch + wall-thin clean
+• Wersja 0.8.50
+
 Nowości w wersji 0.8.49:
 • GEO-246: RAW×MRP remesh — ostrzejsze fasady/ściany (bliżej HDM scan_lio): CT own-arc MRP (piecewise) zamiast smear p−1→p+1
 • Denser remesh EveryNth→1 / MaxPts≥200k; clean intensity 3.5% + tighter SOR / radiusOR 0.42 m

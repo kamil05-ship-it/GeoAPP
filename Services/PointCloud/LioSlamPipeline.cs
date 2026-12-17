@@ -244,14 +244,33 @@ public static class LioSlamPipeline
     public static (PointCloudBuffer A, PointCloudBuffer B) SplitChunkInHalfPublic(PointCloudBuffer chunk) =>
         SplitChunkInHalf(chunk);
 
+    /// <summary>
+    /// Time-ordered equal split into N parts (N≥2). Used by RAW×MRP remesh to match MRP density
+    /// so each primary CT-arc is ~1 pose step (HDM-like thin walls).
+    /// </summary>
+    public static List<PointCloudBuffer> SplitChunkIntoNPublic(PointCloudBuffer chunk, int parts) =>
+        SplitChunkIntoN(chunk, parts);
+
     private static (PointCloudBuffer A, PointCloudBuffer B) SplitChunkInHalf(PointCloudBuffer chunk)
     {
-        var a = new PointCloudBuffer { Name = chunk.Name + "_a", ScannerKind = chunk.ScannerKind };
-        var b = new PointCloudBuffer { Name = chunk.Name + "_b", ScannerKind = chunk.ScannerKind };
-        a.SetOrigin(chunk.OriginX, chunk.OriginY, chunk.OriginZ);
-        b.SetOrigin(chunk.OriginX, chunk.OriginY, chunk.OriginZ);
+        var parts = SplitChunkIntoN(chunk, 2);
+        if (parts.Count >= 2) return (parts[0], parts[1]);
+        if (parts.Count == 1) return (parts[0], new PointCloudBuffer { Name = chunk.Name + "_b", ScannerKind = chunk.ScannerKind });
+        return (
+            new PointCloudBuffer { Name = chunk.Name + "_a", ScannerKind = chunk.ScannerKind },
+            new PointCloudBuffer { Name = chunk.Name + "_b", ScannerKind = chunk.ScannerKind });
+    }
 
-        // Time-mid split when timestamps exist (index mid ≠ temporal mid for unsorted LAS rings).
+    private static List<PointCloudBuffer> SplitChunkIntoN(PointCloudBuffer chunk, int parts)
+    {
+        parts = Math.Clamp(parts, 1, 32);
+        var result = new List<PointCloudBuffer>(parts);
+        if (chunk.Count == 0 || parts <= 1)
+        {
+            result.Add(chunk);
+            return result;
+        }
+
         int[] order;
         if (chunk.HasTime && chunk.Time is not null && chunk.Count >= 2)
         {
@@ -265,17 +284,30 @@ public static class LioSlamPipeline
             for (int i = 0; i < chunk.Count; i++) order[i] = i;
         }
 
-        int mid = chunk.Count / 2;
+        for (int p = 0; p < parts; p++)
+        {
+            var buf = new PointCloudBuffer
+            {
+                Name = chunk.Name + "_p" + p,
+                ScannerKind = chunk.ScannerKind
+            };
+            buf.SetOrigin(chunk.OriginX, chunk.OriginY, chunk.OriginZ);
+            result.Add(buf);
+        }
+
         for (int k = 0; k < order.Length; k++)
         {
+            int destIdx = Math.Min(parts - 1, (int)((long)k * parts / order.Length));
             int i = order[k];
-            var dest = k < mid ? a : b;
-            dest.AddLocalPoint(chunk.X[i], chunk.Y[i], chunk.Z[i], chunk.Intensity[i], chunk.R[i], chunk.G[i], chunk.B[i],
+            result[destIdx].AddLocalPoint(
+                chunk.X[i], chunk.Y[i], chunk.Z[i], chunk.Intensity[i],
+                chunk.R[i], chunk.G[i], chunk.B[i],
                 chunk.HasTime ? chunk.Time![i] : null);
         }
-        a.Trim();
-        b.Trim();
-        return (a, b);
+        for (int p = 0; p < result.Count; p++)
+            result[p].Trim();
+        result.RemoveAll(b => b.Count == 0);
+        return result.Count > 0 ? result : [chunk];
     }
 
     public static void ApplySlamPublic(
