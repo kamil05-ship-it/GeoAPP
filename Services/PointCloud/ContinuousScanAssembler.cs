@@ -1996,10 +1996,10 @@ public static class ContinuousScanAssembler
                 bestFwd = candLock;
             }
 
-            // Prefer forward when within 5% of inverse; prefer CT when within 10% of rigid (HDM).
+            // Prefer forward when within 5% of inverse; always prefer valid CT over rigid (0.8.68).
             bool preferOverBest = score.Rmse < bestRmse * 0.999
                 || (best.InversePolarity && !inv && score.Rmse <= bestRmse * 1.05)
-                || (!best.ApplyDeskew && !inv && score.Rmse <= rigidScore.Rmse * 1.10);
+                || (!best.ApplyDeskew && !inv && score.Rmse <= DeskewAbValidRmseMaxMeters);
             if (!preferOverBest)
                 continue;
 
@@ -2172,12 +2172,12 @@ public static class ContinuousScanAssembler
             }
 
             bool better = mean < bestMean * 0.999;
-            // Prefer forward over inverse; prefer CT over rigid when within 10% (HDM deskew bias).
+            // Prefer forward over inverse; always prefer any valid CT over rigid (0.8.68).
             if (!better && bestC >= 0 && cands[bestC].inv && !cands[c].inv && cands[c].apply
                 && mean <= bestMean * 1.05)
                 better = true;
             if (!better && bestC >= 0 && !cands[bestC].apply && cands[c].apply && !cands[c].inv
-                && mean <= rigidMean * 1.10)
+                && mean <= DeskewAbValidRmseMaxMeters)
                 better = true;
 
             if (!better) continue;
@@ -2209,8 +2209,9 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// 0.8.67: HDM-biased finalize — prefer forward dense-CT when within 10% of rigid
-    /// (NN understates smear; scan_lio is deskewed). Rigid only if CT clearly worse (&gt;15%).
+    /// 0.8.68: when any valid forward dense-CT scored on A/B, <b>always</b> lock it over rigid
+    /// (PC 0.8.67: CT &gt;10% worse → rigidThin → deskew 0/194 → ghost walls on 0193).
+    /// HDM <c>scan_lio</c> is deskewed; NN overlap understates smear. Rigid only if no CT scored.
     /// </summary>
     private static DeskewLock FinalizeDeskewLock(
         DeskewLock provisional,
@@ -2221,83 +2222,42 @@ public static class ContinuousScanAssembler
     {
         double bestFwdRmse = bestFwd?.MeanScanLioRmse ?? double.PositiveInfinity;
 
-        if (double.IsInfinity(bestRmse) || bestRmse > DeskewAbValidRmseMaxMeters)
-        {
-            // Prefer valid forward over invalid winner.
-            if (bestFwd is { } fwdOk && bestFwdRmse <= DeskewAbValidRmseMaxMeters)
-                return fwdOk with { Source = $"{sourcePrefix}-fwdRecover" };
-            return DeskewLock.HdmSafeDefault with
-            {
-                Source = $"{sourcePrefix}-invalidRMSE",
-                MeanScanLioRmse = bestRmse
-            };
-        }
-
-        // Inverse only if it clearly beats forward AND absolute RMSE is tight.
+        // Inverse only with strong evidence; otherwise fall through to forward CT force.
         if (provisional.ApplyDeskew && provisional.InversePolarity)
         {
-            bool strongInv = bestRmse < 0.45
+            bool strongInv = bestRmse <= DeskewAbValidRmseMaxMeters
+                && bestRmse < 0.45
                 && !double.IsInfinity(bestFwdRmse)
                 && bestRmse < bestFwdRmse * 0.85;
-            if (!strongInv)
-            {
-                if (bestFwd is { } fwd && bestFwdRmse <= DeskewAbValidRmseMaxMeters)
-                    return fwd with { Source = $"{sourcePrefix}-fwd" };
-                return DeskewLock.HdmSafeDefault with
-                {
-                    Source = $"{sourcePrefix}-rejectInv",
-                    MeanScanLioRmse = bestRmse
-                };
-            }
+            if (strongInv)
+                return provisional with { Source = $"{sourcePrefix}-inv", MeanScanLioRmse = bestRmse };
         }
 
-        // HDM bias: keep/upgrade to forward CT when within 10% of rigid (PC 0.8.66 rigid lock).
-        if (bestFwd is { } fwdNear && bestFwdRmse <= DeskewAbValidRmseMaxMeters
-            && bestFwdRmse <= rigidRmse * 1.10)
+        // Force valid forward CT over rigid / inverse / near-miss (0193 gate).
+        if (bestFwd is { } fwdForce && bestFwdRmse <= DeskewAbValidRmseMaxMeters)
         {
-            if (!provisional.ApplyDeskew
-                || provisional.InversePolarity
-                || bestRmse > bestFwdRmse * 1.02)
-            {
-                return fwdNear with { Source = $"{sourcePrefix}-preferCT" };
-            }
-            return provisional with { Source = $"{sourcePrefix}-CT", MeanScanLioRmse = bestRmse };
+            string why = !provisional.ApplyDeskew ? "forceCT"
+                : provisional.InversePolarity ? "forceCT-vsInv"
+                : bestFwdRmse <= rigidRmse * 1.02 ? "CT"
+                : "forceCT-near"; // CT valid but NN worse than rigid — still apply
+            return fwdForce with { Source = $"{sourcePrefix}-{why}" };
         }
 
-        // CT clearly worse than rigid (>15%) → rigid only if HDM-valid.
-        if (provisional.ApplyDeskew && bestRmse > rigidRmse * 1.15)
+        // No forward CT scored valid — HDM default forward×1.0 (never rigid mid smear).
+        if (rigidRmse <= DeskewAbValidRmseMaxMeters || !double.IsInfinity(rigidRmse))
         {
-            if (rigidRmse <= DeskewAbValidRmseMaxMeters)
-                return DeskewLock.Rigid($"{sourcePrefix}-rigid", rigidRmse);
             return DeskewLock.HdmSafeDefault with
             {
-                Source = $"{sourcePrefix}-rigidInvalid",
-                MeanScanLioRmse = rigidRmse
+                Source = $"{sourcePrefix}-forceCT-default",
+                MeanScanLioRmse = double.IsInfinity(rigidRmse) ? bestRmse : rigidRmse
             };
         }
 
-        if (!provisional.ApplyDeskew)
+        return DeskewLock.HdmSafeDefault with
         {
-            // No forward CT scored — HDM default forward×1.0 (avoid rigid mid smear).
-            if (bestFwd is null || double.IsInfinity(bestFwdRmse))
-            {
-                return DeskewLock.HdmSafeDefault with
-                {
-                    Source = $"{sourcePrefix}-forceCT",
-                    MeanScanLioRmse = rigidRmse
-                };
-            }
-            // CT clearly worse than +10% — keep rigid; remesh uses thin mid-fuse/radial.
-            if (rigidRmse <= DeskewAbValidRmseMaxMeters)
-                return DeskewLock.Rigid($"{sourcePrefix}-rigidThin", rigidRmse);
-            return DeskewLock.HdmSafeDefault with
-            {
-                Source = $"{sourcePrefix}-rigidInvalid",
-                MeanScanLioRmse = rigidRmse
-            };
-        }
-
-        return provisional with { Source = sourcePrefix, MeanScanLioRmse = bestRmse };
+            Source = $"{sourcePrefix}-forceCT-fallback",
+            MeanScanLioRmse = bestRmse
+        };
     }
 
     /// <summary>
