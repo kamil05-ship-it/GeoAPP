@@ -150,7 +150,7 @@ public static class ScanCloudToolkit
 
     /// <summary>Remesh seam dedupe — mild 3D grid (default 4 cm) to cut multi-frame bloom globally.</summary>
     public static Result DeduplicateGridForRemesh(PointCloudBuffer cloud, double stepMeters = 0.04) =>
-        DeduplicateGrid(cloud, Math.Clamp(stepMeters, 0.01, 0.15));
+        DeduplicateGrid(cloud, Math.Clamp(stepMeters, 0.01, 0.20));
 
     private static Result StatisticalOutlierRemoval(PointCloudBuffer cloud, int k = 8, double stdMul = 1.5)
     {
