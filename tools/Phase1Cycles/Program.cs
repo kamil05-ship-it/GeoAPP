@@ -1517,7 +1517,7 @@ if (Has(args, "--closed-loop-pin"))
         return 21;
     }
 
-    // 0.8.58: RAW×MRP — 1:1 MRP + deskew→mid; spray+sparseXY; MaxPts 200k.
+    // 0.8.59: RAW×MRP — 1:1 MRP + reliable deskew→mid; spray+sparseXY; MaxPts 200k.
     var remeshFrames = new List<PointCloudBuffer>();
     for (int i = 0; i < 8; i++)
     {
