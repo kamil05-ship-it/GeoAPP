@@ -1517,7 +1517,7 @@ if (Has(args, "--closed-loop-pin"))
         return 21;
     }
 
-    // 0.8.49: RAW×MRP remesh — CT own-arc MRP (deskew fidelity) + denser + sharper clean; traj = MRP.
+    // 0.8.50: RAW×MRP — MRP-matched N-split + CT own-arc + wall-thin; no soft-stitch; traj=MRP.
     var remeshFrames = new List<PointCloudBuffer>();
     for (int i = 0; i < 8; i++)
     {
@@ -1562,6 +1562,13 @@ if (Has(args, "--closed-loop-pin"))
             $"(arc={arcLo}..{arcHi} mid={mid3} wide={wideLo}..{wideHi})");
         return 31;
     }
+    // N-way time split must yield ~N non-empty parts (MRP-matched remesh density).
+    var nSplit = LioSlamPipeline.SplitChunkIntoNPublic(remeshFrames[0], 4);
+    if (nSplit.Count < 3)
+    {
+        Console.WriteLine($"FAIL: SplitChunkIntoNPublic(4) got {nSplit.Count} parts");
+        return 32;
+    }
     var remesh = ContinuousScanAssembler.RemeshRawFramesOntoMrpPosesPublic(
         remeshFrames, remeshMrp,
         new ContinuousScanAssembler.AssembleOptions
@@ -1578,12 +1585,15 @@ if (Has(args, "--closed-loop-pin"))
         l.Contains("CT-unified", StringComparison.OrdinalIgnoreCase)
         || l.Contains("own-arc", StringComparison.OrdinalIgnoreCase)
         || l.Contains("deskew fidelity", StringComparison.OrdinalIgnoreCase)
-        || l.Contains("pose-span sweep", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("parts/file", StringComparison.OrdinalIgnoreCase)
         || l.Contains("CT world remesh", StringComparison.OrdinalIgnoreCase));
     bool sawClean = remesh.Log.Any(l =>
         l.Contains("RAW×MRP clean", StringComparison.OrdinalIgnoreCase)
-        || l.Contains("SOR", StringComparison.OrdinalIgnoreCase)
-        || l.Contains("radiusOR", StringComparison.OrdinalIgnoreCase));
+        || l.Contains("wall-thin", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("SOR", StringComparison.OrdinalIgnoreCase));
+    bool sawSoftStitch = remesh.Log.Any(l =>
+        l.Contains("soft-join", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("RAW×MRP stitch", StringComparison.OrdinalIgnoreCase));
     bool sawComposeHijack = remesh.Log.Any(l =>
         l.Contains("scan_lio", StringComparison.OrdinalIgnoreCase)
         && l.Contains("compose", StringComparison.OrdinalIgnoreCase)
@@ -1598,10 +1608,10 @@ if (Has(args, "--closed-loop-pin"))
     double cloudX = remesh.Cloud.Bounds.SizeX;
     double cloudY = remesh.Cloud.Bounds.SizeY;
     Console.WriteLine(
-        $"RAW×MRP remesh log={sawRemesh} ct={sawCtUnified} clean={sawClean} " +
+        $"RAW×MRP remesh log={sawRemesh} ct={sawCtUnified} clean={sawClean} stitch={sawSoftStitch} " +
         $"trajXY={remeshX:F0}×{remeshY:F0} mrpXY={mrpX:F0}×{mrpY:F0} " +
         $"cloudXY={cloudX:F0}×{cloudY:F0} pts={remesh.Cloud.Count} gap={remesh.FirstLastGapMeters:F3} " +
-        $"arc={arcLo}..{arcHi} hijack={sawComposeHijack}");
+        $"arc={arcLo}..{arcHi} nSplit={nSplit.Count} hijack={sawComposeHijack}");
     if (!sawRemesh || sawComposeHijack)
     {
         Console.WriteLine("FAIL: remesh must log RAW×MRP and must not be scan_lio compose");
@@ -1611,6 +1621,11 @@ if (Has(args, "--closed-loop-pin"))
     {
         Console.WriteLine("FAIL: remesh must CT-unify successive frames (not rigid mid islands)");
         return 29;
+    }
+    if (sawSoftStitch)
+    {
+        Console.WriteLine("FAIL: 0.8.50 remesh must skip soft-stitch (keeps exact MRP mids)");
+        return 33;
     }
     if (Math.Abs(remeshX - mrpX) > 5.0 || Math.Abs(remeshY - mrpY) > 5.0)
     {
