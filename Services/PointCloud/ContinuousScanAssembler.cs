@@ -190,7 +190,7 @@ public static class ContinuousScanAssembler
                 var slamLbl = PipelineMethodCatalog.FindSlam(options.Slam).ShortLabel;
                 Msg(
                     $"session_poses.mrp wykryty ({Path.GetFileName(mrpForRemesh)}, {mrpPoses.Count} poz) — " +
-                    "remesh RAW lidar*.laz×MRP (CT-first + primary spray clean + gateable global; traj=MRP; bez Hybrid LIO / bez scan_lio compose). " +
+                    "remesh RAW lidar*.laz×MRP (exact MRP mid stack + CT deskew + spray/sparse crisp; traj=MRP; bez Hybrid LIO / bez scan_lio compose). " +
                     $"LIO/SLAM UI={lioLbl}+{slamLbl} (nie użyte — PreferRawMrpRemesh=ON).");
                 return AssembleRawLidarOntoMrp(
                     folder, rawLidarFiles, mrpForRemesh, mrpPoses, options, progress, Msg, ct);
@@ -1371,9 +1371,9 @@ public static class ContinuousScanAssembler
             Note($"UWAGA: MaxFrames={options.MaxFrames} ucina remesh ({take}/{lidarFiles.Count}).");
         }
 
-        // Remesh fidelity (0.8.56): denser local fill for cars/ground, still CAP MaxPts —
-        // PC @0.8.52 hung ~107M on radiusOR; per-primary spray clean + coarse grid stay gateable.
-        const int remeshMaxPtsCap = 180_000;
+        // Remesh fidelity (0.8.57): denser local fill for crisp cars/ground; CAP MaxPts.
+        // Building overlay vs HDM is a hard bar on new assembles (exact MRP mid stack).
+        const int remeshMaxPtsCap = 200_000;
         int everyNth = Math.Max(1, options.EveryNthPoint);
         int maxPts = options.MaxPointsPerFrame;
         if (everyNth > 1 || maxPts is <= 0 or < remeshMaxPtsCap)
@@ -1394,7 +1394,7 @@ public static class ContinuousScanAssembler
         Note(
             $"RAW×MRP remesh: lidar={take}, MRP={Path.GetFileName(mrpPath)} n={mrpPoses.Count} " +
             $"(everyNth={everyNth}, maxPts={maxPts}) — " +
-            "CT-first remesh + per-primary spray clean + gateable global; bez Hybrid LIO; bez scan_lio×MRP compose.");
+            "exact-MRP stack + CT deskew + spray/sparse crisp; bez Hybrid LIO; bez scan_lio×MRP compose.");
 
         var frames = new PointCloudBuffer[take];
         var loadOpts = ComputeResourceBudget.ParallelOptions(ct);
@@ -1518,12 +1518,12 @@ public static class ContinuousScanAssembler
 
         var profile = LioOdometryProfile.For(options.Lio);
         int targetPts = Math.Max(8_000, profile.TargetChunkPoints);
-        // 0.8.56: N-split ≤5 — short arcs for CT deskew; denser MaxPts without 107M hang.
+        // 0.8.57: N-split ≤4 — fewer seams (less streak spray) + denser MaxPts without 107M hang.
         int partsPerFile = 2;
         if (!options.SkipWindowSplit && frames.Count > 0 && mrpPoses.Count >= frames.Count * 2 - 4)
         {
             partsPerFile = (int)Math.Ceiling(mrpPoses.Count / (double)Math.Max(1, frames.Count));
-            partsPerFile = Math.Clamp(partsPerFile, 2, 5);
+            partsPerFile = Math.Clamp(partsPerFile, 2, 4);
         }
 
         var primaryWindows = new List<PointCloudBuffer>();
@@ -1614,7 +1614,7 @@ public static class ContinuousScanAssembler
         string summary =
             $"RAW×MRP remesh: pliki={frames.Count}, primary={nPri}, MRP={nMrp}, pkt={merge.Cloud.Count:N0}, " +
             $"L≈{pathLen:F1} m, XY≈{xExt:F0}×{yExt:F0}, first↔last≈{flGap:F3} m " +
-            "(traj=MRP; cloud=raw CT-first|rigid + spray clean; nie scan_lio compose)";
+            "(traj=MRP; cloud=raw exact-mid stack + CT/spray/sparse; nie scan_lio compose)";
         msg(summary);
         return new RemeshCoreResult
         {
@@ -1628,9 +1628,8 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Per-primary remesh merge (0.8.56): CT-first along own MRP arc (stronger short-arc deskew).
-    /// Expands degenerate single-pose arcs to mid±1 so pose-lerp can run. Pure rigid only when
-    /// CT unavailable. Dropped 0.8.53 approximate yaw deskew.
+    /// Per-primary remesh merge (0.8.57): exact MRP mid for stack (buildings overlay HDM);
+    /// CT deskew only along the primary's own arc — never mid±1 expand (that offset walls).
     /// </summary>
     private static PrimaryMergeResult MergeWorldByRemeshHybrid(
         IReadOnlyList<PointCloudBuffer> primaryWindows,
@@ -1662,22 +1661,13 @@ public static class ContinuousScanAssembler
             var cloud = primaryWindows[p];
             if (cloud is null || cloud.Count == 0 || p >= windowPoses.Count) continue;
 
+            // Exact mapped MRP mid — building overlay hard bar on new assembles.
             var poseMid = windowPoses[p];
             var (iLo, iHi) = RemeshPrimaryMrpArc(p, nPri, nMrp);
             iLo = Math.Clamp(iLo, 0, nMrp - 1);
             iHi = Math.Clamp(iHi, 0, nMrp - 1);
             if (iHi < iLo) (iLo, iHi) = (iHi, iLo);
-            // Stronger deskew: single-index arcs get mid±1 so CT pose-lerp can run.
-            if (iLo == iHi && nMrp >= 2)
-            {
-                if (iLo > 0) iLo--;
-                if (iHi < nMrp - 1) iHi++;
-                if (iLo == iHi)
-                {
-                    if (iHi < nMrp - 1) iHi++;
-                    else if (iLo > 0) iLo--;
-                }
-            }
+            // No mid±1 expand: neighbor MRP motion ghosted/offset walls vs HDM.
 
             var poseA = mrpPoses[iLo];
             var poseB = mrpPoses[iHi];
@@ -1686,8 +1676,8 @@ public static class ContinuousScanAssembler
                           + 2.0 * Math.Abs(NormalizeAngle(poseB.Yaw - poseA.Yaw));
             int arcSteps = iHi - iLo;
 
-            // CT-first for any timed primary with a non-degenerate MRP span.
-            bool tryCt = arcSteps >= 1 && jump >= 0.03 && jump <= 22.0
+            // CT only on a real own-arc with motion; else exact rigid mid (HDM stack).
+            bool tryCt = arcSteps >= 1 && jump >= 0.08 && jump <= 18.0
                          && cloud.HasTime && cloud.Count >= 40;
             bool usedCt = false;
             if (tryCt)
@@ -1720,8 +1710,8 @@ public static class ContinuousScanAssembler
             msg(dup);
         }
         string line =
-            $"Cloud merge hybrid: {merged} primary (CT-first={ctN}, rigid={rigidN}; " +
-            $"pkt={world.Count:N0}; global sharpness).";
+            $"Cloud merge hybrid: {merged} primary (exact-mid rigid={rigidN}, CT-own-arc={ctN}; " +
+            $"pkt={world.Count:N0}; building stack + crisp).";
         log.Add(line);
         msg(line);
         return new PrimaryMergeResult { Cloud = world, Poses = poses, Trajectory = traj };
@@ -1871,9 +1861,8 @@ public static class ContinuousScanAssembler
         var poseB = mrpPoses[iHi];
         double jump = Math.Abs(poseB.Tx - poseA.Tx) + Math.Abs(poseB.Ty - poseA.Ty)
                       + Math.Abs(poseB.Tz - poseA.Tz) + 2.0 * Math.Abs(NormalizeAngle(poseB.Yaw - poseA.Yaw));
-        // 0.8.56: short-arc CT is the deskew (PC 0.8.54: CT=0 left walls soft). Only bail on
-        // near-zero motion or absurd jumps that invent smear ghosts.
-        if (jump < 0.03 || jump > 22.0)
+        // Own-arc CT deskew; bail to exact mid when motion is tiny (stack) or absurd (ghosts).
+        if (jump < 0.08 || jump > 22.0)
         {
             PointCloudProcessingPipeline.AppendTransformedPublic(dest, src, poseMid);
             return false;
@@ -1937,37 +1926,37 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Per-primary spray thin (0.8.56): intensity + light radiusOR on small windows — kills
-    /// open-air streaks before merge so multi-M global clean need not run full OR.
+    /// Per-primary spray thin (0.8.57): stronger intensity + radiusOR — whole-cloud crispness
+    /// (scan-line streaks). Stacking is handled by exact MRP mid placement, not here.
     /// </summary>
     private static PointCloudBuffer CleanRemeshPrimarySpray(PointCloudBuffer cloud)
     {
         if (cloud.Count < 80) return cloud;
-        cloud = FilterLowIntensityNoise(cloud, keepPercentile: 0.05);
-        if (cloud.Count is < 80 or > 120_000) return cloud;
-        var ror = ScanCloudToolkit.RadiusOutlierRemovalForRemesh(cloud, radius: 0.55, minNeighbors: 3);
+        cloud = FilterLowIntensityNoise(cloud, keepPercentile: 0.07);
+        if (cloud.Count is < 80 or > 150_000) return cloud;
+        var ror = ScanCloudToolkit.RadiusOutlierRemovalForRemesh(cloud, radius: 0.48, minNeighbors: 4);
         if (ror.Ok && ror.Cloud is { Count: > 40 } cleaned
-            && cleaned.Count >= cloud.Count * 0.40
+            && cleaned.Count >= cloud.Count * 0.35
             && cleaned.Count < cloud.Count)
             return cleaned;
         return cloud;
     }
 
     /// <summary>
-    /// Global remesh clean (0.8.56): always coarse grid dedupe (O(n)) even on multi-M —
-    /// PC @0.8.54 intensity-only left spray. Never full radiusOR on multi-10M (0.8.52 hang).
+    /// Global remesh clean (0.8.57): intensity + always dedupe + sparse-XY streak kill (O(n)).
+    /// Crispness only — building overlay vs HDM comes from exact MRP mid stack on assemble.
+    /// Never full radiusOR on multi-10M (0.8.52 hang).
     /// </summary>
     private static PointCloudBuffer CleanRemeshUnifiedCloud(PointCloudBuffer cloud, Action<string> msg)
     {
         if (cloud.Count < 200) return cloud;
         var before = cloud.Count;
-        cloud = FilterLowIntensityNoise(cloud, keepPercentile: 0.05);
+        cloud = FilterLowIntensityNoise(cloud, keepPercentile: 0.07);
 
         string cleanKind = "intensity";
-        // Heavy SOR only on modest clouds.
         if (cloud.Count <= 1_200_000)
         {
-            var sor = ScanCloudToolkit.StatisticalOutlierRemovalForRemesh(cloud, k: 8, stdMul: 1.20);
+            var sor = ScanCloudToolkit.StatisticalOutlierRemovalForRemesh(cloud, k: 8, stdMul: 1.15);
             if (sor.Ok && sor.Cloud is { Count: > 100 } cleaned)
             {
                 cloud = cleaned;
@@ -1977,8 +1966,8 @@ public static class ContinuousScanAssembler
 
         // Always thin spray with grid dedupe (HashSet O(n)) — never skip on multi-M.
         double dedupeStep = cloud.Count <= 1_200_000 ? 0.05
-            : cloud.Count <= 8_000_000 ? 0.08
-            : 0.10;
+            : cloud.Count <= 8_000_000 ? 0.07
+            : 0.09;
         int beforeDedup = cloud.Count;
         var dedup = ScanCloudToolkit.DeduplicateGridForRemesh(cloud, stepMeters: dedupeStep);
         if (dedup.Ok && dedup.Cloud is { Count: > 100 } dCloud
@@ -1989,13 +1978,23 @@ public static class ContinuousScanAssembler
             cleanKind += $"+dedupe{(int)(dedupeStep * 100)}cm";
         }
 
-        // Light radiusOR only while still modest (per-primary already cleaned spray).
-        if (cloud.Count is > 200 and <= 2_000_000)
+        // Sparse XY cells = open-air / diagonal streak spray (PC 0.8.54 parking crop).
+        double sparseCell = cloud.Count <= 3_000_000 ? 0.30 : 0.40;
+        int minSparse = cloud.Count <= 3_000_000 ? 5 : 4;
+        var sparse = ScanCloudToolkit.ThinSparseSprayXyForRemesh(cloud, sparseCell, minSparse);
+        if (sparse.Ok && sparse.Cloud is { Count: > 100 } sCloud)
+        {
+            cloud = sCloud;
+            cleanKind += "+sparseXY";
+        }
+
+        // Light radiusOR only while still modest.
+        if (cloud.Count is > 200 and <= 2_500_000)
         {
             int beforeOr = cloud.Count;
-            var ror = ScanCloudToolkit.RadiusOutlierRemovalForRemesh(cloud, radius: 0.50, minNeighbors: 3);
+            var ror = ScanCloudToolkit.RadiusOutlierRemovalForRemesh(cloud, radius: 0.48, minNeighbors: 3);
             if (ror.Ok && ror.Cloud is { Count: > 100 } orCloud
-                && orCloud.Count >= beforeOr * 0.45
+                && orCloud.Count >= beforeOr * 0.40
                 && orCloud.Count < beforeOr)
             {
                 cloud = orCloud;
@@ -2003,7 +2002,7 @@ public static class ContinuousScanAssembler
             }
         }
 
-        msg($"RAW×MRP clean: {cleanKind} {before:N0}→{cloud.Count:N0} (global spray thin, gateable).");
+        msg($"RAW×MRP clean: {cleanKind} {before:N0}→{cloud.Count:N0} (whole-cloud crisp, gateable).");
         return cloud;
     }
 
