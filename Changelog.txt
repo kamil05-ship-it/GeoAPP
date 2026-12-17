@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.56:
+• GEO-246: PC 0.8.54 FAIL residuals — per-primary spray clean (intensity+radiusOR) + always coarse grid dedupe
+• Stronger short-arc CT deskew (no bail jump<0.55 / mid±1 expand); MaxPts 180k, N-split ≤5
+• PreferRawMrpRemesh ON; whole-cloud; traj=MRP; bez compose scan_lio; bez 107M radiusOR hang
+• Smoke --closed-loop-pin: CT-first + spray clean + gateable global
+• Wersja 0.8.56
+
 Nowości w wersji 0.8.55:
 • GEO-246: CT-first remesh — proper pose-lerp along own MRP arc; drop approx yaw deskew (smear vs HDM)
 • Keep PC-gateable caps (MaxPts 120k, N-split ≤6, fast clean); PreferRawMrpRemesh ON
