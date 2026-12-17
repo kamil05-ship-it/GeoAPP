@@ -103,6 +103,8 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
 
+### 0.8.58
+- RAW×MRP remesh: 1:1 MRP coalesce + deskew→mid (no CT smear / no shared mid ghosts); spray+sparseXY; PreferRawMrpRemesh ON
 ### 0.8.57
 - RAW×MRP remesh: same raw×MRP → rigid-first exact mid stack (buildings on themselves) + sparse-XY crisp; MaxPts 200k / N-split ≤4; PreferRawMrpRemesh ON
 ### 0.8.56
