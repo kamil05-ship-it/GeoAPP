@@ -1517,9 +1517,9 @@ if (Has(args, "--closed-loop-pin"))
         return 21;
     }
 
-    // 0.8.61: unit-test deskew polarity + mid-centering vs synthetic wall (HDM scan_lio basis).
+    // 0.8.69: deskew polarity = HDM First→Next full-span (T_ref^{-1}*T(u)*p), not mid-halfScale.
     {
-        // Poses: prev @ x=0, mid @ x=2, next @ x=4 (1-D route). Wall at world x=10.
+        // Poses: prev @ x=0, ref/first @ x=2, next @ x=4. Wall at world x=10.
         var deskewMrp = new List<PointCloudIcp.RigidTransform>
         {
             PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 0, 0, 0),
@@ -1527,25 +1527,23 @@ if (Has(args, "--closed-loop-pin"))
             PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 4, 0, 0)
         };
         const int midPose = 1;
-        var poseMid = deskewMrp[midPose];
-        // Simulate raw sensor points: at time u, sensor at T(u)=lerp(mid-0.5, mid+0.5);
-        // p_sensor = T(u)^{-1} * p_world. Deskew must recover Mid^{-1}*p_world.
+        var poseRef = deskewMrp[midPose];
+        var poseNext = deskewMrp[midPose + 1];
+        // Raw: sensor at T(u)=lerp(First, Next); p_sensor = T(u)^{-1}*p_world.
+        // Deskew must recover First^{-1}*p_world (HDM scan_lio local).
         var raw = new PointCloudBuffer { Name = "deskew_wall", ScannerKind = ScannerKind.Mls };
         raw.EnableTimeChannel();
         var truthLocal = new List<(double x, double y, double z)>();
         for (int k = 0; k < 40; k++)
         {
-            double u = k / 39.0; // 0..1 across primary
-            double arcU = 0.5 + (u - 0.5) * 0.5; // mid-centered half-step on prev→next
-            double tx = 0 + (4 - 0) * arcU; // lerp prev.x→next.x
-            // Wall point in world; sensor-frame = world - tx (yaw=0).
+            double u = k / 39.0;
+            double tx = poseRef.Tx + (poseNext.Tx - poseRef.Tx) * u;
             double wy = -2.0 + 4.0 * u;
             double wx = 10.0, wz = 1.0;
             double sx = wx - tx, sy = wy, sz = wz;
             raw.AddLocalPoint((float)sx, (float)sy, (float)sz, 50f, 120, 120, 120, null);
             raw.Time![raw.Count - 1] = u;
-            // Truth in mid local: Mid^{-1} * world = (wx-2, wy, wz)
-            truthLocal.Add((wx - poseMid.Tx, wy - poseMid.Ty, wz - poseMid.Tz));
+            truthLocal.Add((wx - poseRef.Tx, wy - poseRef.Ty, wz - poseRef.Tz));
         }
         raw.Trim();
         if (!ContinuousScanAssembler.DeskewRawPrimaryToMidPublic(raw, deskewMrp, midPose))
@@ -1553,10 +1551,9 @@ if (Has(args, "--closed-loop-pin"))
             Console.WriteLine("FAIL: DeskewRawPrimaryToMidPublic must succeed on synthetic wall");
             return 40;
         }
-        // Mid-time point (u≈0.5) must stay near sensor measurement (identity deskew).
-        int midK = 20;
-        double midErr = Math.Abs(raw.X[midK] - (10.0 - 2.0)) + Math.Abs(raw.Y[midK] - truthLocal[midK].y);
-        // All points must match Mid^{-1}*world (HDM scan_lio local), not inverse polarity.
+        // u≈0 → identity deskew (sensor already at First).
+        int midK = 0;
+        double midErr = Math.Abs(raw.X[midK] - (10.0 - poseRef.Tx)) + Math.Abs(raw.Y[midK] - truthLocal[midK].y);
         double maxErr = 0;
         for (int k = 0; k < raw.Count; k++)
         {
@@ -1565,35 +1562,32 @@ if (Has(args, "--closed-loop-pin"))
                        + Math.Abs(raw.Z[k] - truthLocal[k].z);
             if (e > maxErr) maxErr = e;
         }
-        Console.WriteLine($"Deskew polarity unit: maxErr={maxErr:F4} midErr={midErr:F4} pts={raw.Count}");
+        Console.WriteLine($"Deskew polarity unit: maxErr={maxErr:F4} firstErr={midErr:F4} pts={raw.Count}");
         if (maxErr > 0.05 || midErr > 0.05)
         {
             Console.WriteLine(
-                "FAIL: deskew polarity/centering — expected Mid^{-1}*T(u)*p recovers wall in mid frame");
+                "FAIL: deskew polarity — expected First^{-1}*T(u)*p recovers wall in HDM local");
             return 41;
         }
-        // Inverse polarity must NOT pass (guards against flipping the SE(3) again).
+        // Inverse polarity must NOT pass.
         var rawInv = new PointCloudBuffer { Name = "deskew_inv", ScannerKind = ScannerKind.Mls };
         rawInv.EnableTimeChannel();
         for (int k = 0; k < 40; k++)
         {
             double u = k / 39.0;
-            double arcU = 0.5 + (u - 0.5) * 0.5;
-            double tx = 4.0 * arcU;
+            double tx = poseRef.Tx + (poseNext.Tx - poseRef.Tx) * u;
             double wy = -2.0 + 4.0 * u;
             rawInv.AddLocalPoint((float)(10.0 - tx), (float)wy, 1f, 50f, 120, 120, 120, null);
             rawInv.Time![rawInv.Count - 1] = u;
         }
         rawInv.Trim();
-        // Apply wrong polarity manually: p' = T(u)^{-1} * Mid * p
         {
-            double tMin = 0, tMax = 1;
             for (int i = 0; i < rawInv.Count; i++)
             {
-                double u = (rawInv.Time![i] - tMin) / (tMax - tMin);
-                double arcU = Math.Clamp(0.5 + (u - 0.5) * 0.5, 0, 1);
-                var poseU = PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 4.0 * arcU, 0, 0);
-                poseMid.Apply(rawInv.X[i], rawInv.Y[i], rawInv.Z[i], out double wx, out double wy, out double wz);
+                double u = rawInv.Time![i];
+                double tx = poseRef.Tx + (poseNext.Tx - poseRef.Tx) * u;
+                var poseU = PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, tx, 0, 0);
+                poseRef.Apply(rawInv.X[i], rawInv.Y[i], rawInv.Z[i], out double wx, out double wy, out double wz);
                 double dx = wx - poseU.Tx, dy = wy - poseU.Ty, dz = wz - poseU.Tz;
                 rawInv.X[i] = (float)dx;
                 rawInv.Y[i] = (float)dy;
@@ -1614,14 +1608,12 @@ if (Has(args, "--closed-loop-pin"))
         }
         Console.WriteLine($"Deskew polarity guard: inverse-SE3 rejected (invMax={invMax:F2})");
 
-        // 0.8.62: A/B API must prefer forward (or rigid) over inverse on the synthetic wall.
         var rawAb = new PointCloudBuffer { Name = "deskew_ab", ScannerKind = ScannerKind.Mls };
         rawAb.EnableTimeChannel();
         for (int k = 0; k < 40; k++)
         {
             double u = k / 39.0;
-            double arcU = 0.5 + (u - 0.5) * 0.5;
-            double tx = 4.0 * arcU;
+            double tx = poseRef.Tx + (poseNext.Tx - poseRef.Tx) * u;
             double wy = -2.0 + 4.0 * u;
             rawAb.AddLocalPoint((float)(10.0 - tx), (float)wy, 1f, 50f, 120, 120, 120, null);
             rawAb.Time![rawAb.Count - 1] = u;
@@ -1636,7 +1628,6 @@ if (Has(args, "--closed-loop-pin"))
             return 43;
         }
 
-        // 0.8.65/66: LockDeskew vs synthetic scan_lio (truth mid-local) must lock forward×~1.0.
         var scanTruth = new PointCloudBuffer { Name = "scan_lio_truth", ScannerKind = ScannerKind.Mls };
         for (int k = 0; k < truthLocal.Count; k++)
         {
@@ -1644,18 +1635,7 @@ if (Has(args, "--closed-loop-pin"))
             scanTruth.AddLocalPoint((float)tx, (float)ty, (float)tz, 50f, 120, 120, 120, null);
         }
         scanTruth.Trim();
-        var rawLock = new PointCloudBuffer { Name = "deskew_lock", ScannerKind = ScannerKind.Mls };
-        rawLock.EnableTimeChannel();
-        for (int k = 0; k < 40; k++)
-        {
-            double u = k / 39.0;
-            double arcU = 0.5 + (u - 0.5) * 0.5;
-            double tx = 4.0 * arcU;
-            double wy = -2.0 + 4.0 * u;
-            rawLock.AddLocalPoint((float)(10.0 - tx), (float)wy, 1f, 50f, 120, 120, 120, null);
-            rawLock.Time![rawLock.Count - 1] = u;
-        }
-        rawLock.Trim();
+        var rawLock = CloneForDeskewAb(rawAb);
         var locked = ContinuousScanAssembler.LockDeskewAgainstScanLioPublic(
             rawLock, deskewMrp, midPose, scanTruth);
         Console.WriteLine($"Deskew lock A/B: {locked.Describe()}");
@@ -1664,10 +1644,10 @@ if (Has(args, "--closed-loop-pin"))
             Console.WriteLine($"FAIL: LockDeskew must lock forward deskew, got {locked.Describe()}");
             return 44;
         }
-        if (Math.Abs(locked.MotionScale - 1.0) > 0.26)
+        if (Math.Abs(locked.MotionScale - 1.0) > 1e-9)
         {
             Console.WriteLine(
-                $"FAIL: LockDeskew scale should be ~1.0 on synthetic wall, got {locked.MotionScale}");
+                $"FAIL: LockDeskew scale must be 1.0 (HDM, no scale grid), got {locked.MotionScale}");
             return 45;
         }
         if (locked.MeanScanLioRmse is double lr && lr > 0.05)
@@ -1681,12 +1661,10 @@ if (Has(args, "--closed-loop-pin"))
             Console.WriteLine($"FAIL: no-scan_lio lock must be default forward×1.0, got {noScan.Describe()}");
             return 46;
         }
-        // 0.8.66: Origin-rebased scan_lio (AddWorldPoint) must still lock via XY-shift, not inverse.
         var scanShifted = new PointCloudBuffer { Name = "scan_lio_shifted", ScannerKind = ScannerKind.Mls };
         for (int k = 0; k < truthLocal.Count; k++)
         {
             var (tx, ty, tz) = truthLocal[k];
-            // Simulate LAZ Origin rebase: first world point becomes origin.
             scanShifted.AddWorldPoint(100 + tx, 50 + ty, tz, 50f, 120, 120, 120, null);
         }
         scanShifted.Trim();
@@ -1706,7 +1684,6 @@ if (Has(args, "--closed-loop-pin"))
                 $"FAIL: Origin-shifted scan_lio must get valid overlap A/B, got {lockShift.Describe()}");
             return 49;
         }
-        // 0.8.67/68: with scan_lio present, never lock rigidThin — always forward CT.
         var rawNear = CloneForDeskewAb(rawLock);
         var lockedNear = ContinuousScanAssembler.LockDeskewAgainstScanLioPublic(
             rawNear, deskewMrp, midPose, scanTruth);
@@ -1720,10 +1697,10 @@ if (Has(args, "--closed-loop-pin"))
         if (lockedNear.Source.Contains("rigid", StringComparison.OrdinalIgnoreCase))
         {
             Console.WriteLine(
-                $"FAIL: 0.8.68 must not lock rigid* when CT scored, got {lockedNear.Describe()}");
+                $"FAIL: 0.8.69 must not lock rigid* when CT scored, got {lockedNear.Describe()}");
             return 51;
         }
-        Console.WriteLine("Deskew lock A/B OK (forward×~1; forceCT over rigid; shift-robust)");
+        Console.WriteLine("Deskew lock A/B OK (HDM First→Next ×1.0; forceCT; shift-robust)");
     }
 
     static PointCloudBuffer CloneForDeskewAb(PointCloudBuffer src)

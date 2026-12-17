@@ -1624,7 +1624,7 @@ public static class ContinuousScanAssembler
             nPri = primaryWindows.Count;
         }
 
-        // Deskew with locked time/SE(3)/scale (0.8.65 A/B); spray after; rigid mid place.
+        // Deskew HDM First→Next ×1.0 (0.8.69); spray after; rigid First/MRP place.
         var merge = MergeWorldByRemeshHybrid(
             primaryWindows, primarySourceFrame, windowPoses, mrpPoses,
             cloudName, log, msg, ct, imuDeltas, lockParams);
@@ -1658,8 +1658,8 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Per-primary remesh merge (0.8.65): dense MRP CT deskew→mid with A/B-locked time/SE(3)/scale;
-    /// spray after deskew; one rigid mid place (HDM-like, no world CT smear). No blind ×motion.
+    /// Per-primary remesh merge (0.8.69): HDM First→Next dense CT (<c>T_ref^{-1}*T(u)*p</c>);
+    /// A/B locks polarity only (×1.0); spray after; one rigid MRP/First place.
     /// </summary>
     private static PrimaryMergeResult MergeWorldByRemeshHybrid(
         IReadOnlyList<PointCloudBuffer> primaryWindows,
@@ -1858,9 +1858,9 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Public deskew for unit-test / PC A/B vs HDM <c>scan_lio</c> (same mid pose, local frame).
-    /// Uses dense-CT forward polarity (HDM/FAST-LIO): <c>p' = Mid^{-1} * T(u) * p</c>.
-    /// Optional <paramref name="lockParams"/> applies A/B-locked scale/span/polarity.
+    /// Public deskew for unit-test / PC A/B vs HDM <c>scan_lio</c> (chunk-first local frame).
+    /// Uses HDM dense-CT: <c>p' = T_ref^{-1} * T(u) * p</c>, <c>T_ref = MRP[i]</c>,
+    /// <c>u</c> full-span First→Next (0.8.69). Optional <paramref name="lockParams"/> polarity only.
     /// </summary>
     public static bool DeskewRawPrimaryToMidPublic(
         PointCloudBuffer cloud,
@@ -1942,19 +1942,13 @@ public static class ContinuousScanAssembler
         NormalizeLidarStampTime(rawPrimary, frameIndexHint: midIdx);
         midIdx = Math.Clamp(midIdx, 0, mrpPoses.Count - 1);
 
+        // 0.8.69: HDM has no motionScale — only rigid / forward×1.0 / inverse×1.0 polarity.
+        // (PC 0.8.68 A/B ×0.75 mid-halfScale warped 0193 worse than rigid.)
         (bool apply, bool inv, int span, double scale)[] cands =
         [
             (false, false, 1, 0.0),
-            (true, false, 1, 0.5),
-            (true, false, 1, 0.75),
             (true, false, 1, 1.0),
-            (true, false, 1, 1.25),
-            (true, false, 1, 1.5),
-            (true, true, 1, 1.0),
-            (true, true, 1, 1.25),
-            (true, false, 2, 0.35),
-            (true, false, 2, 0.5),
-            (true, false, 2, 0.75)
+            (true, true, 1, 1.0)
         ];
 
         EstimateXyShiftForOverlap(rawPrimary, scanLioLocal, out double rigidShiftX, out double rigidShiftY);
@@ -2041,19 +2035,12 @@ public static class ContinuousScanAssembler
             Math.Clamp((3 * nMrp) / 4, 1, nMrp - 2)
         };
 
+        // 0.8.69: HDM First→Next ×1.0 only (no scale grid).
         (bool apply, bool inv, int span, double scale)[] cands =
         [
             (false, false, 1, 0.0),
-            (true, false, 1, 0.5),
-            (true, false, 1, 0.75),
             (true, false, 1, 1.0),
-            (true, false, 1, 1.25),
-            (true, false, 1, 1.5),
-            (true, true, 1, 1.0),
-            (true, true, 1, 1.25),
-            (true, false, 2, 0.35),
-            (true, false, 2, 0.5),
-            (true, false, 2, 0.75)
+            (true, true, 1, 1.0)
         ];
 
         var sumRmse = new double[cands.Length];
@@ -2209,8 +2196,8 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// 0.8.68: when any valid forward dense-CT scored on A/B, <b>always</b> lock it over rigid
-    /// (PC 0.8.67: CT &gt;10% worse → rigidThin → deskew 0/194 → ghost walls on 0193).
+    /// 0.8.68/69: when any valid forward dense-CT scored on A/B, <b>always</b> lock HDM
+    /// forward×1.0 over rigid (PC 0.8.67 rigidThin; 0.8.68 forceCT with wrong mid-halfScale×0.75).
     /// HDM <c>scan_lio</c> is deskewed; NN overlap understates smear. Rigid only if no CT scored.
     /// </summary>
     private static DeskewLock FinalizeDeskewLock(
@@ -2230,17 +2217,29 @@ public static class ContinuousScanAssembler
                 && !double.IsInfinity(bestFwdRmse)
                 && bestRmse < bestFwdRmse * 0.85;
             if (strongInv)
-                return provisional with { Source = $"{sourcePrefix}-inv", MeanScanLioRmse = bestRmse };
+                return provisional with
+                {
+                    MotionScale = 1.0,
+                    SpanSteps = 1,
+                    Source = $"{sourcePrefix}-inv",
+                    MeanScanLioRmse = bestRmse
+                };
         }
 
-        // Force valid forward CT over rigid / inverse / near-miss (0193 gate).
+        // Force valid forward CT ×1.0 (HDM First→Next; ignore A/B scale knobs).
         if (bestFwd is { } fwdForce && bestFwdRmse <= DeskewAbValidRmseMaxMeters)
         {
             string why = !provisional.ApplyDeskew ? "forceCT"
                 : provisional.InversePolarity ? "forceCT-vsInv"
                 : bestFwdRmse <= rigidRmse * 1.02 ? "CT"
-                : "forceCT-near"; // CT valid but NN worse than rigid — still apply
-            return fwdForce with { Source = $"{sourcePrefix}-{why}" };
+                : "forceCT-near";
+            return fwdForce with
+            {
+                MotionScale = 1.0,
+                SpanSteps = 1,
+                InversePolarity = false,
+                Source = $"{sourcePrefix}-{why}"
+            };
         }
 
         // No forward CT scored valid — HDM default forward×1.0 (never rigid mid smear).
@@ -2396,9 +2395,14 @@ public static class ContinuousScanAssembler
     {
         if (!TryApplyDenseMrpDeskew(cloud, mrpPoses, midIdx, inversePolarity, spanSteps, motionScale))
             return false;
-        int iPrev = Math.Max(0, midIdx - spanSteps);
-        int iNext = Math.Min(mrpPoses.Count - 1, midIdx + spanSteps);
-        double jump = PoseJump(mrpPoses[iPrev], mrpPoses[iNext]) * Math.Max(0.25, motionScale);
+        // 0.8.69: arc-guard vs HDM First→Next jump (not mid±span).
+        int iPrev = midIdx < mrpPoses.Count - 1
+            ? midIdx
+            : Math.Max(0, midIdx - spanSteps);
+        int iNext = midIdx < mrpPoses.Count - 1
+            ? Math.Min(mrpPoses.Count - 1, midIdx + spanSteps)
+            : midIdx;
+        double jump = PoseJump(mrpPoses[iPrev], mrpPoses[iNext]);
         MeanMaxDisplacement(sx, sy, sz, cloud, out double meanDisp, out double maxDisp);
         double meanCap = Math.Max(10.0, jump * 2.0);
         double maxCap = Math.Max(35.0, jump * 5.0);
@@ -2468,9 +2472,12 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Dense MRP CT deskew: mid±spanSteps SE(3) chain, mid-centered.
-    /// <paramref name="motionScale"/> multiplies the ±½-step halfScale (1.25 = under-deskew fix).
-    /// Forward: <c>Mid^{-1}*T(u)*p</c>; inverse: <c>T(u)^{-1}*Mid*p</c>.
+    /// HDM-faithful dense MRP CT deskew (0.8.69; MapsHD <c>lidar_odometry_step_1</c> /
+    /// Będkowski SoftX): <c>p' = T_ref^{-1} * T(u) * p</c> with <c>T_ref = MRP[i]</c>
+    /// (chunk first = <c>session_poses.mrp</c>) and primary time <c>u∈[0,1]</c> mapped onto the
+    /// <b>full</b> SE(3) chain <c>MRP[i]→MRP[i+span]</c> (last chunk: <c>i-span→i</c>).
+    /// No mid-centered halfScale / motionScale (PC 0.8.68 A/B ×0.75 warped 0193).
+    /// Inverse: <c>T(u)^{-1}*T_ref*p</c> (A/B polarity only).
     /// </summary>
     private static bool TryApplyDenseMrpDeskew(
         PointCloudBuffer cloud,
@@ -2482,24 +2489,34 @@ public static class ContinuousScanAssembler
     {
         if (cloud is null || cloud.Count < 20 || mrpPoses.Count < 2) return false;
         midIdx = Math.Clamp(midIdx, 0, mrpPoses.Count - 1);
+        // HDM has no motionScale knob — ignore A/B scales; keep signature for DeskewLock.
+        _ = motionScale;
         spanSteps = Math.Clamp(spanSteps, 1, 3);
-        motionScale = Math.Clamp(motionScale, 0.2, 2.0);
-        var poseMid = mrpPoses[midIdx];
+        var poseRef = mrpPoses[midIdx];
 
-        int iPrev = Math.Max(0, midIdx - spanSteps);
-        int iNext = Math.Min(mrpPoses.Count - 1, midIdx + spanSteps);
+        // Chunk-forward span (HDM First→end). Last pose: previous→First.
+        int iPrev, iNext;
+        if (midIdx < mrpPoses.Count - 1)
+        {
+            iPrev = midIdx;
+            iNext = Math.Min(mrpPoses.Count - 1, midIdx + spanSteps);
+        }
+        else
+        {
+            iPrev = Math.Max(0, midIdx - spanSteps);
+            iNext = midIdx;
+        }
         if (iPrev == iNext) return false;
 
-        double jumpOne = iNext != midIdx
-            ? PoseJump(poseMid, mrpPoses[Math.Min(mrpPoses.Count - 1, midIdx + 1)])
-            : PoseJump(mrpPoses[Math.Max(0, midIdx - 1)], poseMid);
+        double jumpOne = PoseJump(mrpPoses[iPrev], mrpPoses[iNext]) / Math.Max(1, iNext - iPrev);
         if (jumpOne < 0.03 || jumpOne > 25.0) return false;
 
         NormalizeLidarStampTime(cloud, frameIndexHint: midIdx);
         if (!cloud.HasTime || cloud.Time is null) return false;
         if (!TryTimeSpan(cloud, out double tMin, out double span) || span < 1e-12) return false;
 
-        const int subdiv = 6;
+        // Denser chain (~HDM IMU intermediate_trajectory samples along MRP anchors).
+        const int subdiv = 12;
         var chain = new List<PointCloudIcp.RigidTransform>((iNext - iPrev) * subdiv + 1);
         for (int s = iPrev; s < iNext; s++)
         {
@@ -2509,18 +2526,11 @@ public static class ContinuousScanAssembler
         chain.Add(mrpPoses[iNext]);
         if (chain.Count < 2) return false;
 
-        double midParam = iPrev == iNext ? 0.0
-            : (midIdx - iPrev) / (double)(iNext - iPrev);
-        bool twoSided = iPrev != midIdx && iNext != midIdx;
-        // Base halfScale maps primary onto ±½ of the chosen span; motionScale boosts under-deskew.
-        double halfScale = (twoSided ? 0.5 : 1.0) * motionScale / spanSteps;
-        halfScale = Math.Clamp(halfScale, 0.15, 1.0);
-
         for (int i = 0; i < cloud.Count; i++)
         {
+            // Full-span timestamp map — HDM index_pose ≤0.01s nearest; here SE(3) lerp by u.
             double u = Math.Clamp((cloud.Time[i] - tMin) / span, 0.0, 1.0);
-            double arcU = Math.Clamp(midParam + (u - 0.5) * halfScale, 0.0, 1.0);
-            double f = arcU * (chain.Count - 1);
+            double f = u * (chain.Count - 1);
             int i0 = Math.Clamp((int)Math.Floor(f), 0, chain.Count - 1);
             int i1 = Math.Min(chain.Count - 1, i0 + 1);
             double segU = i1 > i0 ? f - i0 : 0.0;
@@ -2529,14 +2539,14 @@ public static class ContinuousScanAssembler
             if (!inversePolarity)
             {
                 poseU.Apply(cloud.X[i], cloud.Y[i], cloud.Z[i], out double wx, out double wy, out double wz);
-                InverseApplyRigid(poseMid, wx, wy, wz, out double lx, out double ly, out double lz);
+                InverseApplyRigid(poseRef, wx, wy, wz, out double lx, out double ly, out double lz);
                 cloud.X[i] = (float)lx;
                 cloud.Y[i] = (float)ly;
                 cloud.Z[i] = (float)lz;
             }
             else
             {
-                poseMid.Apply(cloud.X[i], cloud.Y[i], cloud.Z[i], out double wx, out double wy, out double wz);
+                poseRef.Apply(cloud.X[i], cloud.Y[i], cloud.Z[i], out double wx, out double wy, out double wz);
                 InverseApplyRigid(poseU, wx, wy, wz, out double lx, out double ly, out double lz);
                 cloud.X[i] = (float)lx;
                 cloud.Y[i] = (float)ly;

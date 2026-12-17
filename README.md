@@ -103,6 +103,8 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
 
+### 0.8.69
+- RAW×MRP remesh: HDM First→Next dense-CT (T_ref⁻¹·T(u)·p, no mid-halfScale / no ×motion grid); PreferRawMrpRemesh ON
 ### 0.8.68
 - RAW×MRP remesh: force valid forward dense-CT over rigid on A/B (fix 0193 rigidThin deskew 0); PreferRawMrpRemesh ON
 ### 0.8.67
