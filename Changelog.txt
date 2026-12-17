@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.49:
+• GEO-246: RAW×MRP remesh — ostrzejsze fasady/ściany (bliżej HDM scan_lio): CT own-arc MRP (piecewise) zamiast smear p−1→p+1
+• Denser remesh EveryNth→1 / MaxPts≥200k; clean intensity 3.5% + tighter SOR / radiusOR 0.42 m
+• Traj nadal = MRP footprint + continuous fill; PreferRawMrpRemesh default ON; bez compose scan_lio
+• Smoke --closed-loop-pin: RemeshPrimaryMrpArc half-neighbour + CT-unified own-arc
+• Wersja 0.8.49
+
 Nowości w wersji 0.8.48:
 • GEO-244: RAW×MRP remesh → jedna ciągła chmura (CT world sweep + overlap sąsiadów), nie wyspy mid-pose
 • Soft stitch adjacent + intensity/SOR (lub radiusOR); denser EveryNth≤5 / MaxPts≥80k (bez compose scan_lio)
