@@ -190,7 +190,7 @@ public static class ContinuousScanAssembler
                 var slamLbl = PipelineMethodCatalog.FindSlam(options.Slam).ShortLabel;
                 Msg(
                     $"session_poses.mrp wykryty ({Path.GetFileName(mrpForRemesh)}, {mrpPoses.Count} poz) — " +
-                    "remesh RAW lidar*.laz×MRP (1:1 MRP one-step deskew→mid + spray/sparse; traj=MRP; bez Hybrid LIO / bez scan_lio compose). " +
+                    "remesh RAW lidar*.laz×MRP (1:1 MRP mid-centered half-step deskew→mid + spray/sparse; traj=MRP; bez Hybrid LIO / bez scan_lio compose). " +
                     $"LIO/SLAM UI={lioLbl}+{slamLbl} (nie użyte — PreferRawMrpRemesh=ON).");
                 return AssembleRawLidarOntoMrp(
                     folder, rawLidarFiles, mrpForRemesh, mrpPoses, options, progress, Msg, ct);
@@ -1394,7 +1394,7 @@ public static class ContinuousScanAssembler
         Note(
             $"RAW×MRP remesh: lidar={take}, MRP={Path.GetFileName(mrpPath)} n={mrpPoses.Count} " +
             $"(everyNth={everyNth}, maxPts={maxPts}) — " +
-            "1:1 MRP one-step deskew→mid + spray/sparse; bez Hybrid LIO; bez scan_lio×MRP compose.");
+            "1:1 MRP mid-centered half-step deskew→mid + spray/sparse; bez Hybrid LIO; bez scan_lio×MRP compose.");
 
         var frames = new PointCloudBuffer[take];
         var loadOpts = ComputeResourceBudget.ParallelOptions(ct);
@@ -1589,7 +1589,7 @@ public static class ContinuousScanAssembler
 
         msg(
             $"RAW×MRP okna: primary={nPri} z {frames.Count} lidar → mapowane na {nMrp} poz MRP " +
-            $"(parts/file≈{partsPerFile}; 1:1 one-step deskew→mid + spray; global sharpness).");
+            $"(parts/file≈{partsPerFile}; 1:1 mid-centered half-step deskew→mid + spray; global sharpness).");
 
         int sprayCleaned = 0;
         for (int i = 0; i < primaryWindows.Count; i++)
@@ -1627,7 +1627,7 @@ public static class ContinuousScanAssembler
         string summary =
             $"RAW×MRP remesh: pliki={frames.Count}, primary={nPri}, MRP={nMrp}, pkt={merge.Cloud.Count:N0}, " +
             $"L≈{pathLen:F1} m, XY≈{xExt:F0}×{yExt:F0}, first↔last≈{flGap:F3} m " +
-            "(traj=MRP; cloud=raw 1:1 one-step deskew→mid + spray/sparse; nie scan_lio compose)";
+            "(traj=MRP; cloud=raw 1:1 mid-centered half-step deskew→mid + spray/sparse; nie scan_lio compose)";
         msg(summary);
         return new RemeshCoreResult
         {
@@ -1641,8 +1641,8 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Per-primary remesh merge (0.8.60): 1:1 MRP + one-step deskew (mid→next only).
-    /// PC @0.8.59: mid±N deskew fired but over-applied motion → LiDAR sweep arcs vs HDM walls.
+    /// Per-primary remesh merge (0.8.61): 1:1 MRP + mid-centered half-step deskew.
+    /// PC @0.8.60: mid→next one-step still arcs — time basis uncentered / 2× motion vs HDM scan_lio.
     /// </summary>
     private static PrimaryMergeResult MergeWorldByRemeshHybrid(
         IReadOnlyList<PointCloudBuffer> primaryWindows,
@@ -1678,7 +1678,7 @@ public static class ContinuousScanAssembler
             var poseMid = mrpPoses[midIdx];
             EnsureRemeshTimeChannel(cloud, rewriteDegenerateOnly: true);
 
-            if (TryDeskewRawPrimaryOneStep(cloud, mrpPoses, midIdx))
+            if (TryDeskewRawPrimaryCenteredHalfStep(cloud, mrpPoses, midIdx))
                 deskewed++;
             PointCloudProcessingPipeline.AppendTransformedPublic(world, cloud, poseMid);
             rigidN++;
@@ -1700,7 +1700,7 @@ public static class ContinuousScanAssembler
             msg(dup);
         }
         string line =
-            $"Cloud merge hybrid: {merged} primary (deskew→mid={deskewed}/{rigidN}, 1:1 one-step; " +
+            $"Cloud merge hybrid: {merged} primary (deskew→mid={deskewed}/{rigidN}, 1:1 mid-centered half-step; " +
             $"pkt={world.Count:N0}; building stack + crisp).";
         log.Add(line);
         msg(line);
@@ -1708,11 +1708,25 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// One-step deskew (0.8.60): primary matches one MRP interval. Map time u∈[0,1] along
-    /// mid→next (or prev→mid at end). p' = Mid^{-1} * Pose(u) * p, then place at Mid.
-    /// Avoid mid±N (0.8.59) which over-deskewed into sweep arcs.
+    /// Public deskew for unit-test / PC A/B vs HDM <c>scan_lio</c> (same mid pose, local frame).
+    /// Polarity: <c>p' = Mid^{-1} * Pose(u) * p</c> (sensor→mid); then place with Mid.
     /// </summary>
-    private static bool TryDeskewRawPrimaryOneStep(
+    public static bool DeskewRawPrimaryToMidPublic(
+        PointCloudBuffer cloud,
+        IReadOnlyList<PointCloudIcp.RigidTransform> mrpPoses,
+        int midIdx) =>
+        TryDeskewRawPrimaryCenteredHalfStep(cloud, mrpPoses, midIdx);
+
+    /// <summary>
+    /// Mid-centered half-step deskew (0.8.61). Primary ≈ one MRP pose window (±½ step).
+    /// <list type="bullet">
+    /// <item>0.8.59: mid±1 with arcU=midU+(u-0.5) → full prev→next = 2× motion → sweep arcs</item>
+    /// <item>0.8.60: mid→next with u∈[0,1] → one step but uncentered (mid-time moves)</item>
+    /// <item>0.8.61: mid±1 arc, arcU=midU+(u-0.5)×½ → ±½ step, mid-time identity</item>
+    /// </list>
+    /// Polarity matches HDM/FAST-LIO undistort: <c>p_mid = Mid^{-1} * T(u) * p_sensor</c>.
+    /// </summary>
+    private static bool TryDeskewRawPrimaryCenteredHalfStep(
         PointCloudBuffer cloud,
         IReadOnlyList<PointCloudIcp.RigidTransform> mrpPoses,
         int midIdx)
@@ -1721,22 +1735,14 @@ public static class ContinuousScanAssembler
         midIdx = Math.Clamp(midIdx, 0, mrpPoses.Count - 1);
         var poseMid = mrpPoses[midIdx];
 
-        int iStart, iEnd;
-        if (midIdx < mrpPoses.Count - 1)
-        {
-            iStart = midIdx;
-            iEnd = midIdx + 1;
-        }
-        else
-        {
-            iStart = midIdx - 1;
-            iEnd = midIdx;
-        }
+        int iPrev = midIdx > 0 ? midIdx - 1 : midIdx;
+        int iNext = midIdx < mrpPoses.Count - 1 ? midIdx + 1 : midIdx;
+        if (iPrev == iNext) return false;
 
-        var poseA = mrpPoses[iStart];
-        var poseB = mrpPoses[iEnd];
-        double jump = PoseJump(poseA, poseB);
-        // One MRP step only — skip tiny/absurd; do not widen to ±2/±3.
+        // Gate on one-sided step size (typical ~mid→next), not the full prev→next span.
+        double jump = iNext != midIdx
+            ? PoseJump(poseMid, mrpPoses[iNext])
+            : PoseJump(mrpPoses[iPrev], poseMid);
         if (jump < 0.03 || jump > 25.0) return false;
 
         EnsureRemeshTimeChannel(cloud, rewriteDegenerateOnly: true);
@@ -1752,23 +1758,27 @@ public static class ContinuousScanAssembler
         double span = tMax - tMin;
         if (span < 1e-12) return false; // keep GPS; do not invent index time mid-scan
 
-        // u=0 → poseA, u=1 → poseB. When A=mid, mid-time start is identity after inverse.
-        double midU = iEnd > iStart ? (midIdx - iStart) / (double)(iEnd - iStart) : 0.0;
+        var posePrev = mrpPoses[iPrev];
+        var poseNext = mrpPoses[iNext];
+        bool twoSided = iPrev != midIdx && iNext != midIdx;
+        double midU = twoSided ? 0.5 : (iPrev == midIdx ? 0.0 : 1.0);
+        // Two-sided prev→next = 2 MRP steps → ×0.5 so primary spans ±½ step.
+        // One-sided arc is already one step → ×1 so the available half still spans ½ step.
+        double halfScale = twoSided ? 0.5 : 1.0;
 
         for (int i = 0; i < cloud.Count; i++)
         {
             double u = (cloud.Time[i] - tMin) / span;
             u = Math.Clamp(u, 0.0, 1.0);
-            // Direction: forward along route A→B with time (not midU+(u-0.5) which skewed ends).
-            var poseU = LerpRigidSe3(poseA, poseB, u);
+            double arcU = Math.Clamp(midU + (u - 0.5) * halfScale, 0.0, 1.0);
+            var poseU = LerpRigidSe3(posePrev, poseNext, arcU);
+            // Sensor-frame undistort to mid (HDM scan_lio polarity): Mid^{-1} * T(u) * p.
             poseU.Apply(cloud.X[i], cloud.Y[i], cloud.Z[i], out double wx, out double wy, out double wz);
             InverseApplyRigid(poseMid, wx, wy, wz, out double lx, out double ly, out double lz);
             cloud.X[i] = (float)lx;
             cloud.Y[i] = (float)ly;
             cloud.Z[i] = (float)lz;
         }
-        // Silence unused when A=mid (midU=0) — kept for clarity/docs.
-        _ = midU;
         return true;
     }
 

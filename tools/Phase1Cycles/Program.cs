@@ -1517,7 +1517,105 @@ if (Has(args, "--closed-loop-pin"))
         return 21;
     }
 
-    // 0.8.60: RAW×MRP — 1:1 MRP + one-step deskew mid→next; spray+sparseXY; MaxPts 200k.
+    // 0.8.61: unit-test deskew polarity + mid-centering vs synthetic wall (HDM scan_lio basis).
+    {
+        // Poses: prev @ x=0, mid @ x=2, next @ x=4 (1-D route). Wall at world x=10.
+        var deskewMrp = new List<PointCloudIcp.RigidTransform>
+        {
+            PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 0, 0, 0),
+            PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 2, 0, 0),
+            PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 4, 0, 0)
+        };
+        const int midPose = 1;
+        var poseMid = deskewMrp[midPose];
+        // Simulate raw sensor points: at time u, sensor at T(u)=lerp(mid-0.5, mid+0.5);
+        // p_sensor = T(u)^{-1} * p_world. Deskew must recover Mid^{-1}*p_world.
+        var raw = new PointCloudBuffer { Name = "deskew_wall", ScannerKind = ScannerKind.Mls };
+        raw.EnableTimeChannel();
+        var truthLocal = new List<(double x, double y, double z)>();
+        for (int k = 0; k < 40; k++)
+        {
+            double u = k / 39.0; // 0..1 across primary
+            double arcU = 0.5 + (u - 0.5) * 0.5; // mid-centered half-step on prev→next
+            double tx = 0 + (4 - 0) * arcU; // lerp prev.x→next.x
+            // Wall point in world; sensor-frame = world - tx (yaw=0).
+            double wy = -2.0 + 4.0 * u;
+            double wx = 10.0, wz = 1.0;
+            double sx = wx - tx, sy = wy, sz = wz;
+            raw.AddLocalPoint((float)sx, (float)sy, (float)sz, 50f, 120, 120, 120, null);
+            raw.Time![raw.Count - 1] = u;
+            // Truth in mid local: Mid^{-1} * world = (wx-2, wy, wz)
+            truthLocal.Add((wx - poseMid.Tx, wy - poseMid.Ty, wz - poseMid.Tz));
+        }
+        raw.Trim();
+        if (!ContinuousScanAssembler.DeskewRawPrimaryToMidPublic(raw, deskewMrp, midPose))
+        {
+            Console.WriteLine("FAIL: DeskewRawPrimaryToMidPublic must succeed on synthetic wall");
+            return 40;
+        }
+        // Mid-time point (u≈0.5) must stay near sensor measurement (identity deskew).
+        int midK = 20;
+        double midErr = Math.Abs(raw.X[midK] - (10.0 - 2.0)) + Math.Abs(raw.Y[midK] - truthLocal[midK].y);
+        // All points must match Mid^{-1}*world (HDM scan_lio local), not inverse polarity.
+        double maxErr = 0;
+        for (int k = 0; k < raw.Count; k++)
+        {
+            double e = Math.Abs(raw.X[k] - truthLocal[k].x)
+                       + Math.Abs(raw.Y[k] - truthLocal[k].y)
+                       + Math.Abs(raw.Z[k] - truthLocal[k].z);
+            if (e > maxErr) maxErr = e;
+        }
+        Console.WriteLine($"Deskew polarity unit: maxErr={maxErr:F4} midErr={midErr:F4} pts={raw.Count}");
+        if (maxErr > 0.05 || midErr > 0.05)
+        {
+            Console.WriteLine(
+                "FAIL: deskew polarity/centering — expected Mid^{-1}*T(u)*p recovers wall in mid frame");
+            return 41;
+        }
+        // Inverse polarity must NOT pass (guards against flipping the SE(3) again).
+        var rawInv = new PointCloudBuffer { Name = "deskew_inv", ScannerKind = ScannerKind.Mls };
+        rawInv.EnableTimeChannel();
+        for (int k = 0; k < 40; k++)
+        {
+            double u = k / 39.0;
+            double arcU = 0.5 + (u - 0.5) * 0.5;
+            double tx = 4.0 * arcU;
+            double wy = -2.0 + 4.0 * u;
+            rawInv.AddLocalPoint((float)(10.0 - tx), (float)wy, 1f, 50f, 120, 120, 120, null);
+            rawInv.Time![rawInv.Count - 1] = u;
+        }
+        rawInv.Trim();
+        // Apply wrong polarity manually: p' = T(u)^{-1} * Mid * p
+        {
+            double tMin = 0, tMax = 1;
+            for (int i = 0; i < rawInv.Count; i++)
+            {
+                double u = (rawInv.Time![i] - tMin) / (tMax - tMin);
+                double arcU = Math.Clamp(0.5 + (u - 0.5) * 0.5, 0, 1);
+                var poseU = PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 4.0 * arcU, 0, 0);
+                poseMid.Apply(rawInv.X[i], rawInv.Y[i], rawInv.Z[i], out double wx, out double wy, out double wz);
+                double dx = wx - poseU.Tx, dy = wy - poseU.Ty, dz = wz - poseU.Tz;
+                rawInv.X[i] = (float)dx;
+                rawInv.Y[i] = (float)dy;
+                rawInv.Z[i] = (float)dz;
+            }
+        }
+        double invMax = 0;
+        for (int k = 0; k < rawInv.Count; k++)
+        {
+            double e = Math.Abs(rawInv.X[k] - truthLocal[k].x)
+                       + Math.Abs(rawInv.Y[k] - truthLocal[k].y);
+            if (e > invMax) invMax = e;
+        }
+        if (invMax < 0.5)
+        {
+            Console.WriteLine($"FAIL: inverse polarity unexpectedly matched wall (invMax={invMax:F3})");
+            return 42;
+        }
+        Console.WriteLine($"Deskew polarity guard: inverse-SE3 rejected (invMax={invMax:F2})");
+    }
+
+    // 0.8.61: RAW×MRP — 1:1 MRP + mid-centered half-step deskew; spray+sparseXY; MaxPts 200k.
     var remeshFrames = new List<PointCloudBuffer>();
     for (int i = 0; i < 8; i++)
     {
@@ -1587,8 +1685,11 @@ if (Has(args, "--closed-loop-pin"))
         || l.Contains("deskew→mid", StringComparison.OrdinalIgnoreCase)
         || l.Contains("deskew->mid", StringComparison.OrdinalIgnoreCase)
         || l.Contains("one-step", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("half-step", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("mid-centered", StringComparison.OrdinalIgnoreCase)
         || l.Contains("1:1 MRP", StringComparison.OrdinalIgnoreCase)
         || l.Contains("1:1 one-step", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("1:1 mid-centered", StringComparison.OrdinalIgnoreCase)
         || l.Contains("dense-rigid", StringComparison.OrdinalIgnoreCase)
         || l.Contains("building stack", StringComparison.OrdinalIgnoreCase)
         || l.Contains("CT-first", StringComparison.OrdinalIgnoreCase)
