@@ -136,6 +136,11 @@ public partial class SkaneryViewModel : ViewModelBase
         ClosedLoopPolicyCatalog.Find(ClosedLoopPolicy.CharacteristicPoint);
     public IReadOnlyList<ClosedLoopPolicyCatalog.Item> ClosedLoopOptions { get; } = ClosedLoopPolicyCatalog.All;
     public ClosedLoopPolicy AssembleClosedLoop => AssembleClosedLoopOption?.Policy ?? ClosedLoopPolicy.CharacteristicPoint;
+    /// <summary>
+    /// ★ Domyślnie ON: Składaj raw z session_poses.mrp → remesh RAW×MRP (0.8.46).
+    /// OFF = katalog LIO/SLAM z comboboxów (A/B metod nawet gdy MRP jest na dysku).
+    /// </summary>
+    [ObservableProperty] private bool _assemblePreferRawMrpRemesh = true;
     [ObservableProperty] private string _lastAssembleFolder = "";
     [ObservableProperty] private bool _canReassembleLast;
     /// <summary>Lista lidar*.laz z LastAssembleFolder (kolejność numeryczna) do ręcznego A/B.</summary>
@@ -772,7 +777,8 @@ public partial class SkaneryViewModel : ViewModelBase
     {
         SelectedLioMethod = PipelineMethodCatalog.DefaultLio;
         SelectedSlamMethod = PipelineMethodCatalog.DefaultSlam;
-        AppendLog("Przywrócono ★ zalecany zestaw: Hybrid LIO + Pose-graph batch.");
+        AssemblePreferRawMrpRemesh = true;
+        AppendLog("Przywrócono ★ zalecany zestaw: Hybrid LIO + Pose-graph batch · RAW×MRP ON.");
     }
 
     [RelayCommand]
@@ -780,7 +786,8 @@ public partial class SkaneryViewModel : ViewModelBase
     {
         SelectedLioMethod = PipelineMethodCatalog.LeicaLio;
         SelectedSlamMethod = PipelineMethodCatalog.LeicaSlam;
-        AppendLog("Preset Leica-like: Leica-like MLS + Leica REGISTER-like (≠ ★ Hybrid).");
+        AssemblePreferRawMrpRemesh = false;
+        AppendLog("Preset Leica-like: Leica-like MLS + Leica REGISTER-like (≠ ★ Hybrid) · RAW×MRP OFF.");
     }
 
     [RelayCommand]
@@ -788,7 +795,8 @@ public partial class SkaneryViewModel : ViewModelBase
     {
         SelectedLioMethod = PipelineMethodCatalog.FindLio(LioMethodId.HdMappingLi0Style);
         SelectedSlamMethod = PipelineMethodCatalog.FindSlam(SlamMethodId.MultiSessionHdmStyle);
-        AppendLog("Preset HDMapping: LI0* + Multi-session (MapsHD/HDMapping).");
+        AssemblePreferRawMrpRemesh = false;
+        AppendLog("Preset HDMapping: LI0* + Multi-session (MapsHD/HDMapping) · RAW×MRP OFF.");
     }
 
     public async Task ImportGcpFileAsync(string path)
@@ -2347,8 +2355,11 @@ public partial class SkaneryViewModel : ViewModelBase
 
             AppendLog(fromHdMappingPoses
                 ? "Składaj: explicit HDM compose (scan_lio × session_poses.mrp) — referencja, nie cel jakości."
-                : "Składaj RAW: lidar*.laz → gdy session_poses.mrp: remesh×MRP (CT deskew); inaczej Hybrid LIO. Bez auto scan_lio compose.");
+                : AssemblePreferRawMrpRemesh
+                    ? "Składaj RAW: lidar*.laz → gdy session_poses.mrp: remesh×MRP (CT deskew); inaczej wybrany LIO/SLAM. Bez auto scan_lio compose."
+                    : "Składaj RAW: PreferRawMrpRemesh=OFF → zawsze wybrany LIO/SLAM (MRP ignorowany dla odometrii).");
 
+            bool preferRemesh = AssemblePreferRawMrpRemesh && !fromHdMappingPoses;
             if (ProbeBestLioMethod && !fromHdMappingPoses)
             {
                 var rec = CurrentRecommendation();
@@ -2365,6 +2376,9 @@ public partial class SkaneryViewModel : ViewModelBase
                     AppendLog($"  probe {t.Pair.Label}: RMSE={(double.IsInfinity(t.ScoreRmse) ? "FAIL" : t.ScoreRmse.ToString("F4"))}");
                 AppendLog(probe.Summary);
                 ApplyMethodPair(probe.Winner);
+                // Probe wybiera LIO — nie nadpisuj zwycięzcy remeshem MRP.
+                preferRemesh = false;
+                AppendLog("Probe→best: PreferRawMrpRemesh wyłączony na ten run (zwycięzca LIO/SLAM).");
             }
 
             // Domyślnie bramka ON @ 20° — powyżej tego ICP zwykle gubi trajektorię.
@@ -2372,6 +2386,7 @@ public partial class SkaneryViewModel : ViewModelBase
                 AssembleImuMaxAngleDeg = 20;
 
             var slamId = SelectedSlamMethod.SlamId ?? SlamMethodId.PoseGraphBatch;
+            var lioId = SelectedLioMethod.LioId ?? LioMethodId.GeoAppHybrid;
             double imuAngle = AssembleImuAngleGateEnabled
                 ? Math.Clamp(AssembleImuMaxAngleDeg, 1, 90)
                 : 0;
@@ -2381,10 +2396,11 @@ public partial class SkaneryViewModel : ViewModelBase
                 MaxFrames = AssembleMaxFrames <= 0 ? 0 : Math.Clamp(AssembleMaxFrames, 2, 10_000),
                 EveryNthPoint = Math.Max(1, AssembleEveryNth),
                 MaxPointsPerFrame = 35_000,
-                Lio = SelectedLioMethod.LioId ?? LioMethodId.GeoAppHybrid,
+                Lio = lioId,
                 Slam = slamId,
                 UseImuPrior = true,
                 AssembleFromHdMappingPoses = fromHdMappingPoses,
+                PreferRawMrpRemesh = preferRemesh,
                 ImuMaxCorrectionAngleDeg = imuAngle,
                 ClosedLoop = AssembleClosedLoop,
                 GpsTrack = slamId == SlamMethodId.PoseGraphGnssAware && _gpsTrack.Count >= 3
@@ -2394,6 +2410,9 @@ public partial class SkaneryViewModel : ViewModelBase
                     ? _manualPairConstraints.ToList()
                     : null
             };
+            AppendLog(
+                $"LIO/SLAM: {PipelineMethodCatalog.FindLio(lioId).ShortLabel}+" +
+                $"{PipelineMethodCatalog.FindSlam(slamId).ShortLabel} · PreferRawMrpRemesh={(preferRemesh ? "ON" : "OFF")}");
             if (opts.GpsTrack is not null)
             {
                 AppendLog($"Continuous + PG+GNSS: ślad GPS {opts.GpsTrack.Count} próbek " +

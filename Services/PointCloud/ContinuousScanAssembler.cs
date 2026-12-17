@@ -31,6 +31,11 @@ public static class ContinuousScanAssembler
         public bool UseImuPrior { get; set; } = true;
         /// <summary>Składaj z scan_lio_*.laz + poses.reg (referencja HDMapping).</summary>
         public bool AssembleFromHdMappingPoses { get; set; }
+        /// <summary>
+        /// ★ Domyślnie ON: gdy <c>session_poses.mrp</c> + raw lidar*.laz → remesh RAW×MRP (0.8.46 baseline).
+        /// OFF = zawsze wybrany LIO+SLAM (nawet przy MRP) — do A/B katalogu metod.
+        /// </summary>
+        public bool PreferRawMrpRemesh { get; set; } = true;
         /// <summary>Opcjonalny ślad GPS dla SLAM PoseGraphGnssAware (soft-pull po Umeyamie).</summary>
         public IReadOnlyList<GpsTrackSample>? GpsTrack { get; set; }
         /// <summary>Hillclimb B1: multi-scale ICP (coarse→mid→fine) przy odometrii.</summary>
@@ -173,26 +178,44 @@ public static class ContinuousScanAssembler
         // GEO-240 / 0.8.46: gdy session_poses.mrp istnieje + raw lidar*.laz —
         // remesh RAW na pozy MRP (CT deskew). Traj=MRP, chmura z lidar (nie scan_lio).
         // Soft LIO→MRP morph nie wymyśli skrzydeł parkingu; pose-lock 0.8.45 zgniatał XY.
+        // GEO-241: PreferRawMrpRemesh (default ON) — OFF = wybrany LIO+SLAM nawet przy MRP.
         var rawLidarFiles = OrderContinuousFramePaths(Directory.GetFiles(folder, "lidar*.laz")).ToList();
         string? mrpForRemesh = FindSessionPosesMrp(folder);
         if (rawLidarFiles.Count > 0 && mrpForRemesh is not null)
         {
             var mrpPoses = LoadPosesReg(mrpForRemesh);
-            if (mrpPoses.Count >= 8)
+            if (ShouldRemeshRawOntoMrp(options, rawLidarFiles.Count, mrpPoses.Count))
             {
+                var lioLbl = PipelineMethodCatalog.FindLio(options.Lio).ShortLabel;
+                var slamLbl = PipelineMethodCatalog.FindSlam(options.Slam).ShortLabel;
                 Msg(
                     $"session_poses.mrp wykryty ({Path.GetFileName(mrpForRemesh)}, {mrpPoses.Count} poz) — " +
-                    "remesh RAW lidar*.laz×MRP (CT deskew; traj=MRP; bez Hybrid LIO / bez scan_lio compose).");
+                    "remesh RAW lidar*.laz×MRP (CT deskew; traj=MRP; bez Hybrid LIO / bez scan_lio compose). " +
+                    $"LIO/SLAM UI={lioLbl}+{slamLbl} (nie użyte — PreferRawMrpRemesh=ON).");
                 return AssembleRawLidarOntoMrp(
                     folder, rawLidarFiles, mrpForRemesh, mrpPoses, options, progress, Msg, ct);
             }
-            Msg(
-                $"MRP {Path.GetFileName(mrpForRemesh)} za krótki ({mrpPoses.Count} poz) — fallback Hybrid LIO.");
+            if (mrpPoses.Count >= 8 && !options.PreferRawMrpRemesh)
+            {
+                Msg(
+                    $"session_poses.mrp wykryty ({mrpPoses.Count} poz) — PreferRawMrpRemesh=OFF → " +
+                    $"{PipelineMethodCatalog.FindLio(options.Lio).ShortLabel}+" +
+                    $"{PipelineMethodCatalog.FindSlam(options.Slam).ShortLabel} (bez RAW×MRP remesh).");
+            }
+            else if (mrpPoses.Count < 8)
+            {
+                Msg(
+                    $"MRP {Path.GetFileName(mrpForRemesh)} za krótki ({mrpPoses.Count} poz) — fallback LIO " +
+                    $"{PipelineMethodCatalog.FindLio(options.Lio).ShortLabel}.");
+            }
         }
 
         if (TryResolveHdMappingPoseBundle(folder, out _, out _))
         {
-            Msg("HDM lio_result wykryty obok raw — Składaj idzie Hybrid LIO (brak MRP remesh). " +
+            Msg(
+                $"HDM lio_result wykryty obok raw — Składaj idzie " +
+                $"{PipelineMethodCatalog.FindLio(options.Lio).ShortLabel}+" +
+                $"{PipelineMethodCatalog.FindSlam(options.Slam).ShortLabel} (brak MRP remesh). " +
                 "Compose scan_lio×MRP tylko przyciskiem HDM.");
         }
 
@@ -1308,6 +1331,16 @@ public static class ContinuousScanAssembler
         log.Add($"Denser odometry: {windows.Count} → {outW.Count} okien (split ½; primary zachowane).");
         return (outW, outS, outF, outP);
     }
+
+    /// <summary>
+    /// GEO-241: czy Składaj idzie ścieżką RAW×MRP (0.8.46) zamiast wybranego LIO/SLAM.
+    /// Default options → true gdy jest MRP (≥8 poz) + raw lidar.
+    /// </summary>
+    public static bool ShouldRemeshRawOntoMrp(AssembleOptions options, int rawLidarCount, int mrpPoseCount) =>
+        options.PreferRawMrpRemesh
+        && !options.AssembleFromHdMappingPoses
+        && rawLidarCount > 0
+        && mrpPoseCount >= 8;
 
     /// <summary>
     /// Remesh raw <c>lidar*.laz</c> onto HDM <c>session_poses.mrp</c> (exact R|t) with

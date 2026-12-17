@@ -103,6 +103,9 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
 
+### 0.8.47
+- GEO-241: Składaj UI — LIO/SLAM katalog + ★ RAW×MRP (default ON = 0.8.46 remesh); OFF / Leica·HDM / Probe→best → wybrany LIO+SLAM
+- Remesh cleanliness bez zmian (0.8.48+ parallel)
 ### 0.8.46
 - Składaj RAW: gdy `session_poses.mrp` — remesh lidar×MRP (CT deskew; traj=MRP); Hybrid LIO gdy brak MRP; bez auto scan_lio compose
 - Dense pose-lock 0.8.45 OFF (PC site-XY collapse); PC re-gate after merge
