@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.55:
+• GEO-246: CT-first remesh — proper pose-lerp along own MRP arc; drop approx yaw deskew (smear vs HDM)
+• Keep PC-gateable caps (MaxPts 120k, N-split ≤6, fast clean); PreferRawMrpRemesh ON
+• Whole-cloud sharpness (walls/cars/ground/veg); traj=MRP; bez compose scan_lio
+• Smoke --closed-loop-pin: CT-first|rigid + gateable clean
+• Wersja 0.8.55
+
 Nowości w wersji 0.8.54:
 • GEO-246: PC gateable remesh — MaxPts cap 120k/frame (nie ∞), N-split ≤6, fast clean
 • Skip radiusOR/heavy dedupe on multi-M clouds (0.8.52 hang ~107M); keep hybrid deskew|CT

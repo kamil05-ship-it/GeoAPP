@@ -190,7 +190,7 @@ public static class ContinuousScanAssembler
                 var slamLbl = PipelineMethodCatalog.FindSlam(options.Slam).ShortLabel;
                 Msg(
                     $"session_poses.mrp wykryty ({Path.GetFileName(mrpForRemesh)}, {mrpPoses.Count} poz) — " +
-                    "remesh RAW lidar*.laz×MRP (hybrid deskew|CT + capped load + fast clean; traj=MRP; bez Hybrid LIO / bez scan_lio compose). " +
+                    "remesh RAW lidar*.laz×MRP (CT-first own-arc + capped load + fast clean; traj=MRP; bez Hybrid LIO / bez scan_lio compose). " +
                     $"LIO/SLAM UI={lioLbl}+{slamLbl} (nie użyte — PreferRawMrpRemesh=ON).");
                 return AssembleRawLidarOntoMrp(
                     folder, rawLidarFiles, mrpForRemesh, mrpPoses, options, progress, Msg, ct);
@@ -1394,7 +1394,7 @@ public static class ContinuousScanAssembler
         Note(
             $"RAW×MRP remesh: lidar={take}, MRP={Path.GetFileName(mrpPath)} n={mrpPoses.Count} " +
             $"(everyNth={everyNth}, maxPts={maxPts}) — " +
-            "hybrid remesh + fast global clean; bez Hybrid LIO; bez scan_lio×MRP compose.");
+            "CT-first remesh + fast global clean; bez Hybrid LIO; bez scan_lio×MRP compose.");
 
         var frames = new PointCloudBuffer[take];
         var loadOpts = ComputeResourceBudget.ParallelOptions(ct);
@@ -1576,9 +1576,9 @@ public static class ContinuousScanAssembler
 
         msg(
             $"RAW×MRP okna: primary={nPri} z {frames.Count} lidar → mapowane na {nMrp} poz MRP " +
-            $"(parts/file≈{partsPerFile}; per-primary rigid+deskew|CT; global sharpness).");
+            $"(parts/file≈{partsPerFile}; per-primary CT-first|rigid; global sharpness).");
 
-        // 0.8.53: per-primary — short MRP arcs → deskew+rigid (HDM-like); long arcs → CT own-arc.
+        // 0.8.55: CT-first own-arc (proper pose-lerp deskew). Drop 0.8.53 approx yaw deskew (smear).
         var merge = MergeWorldByRemeshHybrid(
             primaryWindows, primarySourceFrame, windowPoses, mrpPoses,
             cloudName, log, msg, ct);
@@ -1598,7 +1598,7 @@ public static class ContinuousScanAssembler
         string summary =
             $"RAW×MRP remesh: pliki={frames.Count}, primary={nPri}, MRP={nMrp}, pkt={merge.Cloud.Count:N0}, " +
             $"L≈{pathLen:F1} m, XY≈{xExt:F0}×{yExt:F0}, first↔last≈{flGap:F3} m " +
-            "(traj=MRP; cloud=raw hybrid rigid+deskew|CT + global clean; nie scan_lio compose)";
+            "(traj=MRP; cloud=raw CT-first|rigid + global clean; nie scan_lio compose)";
         msg(summary);
         return new RemeshCoreResult
         {
@@ -1612,8 +1612,9 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Per-primary remesh merge (0.8.53): short MRP arcs → local deskew + rigid mid (HDM-like);
-    /// long arcs → CT own-arc. Whole cloud — avoids CT smear on most of the route.
+    /// Per-primary remesh merge (0.8.55): CT-first along own MRP arc (proper pose-lerp deskew).
+    /// Pure rigid mid only when motion is tiny/absurd or CT unavailable.
+    /// Dropped 0.8.53 approximate yaw deskew — that smeared walls/cars vs HDM.
     /// </summary>
     private static PrimaryMergeResult MergeWorldByRemeshHybrid(
         IReadOnlyList<PointCloudBuffer> primaryWindows,
@@ -1637,7 +1638,7 @@ public static class ContinuousScanAssembler
         int nPri = primaryWindows.Count;
         int nMrp = mrpPoses.Count;
         long expectedPts = 0;
-        int merged = 0, rigidN = 0, ctN = 0, deskewed = 0;
+        int merged = 0, rigidN = 0, ctN = 0;
 
         for (int p = 0; p < nPri; p++)
         {
@@ -1658,27 +1659,21 @@ public static class ContinuousScanAssembler
                           + 2.0 * Math.Abs(NormalizeAngle(poseB.Yaw - poseA.Yaw));
             int arcSteps = iHi - iLo;
 
-            // Prefer HDM-like rigid+deskew unless the primary still spans long motion.
-            bool preferRigid = arcSteps <= 2 || jump < 0.65 || jump > 18.0;
-            if (preferRigid)
+            // CT-first when the primary spans meaningful motion along its own MRP arc.
+            bool tryCt = arcSteps >= 1 && jump >= 0.04 && jump <= 18.0
+                         && cloud.HasTime && cloud.Count >= 80;
+            bool usedCt = false;
+            if (tryCt)
             {
-                if (TryDeskewRemeshPrimaryToMid(cloud, poseA, poseB, jump))
-                    deskewed++;
-                PointCloudProcessingPipeline.AppendTransformedPublic(world, cloud, poseMid);
-                rigidN++;
+                usedCt = AppendTransformedContinuousTimeAlongMrp(
+                    world, cloud, mrpPoses, iLo, iHi, poseMid);
             }
+            if (usedCt)
+                ctN++;
             else
             {
-                bool usedCt = AppendTransformedContinuousTimeAlongMrp(
-                    world, cloud, mrpPoses, iLo, iHi, poseMid);
-                if (usedCt) ctN++;
-                else
-                {
-                    if (TryDeskewRemeshPrimaryToMid(cloud, poseA, poseB, jump))
-                        deskewed++;
-                    PointCloudProcessingPipeline.AppendTransformedPublic(world, cloud, poseMid);
-                    rigidN++;
-                }
+                PointCloudProcessingPipeline.AppendTransformedPublic(world, cloud, poseMid);
+                rigidN++;
             }
 
             expectedPts += cloud.Count;
@@ -1698,63 +1693,11 @@ public static class ContinuousScanAssembler
             msg(dup);
         }
         string line =
-            $"Cloud merge hybrid: {merged} primary (rigid+deskew={rigidN}, CT={ctN}, deskewed={deskewed}; " +
+            $"Cloud merge hybrid: {merged} primary (CT-first={ctN}, rigid={rigidN}; " +
             $"pkt={world.Count:N0}; global sharpness).";
         log.Add(line);
         msg(line);
         return new PrimaryMergeResult { Cloud = world, Poses = poses, Trajectory = traj };
-    }
-
-    /// <summary>
-    /// Local sensor-frame deskew of one remesh primary to mid using MRP endpoint delta.
-    /// </summary>
-    private static bool TryDeskewRemeshPrimaryToMid(
-        PointCloudBuffer cloud,
-        PointCloudIcp.RigidTransform poseA,
-        PointCloudIcp.RigidTransform poseB,
-        double jumpHint = -1)
-    {
-        if (cloud is null || cloud.Count < 80 || !cloud.HasTime || cloud.Time is null)
-            return false;
-
-        double jump = jumpHint;
-        if (jump < 0)
-        {
-            jump = Math.Abs(poseB.Tx - poseA.Tx) + Math.Abs(poseB.Ty - poseA.Ty)
-                   + Math.Abs(poseB.Tz - poseA.Tz)
-                   + 2.0 * Math.Abs(NormalizeAngle(poseB.Yaw - poseA.Yaw));
-        }
-        if (jump < 0.04 || jump > 8.0) return false;
-
-        var delta = PointCloudIcp.RigidTransform.FromYawPitchRoll(
-            NormalizeAngle(poseB.Yaw - poseA.Yaw),
-            0, 0,
-            poseB.Tx - poseA.Tx, poseB.Ty - poseA.Ty, Math.Clamp(poseB.Tz - poseA.Tz, -0.35, 0.35));
-
-        double tMin = cloud.Time[0], tMax = cloud.Time[0];
-        for (int i = 1; i < cloud.Count; i++)
-        {
-            double t = cloud.Time[i];
-            if (t < tMin) tMin = t;
-            if (t > tMax) tMax = t;
-        }
-        double span = tMax - tMin;
-        if (span < 1e-9) return false;
-
-        double tMid = 0.5 * (tMin + tMax);
-        for (int i = 0; i < cloud.Count; i++)
-        {
-            double alpha = (cloud.Time[i] - tMid) / span;
-            double x = cloud.X[i] - delta.Tx * alpha;
-            double y = cloud.Y[i] - delta.Ty * alpha;
-            double z = cloud.Z[i] - delta.Tz * alpha * 0.5;
-            double yaw = -delta.Yaw * alpha;
-            double c = Math.Cos(yaw), s = Math.Sin(yaw);
-            cloud.X[i] = (float)(c * x - s * y);
-            cloud.Y[i] = (float)(s * x + c * y);
-            cloud.Z[i] = (float)z;
-        }
-        return true;
     }
 
     /// <summary>
@@ -2005,7 +1948,7 @@ public static class ContinuousScanAssembler
         }
         else
         {
-            // Huge merge: intensity-only — PC must finish gate; sharpness from deskew/split.
+            // Huge merge: intensity-only — PC must finish gate; sharpness from CT-first/split.
             msg(
                 $"RAW×MRP clean: intensity-only {before:N0}→{cloud.Count:N0} " +
                 "(skip SOR/OR/dedupe — PC gateable; global).");
