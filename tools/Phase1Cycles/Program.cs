@@ -1517,7 +1517,7 @@ if (Has(args, "--closed-loop-pin"))
         return 21;
     }
 
-    // 0.8.52: RAW×MRP — dense-rigid+deskew when nPri≈nMrp (HDM-like), else CT; global clean; no soft-stitch.
+    // 0.8.53: RAW×MRP — per-primary hybrid rigid+deskew|CT; global clean; no soft-stitch.
     var remeshFrames = new List<PointCloudBuffer>();
     for (int i = 0; i < 8; i++)
     {
@@ -1582,7 +1582,9 @@ if (Has(args, "--closed-loop-pin"))
         l.Contains("RAW×MRP", StringComparison.OrdinalIgnoreCase)
         || l.Contains("remesh", StringComparison.OrdinalIgnoreCase));
     bool sawDenseOrCt = remesh.Log.Any(l =>
-        l.Contains("dense-rigid", StringComparison.OrdinalIgnoreCase)
+        l.Contains("hybrid", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("dense-rigid", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("rigid+deskew", StringComparison.OrdinalIgnoreCase)
         || l.Contains("CT-unified", StringComparison.OrdinalIgnoreCase)
         || l.Contains("own-arc", StringComparison.OrdinalIgnoreCase)
         || l.Contains("parts/file", StringComparison.OrdinalIgnoreCase)

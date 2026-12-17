@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.53:
+• GEO-246: per-primary remesh — short MRP arcs → deskew+rigid (HDM-like); long → CT own-arc
+• N-split ceil(nMrp/nFrames) 2..32; global clean (cała chmura); PreferRawMrpRemesh ON
+• Traj=MRP; bez compose scan_lio; nie facade-only morph
+• Smoke --closed-loop-pin: hybrid rigid+deskew|CT + global clean
+• Wersja 0.8.53
+
 Nowości w wersji 0.8.52:
 • GEO-246: gdy nPri≈nMrp — dense-rigid + local deskew→mid (HDM-like, bez CT smear); inaczej CT own-arc
 • N-split parts/file 2..32; global clean SOR/OR + dedupe 3 cm (cała chmura: ściany/auta/grunt/veg)
