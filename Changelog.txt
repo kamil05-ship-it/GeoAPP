@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.48:
+• GEO-244: RAW×MRP remesh → jedna ciągła chmura (CT world sweep + overlap sąsiadów), nie wyspy mid-pose
+• Soft stitch adjacent + intensity/SOR (lub radiusOR); denser EveryNth≤5 / MaxPts≥80k (bez compose scan_lio)
+• Traj nadal = MRP footprint; Hybrid / HDM compose bez zmian
+• Smoke --closed-loop-pin: CT-unified + cloudXY≈MRP corridor
+• Wersja 0.8.48
+
 Nowości w wersji 0.8.47:
 • GEO-241: Składaj — LIO/SLAM z katalogu na toolbarze (combobox + ★/◎/HDM); PreferRawMrpRemesh ★ ON = 0.8.46 RAW×MRP
 • PreferRawMrpRemesh OFF / preset Leica·HDM / Probe→best → wybrany LIO+SLAM nawet gdy MRP na dysku
