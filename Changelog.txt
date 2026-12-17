@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.47:
+• GEO-241: Składaj — LIO/SLAM z katalogu na toolbarze (combobox + ★/◎/HDM); PreferRawMrpRemesh ★ ON = 0.8.46 RAW×MRP
+• PreferRawMrpRemesh OFF / preset Leica·HDM / Probe→best → wybrany LIO+SLAM nawet gdy MRP na dysku
+• Bez zmian remesh cleanliness (CT deskew / merge) — zostawione na 0.8.48+ (parallel clean-remesh)
+• Smoke --lio-slam-catalog: gate PreferRawMrpRemesh; CLI assemble --lio/--slam/--no-raw-mrp
+• Wersja 0.8.47
+
 Nowości w wersji 0.8.46:
 • GEO-240: gdy session_poses.mrp istnieje — remesh RAW lidar*.laz na pozy MRP (CT deskew); traj=MRP, chmura z raw
 • Distinct od compose scan_lio×MRP (przycisk HDM); Hybrid LIO gdy MRP nieobecny

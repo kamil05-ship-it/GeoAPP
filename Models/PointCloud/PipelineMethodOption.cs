@@ -27,7 +27,8 @@ public static class PipelineMethodCatalog
             DisplayName = "★ GeoAPP Hybrid LIO (zalecane)",
             Description =
                 "Najlepszy domyślny front-end: scan-to-map point-to-plane, adaptive voxel, gęstsza mapa lokalna. " +
-                "Inspiracja SOTA LIO (FAST-LIO / HDMapping), zoptymalizowany pod MLS w GeoAPP."
+                "Inspiracja SOTA LIO (FAST-LIO / HDMapping), zoptymalizowany pod MLS w GeoAPP. " +
+                "Składaj: z ★ RAW×MRP ON + session_poses.mrp → remesh (0.8.46); inaczej ta odometria."
         },
         new PipelineMethodOption
         {

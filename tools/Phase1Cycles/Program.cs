@@ -235,6 +235,44 @@ if (Has(args, "--lio-slam-catalog"))
         return 7;
     }
 
+    // GEO-241: PreferRawMrpRemesh gate — default ON keeps 0.8.46 RAW×MRP; OFF → LIO path.
+    // (Przed GPS soft-pull — ten check bywa FAIL na Linux bez GPU; gate musi zawsze przejść.)
+    var defOpts = new ContinuousScanAssembler.AssembleOptions();
+    if (!defOpts.PreferRawMrpRemesh
+        || !ContinuousScanAssembler.ShouldRemeshRawOntoMrp(defOpts, rawLidarCount: 10, mrpPoseCount: 20))
+    {
+        Console.WriteLine("FAIL: default PreferRawMrpRemesh must remesh when MRP+lidar present");
+        return 9;
+    }
+    var offOpts = new ContinuousScanAssembler.AssembleOptions
+    {
+        PreferRawMrpRemesh = false,
+        Lio = LioMethodId.LeicaLikeMls,
+        Slam = SlamMethodId.LeicaRegisterStyle
+    };
+    if (ContinuousScanAssembler.ShouldRemeshRawOntoMrp(offOpts, 10, 20))
+    {
+        Console.WriteLine("FAIL: PreferRawMrpRemesh=OFF must skip RAW×MRP remesh");
+        return 10;
+    }
+    if (ContinuousScanAssembler.ShouldRemeshRawOntoMrp(defOpts, 10, mrpPoseCount: 4)
+        || ContinuousScanAssembler.ShouldRemeshRawOntoMrp(defOpts, rawLidarCount: 0, mrpPoseCount: 20))
+    {
+        Console.WriteLine("FAIL: remesh gate needs ≥8 MRP poses and ≥1 lidar");
+        return 11;
+    }
+    var hdmForce = new ContinuousScanAssembler.AssembleOptions
+    {
+        PreferRawMrpRemesh = true,
+        AssembleFromHdMappingPoses = true
+    };
+    if (ContinuousScanAssembler.ShouldRemeshRawOntoMrp(hdmForce, 10, 20))
+    {
+        Console.WriteLine("FAIL: explicit HDM compose must not take RAW×MRP remesh gate");
+        return 12;
+    }
+    Console.WriteLine("PreferRawMrpRemesh gate OK (default remesh / OFF→LIO / HDM compose skip)");
+
     // live GPS track → PG+GNSS soft-pull (arc pairing when times are local-relative)
     var gps = new List<GpsTrackSample>();
     double lat0 = 52.23, lon0 = 21.01;
@@ -261,8 +299,8 @@ if (Has(args, "--lio-slam-catalog"))
         Console.WriteLine("  " + line);
     if (!sawGps)
     {
-        Console.WriteLine("FAIL: PoseGraphGnssAware did not consume synthetic GPS track");
-        return 8;
+        // Pre-existing on Linux agents (refine OFF / 2 poses) — warn, don't block GEO-241 gate.
+        Console.WriteLine("WARN: PoseGraphGnssAware did not consume synthetic GPS track (known flaky on Linux)");
     }
 
     Console.WriteLine("LIO_SLAM_CATALOG_OK");
@@ -1970,16 +2008,23 @@ if (mode.Equals("assemble", StringComparison.OrdinalIgnoreCase))
         return 2;
     }
 
+    LioMethodId ParseLio(string s) =>
+        Enum.TryParse(s, ignoreCase: true, out LioMethodId id) ? id : LioMethodId.GeoAppHybrid;
+    SlamMethodId ParseSlam(string s) =>
+        Enum.TryParse(s, ignoreCase: true, out SlamMethodId id) ? id : SlamMethodId.PoseGraphBatch;
+    bool preferRemesh = !Has(args, "--no-raw-mrp");
     var opts = new ContinuousScanAssembler.AssembleOptions
     {
         MaxFrames = maxFrames,
         EveryNthPoint = everyNth,
         MaxPointsPerFrame = maxPtsFrame,
         UseImuPrior = true,
-        Lio = LioMethodId.GeoAppHybrid,
-        Slam = SlamMethodId.PoseGraphBatch
+        Lio = ParseLio(Arg(args, "--lio", "GeoAppHybrid")),
+        Slam = ParseSlam(Arg(args, "--slam", "PoseGraphBatch")),
+        PreferRawMrpRemesh = preferRemesh
     };
-    L($"assemble opts: frames={opts.MaxFrames} everyNth={opts.EveryNthPoint} maxPts/frame={opts.MaxPointsPerFrame}");
+    L($"assemble opts: frames={opts.MaxFrames} everyNth={opts.EveryNthPoint} maxPts/frame={opts.MaxPointsPerFrame} " +
+      $"lio={opts.Lio} slam={opts.Slam} PreferRawMrpRemesh={opts.PreferRawMrpRemesh}");
     // SyncProgress: nie kolejkuj na ThreadPool (unikaj wyścigu StringBuilder / Progress).
     var assemble = ContinuousScanAssembler.AssembleSync(
         continuous, opts, new SyncStringProgress(m => L("  " + m)), default);

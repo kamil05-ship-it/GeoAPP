@@ -621,21 +621,75 @@
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <StackPanel Spacing="2" MinWidth="100">
+                                <StackPanel Spacing="2" Width="200">
+                                    <TextBlock Text="LIO / odometria" Foreground="Gray" FontSize="10"
+                                               ToolTip.Tip="Katalog LIO (★ Hybrid default). Przy RAW×MRP ON + session_poses.mrp remesh ignoruje LIO (traj=MRP)."/>
+                                    <ComboBox ItemsSource="{Binding LioMethodOptions}"
+                                              SelectedItem="{Binding SelectedLioMethod}"
+                                              MinWidth="190" Height="28"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"
+                                              ToolTip.Tip="{Binding SelectedLioMethod.Description}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="pc:PipelineMethodOption">
+                                                <TextBlock Text="{Binding DisplayName}" Foreground="White" FontSize="11"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Spacing="2" Width="200">
+                                    <TextBlock Text="SLAM / refine" Foreground="Gray" FontSize="10"
+                                               ToolTip.Tip="Katalog SLAM. Przy RAW×MRP ON + MRP nie używany (traj=MRP). OFF → pełny LIO+SLAM A/B."/>
+                                    <ComboBox ItemsSource="{Binding SlamMethodOptions}"
+                                              SelectedItem="{Binding SelectedSlamMethod}"
+                                              MinWidth="190" Height="28"
+                                              Background="#1E1E1E" Foreground="White" BorderBrush="#333333"
+                                              ToolTip.Tip="{Binding SelectedSlamMethod.Description}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="pc:PipelineMethodOption">
+                                                <TextBlock Text="{Binding DisplayName}" Foreground="White" FontSize="11"/>
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Spacing="2" MinWidth="120" VerticalAlignment="Center">
+                                    <CheckBox IsChecked="{Binding AssemblePreferRawMrpRemesh}"
+                                              Foreground="#81C784" FontSize="11"
+                                              ToolTip.Tip="★ ON (0.8.46): gdy session_poses.mrp → remesh RAW×MRP (kształt HDM). OFF = wybrany LIO/SLAM nawet przy MRP (A/B katalogu). Presety Leica/HDM wyłączają.">
+                                        <TextBlock Text="RAW×MRP ★" Foreground="#81C784" FontSize="11"/>
+                                    </CheckBox>
+                                    <StackPanel Orientation="Horizontal" Spacing="2">
+                                        <Button Padding="4,2" Background="Transparent" BorderThickness="0"
+                                                Command="{Binding RestoreRecommendedMethodsCommand}"
+                                                ToolTip.Tip="★ Hybrid + Pose-graph + RAW×MRP ON">
+                                            <TextBlock Text="★" Foreground="#81C784" FontSize="12"/>
+                                        </Button>
+                                        <Button Padding="4,2" Background="Transparent" BorderThickness="0"
+                                                Command="{Binding ApplyLeicaLikePresetCommand}"
+                                                ToolTip.Tip="Leica-like + RAW×MRP OFF">
+                                            <TextBlock Text="◎" Foreground="#90CAF9" FontSize="12"/>
+                                        </Button>
+                                        <Button Padding="4,2" Background="Transparent" BorderThickness="0"
+                                                Command="{Binding ApplyHdMappingLi0PresetCommand}"
+                                                ToolTip.Tip="HDM LI0* + RAW×MRP OFF">
+                                            <TextBlock Text="HDM" Foreground="#FFCC80" FontSize="10" FontWeight="SemiBold"/>
+                                        </Button>
+                                    </StackPanel>
+                                </StackPanel>
+                                <StackPanel Spacing="2" MinWidth="88">
                                     <TextBlock Text="Max klatek" Foreground="Gray" FontSize="10"
                                                ToolTip.Tip="Ile pierwszych plików lidar*.laz brać do składania (kolejność numeryczna). 0 = wszystkie (pełna trasa). Limit &lt; liczby plików ucina L i wyłącza ★ pin. Nie zamyka pętli ani n-tego punktu trasy."/>
                                     <NumericUpDown Value="{Binding AssembleMaxFrames}" Minimum="0" Maximum="10000"
-                                                   Increment="10" FormatString="0" Height="28" MinWidth="96"
+                                                   Increment="10" FormatString="0" Height="28" MinWidth="84"
                                                    Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                                 </StackPanel>
-                                <StackPanel Spacing="2" MinWidth="100">
+                                <StackPanel Spacing="2" MinWidth="88">
                                     <TextBlock Text="Co n-ty pkt" Foreground="Gray" FontSize="10"
                                                ToolTip.Tip="Decymacja punktów przy wczytywaniu każdej klatki LAZ (co N-ty punkt). Szybsze składanie / mniej RAM; nie wybiera punktów charakterystycznych trasy ani przecięć."/>
                                     <NumericUpDown Value="{Binding AssembleEveryNth}" Minimum="1" Maximum="500"
-                                                   Increment="5" FormatString="0" Height="28" MinWidth="96"
+                                                   Increment="5" FormatString="0" Height="28" MinWidth="84"
                                                    Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                                 </StackPanel>
-                                <StackPanel Spacing="2" MinWidth="110">
+                                <StackPanel Spacing="2" MinWidth="100">
                                     <TextBlock Text="IMU max °" Foreground="Gray" FontSize="10"
                                                ToolTip.Tip="Odrzut poprawki ICP gdy |kąt| względem seeda IMU (ten sam indeks co lidar_N/imu_N) &gt; N°. Zostaje seed IMU (bez soft-ICP). Auto 20°."/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
@@ -643,23 +697,23 @@
                                                   ToolTip.Tip="Włącz bramkę kątową vs IMU (auto ON przy składaniu)"
                                                   VerticalAlignment="Center"/>
                                         <NumericUpDown Value="{Binding AssembleImuMaxAngleDeg}" Minimum="1" Maximum="90"
-                                                       Increment="1" FormatString="0" Height="28" MinWidth="84"
+                                                       Increment="1" FormatString="0" Height="28" MinWidth="72"
                                                        Background="#1E1E1E" Foreground="White" BorderBrush="#333333"
                                                        IsEnabled="{Binding AssembleImuAngleGateEnabled}"/>
                                     </StackPanel>
                                 </StackPanel>
-                                <StackPanel Spacing="2" MinWidth="200">
+                                <StackPanel Spacing="2" MinWidth="170">
                                     <TextBlock Text="Pętla MLS ★" Foreground="Gray" FontSize="10"
                                                ToolTip.Tip="Zalecane: koniec skanu na tym samym / charakterystycznym punkcie (osnowa). Alternatywy (plan): znane XYH, przecięcie wcześniejszej pętli; TLS/ALS — tarczki / tarcze / łącznik nalotu."/>
                                     <ComboBox ItemsSource="{Binding ClosedLoopOptions}"
                                               SelectedItem="{Binding AssembleClosedLoopOption}"
-                                              MinWidth="190" Height="28"
+                                              MinWidth="160" Height="28"
                                               Background="#1E1E1E" Foreground="White" BorderBrush="#333333"
                                               ToolTip.Tip="{Binding AssembleClosedLoopOption.Tip}"/>
                                 </StackPanel>
                                 <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="AssembleFolder_Click"
-                                        ToolTip.Tip="Składaj RAW: parent continuousScanning (lidar*.laz+IMU → Hybrid LIO). Cel = kształt ≈ HDM lio_result (nie compose scan_lio×MRP).">
+                                        ToolTip.Tip="Składaj RAW: ★ RAW×MRP ON + session_poses.mrp → remesh (0.8.46). OFF / brak MRP → wybrany LIO+SLAM. Bez auto scan_lio compose.">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="🧩" FontSize="18" HorizontalAlignment="Center"/>
                                         <TextBlock Text="Składaj raw" FontSize="10" Foreground="#81C784" HorizontalAlignment="Center"/>
@@ -667,7 +721,7 @@
                                 </Button>
                                 <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding ReassembleLastCommand}"
-                                        ToolTip.Tip="Ponów ostatnie składanie z bieżącym kątem IMU / MaxFrames (bez wyboru folderu)">
+                                        ToolTip.Tip="Ponów ostatnie składanie z bieżącym LIO/SLAM / RAW×MRP / kątem IMU / MaxFrames (bez wyboru folderu)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="↻" FontSize="18" HorizontalAlignment="Center" Foreground="#80CBC4"/>
                                         <TextBlock Text="Ponów" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
@@ -675,14 +729,14 @@
                                 </Button>
                                 <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="AssembleHdMapping_Click"
-                                        ToolTip.Tip="Explicit HDM compose: session_poses.mrp + scan_lio_* (nie cel jakości — Składaj raw = lidar+IMU→Hybrid)">
+                                        ToolTip.Tip="Explicit HDM compose: session_poses.mrp + scan_lio_* (nie cel jakości — Składaj raw = RAW×MRP lub LIO).">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="📐" FontSize="18" HorizontalAlignment="Center"/>
                                         <TextBlock Text="HDM poses" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Składanie continuousScanning — auto skaner + opcjonalnie Probe→best / makro E2E" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Składanie — LIO/SLAM z katalogu · ★ RAW×MRP gdy MRP (0.8.46) · Probe→best wyłącza remesh na run" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
