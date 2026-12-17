@@ -138,15 +138,19 @@ public static class ScanCloudToolkit
         return dst;
     }
 
-    /// <summary>Remesh facade clean — tighter SOR than catalog default (walls/cars sharpness).</summary>
+    /// <summary>Remesh global clean — tighter SOR than catalog default (whole-cloud sharpness).</summary>
     public static Result StatisticalOutlierRemovalForRemesh(
         PointCloudBuffer cloud, int k = 10, double stdMul = 1.15) =>
         StatisticalOutlierRemoval(cloud, k, stdMul);
 
-    /// <summary>Remesh facade clean — thinner radius OR than catalog default 0.75 m.</summary>
+    /// <summary>Remesh global clean — thinner radius OR than catalog default 0.75 m.</summary>
     public static Result RadiusOutlierRemovalForRemesh(
         PointCloudBuffer cloud, double radius = 0.42, int minNeighbors = 4) =>
         RadiusOutlierRemoval(cloud, radius, minNeighbors);
+
+    /// <summary>Remesh seam dedupe — mild 3D grid (default 4 cm) to cut multi-frame bloom globally.</summary>
+    public static Result DeduplicateGridForRemesh(PointCloudBuffer cloud, double stepMeters = 0.04) =>
+        DeduplicateGrid(cloud, Math.Clamp(stepMeters, 0.01, 0.15));
 
     private static Result StatisticalOutlierRemoval(PointCloudBuffer cloud, int k = 8, double stdMul = 1.5)
     {

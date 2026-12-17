@@ -1,3 +1,11 @@
+Nowości w wersji 0.8.51:
+• GEO-246: RAW×MRP sharpness for the whole cloud (walls/cars/ground/veg) — not facade-only morph
+• Denser MRP-matched N-split (parts/file 2..16) + short-arc rigid mid (HDM-like); MaxPts→∞
+• Global clean: tighter SOR/OR + mild 4 cm seam dedupe; no building-only wall collapse
+• PreferRawMrpRemesh default ON; traj=MRP; continuous fill; bez compose scan_lio
+• Smoke --closed-loop-pin: global clean + no soft-stitch + denser N-split
+• Wersja 0.8.51
+
 Nowości w wersji 0.8.50:
 • GEO-246 cont.: RAW×MRP — MRP-matched N-split (parts/file 2..8) → krótsze CT-łuki ≈ 1 poza HDM
 • MaxPts→∞ / EveryNth→1; bez soft-stitch na remesh (exact MRP mids); wall-band thin + tighter SOR/OR
