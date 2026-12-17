@@ -24,6 +24,29 @@ public static class PointCloudLazIo
         return await Task.Run(() => LoadSync(path, progress, ct, onChunk, everyNth, maxPoints), ct).ConfigureAwait(false);
     }
 
+    /// <summary>Header point count for remesh stride sampling (full-file time coverage).</summary>
+    public static long PeekPointCount(string path)
+    {
+        var zip = laszip.create();
+        int err = zip.open_reader(path, out _);
+        if (err != 0)
+            throw new InvalidDataException($"LAZ/LAS open failed: {zip.get_error()}");
+        try
+        {
+            var header = zip.get_header_pointer();
+            zip.get_number_of_point(out long npoints);
+            if (npoints <= 0)
+                npoints = header.number_of_point_records;
+            if (header.extended_number_of_point_records > 0)
+                npoints = (long)header.extended_number_of_point_records;
+            return npoints <= 1 ? 0 : npoints;
+        }
+        finally
+        {
+            zip.close_reader();
+        }
+    }
+
     public static PointCloudBuffer LoadSync(
         string path,
         IProgress<PointCloudLoadProgress>? progress = null,

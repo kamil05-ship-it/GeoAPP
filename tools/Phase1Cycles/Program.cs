@@ -1613,9 +1613,31 @@ if (Has(args, "--closed-loop-pin"))
             return 42;
         }
         Console.WriteLine($"Deskew polarity guard: inverse-SE3 rejected (invMax={invMax:F2})");
+
+        // 0.8.62: A/B API must prefer forward (or rigid) over inverse on the synthetic wall.
+        var rawAb = new PointCloudBuffer { Name = "deskew_ab", ScannerKind = ScannerKind.Mls };
+        rawAb.EnableTimeChannel();
+        for (int k = 0; k < 40; k++)
+        {
+            double u = k / 39.0;
+            double arcU = 0.5 + (u - 0.5) * 0.5;
+            double tx = 4.0 * arcU;
+            double wy = -2.0 + 4.0 * u;
+            rawAb.AddLocalPoint((float)(10.0 - tx), (float)wy, 1f, 50f, 120, 120, 120, null);
+            rawAb.Time![rawAb.Count - 1] = u;
+        }
+        rawAb.Trim();
+        var ab = ContinuousScanAssembler.AbCompareDeskewToScanLioPublic(rawAb, deskewMrp, midPose);
+        Console.WriteLine(
+            $"Deskew A/B: mode={ab.Mode} rigid={ab.RigidScore:F3} fwd={ab.ForwardScore:F3} inv={ab.InverseScore:F3}");
+        if (ab.Mode is not ("dense-forward" or "rigid"))
+        {
+            Console.WriteLine($"FAIL: AbCompare must pick dense-forward or rigid, got {ab.Mode}");
+            return 43;
+        }
     }
 
-    // 0.8.61: RAW×MRP — 1:1 MRP + mid-centered half-step deskew; spray+sparseXY; MaxPts 200k.
+    // 0.8.62: RAW×MRP — dense-CT + rigid fallback + spray-after; PreferRawMrpRemesh ON.
     var remeshFrames = new List<PointCloudBuffer>();
     for (int i = 0; i < 8; i++)
     {
@@ -1687,9 +1709,14 @@ if (Has(args, "--closed-loop-pin"))
         || l.Contains("one-step", StringComparison.OrdinalIgnoreCase)
         || l.Contains("half-step", StringComparison.OrdinalIgnoreCase)
         || l.Contains("mid-centered", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("dense-CT", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("dense-CT+fallback", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("rigid fallback", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("spray-after", StringComparison.OrdinalIgnoreCase)
         || l.Contains("1:1 MRP", StringComparison.OrdinalIgnoreCase)
         || l.Contains("1:1 one-step", StringComparison.OrdinalIgnoreCase)
         || l.Contains("1:1 mid-centered", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("1:1 dense-CT", StringComparison.OrdinalIgnoreCase)
         || l.Contains("dense-rigid", StringComparison.OrdinalIgnoreCase)
         || l.Contains("building stack", StringComparison.OrdinalIgnoreCase)
         || l.Contains("CT-first", StringComparison.OrdinalIgnoreCase)
