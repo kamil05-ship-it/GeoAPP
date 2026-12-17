@@ -1322,6 +1322,87 @@ if (Has(args, "--closed-loop-pin"))
         Console.WriteLine("FAIL: ApplyTrajOnlyClosedLoopPublic should still pin large first↔last");
         return 12;
     }
+
+    // 0.8.42: live 0194-class residual (~700 m) przekraczał stary hard-cap maxGap=450 → no-op.
+    var posesMega = new List<PointCloudIcp.RigidTransform>();
+    var trajMega = new List<TrajectoryPose>();
+    int nm = 48;
+    for (int i = 0; i < nm; i++)
+    {
+        double t = i / (double)(nm - 1);
+        // Długa pętla L≫gap, first↔last ~700 (0194 @ 0.8.40).
+        double x = 220 * Math.Sin(t * 2 * Math.PI);
+        double y = 180 * (1 - Math.Cos(t * 2 * Math.PI));
+        if (i == nm - 1) { x = 700; y = 20; }
+        var p = PointCloudIcp.RigidTransform.FromYawPitchRoll(t * 0.3, 0, 0, x, y, 0.02);
+        posesMega.Add(p);
+        trajMega.Add(p.ToPose(i, "mega_" + i));
+    }
+    double gapMega0 = LioSlamPipeline.FirstLastGapMeters(posesMega);
+    Console.WriteLine($"mega-gap synth before={gapMega0:F1} m");
+    if (gapMega0 < 500)
+    {
+        Console.WriteLine("FAIL: mega-gap synth should be ≫450 m (old traj-only cap)");
+        return 15;
+    }
+    var logMega = new List<string>();
+    LioSlamPipeline.ApplyTrajOnlyClosedLoopPublic(
+        posesMega, trajMega, logMega, ClosedLoopPolicy.CharacteristicPoint, "MegaGap");
+    double gapMega1 = LioSlamPipeline.FirstLastGapMeters(posesMega);
+    Console.WriteLine($"Survey★ mega-gap {gapMega0:F1}→{gapMega1:F3} m");
+    if (gapMega1 > 0.40)
+    {
+        Console.WriteLine("FAIL: ★ must close ~700 m residual (pre-0.8.42 maxGap=450 skipped)");
+        return 16;
+    }
+
+    // 0.8.42: compact fold (extent<55) + open end — ★ traj-only i tak pinuje (0195 path).
+    var posesFold = new List<PointCloudIcp.RigidTransform>();
+    var trajFold = new List<TrajectoryPose>();
+    var foldRng = new Random(419);
+    double fx = 0, fy = 0;
+    int nf = 160;
+    for (int i = 0; i < nf; i++)
+    {
+        // Smear w ±22 (LooksFolded via extent<55); last w narożniku → gap≫0 przy fold.
+        fx += (foldRng.NextDouble() - 0.5) * 2.5;
+        fy += (foldRng.NextDouble() - 0.5) * 2.5;
+        fx = Math.Clamp(fx, -22, 22);
+        fy = Math.Clamp(fy, -22, 22);
+        double x = fx, y = fy;
+        if (i == nf - 1) { x = 22; y = 22; }
+        var p = PointCloudIcp.RigidTransform.FromYawPitchRoll(i * 0.12, 0, 0, x, y, 0);
+        posesFold.Add(p);
+        trajFold.Add(p.ToPose(i, "fold_" + i));
+    }
+    // Ustaw start przeciwległy — gap ~62 m, extent nadal ≤44 → LooksFolded.
+    posesFold[0] = PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, -22, -22, 0);
+    trajFold[0] = posesFold[0].ToPose(0, "fold_0");
+    if (!LioSlamPipeline.LooksFolded(posesFold, out double fExt, out double fLen))
+    {
+        Console.WriteLine($"FAIL: fold+gap synth should LooksFolded (XY≈{fExt:F0} L≈{fLen:F0})");
+        return 17;
+    }
+    double gapFold0 = LioSlamPipeline.FirstLastGapMeters(posesFold);
+    if (gapFold0 < 40)
+    {
+        Console.WriteLine($"FAIL: fold synth gap should be open ({gapFold0:F1})");
+        return 17;
+    }
+    var logFold = new List<string>();
+    LioSlamPipeline.ApplyTrajOnlyClosedLoopPublic(
+        posesFold, trajFold, logFold, ClosedLoopPolicy.CharacteristicPoint, "FoldStar");
+    double gapFold1 = LioSlamPipeline.FirstLastGapMeters(posesFold);
+    bool sawFoldWarn = logFold.Any(l =>
+        l.Contains("fold warn", StringComparison.OrdinalIgnoreCase));
+    Console.WriteLine(
+        $"★ fold traj-only gap {gapFold0:F1}→{gapFold1:F3} foldWarn={sawFoldWarn} XY≈{fExt:F0}/L≈{fLen:F0}");
+    if (!sawFoldWarn || gapFold1 > 0.40)
+    {
+        Console.WriteLine("FAIL: ★ traj-only must pin despite LooksFolded (0195 @ pre-0.8.42)");
+        return 18;
+    }
+
     // AssembleFromFrames: survey close pre-merge + Cloud↔traj bound; no post-lock traj-only.
     var framesBind = new List<PointCloudBuffer>();
     var imuBind = new List<PointCloudIcp.RigidTransform>();
