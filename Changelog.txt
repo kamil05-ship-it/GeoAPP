@@ -1,3 +1,11 @@
+Nowości w wersji 0.8.62:
+• GEO-246 batch: dense MRP CT deskew + polarity A/B + rigid/IMU fallback (PC 0.8.61 arcs)
+• Lidar stamp time + full-file LAZ stride (not first-N); HDM cadence parts/file≤2
+• Intra-scan deskew→mid then spray-after + gateable SOR/dedupe/sparseXY/radiusOR
+• Public AbCompareDeskewToScanLioPublic for PC A/B vs scan_lio local
+• PreferRawMrpRemesh ON; smoke --closed-loop-pin: batch deskew fallback
+• Wersja 0.8.62
+
 Nowości w wersji 0.8.61:
 • GEO-246: mid-centered half-step deskew (PC 0.8.60 arcs — uncentered mid→next / 2× motion)
 • Polarity Mid^{-1}·T(u)·p (=HDM scan_lio undistort); unit-test synthetic wall vs inverse
