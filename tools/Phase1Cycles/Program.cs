@@ -1517,7 +1517,7 @@ if (Has(args, "--closed-loop-pin"))
         return 21;
     }
 
-    // 0.8.46: RAW×MRP remesh — traj = MRP extents; cloud from raw frames; not scan_lio compose.
+    // 0.8.48: RAW×MRP remesh — CT-unified cloud (overlap sweep) + stitch/SOR; traj = MRP extents.
     var remeshFrames = new List<PointCloudBuffer>();
     for (int i = 0; i < 8; i++)
     {
@@ -1525,7 +1525,10 @@ if (Has(args, "--closed-loop-pin"))
         fr.EnableTimeChannel();
         for (int k = 0; k < 400; k++)
         {
-            fr.AddLocalPoint((float)(k * 0.02), 0.05f, 0.1f, 0.5f, 100, 100, 100, i);
+            // Small XY thickness so successive CT sweeps overlap into one surface (not a 1-D hair).
+            float ox = (float)((k % 20) * 0.05);
+            float oy = (float)((k / 20) * 0.05);
+            fr.AddLocalPoint(ox, oy, 0.1f, 40f + (k % 50), 100, 100, 100, i);
             fr.Time![fr.Count - 1] = i + k / 400.0;
         }
         fr.Trim();
@@ -1559,6 +1562,14 @@ if (Has(args, "--closed-loop-pin"))
     bool sawRemesh = remesh.Log.Any(l =>
         l.Contains("RAW×MRP", StringComparison.OrdinalIgnoreCase)
         || l.Contains("remesh", StringComparison.OrdinalIgnoreCase));
+    bool sawCtUnified = remesh.Log.Any(l =>
+        l.Contains("CT-unified", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("pose-span sweep", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("CT world remesh", StringComparison.OrdinalIgnoreCase));
+    bool sawClean = remesh.Log.Any(l =>
+        l.Contains("RAW×MRP clean", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("SOR", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("radiusOR", StringComparison.OrdinalIgnoreCase));
     bool sawComposeHijack = remesh.Log.Any(l =>
         l.Contains("scan_lio", StringComparison.OrdinalIgnoreCase)
         && l.Contains("compose", StringComparison.OrdinalIgnoreCase)
@@ -1568,13 +1579,24 @@ if (Has(args, "--closed-loop-pin"))
     double remeshY = remesh.Trajectory.Max(p => p.Y) - remesh.Trajectory.Min(p => p.Y);
     double mrpX = remeshMrp.Max(p => p.Tx) - remeshMrp.Min(p => p.Tx);
     double mrpY = remeshMrp.Max(p => p.Ty) - remeshMrp.Min(p => p.Ty);
+    // Cloud should span along corridor (CT sweep), not collapse to mid-pose islands.
+    remesh.Cloud.RecalculateBounds();
+    double cloudX = remesh.Cloud.Bounds.SizeX;
+    double cloudY = remesh.Cloud.Bounds.SizeY;
     Console.WriteLine(
-        $"RAW×MRP remesh log={sawRemesh} trajXY={remeshX:F0}×{remeshY:F0} mrpXY={mrpX:F0}×{mrpY:F0} " +
-        $"pts={remesh.Cloud.Count} gap={remesh.FirstLastGapMeters:F3} hijack={sawComposeHijack}");
+        $"RAW×MRP remesh log={sawRemesh} ct={sawCtUnified} clean={sawClean} " +
+        $"trajXY={remeshX:F0}×{remeshY:F0} mrpXY={mrpX:F0}×{mrpY:F0} " +
+        $"cloudXY={cloudX:F0}×{cloudY:F0} pts={remesh.Cloud.Count} gap={remesh.FirstLastGapMeters:F3} " +
+        $"hijack={sawComposeHijack}");
     if (!sawRemesh || sawComposeHijack)
     {
         Console.WriteLine("FAIL: remesh must log RAW×MRP and must not be scan_lio compose");
         return 26;
+    }
+    if (!sawCtUnified)
+    {
+        Console.WriteLine("FAIL: remesh must CT-unify successive frames (not rigid mid islands)");
+        return 29;
     }
     if (Math.Abs(remeshX - mrpX) > 5.0 || Math.Abs(remeshY - mrpY) > 5.0)
     {
@@ -1585,6 +1607,11 @@ if (Has(args, "--closed-loop-pin"))
     {
         Console.WriteLine("FAIL: remesh cloud empty");
         return 28;
+    }
+    if (cloudX < mrpX * 0.55 || cloudY < mrpY * 0.55)
+    {
+        Console.WriteLine("FAIL: CT remesh cloud footprint must cover most of MRP corridor");
+        return 30;
     }
 
     // AssembleFromFrames: survey close pre-merge + Cloud↔traj bound; no post-lock traj-only.

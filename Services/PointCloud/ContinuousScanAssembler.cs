@@ -175,9 +175,9 @@ public static class ContinuousScanAssembler
         if (options.AssembleFromHdMappingPoses)
             return AssembleFromPosesReg(folder, options, Msg, ct);
 
-        // GEO-240 / 0.8.46: gdy session_poses.mrp istnieje + raw lidar*.laz —
-        // remesh RAW na pozy MRP (CT deskew). Traj=MRP, chmura z lidar (nie scan_lio).
-        // Soft LIO→MRP morph nie wymyśli skrzydeł parkingu; pose-lock 0.8.45 zgniatał XY.
+        // GEO-240 / 0.8.46 + GEO-244 / 0.8.48: gdy session_poses.mrp + raw lidar*.laz —
+        // remesh RAW×MRP z CT world sweep (overlap) + stitch/SOR → jedna ciągła chmura.
+        // Traj=MRP footprint; chmura z lidar (nie scan_lio compose).
         // GEO-241: PreferRawMrpRemesh (default ON) — OFF = wybrany LIO+SLAM nawet przy MRP.
         var rawLidarFiles = OrderContinuousFramePaths(Directory.GetFiles(folder, "lidar*.laz")).ToList();
         string? mrpForRemesh = FindSessionPosesMrp(folder);
@@ -190,7 +190,7 @@ public static class ContinuousScanAssembler
                 var slamLbl = PipelineMethodCatalog.FindSlam(options.Slam).ShortLabel;
                 Msg(
                     $"session_poses.mrp wykryty ({Path.GetFileName(mrpForRemesh)}, {mrpPoses.Count} poz) — " +
-                    "remesh RAW lidar*.laz×MRP (CT deskew; traj=MRP; bez Hybrid LIO / bez scan_lio compose). " +
+                    "remesh RAW lidar*.laz×MRP (CT-unified + stitch/SOR; traj=MRP; bez Hybrid LIO / bez scan_lio compose). " +
                     $"LIO/SLAM UI={lioLbl}+{slamLbl} (nie użyte — PreferRawMrpRemesh=ON).");
                 return AssembleRawLidarOntoMrp(
                     folder, rawLidarFiles, mrpForRemesh, mrpPoses, options, progress, Msg, ct);
@@ -1371,13 +1371,30 @@ public static class ContinuousScanAssembler
             Note($"UWAGA: MaxFrames={options.MaxFrames} ucina remesh ({take}/{lidarFiles.Count}).");
         }
 
+        // Remesh fidelity: UI EveryNth=25 / MaxPts≈35k → discrete islands. Densify toward
+        // scan_lio-like fill WITHOUT loading scan_lio compose (raw lidar still thinned gently).
+        int everyNth = Math.Max(1, options.EveryNthPoint);
+        int maxPts = options.MaxPointsPerFrame;
+        if (everyNth > 5 || (maxPts > 0 && maxPts < 80_000))
+        {
+            int everyIn = everyNth;
+            int maxIn = maxPts;
+            everyNth = Math.Min(everyNth, 5);
+            if (maxPts > 0 && maxPts < 80_000)
+                maxPts = 80_000;
+            Note(
+                $"RAW×MRP fidelity: EveryNth {everyIn}→{everyNth}, MaxPts " +
+                $"{(maxIn <= 0 ? "∞" : maxIn.ToString("N0"))}→{(maxPts <= 0 ? "∞" : maxPts.ToString("N0"))} " +
+                "(gęstszy remesh ≈ scan_lio fill; bez compose scan_lio).");
+        }
+
         double etaHint = JobEtaManual.Assemble.EstimateTotalSeconds(take, mrpPoses.Count, options.Slam);
         PointCloudProgress.Report(progress,
             $"RAW×MRP remesh: {take} lidar → {mrpPoses.Count} poz MRP…", 0.02, "assemble", etaHint);
         Note(
             $"RAW×MRP remesh: lidar={take}, MRP={Path.GetFileName(mrpPath)} n={mrpPoses.Count} " +
-            $"(everyNth={Math.Max(1, options.EveryNthPoint)}, maxPts={options.MaxPointsPerFrame}) — " +
-            "CT deskew; bez Hybrid LIO; bez scan_lio×MRP compose.");
+            $"(everyNth={everyNth}, maxPts={maxPts}) — " +
+            "CT world remesh + stitch/SOR; bez Hybrid LIO; bez scan_lio×MRP compose.");
 
         var frames = new PointCloudBuffer[take];
         var loadOpts = ComputeResourceBudget.ParallelOptions(ct);
@@ -1388,10 +1405,11 @@ public static class ContinuousScanAssembler
             ct.ThrowIfCancellationRequested();
             var cloud = PointCloudLazIo.LoadSync(
                 lidarFiles[i],
-                everyNth: Math.Max(1, options.EveryNthPoint),
-                maxPoints: options.MaxPointsPerFrame,
+                everyNth: everyNth,
+                maxPoints: maxPts,
                 ct: ct);
             cloud = FilterRangeXyFromSensor(cloud, options.MinRangeMeters, options.MaxRangeMeters);
+            cloud = FilterLowIntensityNoise(cloud, keepPercentile: 0.02);
             cloud.ScannerKind = ScannerKind.Mls;
             if (!cloud.HasTime)
             {
@@ -1537,25 +1555,38 @@ public static class ContinuousScanAssembler
         int nMrp = mrpPoses.Count;
         var windowPoses = new List<PointCloudIcp.RigidTransform>(nPri);
         var windowPrimary = new List<int>(nPri);
-        var mrpIndexPerPrimary = new int[nPri];
         for (int p = 0; p < nPri; p++)
         {
             int mi = MapPrimaryIndexToMrp(p, nPri, nMrp);
-            mrpIndexPerPrimary[p] = mi;
             windowPoses.Add(mrpPoses[mi]);
             windowPrimary.Add(p); // 1 poza / primary (no densify children)
         }
 
         msg(
             $"RAW×MRP okna: primary={nPri} z {frames.Count} lidar → mapowane na {nMrp} poz MRP " +
-            $"(1:1 mid; CT deskew sąsiadami).");
+            "(1:1 mid; CT world remesh z overlap sąsiadów).");
 
-        DeskewPrimaryOntoMrpContinuousTime(
-            primaryWindows, windowPoses, mrpPoses, mrpIndexPerPrimary, msg);
+        // Soft adjacent stitch on remesh poses — blend seams without leaving MRP corridor.
+        var stitchTraj = new List<TrajectoryPose>(nPri);
+        for (int p = 0; p < nPri; p++)
+            stitchTraj.Add(windowPoses[p].ToPose(p, $"rm_{p}"));
+        int stitchHits = RefineAdjacentPrimaryJoins(
+            primaryWindows, windowPrimary, windowPoses, stitchTraj, msg, ct);
+        if (stitchHits > 0)
+            msg($"RAW×MRP stitch: soft-join {stitchHits} sąsiednich primary (overlap seams).");
 
-        var merge = MergeWorldByPrimaryWindows(
-            primaryWindows, primarySourceFrame, windowPrimary, windowPoses, cloudName, log, msg);
+        var merge = MergeWorldByRemeshContinuousTime(
+            primaryWindows, primarySourceFrame, windowPoses,
+            cloudName, log, msg, ct);
         NoteCloudTrajBound(merge.Poses, log, msg);
+
+        var cleaned = CleanRemeshUnifiedCloud(merge.Cloud, msg);
+        merge = new PrimaryMergeResult
+        {
+            Cloud = cleaned,
+            Poses = merge.Poses,
+            Trajectory = merge.Trajectory
+        };
 
         double pathLen = TrajectoryLength(merge.Trajectory);
         double flGap = LioSlamPipeline.FirstLastGapMeters(merge.Poses);
@@ -1563,7 +1594,7 @@ public static class ContinuousScanAssembler
         string summary =
             $"RAW×MRP remesh: pliki={frames.Count}, primary={nPri}, MRP={nMrp}, pkt={merge.Cloud.Count:N0}, " +
             $"L≈{pathLen:F1} m, XY≈{xExt:F0}×{yExt:F0}, first↔last≈{flGap:F3} m " +
-            "(traj=MRP; cloud=raw lidar; CT deskew; nie scan_lio compose)";
+            "(traj=MRP; cloud=raw CT-unified; stitch/SOR; nie scan_lio compose)";
         msg(summary);
         return new RemeshCoreResult
         {
@@ -1577,68 +1608,222 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Continuous-time deskew each primary chunk to its MRP mid-pose using neighbour MRP motion.
+    /// Continuous-time world remesh: each primary sweeps neighbour pose span (overlap) so
+    /// successive frames blend into one unified cloud — not rigid mid-pose islands.
+    /// Traj poses remain mid (MRP±soft stitch); only point placement uses CT lerp.
     /// </summary>
-    private static void DeskewPrimaryOntoMrpContinuousTime(
+    private static PrimaryMergeResult MergeWorldByRemeshContinuousTime(
         IReadOnlyList<PointCloudBuffer> primaryWindows,
+        IReadOnlyList<int> primarySourceFrame,
         IReadOnlyList<PointCloudIcp.RigidTransform> windowPoses,
-        IReadOnlyList<PointCloudIcp.RigidTransform> mrpPoses,
-        IReadOnlyList<int> mrpIndexPerPrimary,
-        Action<string> msg)
+        string name,
+        List<string> log,
+        Action<string> msg,
+        CancellationToken ct)
     {
-        if (primaryWindows.Count == 0 || mrpPoses.Count < 2) return;
-        int deskewed = 0;
-        for (int p = 0; p < primaryWindows.Count; p++)
+        var world = new PointCloudBuffer { Name = name, ScannerKind = ScannerKind.Mls };
+        var poses = new List<PointCloudIcp.RigidTransform>();
+        var traj = new List<TrajectoryPose>();
+        if (primaryWindows.Count == 0 || windowPoses.Count == 0)
         {
-            var cloud = primaryWindows[p];
-            if (cloud is null || cloud.Count < 80 || !cloud.HasTime || cloud.Time is null)
-                continue;
-
-            int mi = p < mrpIndexPerPrimary.Count ? mrpIndexPerPrimary[p] : p;
-            mi = Math.Clamp(mi, 0, mrpPoses.Count - 1);
-            int miNext = Math.Min(mrpPoses.Count - 1, mi + 1);
-            int miPrev = Math.Max(0, mi - 1);
-            // Motion spanning this chunk: prefer forward neighbour; fallback prev→self.
-            var a = miNext > mi ? mrpPoses[mi] : mrpPoses[miPrev];
-            var b = miNext > mi ? mrpPoses[miNext] : mrpPoses[mi];
-            var delta = PointCloudIcp.RigidTransform.FromYawPitchRoll(
-                NormalizeAngle(b.Yaw - a.Yaw),
-                0, 0,
-                b.Tx - a.Tx, b.Ty - a.Ty, Math.Clamp(b.Tz - a.Tz, -0.5, 0.5));
-
-            double jump = Math.Abs(delta.Tx) + Math.Abs(delta.Ty) + Math.Abs(delta.Tz)
-                          + 2.0 * Math.Abs(delta.Yaw);
-            // Inter-pose MRP step can be a few metres; allow up to ~15 m / chunk.
-            if (jump < 0.04 || jump > 15.0) continue;
-
-            double tMin = cloud.Time[0], tMax = cloud.Time[0];
-            for (int i = 1; i < cloud.Count; i++)
-            {
-                double t = cloud.Time[i];
-                if (t < tMin) tMin = t;
-                if (t > tMax) tMax = t;
-            }
-            double span = tMax - tMin;
-            if (span < 1e-9) continue;
-
-            double tMid = 0.5 * (tMin + tMax);
-            for (int i = 0; i < cloud.Count; i++)
-            {
-                double alpha = (cloud.Time[i] - tMid) / span;
-                double x = cloud.X[i] - delta.Tx * alpha;
-                double y = cloud.Y[i] - delta.Ty * alpha;
-                double z = cloud.Z[i] - delta.Tz * alpha * 0.5;
-                double yaw = -delta.Yaw * alpha;
-                double c = Math.Cos(yaw), s = Math.Sin(yaw);
-                cloud.X[i] = (float)(c * x - s * y);
-                cloud.Y[i] = (float)(s * x + c * y);
-                cloud.Z[i] = (float)z;
-            }
-            deskewed++;
-            _ = windowPoses; // poses already mid-MRP; deskew is local undistort only
+            world.Trim();
+            return new PrimaryMergeResult { Cloud = world, Poses = poses, Trajectory = traj };
         }
-        if (deskewed > 0)
-            msg($"Deskew RAW→MRP CT: {deskewed}/{primaryWindows.Count} (neighbour MRP motion; merge = MRP poza).");
+
+        long expectedPts = 0;
+        int merged = 0;
+        int ctSwept = 0;
+        int nPri = primaryWindows.Count;
+        for (int p = 0; p < nPri; p++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var cloud = primaryWindows[p];
+            if (cloud is null || cloud.Count == 0) continue;
+            if (p >= windowPoses.Count) continue;
+
+            // Overlap span from neighbour window poses (includes soft stitch) so sweeps share space.
+            int iLo = Math.Max(0, p - 1);
+            int iHi = Math.Min(nPri - 1, p + 1);
+            if (iHi >= windowPoses.Count) iHi = windowPoses.Count - 1;
+            var poseMid = windowPoses[p];
+            var poseA = windowPoses[iLo];
+            var poseB = windowPoses[iHi];
+
+            bool usedCt = AppendTransformedContinuousTime(world, cloud, poseA, poseB, poseMid);
+            if (usedCt) ctSwept++;
+            expectedPts += cloud.Count;
+            poses.Add(poseMid);
+            int src = p < primarySourceFrame.Count ? primarySourceFrame[p] : p;
+            traj.Add(poseMid.ToPose(merged, $"primary_{p}_f{src}"));
+            merged++;
+        }
+
+        world.Trim();
+        world.RecalculateBounds();
+        if (world.Count != expectedPts)
+        {
+            string dup =
+                $"Cloud merge GUARD FAIL: pkt={world.Count} ≠ Σprimary={expectedPts} — możliwy over-merge.";
+            log.Add(dup);
+            msg(dup);
+        }
+        string line =
+            $"Cloud merge CT-unified: {merged} primary × pose-span sweep (CT={ctSwept}/{merged}; " +
+            $"pkt={world.Count:N0}; overlap sąsiadów; bez LAZ duplikatu).";
+        log.Add(line);
+        msg(line);
+        return new PrimaryMergeResult { Cloud = world, Poses = poses, Trajectory = traj };
+    }
+
+    /// <summary>
+    /// Per-point world placement along poseA→poseB by timestamp (continuous-time remesh).
+    /// Falls back to rigid mid when time channel missing / degenerate.
+    /// </summary>
+    private static bool AppendTransformedContinuousTime(
+        PointCloudBuffer dest,
+        PointCloudBuffer src,
+        PointCloudIcp.RigidTransform poseA,
+        PointCloudIcp.RigidTransform poseB,
+        PointCloudIcp.RigidTransform poseMid)
+    {
+        if (src.Count == 0) return false;
+        if (!src.HasTime || src.Time is null || src.Count < 40)
+        {
+            PointCloudProcessingPipeline.AppendTransformedPublic(dest, src, poseMid);
+            return false;
+        }
+
+        double tMin = src.Time[0], tMax = src.Time[0];
+        for (int i = 1; i < src.Count; i++)
+        {
+            double t = src.Time[i];
+            if (t < tMin) tMin = t;
+            if (t > tMax) tMax = t;
+        }
+        double span = tMax - tMin;
+        if (span < 1e-9)
+        {
+            PointCloudProcessingPipeline.AppendTransformedPublic(dest, src, poseMid);
+            return false;
+        }
+
+        double jump = Math.Abs(poseB.Tx - poseA.Tx) + Math.Abs(poseB.Ty - poseA.Ty)
+                      + Math.Abs(poseB.Tz - poseA.Tz) + 2.0 * Math.Abs(NormalizeAngle(poseB.Yaw - poseA.Yaw));
+        // Tiny span → rigid mid; huge span → avoid smear ghosts.
+        if (jump < 0.08 || jump > 40.0)
+        {
+            PointCloudProcessingPipeline.AppendTransformedPublic(dest, src, poseMid);
+            return false;
+        }
+
+        dest.EnsureCapacity(dest.Count + src.Count);
+        if (src.HasClassification) dest.EnableClassificationChannel();
+        if (src.HasTime) dest.EnableTimeChannel();
+
+        for (int i = 0; i < src.Count; i++)
+        {
+            double u = (src.Time[i] - tMin) / span;
+            u = Math.Clamp(u, 0.0, 1.0);
+            var pose = LerpRigidYawXy(poseA, poseB, u);
+            pose.Apply(src.X[i], src.Y[i], src.Z[i], out double wx, out double wy, out double wz);
+            dest.AddWorldPoint(
+                wx, wy, wz,
+                src.Intensity[i], src.R[i], src.G[i], src.B[i],
+                src.HasTime ? src.Time[i] : null,
+                src.HasClassification ? src.Classification[i] : null);
+        }
+        return true;
+    }
+
+    /// <summary>Lerp translation + yaw (pitch/roll held from A) — MLS planar remesh.</summary>
+    private static PointCloudIcp.RigidTransform LerpRigidYawXy(
+        PointCloudIcp.RigidTransform a, PointCloudIcp.RigidTransform b, double u)
+    {
+        u = Math.Clamp(u, 0.0, 1.0);
+        double yawA = a.Yaw, yawB = b.Yaw;
+        double dYaw = NormalizeAngle(yawB - yawA);
+        return PointCloudIcp.RigidTransform.FromYawPitchRoll(
+            NormalizeAngle(yawA + dYaw * u),
+            a.Pitch + (b.Pitch - a.Pitch) * u,
+            a.Roll + (b.Roll - a.Roll) * u,
+            a.Tx + (b.Tx - a.Tx) * u,
+            a.Ty + (b.Ty - a.Ty) * u,
+            a.Tz + (b.Tz - a.Tz) * u);
+    }
+
+    /// <summary>
+    /// Drop bottom intensity percentile (sensor spray) then mild SOR — unified remesh clean-up.
+    /// Large clouds (&gt;2.5M) use radius OR (SOR O(n·k) too heavy for full remesh).
+    /// </summary>
+    private static PointCloudBuffer CleanRemeshUnifiedCloud(PointCloudBuffer cloud, Action<string> msg)
+    {
+        if (cloud.Count < 200) return cloud;
+        var before = cloud.Count;
+        cloud = FilterLowIntensityNoise(cloud, keepPercentile: 0.02);
+
+        if (cloud.Count <= 2_500_000)
+        {
+            var sor = ScanCloudToolkit.Run(ScanToolId.StatisticalOutlierRemoval, cloud);
+            if (sor.Ok && sor.Cloud is { Count: > 100 } cleaned)
+            {
+                msg($"RAW×MRP clean: intensity+SOR {before:N0}→{cleaned.Count:N0} ({sor.Message})");
+                return cleaned;
+            }
+        }
+
+        var ror = ScanCloudToolkit.Run(ScanToolId.RadiusOutlierRemoval, cloud);
+        if (ror.Ok && ror.Cloud is { Count: > 100 } rClean)
+        {
+            msg($"RAW×MRP clean: intensity+radiusOR {before:N0}→{rClean.Count:N0} ({ror.Message})");
+            return rClean;
+        }
+
+        msg($"RAW×MRP clean: intensity-only {before:N0}→{cloud.Count:N0} (SOR/OR skip).");
+        return cloud;
+    }
+
+    /// <summary>Remove lowest-intensity spray (keep ≥ percentile). No-op without intensity.</summary>
+    private static PointCloudBuffer FilterLowIntensityNoise(PointCloudBuffer cloud, double keepPercentile)
+    {
+        if (cloud.Count < 50 || !cloud.HasIntensity) return cloud;
+        keepPercentile = Math.Clamp(keepPercentile, 0.0, 0.20);
+        int n = cloud.Count;
+        int sampleStep = Math.Max(1, n / 20_000);
+        var sample = new List<float>((n / sampleStep) + 1);
+        for (int i = 0; i < n; i += sampleStep)
+            sample.Add(cloud.Intensity[i]);
+        sample.Sort();
+        float thr = sample[Math.Clamp((int)(sample.Count * keepPercentile), 0, sample.Count - 1)];
+        // If nearly flat intensity, skip.
+        float hi = sample[^1];
+        if (hi - thr < 1e-3f) return cloud;
+
+        int kept = 0;
+        for (int i = 0; i < n; i++)
+            if (cloud.Intensity[i] >= thr) kept++;
+        if (kept <= 100 || kept >= n - 10) return cloud;
+
+        var filtered = new PointCloudBuffer
+        {
+            Name = cloud.Name,
+            SourcePath = cloud.SourcePath,
+            ScannerKind = cloud.ScannerKind
+        };
+        filtered.SetOrigin(cloud.OriginX, cloud.OriginY, cloud.OriginZ);
+        filtered.EnsureCapacity(kept);
+        if (cloud.HasClassification) filtered.EnableClassificationChannel();
+        if (cloud.HasTime) filtered.EnableTimeChannel();
+        for (int i = 0; i < n; i++)
+        {
+            if (cloud.Intensity[i] < thr) continue;
+            filtered.AddLocalPoint(
+                cloud.X[i], cloud.Y[i], cloud.Z[i], cloud.Intensity[i],
+                cloud.R[i], cloud.G[i], cloud.B[i],
+                cloud.HasTime ? cloud.Time![i] : null,
+                cloud.HasClassification ? cloud.Classification[i] : null);
+        }
+        filtered.Trim();
+        return filtered;
     }
 
     private static AssembleResult AssembleFromPosesReg(
