@@ -1,3 +1,9 @@
+Nowości w wersji 0.8.70:
+• GEO-246: HDM/Będkowski IMU-dense intermediate traj + point→pose |Δt|≤0.01s (rigid submap)
+• Fallback First→Next timed chain with same index_pose gate; PreferRawMrpRemesh ON
+• Gate 0193-first; smoke |Δt| assign + First→Next wall
+• Wersja 0.8.70
+
 Nowości w wersji 0.8.69:
 • GEO-246: HDM First→Next dense-CT (T_ref⁻¹·T(u)·p, full chunk span) — drop mid±½ halfScale
 • A/B locks polarity only at ×1.0 (no motionScale grid; PC 0.8.68 ×0.75 warped 0193)
