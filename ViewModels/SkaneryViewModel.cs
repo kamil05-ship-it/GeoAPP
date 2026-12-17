@@ -2347,7 +2347,7 @@ public partial class SkaneryViewModel : ViewModelBase
 
             AppendLog(fromHdMappingPoses
                 ? "Składaj: explicit HDM compose (scan_lio × session_poses.mrp) — referencja, nie cel jakości."
-                : "Składaj RAW: lidar*.laz + IMU → Hybrid LIO (cel ≈ HDM lio_result shape; bez auto MRP×scan_lio).");
+                : "Składaj RAW: lidar*.laz → gdy session_poses.mrp: remesh×MRP (CT deskew); inaczej Hybrid LIO. Bez auto scan_lio compose.");
 
             if (ProbeBestLioMethod && !fromHdMappingPoses)
             {

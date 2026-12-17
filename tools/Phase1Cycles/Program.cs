@@ -1403,7 +1403,7 @@ if (Has(args, "--closed-loop-pin"))
         return 18;
     }
 
-    // 0.8.45: denser mid-route pose-lock (not soft w-bump) — square→corridor + parking lobes.
+    // 0.8.46: dense pose-lock OFF (0.8.45 collapsed site XY). Mild shape morph only on Hybrid fallback.
     var posesShape = new List<PointCloudIcp.RigidTransform>();
     var trajShape = new List<TrajectoryPose>();
     int ns = 64;
@@ -1417,21 +1417,16 @@ if (Has(args, "--closed-loop-pin"))
         posesShape.Add(p);
         trajShape.Add(p.ToPose(i, "shp_" + i));
     }
-    // HDM corridor in a different frame (offset + rotated ~35°) — morph must frame-align first.
-    // Mid-route bulges (~parking wings) — soft w=0.50 left them fuzzy; pose-lock must capture.
     var hdmCorridor = new List<(double X, double Y, double Z)>();
     double yawH = 35.0 * Math.PI / 180.0;
     double cH = Math.Cos(yawH), sH = Math.Sin(yawH);
     for (int i = 0; i < 80; i++)
     {
         double t = i / 79.0;
-        double lx = 210 * Math.Sin(t * 2 * Math.PI);       // ~420 major
-        double ly = 95 * (1 - Math.Cos(t * 2 * Math.PI)); // ~190 minor
-        // Two mid-route side lobes (HDM parking-bay class).
-        if (t > 0.22 && t < 0.38)
-            lx += 55;
-        if (t > 0.55 && t < 0.70)
-            lx -= 48;
+        double lx = 210 * Math.Sin(t * 2 * Math.PI);
+        double ly = 95 * (1 - Math.Cos(t * 2 * Math.PI));
+        if (t > 0.22 && t < 0.38) lx += 55;
+        if (t > 0.55 && t < 0.70) lx -= 48;
         hdmCorridor.Add((1000 + cH * lx - sH * ly, -500 + sH * lx + cH * ly, 0));
     }
     double maj0 = Math.Max(
@@ -1454,64 +1449,104 @@ if (Has(args, "--closed-loop-pin"))
     double gapShape = LioSlamPipeline.FirstLastGapMeters(posesShape);
     bool sawShapeLog = logShape.Any(l =>
         l.Contains("HDM shape morph", StringComparison.OrdinalIgnoreCase));
-    bool sawPoseLock = logShape.Any(l =>
-        l.Contains("pose-lock", StringComparison.OrdinalIgnoreCase));
+    bool sawDenseLock = logShape.Any(l =>
+        l.Contains("pose-lock", StringComparison.OrdinalIgnoreCase)
+        && !l.Contains("dense pose-lock OFF", StringComparison.OrdinalIgnoreCase));
+    bool sawMild = logShape.Any(l =>
+        l.Contains("mild-pull", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("dense pose-lock OFF", StringComparison.OrdinalIgnoreCase));
     bool sawBadArcPull = logShape.Any(l =>
         (l.Contains("Survey HDM arc-pull", StringComparison.OrdinalIgnoreCase)
          && l.Contains("w=0.85", StringComparison.OrdinalIgnoreCase))
         || l.Contains("cross-track shrink", StringComparison.OrdinalIgnoreCase)
         || l.Contains("MLS cross-track", StringComparison.OrdinalIgnoreCase));
-    // Parse maxΔ from morph log — pose-lock must move mid-route harder than soft 0.8.44.
-    double maxDeltaLogged = 0;
-    foreach (var line in logShape)
-    {
-        int idx = line.IndexOf("maxΔ≈", StringComparison.OrdinalIgnoreCase);
-        if (idx < 0) idx = line.IndexOf("maxΔ≈", StringComparison.Ordinal);
-        if (idx < 0) continue;
-        int start = idx + "maxΔ≈".Length;
-        int end = start;
-        while (end < line.Length && (char.IsDigit(line[end]) || line[end] is ',' or '.'))
-            end++;
-        var num = line[start..end].Replace(',', '.');
-        if (double.TryParse(num, System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out double md))
-            maxDeltaLogged = Math.Max(maxDeltaLogged, md);
-    }
-    // Mid-route lobe capture: max |X| should approach HDM wing (~210+55) after frame-align.
-    double wingSpan = posesShape.Max(p => Math.Abs(p.Tx));
     Console.WriteLine(
-        $"HDM shape morph aspect {aspect0:F2}→{aspect1:F2} major {maj0:F0}→{maj1:F0} " +
-        $"gap={gapShape:F3} maxΔ≈{maxDeltaLogged:F1} wing|X|={wingSpan:F0} " +
-        $"log={sawShapeLog} poseLock={sawPoseLock} badPull={sawBadArcPull}");
+        $"HDM mild shape aspect {aspect0:F2}→{aspect1:F2} major {maj0:F0}→{maj1:F0} " +
+        $"gap={gapShape:F3} log={sawShapeLog} mild={sawMild} denseLock={sawDenseLock} badPull={sawBadArcPull}");
     if (!sawShapeLog || sawBadArcPull)
     {
-        Console.WriteLine("FAIL: shape morph must log HDM shape morph without legacy arc-pull/cross-track");
+        Console.WriteLine("FAIL: mild shape morph must log without legacy arc-pull/cross-track");
         return 19;
     }
-    if (!sawPoseLock)
+    if (sawDenseLock || !sawMild)
     {
-        Console.WriteLine("FAIL: 0.8.45 must log denser mid-route pose-lock (not soft w-bump only)");
+        Console.WriteLine("FAIL: 0.8.46 must disable dense pose-lock (use mild-pull / remesh RAW×MRP)");
         return 23;
-    }
-    if (aspect1 > aspect0 - 0.06 || maj1 < maj0 + 80)
-    {
-        Console.WriteLine("FAIL: pose-lock should lean corridor (Δaspect≥0.06 / major +≥80 m)");
-        return 20;
-    }
-    if (maxDeltaLogged < 20.0)
-    {
-        Console.WriteLine("FAIL: 0.8.45 mid-route pose-lock should exceed ~20 m maxΔ (soft 0.8.44 ≈25 with fuzzy wings)");
-        return 22;
-    }
-    if (wingSpan < 200.0)
-    {
-        Console.WriteLine("FAIL: pose-lock should capture parking-wing lobe (|X|≳200 after lock)");
-        return 24;
     }
     if (gapShape > 1.0)
     {
         Console.WriteLine("FAIL: shape morph must keep first↔last closed (≤1 m)");
         return 21;
+    }
+
+    // 0.8.46: RAW×MRP remesh — traj = MRP extents; cloud from raw frames; not scan_lio compose.
+    var remeshFrames = new List<PointCloudBuffer>();
+    for (int i = 0; i < 8; i++)
+    {
+        var fr = new PointCloudBuffer { Name = "rm_" + i, ScannerKind = ScannerKind.Mls };
+        fr.EnableTimeChannel();
+        for (int k = 0; k < 400; k++)
+        {
+            fr.AddLocalPoint((float)(k * 0.02), 0.05f, 0.1f, 0.5f, 100, 100, 100, i);
+            fr.Time![fr.Count - 1] = i + k / 400.0;
+        }
+        fr.Trim();
+        remeshFrames.Add(fr);
+    }
+    var remeshMrp = new List<PointCloudIcp.RigidTransform>();
+    for (int i = 0; i < 16; i++)
+    {
+        double t = i / 15.0;
+        // Corridor ~400×180 with mid-route wing bulge (HDM-like).
+        double x = 200 * Math.Sin(t * 2 * Math.PI);
+        double y = 90 * (1 - Math.Cos(t * 2 * Math.PI));
+        if (t > 0.25 && t < 0.40) x += 40;
+        remeshMrp.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(t * 2 * Math.PI, 0, 0, x, y, 0));
+    }
+    int mapMid = ContinuousScanAssembler.MapPrimaryIndexToMrp(7, 16, 16);
+    if (mapMid != 7)
+    {
+        Console.WriteLine($"FAIL: MapPrimaryIndexToMrp(7,16,16)={mapMid}");
+        return 25;
+    }
+    var remesh = ContinuousScanAssembler.RemeshRawFramesOntoMrpPosesPublic(
+        remeshFrames, remeshMrp,
+        new ContinuousScanAssembler.AssembleOptions
+        {
+            Lio = LioMethodId.GeoAppHybrid,
+            SkipWindowSplit = false,
+            EveryNthPoint = 1,
+            MaxPointsPerFrame = 0
+        });
+    bool sawRemesh = remesh.Log.Any(l =>
+        l.Contains("RAW×MRP", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("remesh", StringComparison.OrdinalIgnoreCase));
+    bool sawComposeHijack = remesh.Log.Any(l =>
+        l.Contains("scan_lio", StringComparison.OrdinalIgnoreCase)
+        && l.Contains("compose", StringComparison.OrdinalIgnoreCase)
+        && !l.Contains("nie scan_lio", StringComparison.OrdinalIgnoreCase)
+        && !l.Contains("bez scan_lio", StringComparison.OrdinalIgnoreCase));
+    double remeshX = remesh.Trajectory.Max(p => p.X) - remesh.Trajectory.Min(p => p.X);
+    double remeshY = remesh.Trajectory.Max(p => p.Y) - remesh.Trajectory.Min(p => p.Y);
+    double mrpX = remeshMrp.Max(p => p.Tx) - remeshMrp.Min(p => p.Tx);
+    double mrpY = remeshMrp.Max(p => p.Ty) - remeshMrp.Min(p => p.Ty);
+    Console.WriteLine(
+        $"RAW×MRP remesh log={sawRemesh} trajXY={remeshX:F0}×{remeshY:F0} mrpXY={mrpX:F0}×{mrpY:F0} " +
+        $"pts={remesh.Cloud.Count} gap={remesh.FirstLastGapMeters:F3} hijack={sawComposeHijack}");
+    if (!sawRemesh || sawComposeHijack)
+    {
+        Console.WriteLine("FAIL: remesh must log RAW×MRP and must not be scan_lio compose");
+        return 26;
+    }
+    if (Math.Abs(remeshX - mrpX) > 5.0 || Math.Abs(remeshY - mrpY) > 5.0)
+    {
+        Console.WriteLine("FAIL: remesh traj XY must match MRP extents (not LIO collapse)");
+        return 27;
+    }
+    if (remesh.Cloud.Count < 100)
+    {
+        Console.WriteLine("FAIL: remesh cloud empty");
+        return 28;
     }
 
     // AssembleFromFrames: survey close pre-merge + Cloud↔traj bound; no post-lock traj-only.
