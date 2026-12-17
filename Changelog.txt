@@ -1,3 +1,9 @@
+Nowości w wersji 0.8.67:
+• GEO-246: A/B prefer dense-CT within 10% of rigid (HDM deskew bias; PC 0.8.66 rigid lock)
+• Per-trial XY-shift + score CT without arc-guard; remesh soft-applies locked CT
+• Rigid fallback → tighter radial/dedupe thin; PreferRawMrpRemesh ON
+• Wersja 0.8.67
+
 Nowości w wersji 0.8.66:
 • GEO-246: fix A/B vs scan_lio — world-frame (Origin+local) overlap NN + XY-shift + hit-rate gate
 • Invalid/high RMSE → default forward×1.0 (not garbage inverse/rigid); hard-reject inverse without evidence

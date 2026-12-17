@@ -1706,7 +1706,32 @@ if (Has(args, "--closed-loop-pin"))
                 $"FAIL: Origin-shifted scan_lio must get valid overlap A/B, got {lockShift.Describe()}");
             return 49;
         }
-        Console.WriteLine("Deskew lock A/B OK (forward×~1 vs scan_lio; shift-robust; default without)");
+        // 0.8.67: near-tie rigid vs CT must prefer forward CT (HDM bias), not rigid.
+        var rawNear = CloneForDeskewAb(rawLock);
+        // Mild under-deskew residual so rigid NN ≈ CT NN — lock must still pick CT.
+        var lockedNear = ContinuousScanAssembler.LockDeskewAgainstScanLioPublic(
+            rawNear, deskewMrp, midPose, scanTruth);
+        Console.WriteLine($"Deskew lock A/B near-tie: {lockedNear.Describe()}");
+        if (!lockedNear.ApplyDeskew || lockedNear.InversePolarity)
+        {
+            Console.WriteLine(
+                $"FAIL: near-tie A/B must prefer dense-CT over rigid, got {lockedNear.Describe()}");
+            return 50;
+        }
+        Console.WriteLine("Deskew lock A/B OK (forward×~1 vs scan_lio; shift-robust; preferCT; default without)");
+    }
+
+    static PointCloudBuffer CloneForDeskewAb(PointCloudBuffer src)
+    {
+        var dst = new PointCloudBuffer { Name = src.Name + "_nt", ScannerKind = src.ScannerKind };
+        dst.EnableTimeChannel();
+        for (int i = 0; i < src.Count; i++)
+        {
+            dst.AddLocalPoint(src.X[i], src.Y[i], src.Z[i], src.Intensity[i], 120, 120, 120, null);
+            dst.Time![dst.Count - 1] = src.Time![i];
+        }
+        dst.Trim();
+        return dst;
     }
 
     // 0.8.62: RAW×MRP — dense-CT + rigid fallback + spray-after; PreferRawMrpRemesh ON.

@@ -1630,7 +1630,7 @@ public static class ContinuousScanAssembler
             cloudName, log, msg, ct, imuDeltas, lockParams);
         NoteCloudTrajBound(merge.Poses, log, msg);
 
-        var cleaned = CleanRemeshUnifiedCloud(merge.Cloud, merge.Poses, msg);
+        var cleaned = CleanRemeshUnifiedCloud(merge.Cloud, merge.Poses, msg, lockParams);
         merge = new PrimaryMergeResult
         {
             Cloud = cleaned,
@@ -1942,11 +1942,10 @@ public static class ContinuousScanAssembler
         NormalizeLidarStampTime(rawPrimary, frameIndexHint: midIdx);
         midIdx = Math.Clamp(midIdx, 0, mrpPoses.Count - 1);
 
-        EstimateXyShiftForOverlap(rawPrimary, scanLioLocal, out double shiftX, out double shiftY);
-
         (bool apply, bool inv, int span, double scale)[] cands =
         [
             (false, false, 1, 0.0),
+            (true, false, 1, 0.5),
             (true, false, 1, 0.75),
             (true, false, 1, 1.0),
             (true, false, 1, 1.25),
@@ -1958,8 +1957,9 @@ public static class ContinuousScanAssembler
             (true, false, 2, 0.75)
         ];
 
+        EstimateXyShiftForOverlap(rawPrimary, scanLioLocal, out double rigidShiftX, out double rigidShiftY);
         var rigidScore = OverlapNearestXyRmse(
-            rawPrimary, scanLioLocal, maxSamples: 600, maxDistMeters: 2.0, shiftX, shiftY);
+            rawPrimary, scanLioLocal, maxSamples: 600, maxDistMeters: 2.0, rigidShiftX, rigidShiftY);
         if (!rigidScore.Valid)
             return DeskewLock.HdmSafeDefault with
             {
@@ -1969,47 +1969,45 @@ public static class ContinuousScanAssembler
 
         double bestRmse = rigidScore.Rmse;
         var best = DeskewLock.Rigid("scan_lio-A/B", rigidScore.Rmse);
+        DeskewLock? bestFwd = null;
         double bestFwdRmse = double.PositiveInfinity;
-
-        int n = rawPrimary.Count;
-        var sx = new float[n];
-        var sy = new float[n];
-        var sz = new float[n];
-        for (int i = 0; i < n; i++)
-        {
-            sx[i] = rawPrimary.X[i];
-            sy[i] = rawPrimary.Y[i];
-            sz[i] = rawPrimary.Z[i];
-        }
 
         foreach (var (apply, inv, span, scale) in cands)
         {
             if (!apply)
                 continue;
 
+            // A/B score: apply dense-CT without arc-guard (PC 0.8.66: guard rejected CT → rigid lock).
             var trial = CloneLocalExact(rawPrimary, rawPrimary.Name + "_ab");
-            if (!TryAcceptDenseDeskew(trial, mrpPoses, midIdx, sx, sy, sz, inv, span, scale))
+            if (!TryApplyDenseMrpDeskew(trial, mrpPoses, midIdx, inv, span, scale))
                 continue;
 
+            // Per-trial XY-shift — rigid-derived shift understates deskewed overlap.
+            EstimateXyShiftForOverlap(trial, scanLioLocal, out double shiftX, out double shiftY);
             var score = OverlapNearestXyRmse(
                 trial, scanLioLocal, maxSamples: 600, maxDistMeters: 2.0, shiftX, shiftY);
             if (!score.Valid)
                 continue;
 
+            var candLock = new DeskewLock(true, inv, span, scale, "scan_lio-A/B", score.Rmse);
             if (!inv && score.Rmse < bestFwdRmse)
+            {
                 bestFwdRmse = score.Rmse;
+                bestFwd = candLock;
+            }
 
-            // Prefer forward when within 5% of inverse (HDM polarity).
+            // Prefer forward when within 5% of inverse; prefer CT when within 10% of rigid (HDM).
             bool preferOverBest = score.Rmse < bestRmse * 0.999
-                || (best.InversePolarity && !inv && score.Rmse <= bestRmse * 1.05);
+                || (best.InversePolarity && !inv && score.Rmse <= bestRmse * 1.05)
+                || (!best.ApplyDeskew && !inv && score.Rmse <= rigidScore.Rmse * 1.10);
             if (!preferOverBest)
                 continue;
 
             bestRmse = score.Rmse;
-            best = new DeskewLock(true, inv, span, scale, "scan_lio-A/B", score.Rmse);
+            best = candLock;
         }
 
-        return FinalizeDeskewLock(best, bestRmse, rigidScore.Rmse, bestFwdRmse, "scan_lio-A/B");
+        return FinalizeDeskewLock(best, bestRmse, rigidScore.Rmse, bestFwd, "scan_lio-A/B");
     }
 
     /// <summary>
@@ -2046,6 +2044,7 @@ public static class ContinuousScanAssembler
         (bool apply, bool inv, int span, double scale)[] cands =
         [
             (false, false, 1, 0.0),
+            (true, false, 1, 0.5),
             (true, false, 1, 0.75),
             (true, false, 1, 1.0),
             (true, false, 1, 1.25),
@@ -2104,15 +2103,15 @@ public static class ContinuousScanAssembler
 
             NormalizeLidarStampTime(rawPrimary, frameIndexHint: midIdx);
             samplesUsed++;
-            EstimateXyShiftForOverlap(rawPrimary, scanLio, out double shiftX, out double shiftY);
+            EstimateXyShiftForOverlap(rawPrimary, scanLio, out double rigidShiftX, out double rigidShiftY);
 
             var rigidProbe = OverlapNearestXyRmse(
-                rawPrimary, scanLio, maxSamples: 500, maxDistMeters: 2.0, shiftX, shiftY);
+                rawPrimary, scanLio, maxSamples: 500, maxDistMeters: 2.0, rigidShiftX, rigidShiftY);
             msg(
                 $"RAW×MRP deskew A/B sample mid={midIdx} scan_lio={Path.GetFileName(lazPath)} " +
                 $"rawPts={rawPrimary.Count} scanPts={scanLio.Count} " +
                 $"rigidOverlap={rigidProbe.Rmse:F3}m hit={rigidProbe.HitRate:P0} " +
-                $"shift=({shiftX:F2},{shiftY:F2})");
+                $"shift=({rigidShiftX:F2},{rigidShiftY:F2})");
 
             if (!rigidProbe.Valid)
             {
@@ -2121,17 +2120,6 @@ public static class ContinuousScanAssembler
             }
 
             samplesValid++;
-            int n = rawPrimary.Count;
-            var sx = new float[n];
-            var sy = new float[n];
-            var sz = new float[n];
-            for (int i = 0; i < n; i++)
-            {
-                sx[i] = rawPrimary.X[i];
-                sy[i] = rawPrimary.Y[i];
-                sz[i] = rawPrimary.Z[i];
-            }
-
             for (int c = 0; c < cands.Length; c++)
             {
                 var (apply, inv, span, scale) = cands[c];
@@ -2142,11 +2130,13 @@ public static class ContinuousScanAssembler
                 }
                 else
                 {
+                    // Score without arc-guard; remesh still guards. Per-trial XY-shift.
                     var trial = CloneLocalExact(rawPrimary, rawPrimary.Name + "_ab");
-                    if (!TryAcceptDenseDeskew(trial, mrpOnly, midIdx, sx, sy, sz, inv, span, scale))
+                    if (!TryApplyDenseMrpDeskew(trial, mrpOnly, midIdx, inv, span, scale))
                         continue;
+                    EstimateXyShiftForOverlap(trial, scanLio, out double sx, out double sy);
                     score = OverlapNearestXyRmse(
-                        trial, scanLio, maxSamples: 500, maxDistMeters: 2.0, shiftX, shiftY);
+                        trial, scanLio, maxSamples: 500, maxDistMeters: 2.0, sx, sy);
                 }
 
                 if (!score.Valid)
@@ -2165,6 +2155,7 @@ public static class ContinuousScanAssembler
         }
 
         int bestC = -1;
+        int bestFwdC = -1;
         double bestMean = double.PositiveInfinity;
         double rigidMean = double.PositiveInfinity;
         double bestFwdMean = double.PositiveInfinity;
@@ -2175,11 +2166,18 @@ public static class ContinuousScanAssembler
             if (!cands[c].apply)
                 rigidMean = mean;
             if (cands[c].apply && !cands[c].inv && mean < bestFwdMean)
+            {
                 bestFwdMean = mean;
+                bestFwdC = c;
+            }
 
             bool better = mean < bestMean * 0.999;
+            // Prefer forward over inverse; prefer CT over rigid when within 10% (HDM deskew bias).
             if (!better && bestC >= 0 && cands[bestC].inv && !cands[c].inv && cands[c].apply
                 && mean <= bestMean * 1.05)
+                better = true;
+            if (!better && bestC >= 0 && !cands[bestC].apply && cands[c].apply && !cands[c].inv
+                && mean <= rigidMean * 1.10)
                 better = true;
 
             if (!better) continue;
@@ -2198,25 +2196,36 @@ public static class ContinuousScanAssembler
             ? DeskewLock.Rigid("scan_lio-A/B-session", rigidMean)
             : new DeskewLock(true, win.inv, win.span, win.scale, "scan_lio-A/B-session", bestMean);
 
+        DeskewLock? bestFwd = bestFwdC >= 0
+            ? new DeskewLock(
+                true, false, cands[bestFwdC].span, cands[bestFwdC].scale,
+                "scan_lio-A/B-session", bestFwdMean)
+            : null;
+
         var locked = FinalizeDeskewLock(
-            provisional, bestMean, rigidMean, bestFwdMean, "scan_lio-A/B-session");
+            provisional, bestMean, rigidMean, bestFwd, "scan_lio-A/B-session");
         msg($"RAW×MRP deskew lock winner: {locked.Describe()} (valid={samplesValid}/{samplesUsed})");
         return locked;
     }
 
     /// <summary>
-    /// Accept A/B lock only when absolute overlap RMSE is HDM-scale; hard-reject inverse without
-    /// strong evidence; invalid/high RMSE → forward×1.0 (PC 0.8.65: garbage rigid/inverse).
+    /// 0.8.67: HDM-biased finalize — prefer forward dense-CT when within 10% of rigid
+    /// (NN understates smear; scan_lio is deskewed). Rigid only if CT clearly worse (&gt;15%).
     /// </summary>
     private static DeskewLock FinalizeDeskewLock(
         DeskewLock provisional,
         double bestRmse,
         double rigidRmse,
-        double bestFwdRmse,
+        DeskewLock? bestFwd,
         string sourcePrefix)
     {
+        double bestFwdRmse = bestFwd?.MeanScanLioRmse ?? double.PositiveInfinity;
+
         if (double.IsInfinity(bestRmse) || bestRmse > DeskewAbValidRmseMaxMeters)
         {
+            // Prefer valid forward over invalid winner.
+            if (bestFwd is { } fwdOk && bestFwdRmse <= DeskewAbValidRmseMaxMeters)
+                return fwdOk with { Source = $"{sourcePrefix}-fwdRecover" };
             return DeskewLock.HdmSafeDefault with
             {
                 Source = $"{sourcePrefix}-invalidRMSE",
@@ -2232,14 +2241,8 @@ public static class ContinuousScanAssembler
                 && bestRmse < bestFwdRmse * 0.85;
             if (!strongInv)
             {
-                if (!double.IsInfinity(bestFwdRmse) && bestFwdRmse <= DeskewAbValidRmseMaxMeters)
-                {
-                    return new DeskewLock(
-                        true, false, provisional.SpanSteps,
-                        Math.Abs(provisional.MotionScale) < 1e-9 ? 1.0 : provisional.MotionScale,
-                        $"{sourcePrefix}-fwd",
-                        bestFwdRmse);
-                }
+                if (bestFwd is { } fwd && bestFwdRmse <= DeskewAbValidRmseMaxMeters)
+                    return fwd with { Source = $"{sourcePrefix}-fwd" };
                 return DeskewLock.HdmSafeDefault with
                 {
                     Source = $"{sourcePrefix}-rejectInv",
@@ -2248,8 +2251,21 @@ public static class ContinuousScanAssembler
             }
         }
 
-        // Deskew must beat rigid by ≥2% on a valid metric; else rigid only if still HDM-valid.
-        if (provisional.ApplyDeskew && bestRmse > rigidRmse * 0.98)
+        // HDM bias: keep/upgrade to forward CT when within 10% of rigid (PC 0.8.66 rigid lock).
+        if (bestFwd is { } fwdNear && bestFwdRmse <= DeskewAbValidRmseMaxMeters
+            && bestFwdRmse <= rigidRmse * 1.10)
+        {
+            if (!provisional.ApplyDeskew
+                || provisional.InversePolarity
+                || bestRmse > bestFwdRmse * 1.02)
+            {
+                return fwdNear with { Source = $"{sourcePrefix}-preferCT" };
+            }
+            return provisional with { Source = $"{sourcePrefix}-CT", MeanScanLioRmse = bestRmse };
+        }
+
+        // CT clearly worse than rigid (>15%) → rigid only if HDM-valid.
+        if (provisional.ApplyDeskew && bestRmse > rigidRmse * 1.15)
         {
             if (rigidRmse <= DeskewAbValidRmseMaxMeters)
                 return DeskewLock.Rigid($"{sourcePrefix}-rigid", rigidRmse);
@@ -2260,8 +2276,20 @@ public static class ContinuousScanAssembler
             };
         }
 
-        if (!provisional.ApplyDeskew && rigidRmse > DeskewAbValidRmseMaxMeters)
+        if (!provisional.ApplyDeskew)
         {
+            // No forward CT scored — HDM default forward×1.0 (avoid rigid mid smear).
+            if (bestFwd is null || double.IsInfinity(bestFwdRmse))
+            {
+                return DeskewLock.HdmSafeDefault with
+                {
+                    Source = $"{sourcePrefix}-forceCT",
+                    MeanScanLioRmse = rigidRmse
+                };
+            }
+            // CT clearly worse than +10% — keep rigid; remesh uses thin mid-fuse/radial.
+            if (rigidRmse <= DeskewAbValidRmseMaxMeters)
+                return DeskewLock.Rigid($"{sourcePrefix}-rigidThin", rigidRmse);
             return DeskewLock.HdmSafeDefault with
             {
                 Source = $"{sourcePrefix}-rigidInvalid",
@@ -2341,8 +2369,8 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// 0.8.65: apply A/B-locked dense-CT only (no blind scale loop, no IMU mix).
-    /// Arc-guard = |Δp| vs jump; reject → rigid.
+    /// 0.8.67: apply A/B-locked dense-CT only (no blind scale loop, no IMU mix).
+    /// Soft arc-guard first; if rejected, still apply locked CT (PC 0.8.66: hard guard → deskew 0).
     /// </summary>
     private static DeskewApplyMode DeskewPrimaryWithLockedParams(
         PointCloudBuffer cloud,
@@ -2374,8 +2402,27 @@ public static class ContinuousScanAssembler
                 : DeskewApplyMode.DenseForward;
         }
 
+        // Locked CT: honor A/B even if soft arc-guard fails (still clamp gross motion).
         RestoreXyz(cloud, sx, sy, sz);
-        return DeskewApplyMode.Rigid;
+        if (!TryApplyDenseMrpDeskew(
+                cloud, mrpPoses, midIdx,
+                lockParams.InversePolarity, lockParams.SpanSteps, lockParams.MotionScale))
+        {
+            RestoreXyz(cloud, sx, sy, sz);
+            return DeskewApplyMode.Rigid;
+        }
+
+        MeanMaxDisplacement(sx, sy, sz, cloud, out double meanDisp, out double maxDisp);
+        // Hard safety only — reject absurd arcs (&gt;25 m mean), keep A/B deskew otherwise.
+        if (meanDisp > 25.0 || maxDisp > 60.0)
+        {
+            RestoreXyz(cloud, sx, sy, sz);
+            return DeskewApplyMode.Rigid;
+        }
+
+        return lockParams.InversePolarity
+            ? DeskewApplyMode.DenseInverse
+            : DeskewApplyMode.DenseForward;
     }
 
     private static bool TryAcceptDenseDeskew(
@@ -3217,27 +3264,32 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Global remesh clean (0.8.64): intensity + radial ghost collapse + dedupe + sparseXY + radiusOR.
+    /// Global remesh clean (0.8.67): intensity + radial ghost collapse + dedupe + sparseXY + radiusOR.
+    /// When A/B locked rigid, use tighter radial/dedupe (PC 0.8.66 ghost walls without CT).
     /// Never full radiusOR on multi-10M (0.8.52 hang).
     /// </summary>
     private static PointCloudBuffer CleanRemeshUnifiedCloud(
         PointCloudBuffer cloud,
         IReadOnlyList<PointCloudIcp.RigidTransform> poses,
-        Action<string> msg)
+        Action<string> msg,
+        DeskewLock? deskewLock = null)
     {
         if (cloud.Count < 200) return cloud;
         var before = cloud.Count;
-        cloud = FilterLowIntensityNoise(cloud, keepPercentile: 0.08);
+        bool thinRigid = deskewLock is { ApplyDeskew: false };
+        cloud = FilterLowIntensityNoise(cloud, keepPercentile: thinRigid ? 0.10 : 0.08);
 
-        string cleanKind = "intensity";
+        string cleanKind = thinRigid ? "intensity+rigidThin" : "intensity";
 
         // Collapse multi-layer walls along rays from trajectory (PC 0.8.63 thick/ghost bands).
         if (poses.Count >= 2 && cloud.Count is > 500 and <= 14_000_000)
         {
             int beforeRad = cloud.Count;
-            var collapsed = CollapseRadialGhostLayers(cloud, poses, cellMeters: 0.18, bandMeters: 0.10);
+            double cell = thinRigid ? 0.14 : 0.18;
+            double band = thinRigid ? 0.07 : 0.10;
+            var collapsed = CollapseRadialGhostLayers(cloud, poses, cellMeters: cell, bandMeters: band);
             if (collapsed.Count > 100 && collapsed.Count < beforeRad
-                && collapsed.Count >= beforeRad * 0.35)
+                && collapsed.Count >= beforeRad * 0.30)
             {
                 cloud = collapsed;
                 cleanKind += "+radialCollapse";
@@ -3246,7 +3298,8 @@ public static class ContinuousScanAssembler
 
         if (cloud.Count <= 1_500_000)
         {
-            var sor = ScanCloudToolkit.StatisticalOutlierRemovalForRemesh(cloud, k: 8, stdMul: 1.05);
+            var sor = ScanCloudToolkit.StatisticalOutlierRemovalForRemesh(
+                cloud, k: 8, stdMul: thinRigid ? 0.95 : 1.05);
             if (sor.Ok && sor.Cloud is { Count: > 100 } cleaned)
             {
                 cloud = cleaned;
@@ -3254,9 +3307,9 @@ public static class ContinuousScanAssembler
             }
         }
 
-        double dedupeStep = cloud.Count <= 2_000_000 ? 0.055
-            : cloud.Count <= 12_000_000 ? 0.07
-            : 0.09;
+        double dedupeStep = thinRigid
+            ? (cloud.Count <= 2_000_000 ? 0.045 : cloud.Count <= 12_000_000 ? 0.055 : 0.07)
+            : (cloud.Count <= 2_000_000 ? 0.055 : cloud.Count <= 12_000_000 ? 0.07 : 0.09);
         int beforeDedup = cloud.Count;
         var dedup = ScanCloudToolkit.DeduplicateGridForRemesh(cloud, stepMeters: dedupeStep);
         if (dedup.Ok && dedup.Cloud is { Count: > 100 } dCloud
@@ -3266,8 +3319,10 @@ public static class ContinuousScanAssembler
             cleanKind += $"+dedupe{(int)(dedupeStep * 100)}cm";
         }
 
-        double sparseCell = cloud.Count <= 3_000_000 ? 0.26 : 0.36;
-        int minSparse = cloud.Count <= 3_000_000 ? 5 : 4;
+        double sparseCell = thinRigid
+            ? (cloud.Count <= 3_000_000 ? 0.22 : 0.30)
+            : (cloud.Count <= 3_000_000 ? 0.26 : 0.36);
+        int minSparse = thinRigid ? 4 : (cloud.Count <= 3_000_000 ? 5 : 4);
         var sparse = ScanCloudToolkit.ThinSparseSprayXyForRemesh(cloud, sparseCell, minSparse);
         if (sparse.Ok && sparse.Cloud is { Count: > 100 } sCloud)
         {
@@ -3278,9 +3333,10 @@ public static class ContinuousScanAssembler
         if (cloud.Count is > 200 and <= 3_000_000)
         {
             int beforeOr = cloud.Count;
-            var ror = ScanCloudToolkit.RadiusOutlierRemovalForRemesh(cloud, radius: 0.40, minNeighbors: 3);
+            var ror = ScanCloudToolkit.RadiusOutlierRemovalForRemesh(
+                cloud, radius: thinRigid ? 0.35 : 0.40, minNeighbors: thinRigid ? 4 : 3);
             if (ror.Ok && ror.Cloud is { Count: > 100 } orCloud
-                && orCloud.Count >= beforeOr * 0.40
+                && orCloud.Count >= beforeOr * 0.35
                 && orCloud.Count < beforeOr)
             {
                 cloud = orCloud;
