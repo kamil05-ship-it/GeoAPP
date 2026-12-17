@@ -1,3 +1,9 @@
+Nowości w wersji 0.8.68:
+• GEO-246: force valid forward dense-CT over rigid on A/B (PC 0.8.67 rigidThin → deskew 0/0193)
+• Never lock rigidThin when CT scored; HDM scan_lio is deskewed — NN understates smear
+• PreferRawMrpRemesh ON; gate 0193-first; smoke forbids rigidThin with scan_lio
+• Wersja 0.8.68
+
 Nowości w wersji 0.8.67:
 • GEO-246: A/B prefer dense-CT within 10% of rigid (HDM deskew bias; PC 0.8.66 rigid lock)
 • Per-trial XY-shift + score CT without arc-guard; remesh soft-applies locked CT
