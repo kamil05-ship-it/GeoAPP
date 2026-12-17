@@ -1517,7 +1517,7 @@ if (Has(args, "--closed-loop-pin"))
         return 21;
     }
 
-    // 0.8.48: RAW×MRP remesh — CT-unified cloud (overlap sweep) + stitch/SOR; traj = MRP extents.
+    // 0.8.49: RAW×MRP remesh — CT own-arc MRP (deskew fidelity) + denser + sharper clean; traj = MRP.
     var remeshFrames = new List<PointCloudBuffer>();
     for (int i = 0; i < 8; i++)
     {
@@ -1525,7 +1525,7 @@ if (Has(args, "--closed-loop-pin"))
         fr.EnableTimeChannel();
         for (int k = 0; k < 400; k++)
         {
-            // Small XY thickness so successive CT sweeps overlap into one surface (not a 1-D hair).
+            // Small XY thickness so successive CT sweeps meet into one surface (not a 1-D hair).
             float ox = (float)((k % 20) * 0.05);
             float oy = (float)((k / 20) * 0.05);
             fr.AddLocalPoint(ox, oy, 0.1f, 40f + (k % 50), 100, 100, 100, i);
@@ -1550,6 +1550,18 @@ if (Has(args, "--closed-loop-pin"))
         Console.WriteLine($"FAIL: MapPrimaryIndexToMrp(7,16,16)={mapMid}");
         return 25;
     }
+    // Own-arc must be tighter than neighbour-mid span (p−1→p+1) — facade sharpness gate.
+    var (arcLo, arcHi) = ContinuousScanAssembler.RemeshPrimaryMrpArc(3, 8, 16);
+    int mid3 = ContinuousScanAssembler.MapPrimaryIndexToMrp(3, 8, 16);
+    int wideLo = ContinuousScanAssembler.MapPrimaryIndexToMrp(2, 8, 16);
+    int wideHi = ContinuousScanAssembler.MapPrimaryIndexToMrp(4, 8, 16);
+    if (arcHi - arcLo >= wideHi - wideLo || arcLo > mid3 || arcHi < mid3)
+    {
+        Console.WriteLine(
+            $"FAIL: RemeshPrimaryMrpArc must be half-neighbour around mid " +
+            $"(arc={arcLo}..{arcHi} mid={mid3} wide={wideLo}..{wideHi})");
+        return 31;
+    }
     var remesh = ContinuousScanAssembler.RemeshRawFramesOntoMrpPosesPublic(
         remeshFrames, remeshMrp,
         new ContinuousScanAssembler.AssembleOptions
@@ -1564,6 +1576,8 @@ if (Has(args, "--closed-loop-pin"))
         || l.Contains("remesh", StringComparison.OrdinalIgnoreCase));
     bool sawCtUnified = remesh.Log.Any(l =>
         l.Contains("CT-unified", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("own-arc", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("deskew fidelity", StringComparison.OrdinalIgnoreCase)
         || l.Contains("pose-span sweep", StringComparison.OrdinalIgnoreCase)
         || l.Contains("CT world remesh", StringComparison.OrdinalIgnoreCase));
     bool sawClean = remesh.Log.Any(l =>
@@ -1587,7 +1601,7 @@ if (Has(args, "--closed-loop-pin"))
         $"RAW×MRP remesh log={sawRemesh} ct={sawCtUnified} clean={sawClean} " +
         $"trajXY={remeshX:F0}×{remeshY:F0} mrpXY={mrpX:F0}×{mrpY:F0} " +
         $"cloudXY={cloudX:F0}×{cloudY:F0} pts={remesh.Cloud.Count} gap={remesh.FirstLastGapMeters:F3} " +
-        $"hijack={sawComposeHijack}");
+        $"arc={arcLo}..{arcHi} hijack={sawComposeHijack}");
     if (!sawRemesh || sawComposeHijack)
     {
         Console.WriteLine("FAIL: remesh must log RAW×MRP and must not be scan_lio compose");

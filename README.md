@@ -103,6 +103,8 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
 
+### 0.8.49
+- RAW×MRP remesh sharpness: CT own-arc MRP deskew (no p−1→p+1 smear) + EveryNth→1 / MaxPts≥200k + tighter SOR/OR; PreferRawMrpRemesh default ON; traj=MRP
 ### 0.8.48
 - RAW×MRP remesh: CT-unified cloud (neighbour pose-span + stitch/SOR) — continuous product, not mid-pose islands; traj=MRP; denser load; no scan_lio compose
 ### 0.8.47

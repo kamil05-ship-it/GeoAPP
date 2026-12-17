@@ -138,6 +138,16 @@ public static class ScanCloudToolkit
         return dst;
     }
 
+    /// <summary>Remesh facade clean — tighter SOR than catalog default (walls/cars sharpness).</summary>
+    public static Result StatisticalOutlierRemovalForRemesh(
+        PointCloudBuffer cloud, int k = 10, double stdMul = 1.15) =>
+        StatisticalOutlierRemoval(cloud, k, stdMul);
+
+    /// <summary>Remesh facade clean — thinner radius OR than catalog default 0.75 m.</summary>
+    public static Result RadiusOutlierRemovalForRemesh(
+        PointCloudBuffer cloud, double radius = 0.42, int minNeighbors = 4) =>
+        RadiusOutlierRemoval(cloud, radius, minNeighbors);
+
     private static Result StatisticalOutlierRemoval(PointCloudBuffer cloud, int k = 8, double stdMul = 1.5)
     {
         if (cloud.Count < 20) return Fail(ScanToolId.StatisticalOutlierRemoval, "Za mało punktów.");
