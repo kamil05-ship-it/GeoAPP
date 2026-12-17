@@ -321,9 +321,10 @@ public static class LioSlamPipeline
     }
 
     /// <summary>
-    /// Domknięcie first↔last TYLKO na trajektorii (bez ICP map) — po zmerge'owanej chmurze.
-    /// Większy maxGap niż <see cref="ApplyClosedLoopPublic"/>: po rigid HDM residual bywa ~200–300 m;
-    /// rozkład + pin nie wraca do LAZ (cloud-safe). No-op gdy Off / Auto bez powrotu / anti-fold.
+    /// Domknięcie first↔last TYLKO na trajektorii (bez ICP map) — survey close pre-merge (remesh)
+    /// albo po locku chmury. Większy maxGap niż <see cref="ApplyClosedLoopPublic"/>.
+    /// ★ CharacteristicPoint: nie skipuj LooksFolded (anti-fold blokuje LC w SLAM; tu poza→remesh).
+    /// Auto: nadal ResolveClosedLoop (fold / brak powrotu → no-op).
     /// </summary>
     public static void ApplyTrajOnlyClosedLoopPublic(
         List<PointCloudIcp.RigidTransform> poses,
@@ -332,6 +333,26 @@ public static class LioSlamPipeline
         ClosedLoopPolicy closedLoop,
         string tag = "TrajOnly")
     {
+        if (closedLoop == ClosedLoopPolicy.Off)
+        {
+            log.Add("ClosedLoop=Off — bez return-pin first↔last.");
+            return;
+        }
+        if (closedLoop == ClosedLoopPolicy.CharacteristicPoint)
+        {
+            if (LooksFolded(poses, out double ext, out double len))
+            {
+                log.Add(
+                    $"ClosedLoop=★ traj-only: fold warn XY≈{ext:F1}/L≈{len:F1} — " +
+                    "i tak pin first↔last (survey remesh, bez mid-route LC).");
+            }
+            else
+            {
+                log.Add("ClosedLoop=★ CharacteristicPoint — zakładaj zamknięcie (pin pozycji, yaw słaby).");
+            }
+            CloseLoopTrajOnly(poses, trajectory, log, tag);
+            return;
+        }
         if (!ResolveClosedLoop(closedLoop, poses, log)) return;
         CloseLoopTrajOnly(poses, trajectory, log, tag);
     }
@@ -1045,8 +1066,10 @@ public static class LioSlamPipeline
     }
 
     /// <summary>
-    /// Survey close na trajektorii po locku chmury: rozkład + pin z maxGap do ~0.32·L
-    /// (0193 po rigid HDM gap~292). Bez ICP map — nie wymaga okien lidar.
+    /// Survey ★ close: rozkład + pin first↔last. Live raw (0193/0194) zostawia residual
+    /// ~388–700 m gdy Umeyama skip + arc-pull OFF — stary cap max(0.32·L,450) nie domykał
+    /// (gap&gt;maxGap → no-op, soft-scale jeszcze powiększał lukę).
+    /// Domknij residual ≪ L (≤0.55·L); otwarta trasa gap≈L zostaje nietknięta.
     /// </summary>
     private static void CloseLoopTrajOnly(
         List<PointCloudIcp.RigidTransform> poses,
@@ -1066,11 +1089,16 @@ public static class LioSlamPipeline
             double dz = poses[i].Tz - poses[i - 1].Tz;
             pathLen += Math.Sqrt(dx * dx + dy * dy + dz * dz);
         }
-        // Po rigid Umeyama LIO≠HDM shape → gap może być setkami metrów przy zdrowym extent.
-        // Trzymaj poniżej ~0.4·L żeby ★ na otwartej trasie nie złożyło całej ścieżki w pin.
+        // ★ survey: pokryj obserwowaną lukę gdy wygląda na residual pętli (nie open corridor).
+        // 0.8.40 bug: maxGap=clamp(max(ext·1.1, 0.32·L),80,450) → 0193 392>376, 0194 704>450.
         double maxGap = 40;
         if (ext >= 80 || pathLen >= 200)
-            maxGap = Math.Clamp(Math.Max(ext * 1.10, pathLen * 0.32), 80, 450);
+        {
+            double fromGeom = Math.Max(ext * 1.10, pathLen * 0.40);
+            maxGap = Math.Clamp(fromGeom, 80, Math.Max(450, pathLen * 0.50));
+            if (gapBefore > maxGap && gapBefore <= pathLen * 0.55)
+                maxGap = gapBefore * 1.05;
+        }
         DistributeReturnGap(poses, trajectory, log, tag, maxGapMeters: maxGap);
         TryReturnPin(poses, trajectory, log, tag, maxPasses: 12, positionPriority: true, maxGapMeters: maxGap);
         double gapAfter = FirstLastGapMeters(poses);

@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.42:
+• Survey ★ close: żywe duże luki (0193~388 / 0194~700 / 0195~96) — maxGap pokrywa residual ≤0.55·L (nie hard-cap 450 / 0.32·L)
+• ★ traj-only nie skipuje LooksFolded (0195); SLAM anti-fold bez zmian
+• Soft-scale L po ★ pin (nie przed) — scale od startu zachowuje start≈end; bez arc-pull / cross-track
+• Smoke --closed-loop-pin: mega-gap ~700 m + fold★ pin
+• Wersja 0.8.42
+
 Nowości w wersji 0.8.41:
 • DroneSmoke: ScanToolkitCatalog expect 30 (ObjectNmptBufferDenoise) — koniec Exception po MS-gaps / przed końcem toolkit smoke
 • GEO-238: RunDemoBundle (MS-gaps) OK na 0.8.40+; awaria to stale count 29 vs katalog 30

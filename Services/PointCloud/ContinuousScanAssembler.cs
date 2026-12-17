@@ -1728,8 +1728,9 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Przed merge: ★ gap + soft-scale L (bez non-rigid HDM arc-pull / cross-track).
-    /// Arc-pull w=0.85 mieszał LIO XY→MRP po ułamku łuku → złe poza na raw LAZ (ghost/soft ≠ HDM).
+    /// Przed merge: ★ gap, potem soft-scale L (bez non-rigid HDM arc-pull / cross-track).
+    /// Kolejność: najpierw pin first↔last, potem scale od startu (zamknięta pętla zostaje zamknięta).
+    /// Soft-scale przed ★ (0.8.40) powiększał lukę ponad maxGap → no-op pin.
     /// </summary>
     private static void TrySurveyCloseBeforeMerge(
         string? folder,
@@ -1752,7 +1753,7 @@ public static class ContinuousScanAssembler
         PoseXyExtents(poses, out double x0, out double y0);
         Note(
             $"Survey close pre-merge: gap≈{gap0:F1} m, XY≈{x0:F0}×{y0:F0} — " +
-            "★ gap + soft-scale (arc-pull OFF — cloud-safe raw).");
+            "★ gap then soft-scale (arc-pull OFF — cloud-safe raw).");
 
         double? refLen = null;
         if (!string.IsNullOrWhiteSpace(folder))
@@ -1763,11 +1764,12 @@ public static class ContinuousScanAssembler
         else
             Note("Survey close: brak MRP — tylko ★ gap na pozach.");
 
-        if (refLen is double rl)
-            TrySoftScalePathLength(poses, trajectory, rl, log, msg, blend: 0.40);
-
+        // ★ first: soft-scale after close keeps start≈end (uniform scale from pose[0]).
         LioSlamPipeline.ApplyTrajOnlyClosedLoopPublic(
             poses, trajectory, log, policy, "SurveyPreMerge");
+
+        if (refLen is double rl)
+            TrySoftScalePathLength(poses, trajectory, rl, log, msg, blend: 0.40);
 
         double gap1 = LioSlamPipeline.FirstLastGapMeters(poses);
         PoseXyExtents(poses, out double x1, out double y1);
