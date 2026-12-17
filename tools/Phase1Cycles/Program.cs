@@ -1517,7 +1517,7 @@ if (Has(args, "--closed-loop-pin"))
         return 21;
     }
 
-    // 0.8.56: RAW×MRP — CT-first|rigid; primary spray clean; MaxPts 180k; gateable global spray thin.
+    // 0.8.57: RAW×MRP — exact-mid stack + CT-own-arc; spray+sparseXY crisp; MaxPts 200k.
     var remeshFrames = new List<PointCloudBuffer>();
     for (int i = 0; i < 8; i++)
     {
@@ -1583,7 +1583,11 @@ if (Has(args, "--closed-loop-pin"))
         || l.Contains("remesh", StringComparison.OrdinalIgnoreCase));
     bool sawDenseOrCt = remesh.Log.Any(l =>
         l.Contains("hybrid", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("exact-mid", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("dense-rigid", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("building stack", StringComparison.OrdinalIgnoreCase)
         || l.Contains("CT-first", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("CT-own-arc", StringComparison.OrdinalIgnoreCase)
         || l.Contains("dense-rigid", StringComparison.OrdinalIgnoreCase)
         || l.Contains("rigid+deskew", StringComparison.OrdinalIgnoreCase)
         || l.Contains("CT-unified", StringComparison.OrdinalIgnoreCase)
@@ -1594,7 +1598,9 @@ if (Has(args, "--closed-loop-pin"))
         (l.Contains("RAW×MRP clean", StringComparison.OrdinalIgnoreCase)
          || l.Contains("primary spray clean", StringComparison.OrdinalIgnoreCase))
         && (l.Contains("global sharpness", StringComparison.OrdinalIgnoreCase)
+            || l.Contains("whole-cloud crisp", StringComparison.OrdinalIgnoreCase)
             || l.Contains("spray thin", StringComparison.OrdinalIgnoreCase)
+            || l.Contains("sparseXY", StringComparison.OrdinalIgnoreCase)
             || l.Contains("gateable", StringComparison.OrdinalIgnoreCase)
             || l.Contains("SOR", StringComparison.OrdinalIgnoreCase)
             || l.Contains("dedupe", StringComparison.OrdinalIgnoreCase)

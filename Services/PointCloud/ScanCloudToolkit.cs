@@ -152,6 +152,39 @@ public static class ScanCloudToolkit
     public static Result DeduplicateGridForRemesh(PointCloudBuffer cloud, double stepMeters = 0.04) =>
         DeduplicateGrid(cloud, Math.Clamp(stepMeters, 0.01, 0.20));
 
+    /// <summary>
+    /// Gateable whole-cloud crispness (0.8.57): drop sparse XY cells (open-air / scan-line streaks).
+    /// O(n) two-pass — safe on multi-M. Stacking/overlay is exact MRP mid on assemble, not here.
+    /// </summary>
+    public static Result ThinSparseSprayXyForRemesh(
+        PointCloudBuffer cloud, double cellMeters = 0.35, int minPtsPerCell = 4)
+    {
+        if (cloud.Count < 200)
+            return Fail(ScanToolId.DeduplicateGrid, "Za mało punktów.");
+        cellMeters = Math.Clamp(cellMeters, 0.15, 1.0);
+        minPtsPerCell = Math.Clamp(minPtsPerCell, 2, 12);
+        double inv = 1.0 / cellMeters;
+        var counts = new Dictionary<(int, int), int>(cloud.Count / 8);
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            int gx = (int)Math.Floor((cloud.OriginX + cloud.X[i]) * inv);
+            int gy = (int)Math.Floor((cloud.OriginY + cloud.Y[i]) * inv);
+            var key = (gx, gy);
+            counts.TryGetValue(key, out int c);
+            counts[key] = c + 1;
+        }
+        var outCloud = CopyFiltered(cloud, i =>
+        {
+            int gx = (int)Math.Floor((cloud.OriginX + cloud.X[i]) * inv);
+            int gy = (int)Math.Floor((cloud.OriginY + cloud.Y[i]) * inv);
+            return counts.TryGetValue((gx, gy), out int c) && c >= minPtsPerCell;
+        }, "_spray");
+        if (outCloud.Count < cloud.Count * 0.35 || outCloud.Count >= cloud.Count)
+            return Fail(ScanToolId.DeduplicateGrid, "Sparse thin zbyt agresywny / no-op.");
+        return Ok(ScanToolId.DeduplicateGrid,
+            $"SparseXY {cellMeters:F2}m≥{minPtsPerCell}: {outCloud.Count}/{cloud.Count}.", outCloud);
+    }
+
     private static Result StatisticalOutlierRemoval(PointCloudBuffer cloud, int k = 8, double stdMul = 1.5)
     {
         if (cloud.Count < 20) return Fail(ScanToolId.StatisticalOutlierRemoval, "Za mało punktów.");
