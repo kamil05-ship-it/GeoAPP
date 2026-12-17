@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.63:
+• GEO-246: deskew ON by default (PC 0.8.62: XY-RMS gate → deskew 0/194 rigid; ghost walls)
+• Arc-guard = mean|Δp| vs pose jump (not LocalXyRms); IMU only if dense rejected
+• Mid-fuse: collapse multi-pass primaries sharing same MRP mid; stronger 6–8 cm dedupe
+• PreferRawMrpRemesh ON; dense-CT forward + spray-after; smoke deskew ON
+• Wersja 0.8.63
+
 Nowości w wersji 0.8.62:
 • GEO-246 batch: dense MRP CT deskew + polarity A/B + rigid/IMU fallback (PC 0.8.61 arcs)
 • Lidar stamp time + full-file LAZ stride (not first-N); HDM cadence parts/file≤2

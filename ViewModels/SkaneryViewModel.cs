@@ -2356,7 +2356,7 @@ public partial class SkaneryViewModel : ViewModelBase
             AppendLog(fromHdMappingPoses
                 ? "Składaj: explicit HDM compose (scan_lio × session_poses.mrp) — referencja, nie cel jakości."
                 : AssemblePreferRawMrpRemesh
-                    ? "Składaj RAW: lidar*.laz → gdy session_poses.mrp: remesh×MRP (1:1 MRP dense-CT deskew→mid + rigid/IMU fallback + spray-after); inaczej wybrany LIO/SLAM. Bez auto scan_lio compose."
+                    ? "Składaj RAW: lidar*.laz → gdy session_poses.mrp: remesh×MRP (1:1 MRP dense-CT deskew ON + mid-fuse + spray-after); inaczej wybrany LIO/SLAM. Bez auto scan_lio compose."
                     : "Składaj RAW: PreferRawMrpRemesh=OFF → zawsze wybrany LIO/SLAM (MRP ignorowany dla odometrii).");
 
             bool preferRemesh = AssemblePreferRawMrpRemesh && !fromHdMappingPoses;
