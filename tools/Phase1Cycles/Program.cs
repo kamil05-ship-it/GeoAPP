@@ -1517,7 +1517,7 @@ if (Has(args, "--closed-loop-pin"))
         return 21;
     }
 
-    // 0.8.59: RAW×MRP — 1:1 MRP + reliable deskew→mid; spray+sparseXY; MaxPts 200k.
+    // 0.8.60: RAW×MRP — 1:1 MRP + one-step deskew mid→next; spray+sparseXY; MaxPts 200k.
     var remeshFrames = new List<PointCloudBuffer>();
     for (int i = 0; i < 8; i++)
     {
@@ -1586,7 +1586,9 @@ if (Has(args, "--closed-loop-pin"))
         || l.Contains("exact-mid", StringComparison.OrdinalIgnoreCase)
         || l.Contains("deskew→mid", StringComparison.OrdinalIgnoreCase)
         || l.Contains("deskew->mid", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("one-step", StringComparison.OrdinalIgnoreCase)
         || l.Contains("1:1 MRP", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("1:1 one-step", StringComparison.OrdinalIgnoreCase)
         || l.Contains("dense-rigid", StringComparison.OrdinalIgnoreCase)
         || l.Contains("building stack", StringComparison.OrdinalIgnoreCase)
         || l.Contains("CT-first", StringComparison.OrdinalIgnoreCase)
