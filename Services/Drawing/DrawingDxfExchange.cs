@@ -97,6 +97,16 @@ public static class DrawingDxfExchange
             string safe = string.IsNullOrWhiteSpace(name) ? "0" : Sanitize(name);
             if (cadLayers.TryGetValue(safe, out Layer? existing))
                 return existing;
+            // CadDocument ma już warstwę „0” — nie dodawaj drugi raz.
+            foreach (Layer builtIn in document.Layers)
+            {
+                if (builtIn.Name.Equals(safe, StringComparison.OrdinalIgnoreCase))
+                {
+                    cadLayers[safe] = builtIn;
+                    return builtIn;
+                }
+            }
+
             var layer = new Layer(safe);
             document.Layers.Add(layer);
             cadLayers[safe] = layer;

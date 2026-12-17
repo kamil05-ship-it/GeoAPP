@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.40:
+• SHP/GeoJSON → szafury: heurystyki EWMAPA/EWS (Szrafury, Szafurami, SZAFUR*/SZRAF*, hatch/kreskow…) → poligony z atrybutami szafur
+• SHP↑ zapisuje pola szafur / szafur_id (DBF); GeoJSON↓ też odtwarza szafur Pattern
+• SHP→DXF↑: szafury jako prawdziwy HATCH (bez zmiany działek Parcel)
+• DrawingSmoke: round-trip SHP↔szafur→DXF HATCH + heurystyki nazw
+• Wersja 0.8.40
+
 Nowości w wersji 0.8.39:
 • Raw merge 1:1 — primary chunk × mid-poza densify (CSV=te same poza co LAZ; bez LAZ×N na jedną traj)
 • Usunięty double-motion 0.8.38: deskew full-frame + first/last → deskew primary→mid + merge mid-poza
