@@ -1,3 +1,9 @@
+Nowości w wersji 0.8.66:
+• GEO-246: fix A/B vs scan_lio — world-frame (Origin+local) overlap NN + XY-shift + hit-rate gate
+• Invalid/high RMSE → default forward×1.0 (not garbage inverse/rigid); hard-reject inverse without evidence
+• Match raw primary by overlap search (HDM 2-parts/file); PreferRawMrpRemesh ON
+• Smoke LockDeskew overlap-valid; Wersja 0.8.66
+
 Nowości w wersji 0.8.65:
 • GEO-246: deskew lock via real A/B one-primary vs HDM scan_lio (time/SE(3)/scale)
 • Stop blind ×motion knobs — remesh uses locked params; default forward×1.0 without scan_lio
