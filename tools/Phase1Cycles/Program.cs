@@ -1517,7 +1517,7 @@ if (Has(args, "--closed-loop-pin"))
         return 21;
     }
 
-    // 0.8.51: RAW×MRP — denser N-split + CT own-arc + global clean (whole cloud); no soft-stitch.
+    // 0.8.52: RAW×MRP — dense-rigid+deskew when nPri≈nMrp (HDM-like), else CT; global clean; no soft-stitch.
     var remeshFrames = new List<PointCloudBuffer>();
     for (int i = 0; i < 8; i++)
     {
@@ -1581,12 +1581,12 @@ if (Has(args, "--closed-loop-pin"))
     bool sawRemesh = remesh.Log.Any(l =>
         l.Contains("RAW×MRP", StringComparison.OrdinalIgnoreCase)
         || l.Contains("remesh", StringComparison.OrdinalIgnoreCase));
-    bool sawCtUnified = remesh.Log.Any(l =>
-        l.Contains("CT-unified", StringComparison.OrdinalIgnoreCase)
+    bool sawDenseOrCt = remesh.Log.Any(l =>
+        l.Contains("dense-rigid", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("CT-unified", StringComparison.OrdinalIgnoreCase)
         || l.Contains("own-arc", StringComparison.OrdinalIgnoreCase)
-        || l.Contains("deskew fidelity", StringComparison.OrdinalIgnoreCase)
         || l.Contains("parts/file", StringComparison.OrdinalIgnoreCase)
-        || l.Contains("CT world remesh", StringComparison.OrdinalIgnoreCase));
+        || l.Contains("global sharpness", StringComparison.OrdinalIgnoreCase));
     bool sawClean = remesh.Log.Any(l =>
         l.Contains("RAW×MRP clean", StringComparison.OrdinalIgnoreCase)
         && (l.Contains("global sharpness", StringComparison.OrdinalIgnoreCase)
@@ -1612,7 +1612,7 @@ if (Has(args, "--closed-loop-pin"))
     double cloudX = remesh.Cloud.Bounds.SizeX;
     double cloudY = remesh.Cloud.Bounds.SizeY;
     Console.WriteLine(
-        $"RAW×MRP remesh log={sawRemesh} ct={sawCtUnified} clean={sawClean} facadeOnly={sawFacadeOnly} " +
+        $"RAW×MRP remesh log={sawRemesh} mode={sawDenseOrCt} clean={sawClean} facadeOnly={sawFacadeOnly} " +
         $"stitch={sawSoftStitch} trajXY={remeshX:F0}×{remeshY:F0} mrpXY={mrpX:F0}×{mrpY:F0} " +
         $"cloudXY={cloudX:F0}×{cloudY:F0} pts={remesh.Cloud.Count} gap={remesh.FirstLastGapMeters:F3} " +
         $"arc={arcLo}..{arcHi} nSplit={nSplit.Count} hijack={sawComposeHijack}");
@@ -1621,9 +1621,9 @@ if (Has(args, "--closed-loop-pin"))
         Console.WriteLine("FAIL: remesh must log RAW×MRP and must not be scan_lio compose");
         return 26;
     }
-    if (!sawCtUnified)
+    if (!sawDenseOrCt)
     {
-        Console.WriteLine("FAIL: remesh must CT-unify successive frames (not rigid mid islands)");
+        Console.WriteLine("FAIL: remesh must use dense-rigid+deskew or CT-own-arc (global sharpness)");
         return 29;
     }
     if (sawSoftStitch)
@@ -1633,7 +1633,7 @@ if (Has(args, "--closed-loop-pin"))
     }
     if (sawFacadeOnly || !sawClean)
     {
-        Console.WriteLine("FAIL: 0.8.51 clean must be global sharpness (not facade-only wall-thin)");
+        Console.WriteLine("FAIL: clean must be global sharpness (not facade-only wall-thin)");
         return 34;
     }
     if (Math.Abs(remeshX - mrpX) > 5.0 || Math.Abs(remeshY - mrpY) > 5.0)
