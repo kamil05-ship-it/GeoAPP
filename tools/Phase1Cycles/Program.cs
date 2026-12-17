@@ -1517,7 +1517,7 @@ if (Has(args, "--closed-loop-pin"))
         return 21;
     }
 
-    // 0.8.54: RAW×MRP — hybrid deskew|CT; MaxPts cap; thin N-split; fast gateable clean; no soft-stitch.
+    // 0.8.55: RAW×MRP — CT-first|rigid; MaxPts cap; thin N-split; fast gateable clean; no soft-stitch.
     var remeshFrames = new List<PointCloudBuffer>();
     for (int i = 0; i < 8; i++)
     {
@@ -1583,6 +1583,7 @@ if (Has(args, "--closed-loop-pin"))
         || l.Contains("remesh", StringComparison.OrdinalIgnoreCase));
     bool sawDenseOrCt = remesh.Log.Any(l =>
         l.Contains("hybrid", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("CT-first", StringComparison.OrdinalIgnoreCase)
         || l.Contains("dense-rigid", StringComparison.OrdinalIgnoreCase)
         || l.Contains("rigid+deskew", StringComparison.OrdinalIgnoreCase)
         || l.Contains("CT-unified", StringComparison.OrdinalIgnoreCase)
