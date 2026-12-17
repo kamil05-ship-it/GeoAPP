@@ -1636,7 +1636,7 @@ if (Has(args, "--closed-loop-pin"))
             return 43;
         }
 
-        // 0.8.65: LockDeskew vs synthetic scan_lio (truth mid-local) must lock forward×~1.0.
+        // 0.8.65/66: LockDeskew vs synthetic scan_lio (truth mid-local) must lock forward×~1.0.
         var scanTruth = new PointCloudBuffer { Name = "scan_lio_truth", ScannerKind = ScannerKind.Mls };
         for (int k = 0; k < truthLocal.Count; k++)
         {
@@ -1670,13 +1670,43 @@ if (Has(args, "--closed-loop-pin"))
                 $"FAIL: LockDeskew scale should be ~1.0 on synthetic wall, got {locked.MotionScale}");
             return 45;
         }
+        if (locked.MeanScanLioRmse is double lr && lr > 0.05)
+        {
+            Console.WriteLine($"FAIL: LockDeskew RMSE should be ~0 on synthetic wall, got {lr:F3}");
+            return 47;
+        }
         var noScan = ContinuousScanAssembler.LockDeskewAgainstScanLioPublic(rawLock, deskewMrp, midPose);
         if (!noScan.ApplyDeskew || noScan.InversePolarity || Math.Abs(noScan.MotionScale - 1.0) > 1e-9)
         {
             Console.WriteLine($"FAIL: no-scan_lio lock must be default forward×1.0, got {noScan.Describe()}");
             return 46;
         }
-        Console.WriteLine("Deskew lock A/B OK (forward×~1 vs scan_lio; default without)");
+        // 0.8.66: Origin-rebased scan_lio (AddWorldPoint) must still lock via XY-shift, not inverse.
+        var scanShifted = new PointCloudBuffer { Name = "scan_lio_shifted", ScannerKind = ScannerKind.Mls };
+        for (int k = 0; k < truthLocal.Count; k++)
+        {
+            var (tx, ty, tz) = truthLocal[k];
+            // Simulate LAZ Origin rebase: first world point becomes origin.
+            scanShifted.AddWorldPoint(100 + tx, 50 + ty, tz, 50f, 120, 120, 120, null);
+        }
+        scanShifted.Trim();
+        var lockShift = ContinuousScanAssembler.LockDeskewAgainstScanLioPublic(
+            rawLock, deskewMrp, midPose, scanShifted);
+        Console.WriteLine($"Deskew lock A/B shifted-origin: {lockShift.Describe()}");
+        if (!lockShift.ApplyDeskew || lockShift.InversePolarity)
+        {
+            Console.WriteLine(
+                $"FAIL: Origin-shifted scan_lio must still lock forward, got {lockShift.Describe()}");
+            return 48;
+        }
+        if (lockShift.Source.Contains("no-overlap", StringComparison.OrdinalIgnoreCase)
+            || lockShift.Source.Contains("invalid", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine(
+                $"FAIL: Origin-shifted scan_lio must get valid overlap A/B, got {lockShift.Describe()}");
+            return 49;
+        }
+        Console.WriteLine("Deskew lock A/B OK (forward×~1 vs scan_lio; shift-robust; default without)");
     }
 
     // 0.8.62: RAW×MRP — dense-CT + rigid fallback + spray-after; PreferRawMrpRemesh ON.

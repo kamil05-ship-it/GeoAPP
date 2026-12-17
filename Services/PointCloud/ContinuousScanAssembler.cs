@@ -1918,8 +1918,14 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// 0.8.65: grid one-primary deskew candidates vs HDM <c>scan_lio</c> and lock the winner
-    /// (polarity + span + motion scale) by NN-RMSE. Without scan_lio → <see cref="DeskewLock.HdmSafeDefault"/>.
+    /// Max absolute overlap RMSE (m) for a valid scan_lio A/B lock. Above this the match is
+    /// treated as metric failure → <see cref="DeskewLock.HdmSafeDefault"/> (not blind rigid).
+    /// </summary>
+    private const double DeskewAbValidRmseMaxMeters = 0.85;
+
+    /// <summary>
+    /// 0.8.66: grid one-primary deskew vs HDM <c>scan_lio</c> using world-frame overlap NN
+    /// (Origin+local) + hit-rate gate. Invalid/high RMSE → forward×1.0 (never garbage inverse/rigid).
     /// Does not mutate <paramref name="rawPrimary"/>.
     /// </summary>
     public static DeskewLock LockDeskewAgainstScanLioPublic(
@@ -1936,7 +1942,8 @@ public static class ContinuousScanAssembler
         NormalizeLidarStampTime(rawPrimary, frameIndexHint: midIdx);
         midIdx = Math.Clamp(midIdx, 0, mrpPoses.Count - 1);
 
-        // Candidates: rigid + forward/inverse × scales × spans. Winner locks remesh (no further fishing).
+        EstimateXyShiftForOverlap(rawPrimary, scanLioLocal, out double shiftX, out double shiftY);
+
         (bool apply, bool inv, int span, double scale)[] cands =
         [
             (false, false, 1, 0.0),
@@ -1951,9 +1958,18 @@ public static class ContinuousScanAssembler
             (true, false, 2, 0.75)
         ];
 
-        double rigidRmse = MeanNearestXyRmse(rawPrimary, scanLioLocal, maxSamples: 600);
-        double bestRmse = rigidRmse;
-        var best = DeskewLock.Rigid("scan_lio-A/B", rigidRmse);
+        var rigidScore = OverlapNearestXyRmse(
+            rawPrimary, scanLioLocal, maxSamples: 600, maxDistMeters: 2.0, shiftX, shiftY);
+        if (!rigidScore.Valid)
+            return DeskewLock.HdmSafeDefault with
+            {
+                Source = "default-ab-no-overlap",
+                MeanScanLioRmse = rigidScore.Rmse
+            };
+
+        double bestRmse = rigidScore.Rmse;
+        var best = DeskewLock.Rigid("scan_lio-A/B", rigidScore.Rmse);
+        double bestFwdRmse = double.PositiveInfinity;
 
         int n = rawPrimary.Count;
         var sx = new float[n];
@@ -1975,30 +1991,30 @@ public static class ContinuousScanAssembler
             if (!TryAcceptDenseDeskew(trial, mrpPoses, midIdx, sx, sy, sz, inv, span, scale))
                 continue;
 
-            double rmse = MeanNearestXyRmse(trial, scanLioLocal, maxSamples: 600);
-            if (double.IsInfinity(rmse) || double.IsNaN(rmse))
+            var score = OverlapNearestXyRmse(
+                trial, scanLioLocal, maxSamples: 600, maxDistMeters: 2.0, shiftX, shiftY);
+            if (!score.Valid)
                 continue;
 
-            // Prefer forward when within 2% of inverse (HDM polarity).
-            bool preferOverBest = rmse < bestRmse * 0.999
-                || (best.InversePolarity && !inv && rmse <= bestRmse * 1.02);
+            if (!inv && score.Rmse < bestFwdRmse)
+                bestFwdRmse = score.Rmse;
+
+            // Prefer forward when within 5% of inverse (HDM polarity).
+            bool preferOverBest = score.Rmse < bestRmse * 0.999
+                || (best.InversePolarity && !inv && score.Rmse <= bestRmse * 1.05);
             if (!preferOverBest)
                 continue;
 
-            bestRmse = rmse;
-            best = new DeskewLock(true, inv, span, scale, "scan_lio-A/B", rmse);
+            bestRmse = score.Rmse;
+            best = new DeskewLock(true, inv, span, scale, "scan_lio-A/B", score.Rmse);
         }
 
-        // Deskew must beat rigid by ≥2%; else lock rigid (still no blind knobs).
-        if (best.ApplyDeskew && bestRmse > rigidRmse * 0.98)
-            return DeskewLock.Rigid("scan_lio-A/B-rigid", rigidRmse);
-
-        return best;
+        return FinalizeDeskewLock(best, bestRmse, rigidScore.Rmse, bestFwdRmse, "scan_lio-A/B");
     }
 
     /// <summary>
-    /// Session-level A/B: sample mid primaries vs matching HDM <c>scan_lio_*.laz</c>,
-    /// lock one (polarity, span, scale) for the whole remesh. No blind ×motion without A/B.
+    /// Session-level A/B (0.8.66): match raw primary by overlap search, score world-frame NN,
+    /// lock polarity/span/scale only when absolute RMSE is HDM-valid; else forward×1.0.
     /// </summary>
     private static DeskewLock LockDeskewFromScanLioSession(
         string folder,
@@ -2044,6 +2060,7 @@ public static class ContinuousScanAssembler
         var sumRmse = new double[cands.Length];
         var hitCount = new int[cands.Length];
         int samplesUsed = 0;
+        int samplesValid = 0;
         var mrpOnly = new PointCloudIcp.RigidTransform[nMrp];
         for (int i = 0; i < nMrp; i++)
             mrpOnly[i] = mrpPoses[i].T;
@@ -2081,13 +2098,29 @@ public static class ContinuousScanAssembler
             if (scanLio.Count < 20)
                 continue;
 
-            var rawPrimary = PickRawPrimaryForMrpMid(frames, midIdx, nMrp);
+            var rawPrimary = MatchRawPrimaryToScanLio(frames, midIdx, nMrp, scanLio);
             if (rawPrimary is null || rawPrimary.Count < 20)
                 continue;
 
             NormalizeLidarStampTime(rawPrimary, frameIndexHint: midIdx);
             samplesUsed++;
+            EstimateXyShiftForOverlap(rawPrimary, scanLio, out double shiftX, out double shiftY);
 
+            var rigidProbe = OverlapNearestXyRmse(
+                rawPrimary, scanLio, maxSamples: 500, maxDistMeters: 2.0, shiftX, shiftY);
+            msg(
+                $"RAW×MRP deskew A/B sample mid={midIdx} scan_lio={Path.GetFileName(lazPath)} " +
+                $"rawPts={rawPrimary.Count} scanPts={scanLio.Count} " +
+                $"rigidOverlap={rigidProbe.Rmse:F3}m hit={rigidProbe.HitRate:P0} " +
+                $"shift=({shiftX:F2},{shiftY:F2})");
+
+            if (!rigidProbe.Valid)
+            {
+                msg($"RAW×MRP deskew A/B: mid={midIdx} overlap invalid — skip sample");
+                continue;
+            }
+
+            samplesValid++;
             int n = rawPrimary.Count;
             var sx = new float[n];
             var sy = new float[n];
@@ -2102,50 +2135,51 @@ public static class ContinuousScanAssembler
             for (int c = 0; c < cands.Length; c++)
             {
                 var (apply, inv, span, scale) = cands[c];
-                double rmse;
+                OverlapScore score;
                 if (!apply)
                 {
-                    rmse = MeanNearestXyRmse(rawPrimary, scanLio, maxSamples: 500);
+                    score = rigidProbe;
                 }
                 else
                 {
                     var trial = CloneLocalExact(rawPrimary, rawPrimary.Name + "_ab");
                     if (!TryAcceptDenseDeskew(trial, mrpOnly, midIdx, sx, sy, sz, inv, span, scale))
                         continue;
-                    rmse = MeanNearestXyRmse(trial, scanLio, maxSamples: 500);
+                    score = OverlapNearestXyRmse(
+                        trial, scanLio, maxSamples: 500, maxDistMeters: 2.0, shiftX, shiftY);
                 }
 
-                if (double.IsInfinity(rmse) || double.IsNaN(rmse))
+                if (!score.Valid)
                     continue;
-                sumRmse[c] += rmse;
+                sumRmse[c] += score.Rmse;
                 hitCount[c]++;
             }
-
-            msg(
-                $"RAW×MRP deskew A/B sample mid={midIdx} scan_lio={Path.GetFileName(lazPath)} " +
-                $"rawPts={rawPrimary.Count} scanPts={scanLio.Count}");
         }
 
-        if (samplesUsed == 0)
+        if (samplesValid == 0)
         {
-            msg("RAW×MRP deskew lock: A/B samples failed — locked default forward×1.0 (no blind ×motion)");
-            return DeskewLock.HdmSafeDefault with { Source = "default-ab-empty" };
+            msg(
+                $"RAW×MRP deskew lock: A/B overlap invalid ({samplesUsed} samples) — " +
+                "locked default forward×1.0 (no garbage rigid/inverse)");
+            return DeskewLock.HdmSafeDefault with { Source = "default-ab-no-overlap" };
         }
 
         int bestC = -1;
         double bestMean = double.PositiveInfinity;
         double rigidMean = double.PositiveInfinity;
+        double bestFwdMean = double.PositiveInfinity;
         for (int c = 0; c < cands.Length; c++)
         {
             if (hitCount[c] == 0) continue;
             double mean = sumRmse[c] / hitCount[c];
             if (!cands[c].apply)
                 rigidMean = mean;
+            if (cands[c].apply && !cands[c].inv && mean < bestFwdMean)
+                bestFwdMean = mean;
 
             bool better = mean < bestMean * 0.999;
-            // Prefer forward when within 2% of current best inverse.
             if (!better && bestC >= 0 && cands[bestC].inv && !cands[c].inv && cands[c].apply
-                && mean <= bestMean * 1.02)
+                && mean <= bestMean * 1.05)
                 better = true;
 
             if (!better) continue;
@@ -2160,32 +2194,127 @@ public static class ContinuousScanAssembler
         }
 
         var win = cands[bestC];
-        if (!win.apply || bestMean > rigidMean * 0.98)
+        var provisional = !win.apply
+            ? DeskewLock.Rigid("scan_lio-A/B-session", rigidMean)
+            : new DeskewLock(true, win.inv, win.span, win.scale, "scan_lio-A/B-session", bestMean);
+
+        var locked = FinalizeDeskewLock(
+            provisional, bestMean, rigidMean, bestFwdMean, "scan_lio-A/B-session");
+        msg($"RAW×MRP deskew lock winner: {locked.Describe()} (valid={samplesValid}/{samplesUsed})");
+        return locked;
+    }
+
+    /// <summary>
+    /// Accept A/B lock only when absolute overlap RMSE is HDM-scale; hard-reject inverse without
+    /// strong evidence; invalid/high RMSE → forward×1.0 (PC 0.8.65: garbage rigid/inverse).
+    /// </summary>
+    private static DeskewLock FinalizeDeskewLock(
+        DeskewLock provisional,
+        double bestRmse,
+        double rigidRmse,
+        double bestFwdRmse,
+        string sourcePrefix)
+    {
+        if (double.IsInfinity(bestRmse) || bestRmse > DeskewAbValidRmseMaxMeters)
         {
-            var rigidLock = DeskewLock.Rigid("scan_lio-A/B-session", rigidMean);
-            msg($"RAW×MRP deskew lock winner: {rigidLock.Describe()} (samples={samplesUsed})");
-            return rigidLock;
+            return DeskewLock.HdmSafeDefault with
+            {
+                Source = $"{sourcePrefix}-invalidRMSE",
+                MeanScanLioRmse = bestRmse
+            };
         }
 
-        // If inverse won but a forward cand is within 2%, prefer forward at scale 1.0 when available.
-        if (win.inv)
+        // Inverse only if it clearly beats forward AND absolute RMSE is tight.
+        if (provisional.ApplyDeskew && provisional.InversePolarity)
         {
-            for (int c = 0; c < cands.Length; c++)
+            bool strongInv = bestRmse < 0.45
+                && !double.IsInfinity(bestFwdRmse)
+                && bestRmse < bestFwdRmse * 0.85;
+            if (!strongInv)
             {
-                if (!cands[c].apply || cands[c].inv || hitCount[c] == 0) continue;
-                double mean = sumRmse[c] / hitCount[c];
-                if (mean <= bestMean * 1.02)
+                if (!double.IsInfinity(bestFwdRmse) && bestFwdRmse <= DeskewAbValidRmseMaxMeters)
                 {
-                    win = cands[c];
-                    bestMean = mean;
-                    break;
+                    return new DeskewLock(
+                        true, false, provisional.SpanSteps,
+                        Math.Abs(provisional.MotionScale) < 1e-9 ? 1.0 : provisional.MotionScale,
+                        $"{sourcePrefix}-fwd",
+                        bestFwdRmse);
+                }
+                return DeskewLock.HdmSafeDefault with
+                {
+                    Source = $"{sourcePrefix}-rejectInv",
+                    MeanScanLioRmse = bestRmse
+                };
+            }
+        }
+
+        // Deskew must beat rigid by ≥2% on a valid metric; else rigid only if still HDM-valid.
+        if (provisional.ApplyDeskew && bestRmse > rigidRmse * 0.98)
+        {
+            if (rigidRmse <= DeskewAbValidRmseMaxMeters)
+                return DeskewLock.Rigid($"{sourcePrefix}-rigid", rigidRmse);
+            return DeskewLock.HdmSafeDefault with
+            {
+                Source = $"{sourcePrefix}-rigidInvalid",
+                MeanScanLioRmse = rigidRmse
+            };
+        }
+
+        if (!provisional.ApplyDeskew && rigidRmse > DeskewAbValidRmseMaxMeters)
+        {
+            return DeskewLock.HdmSafeDefault with
+            {
+                Source = $"{sourcePrefix}-rigidInvalid",
+                MeanScanLioRmse = rigidRmse
+            };
+        }
+
+        return provisional with { Source = sourcePrefix, MeanScanLioRmse = bestRmse };
+    }
+
+    /// <summary>
+    /// Search nearby raw halves/frames for the window that best overlaps <paramref name="scanLio"/>
+    /// (HDM cadence ≈ 2 parts/file). Falls back to index map if none overlap.
+    /// </summary>
+    private static PointCloudBuffer? MatchRawPrimaryToScanLio(
+        IReadOnlyList<PointCloudBuffer> frames, int midIdx, int nMrp, PointCloudBuffer scanLio)
+    {
+        if (frames.Count == 0 || nMrp < 1) return null;
+        midIdx = Math.Clamp(midIdx, 0, nMrp - 1);
+
+        int partsPer = frames.Count >= nMrp
+            ? 1
+            : Math.Max(2, (int)Math.Ceiling(nMrp / (double)frames.Count));
+        int fi0 = frames.Count >= nMrp
+            ? (nMrp <= 1 ? 0 : (int)Math.Round(midIdx * (frames.Count - 1) / (double)(nMrp - 1)))
+            : midIdx / partsPer;
+        fi0 = Math.Clamp(fi0, 0, frames.Count - 1);
+
+        PointCloudBuffer? best = null;
+        double bestRmse = double.PositiveInfinity;
+        for (int dFi = -1; dFi <= 1; dFi++)
+        {
+            int fi = Math.Clamp(fi0 + dFi, 0, frames.Count - 1);
+            var parts = partsPer <= 1
+                ? new List<PointCloudBuffer> { frames[fi] }
+                : LioSlamPipeline.SplitChunkIntoNPublic(frames[fi], partsPer);
+            if (parts.Count == 0) continue;
+            for (int p = 0; p < parts.Count; p++)
+            {
+                if (parts[p].Count < 20) continue;
+                EstimateXyShiftForOverlap(parts[p], scanLio, out double sx, out double sy);
+                var score = OverlapNearestXyRmse(
+                    parts[p], scanLio, maxSamples: 350, maxDistMeters: 2.5, sx, sy);
+                if (!score.Valid) continue;
+                if (score.Rmse < bestRmse)
+                {
+                    bestRmse = score.Rmse;
+                    best = parts[p];
                 }
             }
         }
 
-        var locked = new DeskewLock(true, win.inv, win.span, win.scale, "scan_lio-A/B-session", bestMean);
-        msg($"RAW×MRP deskew lock winner: {locked.Describe()} (samples={samplesUsed}/{mids.Count})");
-        return locked;
+        return best ?? PickRawPrimaryForMrpMid(frames, midIdx, nMrp);
     }
 
     /// <summary>Approximate raw primary window for MRP mid (HDM 2-parts/file or 1:1).</summary>
@@ -2505,29 +2634,148 @@ public static class ContinuousScanAssembler
         return Math.Sqrt(acc / c);
     }
 
-    private static double MeanNearestXyRmse(PointCloudBuffer a, PointCloudBuffer b, int maxSamples)
+    private readonly record struct OverlapScore(double Rmse, double HitRate, bool Valid);
+
+    /// <summary>
+    /// World-frame (Origin+local) NN overlap RMSE with max-distance gate.
+    /// Optional XY shift aligns LAZ Origin rebases before scoring (0.8.66).
+    /// </summary>
+    private static OverlapScore OverlapNearestXyRmse(
+        PointCloudBuffer a,
+        PointCloudBuffer b,
+        int maxSamples,
+        double maxDistMeters,
+        double shiftX = 0,
+        double shiftY = 0)
     {
-        if (a.Count < 4 || b.Count < 4) return double.PositiveInfinity;
+        if (a.Count < 4 || b.Count < 4)
+            return new OverlapScore(double.PositiveInfinity, 0, false);
+
+        double maxD2 = maxDistMeters * maxDistMeters;
         int stepA = Math.Max(1, a.Count / Math.Max(1, maxSamples));
         int stepB = Math.Max(1, b.Count / 8000);
         double acc = 0;
-        int n = 0;
+        int hits = 0;
+        int samples = 0;
         for (int i = 0; i < a.Count; i += stepA)
         {
+            samples++;
+            double ax = a.OriginX + a.X[i] + shiftX;
+            double ay = a.OriginY + a.Y[i] + shiftY;
             double best = double.PositiveInfinity;
             for (int j = 0; j < b.Count; j += stepB)
             {
-                double dx = a.X[i] - b.X[j], dy = a.Y[i] - b.Y[j];
+                double bx = b.OriginX + b.X[j];
+                double by = b.OriginY + b.Y[j];
+                double dx = ax - bx, dy = ay - by;
                 double d2 = dx * dx + dy * dy;
                 if (d2 < best) best = d2;
             }
-            if (best < double.PositiveInfinity)
+            if (best <= maxD2)
             {
                 acc += best;
-                n++;
+                hits++;
             }
         }
-        return n > 0 ? Math.Sqrt(acc / n) : double.PositiveInfinity;
+
+        if (samples < 8)
+            return new OverlapScore(double.PositiveInfinity, 0, false);
+        double hitRate = hits / (double)samples;
+        // Require enough overlapping surface; else metric is garbage (PC 0.8.65 meters-scale).
+        if (hitRate < 0.35 || hits < 20)
+            return new OverlapScore(
+                hits > 0 ? Math.Sqrt(acc / hits) : double.PositiveInfinity,
+                hitRate,
+                Valid: false);
+        return new OverlapScore(Math.Sqrt(acc / hits), hitRate, Valid: true);
+    }
+
+    /// <summary>
+    /// XY offset aligning <paramref name="a"/> onto <paramref name="b"/> in world frame
+    /// (cancels AddWorldPoint Origin rebase). Prefer median NN; fall back to centroid delta.
+    /// </summary>
+    private static void EstimateXyShiftForOverlap(
+        PointCloudBuffer a, PointCloudBuffer b, out double shiftX, out double shiftY)
+    {
+        shiftX = 0;
+        shiftY = 0;
+        if (a.Count < 20 || b.Count < 20) return;
+
+        WorldXyCentroid(a, out double acx, out double acy);
+        WorldXyCentroid(b, out double bcx, out double bcy);
+        double centroidSx = bcx - acx;
+        double centroidSy = bcy - acy;
+
+        int stepA = Math.Max(1, a.Count / 250);
+        int stepB = Math.Max(1, b.Count / 6000);
+        var dxs = new List<double>(256);
+        var dys = new List<double>(256);
+        // Seed search around centroid delta so Origin-rebased clouds still pair.
+        const double maxPair = 12.0;
+        double maxPair2 = maxPair * maxPair;
+        for (int i = 0; i < a.Count && dxs.Count < 250; i += stepA)
+        {
+            double ax = a.OriginX + a.X[i] + centroidSx;
+            double ay = a.OriginY + a.Y[i] + centroidSy;
+            double best = double.PositiveInfinity;
+            double bdx = 0, bdy = 0;
+            for (int j = 0; j < b.Count; j += stepB)
+            {
+                double bx = b.OriginX + b.X[j];
+                double by = b.OriginY + b.Y[j];
+                double dx = bx - ax, dy = by - ay;
+                double d2 = dx * dx + dy * dy;
+                if (d2 < best)
+                {
+                    best = d2;
+                    // Full shift = centroid seed + residual NN offset.
+                    bdx = centroidSx + dx;
+                    bdy = centroidSy + dy;
+                }
+            }
+            if (best <= maxPair2)
+            {
+                dxs.Add(bdx);
+                dys.Add(bdy);
+            }
+        }
+
+        if (dxs.Count < 16)
+        {
+            shiftX = centroidSx;
+            shiftY = centroidSy;
+            return;
+        }
+        dxs.Sort();
+        dys.Sort();
+        shiftX = dxs[dxs.Count / 2];
+        shiftY = dys[dys.Count / 2];
+    }
+
+    private static void WorldXyCentroid(PointCloudBuffer cloud, out double cx, out double cy)
+    {
+        cx = 0;
+        cy = 0;
+        if (cloud.Count == 0) return;
+        int step = Math.Max(1, cloud.Count / 2000);
+        double sx = 0, sy = 0;
+        int n = 0;
+        for (int i = 0; i < cloud.Count; i += step)
+        {
+            sx += cloud.OriginX + cloud.X[i];
+            sy += cloud.OriginY + cloud.Y[i];
+            n++;
+        }
+        if (n == 0) return;
+        cx = sx / n;
+        cy = sy / n;
+    }
+
+    /// <summary>Legacy helper — world-frame ungated RMSE (diagnostics).</summary>
+    private static double MeanNearestXyRmse(PointCloudBuffer a, PointCloudBuffer b, int maxSamples)
+    {
+        var s = OverlapNearestXyRmse(a, b, maxSamples, maxDistMeters: 50.0);
+        return s.Rmse;
     }
 
     private static void CopyXyzFrom(PointCloudBuffer src, PointCloudBuffer dst)
