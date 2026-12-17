@@ -1,3 +1,9 @@
+Nowości w wersji 0.8.69:
+• GEO-246: HDM First→Next dense-CT (T_ref⁻¹·T(u)·p, full chunk span) — drop mid±½ halfScale
+• A/B locks polarity only at ×1.0 (no motionScale grid; PC 0.8.68 ×0.75 warped 0193)
+• PreferRawMrpRemesh ON; gate 0193-first; smoke HDM First→Next wall
+• Wersja 0.8.69
+
 Nowości w wersji 0.8.68:
 • GEO-246: force valid forward dense-CT over rigid on A/B (PC 0.8.67 rigidThin → deskew 0/0193)
 • Never lock rigidThin when CT scored; HDM scan_lio is deskewed — NN understates smear
