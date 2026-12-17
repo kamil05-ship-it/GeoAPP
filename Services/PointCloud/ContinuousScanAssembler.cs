@@ -1397,9 +1397,10 @@ public static class ContinuousScanAssembler
             "1:1 MRP dense-CT locked via scan_lio A/B + radial-collapse + spray-after; " +
             "bez Hybrid LIO; bez scan_lio×MRP compose.");
 
-        // Optional IMU kept for diagnostics; 0.8.65 merge does not mix IMU deskew.
+        // 0.8.70: keep full IMU samples for HDM intermediate traj (|Δt|≤0.01s assign).
         var imuByIndex = LoadImuIndex(folder, out _);
         var frames = new PointCloudBuffer[take];
+        var imuPerFrame = new List<ImuSample>?[take];
         var imuDeltas = new PointCloudIcp.RigidTransform[take];
         var loadOpts = ComputeResourceBudget.ParallelOptions(ct);
         loadOpts.MaxDegreeOfParallelism = Math.Max(1, Math.Min(loadOpts.MaxDegreeOfParallelism, 8));
@@ -1429,9 +1430,15 @@ public static class ContinuousScanAssembler
             frames[i] = cloud;
             int frameIdx = ExtractIndex(lidarFiles[i]);
             if (frameIdx >= 0 && imuByIndex.TryGetValue(frameIdx, out var imuRows))
+            {
+                imuPerFrame[i] = imuRows;
                 imuDeltas[i] = EstimateImuDelta(imuRows);
+            }
             else
+            {
+                imuPerFrame[i] = null;
                 imuDeltas[i] = PointCloudIcp.RigidTransform.Identity;
+            }
             int done = Interlocked.Increment(ref loadedCount);
             if (done == 1 || done % 20 == 0 || done == take)
             {
@@ -1442,7 +1449,7 @@ public static class ContinuousScanAssembler
             }
         });
 
-        // 0.8.65: lock deskew time/SE(3)/scale from real A/B vs HDM scan_lio — no blind ×motion.
+        // 0.8.65: lock deskew polarity from real A/B vs HDM scan_lio — no blind ×motion.
         var deskewLock = LockDeskewFromScanLioSession(folder, frames, mrpPoses, Note, ct);
         Note($"RAW×MRP deskew lock: {deskewLock.Describe()}");
 
@@ -1453,7 +1460,7 @@ public static class ContinuousScanAssembler
         var result = RemeshRawFramesOntoMrpPoses(
             frames, mrpOnly, options, log, Note, ct,
             Path.GetFileName(folder.TrimEnd('\\', '/')) + "_raw_mrp",
-            imuDeltas, deskewLock);
+            imuDeltas, deskewLock, imuPerFrame);
         TryCompareToHdMapping(folder, result.Trajectory.ToList(), out double? refLen, out double? poseRmse, log);
         PointCloudProgress.Report(progress, result.Summary, 1, "assemble", 0);
 
@@ -1532,7 +1539,8 @@ public static class ContinuousScanAssembler
         CancellationToken ct,
         string cloudName,
         IReadOnlyList<PointCloudIcp.RigidTransform>? imuDeltas = null,
-        DeskewLock? deskewLock = null)
+        DeskewLock? deskewLock = null,
+        IReadOnlyList<List<ImuSample>?>? imuPerFrame = null)
     {
         var lockParams = deskewLock ?? DeskewLock.HdmSafeDefault;
         if (frames.Count == 0)
@@ -1624,10 +1632,10 @@ public static class ContinuousScanAssembler
             nPri = primaryWindows.Count;
         }
 
-        // Deskew HDM First→Next ×1.0 (0.8.69); spray after; rigid First/MRP place.
+        // Deskew HDM IMU-dense |Δt|≤0.01s (0.8.70); spray after; rigid First/MRP place.
         var merge = MergeWorldByRemeshHybrid(
             primaryWindows, primarySourceFrame, windowPoses, mrpPoses,
-            cloudName, log, msg, ct, imuDeltas, lockParams);
+            cloudName, log, msg, ct, imuDeltas, lockParams, imuPerFrame);
         NoteCloudTrajBound(merge.Poses, log, msg);
 
         var cleaned = CleanRemeshUnifiedCloud(merge.Cloud, merge.Poses, msg, lockParams);
@@ -1658,8 +1666,8 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Per-primary remesh merge (0.8.69): HDM First→Next dense CT (<c>T_ref^{-1}*T(u)*p</c>);
-    /// A/B locks polarity only (×1.0); spray after; one rigid MRP/First place.
+    /// Per-primary remesh merge (0.8.70): HDM IMU-dense intermediate traj + <c>|Δt|≤0.01s</c>
+    /// index_pose assign → rigid submap; A/B polarity ×1.0; spray after; MRP/First place.
     /// </summary>
     private static PrimaryMergeResult MergeWorldByRemeshHybrid(
         IReadOnlyList<PointCloudBuffer> primaryWindows,
@@ -1671,7 +1679,8 @@ public static class ContinuousScanAssembler
         Action<string> msg,
         CancellationToken ct,
         IReadOnlyList<PointCloudIcp.RigidTransform>? imuDeltas = null,
-        DeskewLock? deskewLock = null)
+        DeskewLock? deskewLock = null,
+        IReadOnlyList<List<ImuSample>?>? imuPerFrame = null)
     {
         var lockParams = deskewLock ?? DeskewLock.HdmSafeDefault;
         var world = new PointCloudBuffer { Name = name, ScannerKind = ScannerKind.Mls };
@@ -1686,7 +1695,7 @@ public static class ContinuousScanAssembler
         int nPri = primaryWindows.Count;
         int nMrp = mrpPoses.Count;
         long expectedPts = 0;
-        int merged = 0, rigidN = 0, deskewed = 0, imuDeskew = 0, sprayCleaned = 0;
+        int merged = 0, rigidN = 0, deskewed = 0, imuDense = 0, sprayCleaned = 0;
 
         for (int p = 0; p < nPri; p++)
         {
@@ -1694,19 +1703,20 @@ public static class ContinuousScanAssembler
             var cloud = primaryWindows[p];
             if (cloud is null || cloud.Count == 0 || p >= windowPoses.Count) continue;
 
-            // Prefer exact mid from windowPoses (set by 1:1 map / mid-fuse); fall back to index map.
             var poseMid = p < windowPoses.Count ? windowPoses[p] : mrpPoses[MapPrimaryIndexToMrp(p, nPri, nMrp)];
             int midIdx = FindNearestMrpIndex(poseMid, mrpPoses);
             NormalizeLidarStampTime(cloud, frameIndexHint: p);
 
             int src = p < primarySourceFrame.Count ? primarySourceFrame[p] : p;
-            // 0.8.65: locked deskew only (no IMU mix, no blind scale loop).
-            var mode = DeskewPrimaryWithLockedParams(cloud, mrpPoses, midIdx, lockParams);
-            if (mode == DeskewApplyMode.DenseForward || mode == DeskewApplyMode.DenseInverse)
+            IReadOnlyList<ImuSample>? imu = null;
+            if (imuPerFrame is not null && src >= 0 && src < imuPerFrame.Count)
+                imu = imuPerFrame[src];
+
+            var mode = DeskewPrimaryWithLockedParams(cloud, mrpPoses, midIdx, lockParams, imu);
+            if (mode == DeskewApplyMode.ImuDense)
+                imuDense++;
+            else if (mode == DeskewApplyMode.DenseForward || mode == DeskewApplyMode.DenseInverse)
                 deskewed++;
-            else if (mode == DeskewApplyMode.ImuLocal)
-                imuDeskew++;
-            // Rigid = no-op deskew
 
             var thinned = CleanRemeshPrimarySpray(cloud);
             if (!ReferenceEquals(thinned, cloud))
@@ -1736,15 +1746,15 @@ public static class ContinuousScanAssembler
         if (sprayCleaned > 0)
             msg($"RAW×MRP primary spray clean: {sprayCleaned}/{merged} okien (after deskew; intensity+radiusOR).");
         string line =
-            $"Cloud merge hybrid: {merged} primary (deskew→mid={deskewed}/{rigidN}, imuLocal={imuDeskew}, " +
-            $"1:1 dense-CT locked {lockParams.Describe()}+mid-fuse; pkt={world.Count:N0}; building stack + crisp).";
+            $"Cloud merge hybrid: {merged} primary (imuDense={imuDense}, deskew={deskewed}/{rigidN}, " +
+            $"1:1 HDM |Δt|≤0.01 locked {lockParams.Describe()}+mid-fuse; pkt={world.Count:N0}).";
         log.Add(line);
         msg(line);
-        _ = imuDeltas; // unused in 0.8.65 merge (no IMU mix)
+        _ = imuDeltas;
         return new PrimaryMergeResult { Cloud = world, Poses = poses, Trajectory = traj };
     }
 
-    private enum DeskewApplyMode { Rigid, DenseForward, DenseInverse, ImuLocal }
+    private enum DeskewApplyMode { Rigid, DenseForward, DenseInverse, ImuLocal, ImuDense }
 
     /// <summary>
     /// Locked dense-CT deskew params from one-primary A/B vs HDM <c>scan_lio</c>.
@@ -1872,7 +1882,7 @@ public static class ContinuousScanAssembler
         if (!lp.ApplyDeskew)
             return false;
         return TryApplyDenseMrpDeskew(
-            cloud, mrpPoses, midIdx, lp.InversePolarity, lp.SpanSteps, lp.MotionScale);
+            cloud, mrpPoses, midIdx, lp.InversePolarity, lp.SpanSteps, lp.MotionScale, imuSamples: null);
     }
 
     /// <summary>
@@ -2328,14 +2338,15 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// 0.8.67: apply A/B-locked dense-CT only (no blind scale loop, no IMU mix).
-    /// Soft arc-guard first; if rejected, still apply locked CT (PC 0.8.66: hard guard → deskew 0).
+    /// 0.8.70: A/B-locked CT with IMU-dense intermediate traj when samples present.
+    /// Soft arc-guard first; if rejected, still apply locked CT.
     /// </summary>
     private static DeskewApplyMode DeskewPrimaryWithLockedParams(
         PointCloudBuffer cloud,
         IReadOnlyList<PointCloudIcp.RigidTransform> mrpPoses,
         int midIdx,
-        DeskewLock lockParams)
+        DeskewLock lockParams,
+        IReadOnlyList<ImuSample>? imuSamples = null)
     {
         midIdx = Math.Clamp(midIdx, 0, mrpPoses.Count - 1);
         if (!lockParams.ApplyDeskew)
@@ -2352,36 +2363,39 @@ public static class ContinuousScanAssembler
             sz[i] = cloud.Z[i];
         }
 
+        bool usedImu = imuSamples is { Count: >= 8 } && !lockParams.InversePolarity;
         if (TryAcceptDenseDeskew(
                 cloud, mrpPoses, midIdx, sx, sy, sz,
-                lockParams.InversePolarity, lockParams.SpanSteps, lockParams.MotionScale))
+                lockParams.InversePolarity, lockParams.SpanSteps, lockParams.MotionScale, imuSamples))
         {
-            return lockParams.InversePolarity
-                ? DeskewApplyMode.DenseInverse
-                : DeskewApplyMode.DenseForward;
+            return usedImu
+                ? DeskewApplyMode.ImuDense
+                : lockParams.InversePolarity
+                    ? DeskewApplyMode.DenseInverse
+                    : DeskewApplyMode.DenseForward;
         }
 
-        // Locked CT: honor A/B even if soft arc-guard fails (still clamp gross motion).
         RestoreXyz(cloud, sx, sy, sz);
         if (!TryApplyDenseMrpDeskew(
                 cloud, mrpPoses, midIdx,
-                lockParams.InversePolarity, lockParams.SpanSteps, lockParams.MotionScale))
+                lockParams.InversePolarity, lockParams.SpanSteps, lockParams.MotionScale, imuSamples))
         {
             RestoreXyz(cloud, sx, sy, sz);
             return DeskewApplyMode.Rigid;
         }
 
         MeanMaxDisplacement(sx, sy, sz, cloud, out double meanDisp, out double maxDisp);
-        // Hard safety only — reject absurd arcs (&gt;25 m mean), keep A/B deskew otherwise.
         if (meanDisp > 25.0 || maxDisp > 60.0)
         {
             RestoreXyz(cloud, sx, sy, sz);
             return DeskewApplyMode.Rigid;
         }
 
-        return lockParams.InversePolarity
-            ? DeskewApplyMode.DenseInverse
-            : DeskewApplyMode.DenseForward;
+        return usedImu
+            ? DeskewApplyMode.ImuDense
+            : lockParams.InversePolarity
+                ? DeskewApplyMode.DenseInverse
+                : DeskewApplyMode.DenseForward;
     }
 
     private static bool TryAcceptDenseDeskew(
@@ -2391,9 +2405,11 @@ public static class ContinuousScanAssembler
         float[] sx, float[] sy, float[] sz,
         bool inversePolarity,
         int spanSteps,
-        double motionScale)
+        double motionScale,
+        IReadOnlyList<ImuSample>? imuSamples = null)
     {
-        if (!TryApplyDenseMrpDeskew(cloud, mrpPoses, midIdx, inversePolarity, spanSteps, motionScale))
+        if (!TryApplyDenseMrpDeskew(
+                cloud, mrpPoses, midIdx, inversePolarity, spanSteps, motionScale, imuSamples))
             return false;
         // 0.8.69: arc-guard vs HDM First→Next jump (not mid±span).
         int iPrev = midIdx < mrpPoses.Count - 1
@@ -2471,13 +2487,14 @@ public static class ContinuousScanAssembler
         meanDisp = c > 0 ? acc / c : 0;
     }
 
+    /// <summary>HDM step1: point→pose only when <c>|t − t_pose| ≤ 0.01 s</c>.</summary>
+    private const double HdmIndexPoseMaxDtSeconds = 0.01;
+
     /// <summary>
-    /// HDM-faithful dense MRP CT deskew (0.8.69; MapsHD <c>lidar_odometry_step_1</c> /
-    /// Będkowski SoftX): <c>p' = T_ref^{-1} * T(u) * p</c> with <c>T_ref = MRP[i]</c>
-    /// (chunk first = <c>session_poses.mrp</c>) and primary time <c>u∈[0,1]</c> mapped onto the
-    /// <b>full</b> SE(3) chain <c>MRP[i]→MRP[i+span]</c> (last chunk: <c>i-span→i</c>).
-    /// No mid-centered halfScale / motionScale (PC 0.8.68 A/B ×0.75 warped 0193).
-    /// Inverse: <c>T(u)^{-1}*T_ref*p</c> (A/B polarity only).
+    /// HDM/Będkowski deskew (0.8.70): build timed intermediate traj (IMU-dense when available,
+    /// else SE(3) First→Next), assign each point to nearest pose with <c>|Δt|≤0.01s</c>,
+    /// then <c>p' = T_ref^{-1} * T[k] * p</c> (rigid submap). Unmatched points keep sensor frame
+    /// at <c>T_ref</c> (identity). Inverse polarity = A/B only (no IMU).
     /// </summary>
     private static bool TryApplyDenseMrpDeskew(
         PointCloudBuffer cloud,
@@ -2485,17 +2502,62 @@ public static class ContinuousScanAssembler
         int midIdx,
         bool inversePolarity,
         int spanSteps = 1,
-        double motionScale = 1.0)
+        double motionScale = 1.0,
+        IReadOnlyList<ImuSample>? imuSamples = null)
     {
         if (cloud is null || cloud.Count < 20 || mrpPoses.Count < 2) return false;
         midIdx = Math.Clamp(midIdx, 0, mrpPoses.Count - 1);
-        // HDM has no motionScale knob — ignore A/B scales; keep signature for DeskewLock.
         _ = motionScale;
         spanSteps = Math.Clamp(spanSteps, 1, 3);
-        var poseRef = mrpPoses[midIdx];
 
-        // Chunk-forward span (HDM First→end). Last pose: previous→First.
-        int iPrev, iNext;
+        NormalizeLidarStampTime(cloud, frameIndexHint: midIdx);
+        if (!cloud.HasTime || cloud.Time is null) return false;
+        if (!TryTimeSpan(cloud, out double tMin, out double span) || span < 1e-12) return false;
+
+        if (!TryResolveChunkSpan(mrpPoses, midIdx, spanSteps, out int iPrev, out int iNext, out var poseRef))
+            return false;
+
+        // Prefer IMU-dense intermediate traj (forward only — HDM polarity).
+        if (!inversePolarity
+            && imuSamples is { Count: >= 8 }
+            && TryBuildImuAnchoredIntermediateTraj(
+                imuSamples, poseRef, mrpPoses[iNext], tMin, tMin + span,
+                out var imuPoses, out var imuTimes)
+            && TryAssignIndexPoseDeskew(cloud, poseRef, imuPoses, imuTimes, inversePolarity: false))
+        {
+            return true;
+        }
+
+        // Fallback: dense SE(3) First→Next with uniform timestamps + |Δt|≤0.01 assign.
+        // High subdiv ≈ IMU-rate samples when only MRP anchors exist.
+        const int subdiv = 64;
+        int steps = Math.Max(1, (iNext - iPrev) * subdiv);
+        var chain = new List<PointCloudIcp.RigidTransform>(steps + 1);
+        var times = new List<double>(steps + 1);
+        for (int s = iPrev; s < iNext; s++)
+        {
+            for (int k = 0; k < subdiv; k++)
+            {
+                double uSeg = k / (double)subdiv;
+                double uGlobal = ((s - iPrev) + uSeg) / (iNext - iPrev);
+                chain.Add(LerpRigidSe3(mrpPoses[s], mrpPoses[s + 1], uSeg));
+                times.Add(tMin + uGlobal * span);
+            }
+        }
+        chain.Add(mrpPoses[iNext]);
+        times.Add(tMin + span);
+        return TryAssignIndexPoseDeskew(cloud, poseRef, chain, times, inversePolarity);
+    }
+
+    private static bool TryResolveChunkSpan(
+        IReadOnlyList<PointCloudIcp.RigidTransform> mrpPoses,
+        int midIdx,
+        int spanSteps,
+        out int iPrev,
+        out int iNext,
+        out PointCloudIcp.RigidTransform poseRef)
+    {
+        poseRef = mrpPoses[midIdx];
         if (midIdx < mrpPoses.Count - 1)
         {
             iPrev = midIdx;
@@ -2506,36 +2568,141 @@ public static class ContinuousScanAssembler
             iPrev = Math.Max(0, midIdx - spanSteps);
             iNext = midIdx;
         }
-        if (iPrev == iNext) return false;
-
+        if (iPrev == iNext)
+            return false;
         double jumpOne = PoseJump(mrpPoses[iPrev], mrpPoses[iNext]) / Math.Max(1, iNext - iPrev);
-        if (jumpOne < 0.03 || jumpOne > 25.0) return false;
+        return jumpOne >= 0.03 && jumpOne <= 25.0;
+    }
 
-        NormalizeLidarStampTime(cloud, frameIndexHint: midIdx);
-        if (!cloud.HasTime || cloud.Time is null) return false;
-        if (!TryTimeSpan(cloud, out double tMin, out double span) || span < 1e-12) return false;
+    /// <summary>
+    /// Integrate IMU samples into a relative path, warp so start=<paramref name="poseRef"/> and
+    /// end≈<paramref name="poseNext"/>, remap times onto <c>[tMin,tMax]</c> when clocks differ.
+    /// </summary>
+    private static bool TryBuildImuAnchoredIntermediateTraj(
+        IReadOnlyList<ImuSample> imuSamples,
+        PointCloudIcp.RigidTransform poseRef,
+        PointCloudIcp.RigidTransform poseNext,
+        double tCloudMin,
+        double tCloudMax,
+        out List<PointCloudIcp.RigidTransform> poses,
+        out List<double> times)
+    {
+        poses = new List<PointCloudIcp.RigidTransform>();
+        times = new List<double>();
+        if (imuSamples.Count < 8 || tCloudMax <= tCloudMin) return false;
 
-        // Denser chain (~HDM IMU intermediate_trajectory samples along MRP anchors).
-        const int subdiv = 12;
-        var chain = new List<PointCloudIcp.RigidTransform>((iNext - iPrev) * subdiv + 1);
-        for (int s = iPrev; s < iNext; s++)
+        double timeScale = DetectImuTimeScaleToSeconds(imuSamples);
+        // Bias from first samples (same spirit as EstimateImuDelta).
+        int biasN = Math.Clamp(imuSamples.Count / 10, 4, 24);
+        double bGx = 0, bGy = 0, bGz = 0, gAx = 0, gAy = 0, gAz = 0;
+        for (int i = 0; i < biasN; i++)
         {
-            for (int k = 0; k < subdiv; k++)
-                chain.Add(LerpRigidSe3(mrpPoses[s], mrpPoses[s + 1], k / (double)subdiv));
+            bGx += imuSamples[i].Gx; bGy += imuSamples[i].Gy; bGz += imuSamples[i].Gz;
+            gAx += imuSamples[i].Ax; gAy += imuSamples[i].Ay; gAz += imuSamples[i].Az;
         }
-        chain.Add(mrpPoses[iNext]);
-        if (chain.Count < 2) return false;
+        bGx /= biasN; bGy /= biasN; bGz /= biasN;
+        gAx /= biasN; gAy /= biasN; gAz /= biasN;
 
+        var relX = new List<double>(imuSamples.Count);
+        var relY = new List<double>(imuSamples.Count);
+        var relYaw = new List<double>(imuSamples.Count);
+        var relT = new List<double>(imuSamples.Count);
+        double yaw = 0, vx = 0, vy = 0, x = 0, y = 0;
+        const double velLeak = 0.992;
+        relX.Add(0); relY.Add(0); relYaw.Add(0);
+        relT.Add(imuSamples[0].T * timeScale);
+        for (int i = 1; i < imuSamples.Count; i++)
+        {
+            double dt = (imuSamples[i].T - imuSamples[i - 1].T) * timeScale;
+            if (dt <= 0 || dt > 0.05) dt = 0.01;
+            double gz = imuSamples[i].Gz - bGz;
+            yaw += gz * dt;
+            double ax = imuSamples[i].Ax - gAx;
+            double ay = imuSamples[i].Ay - gAy;
+            vx = vx * velLeak + ax * dt;
+            vy = vy * velLeak + ay * dt;
+            x += vx * dt;
+            y += vy * dt;
+            relX.Add(x); relY.Add(y); relYaw.Add(yaw);
+            relT.Add(imuSamples[i].T * timeScale);
+        }
+        if (relX.Count < 8) return false;
+
+        // Target end in poseRef frame: poseRef^{-1} * poseNext (xy + yaw).
+        InverseApplyRigid(poseRef, poseNext.Tx, poseNext.Ty, poseNext.Tz, out double dx, out double dy, out _);
+        double targetYaw = NormalizeAngle(poseNext.Yaw - poseRef.Yaw);
+        double endX = relX[^1], endY = relY[^1], endYaw = relYaw[^1];
+        double lenRel = Math.Sqrt(endX * endX + endY * endY);
+        double lenTgt = Math.Sqrt(dx * dx + dy * dy);
+        double scaleXy = lenRel > 1e-6 && lenTgt > 1e-9 ? Math.Clamp(lenTgt / lenRel, 0.15, 4.0) : 1.0;
+        double scaleYaw = Math.Abs(endYaw) > 1e-9
+            ? Math.Clamp(targetYaw / endYaw, 0.15, 4.0)
+            : 1.0;
+
+        // Remap IMU absolute times onto cloud span when clocks don't overlap.
+        double imuT0 = relT[0], imuT1 = relT[^1];
+        double imuSpan = imuT1 - imuT0;
+        bool absoluteOverlap = imuSpan > 1e-6
+            && !(imuT1 < tCloudMin - 1.0 || imuT0 > tCloudMax + 1.0)
+            && Math.Abs(imuT0) > 10; // GPS-ish absolute
+        for (int k = 0; k < relX.Count; k++)
+        {
+            double rx = relX[k] * scaleXy;
+            double ry = relY[k] * scaleXy;
+            double ryaw = relYaw[k] * scaleYaw;
+            double c = Math.Cos(poseRef.Yaw), s = Math.Sin(poseRef.Yaw);
+            double wx = poseRef.Tx + c * rx - s * ry;
+            double wy = poseRef.Ty + s * rx + c * ry;
+            double wz = poseRef.Tz;
+            double wyaw = poseRef.Yaw + ryaw;
+            poses.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                wyaw, poseRef.Pitch, poseRef.Roll, wx, wy, wz));
+            double t;
+            if (absoluteOverlap)
+                t = relT[k];
+            else
+            {
+                double u = imuSpan > 1e-12 ? (relT[k] - imuT0) / imuSpan : k / (double)Math.Max(1, relX.Count - 1);
+                t = tCloudMin + u * (tCloudMax - tCloudMin);
+            }
+            times.Add(t);
+        }
+        return poses.Count >= 8;
+    }
+
+    /// <summary>
+    /// HDM index_pose assign: nearest traj stamp with <c>|Δt|≤maxDt</c>; else leave point
+    /// (identity in <paramref name="poseRef"/> frame).
+    /// </summary>
+    private static bool TryAssignIndexPoseDeskew(
+        PointCloudBuffer cloud,
+        PointCloudIcp.RigidTransform poseRef,
+        IReadOnlyList<PointCloudIcp.RigidTransform> trajPoses,
+        IReadOnlyList<double> trajTimes,
+        bool inversePolarity)
+    {
+        if (trajPoses.Count < 2 || trajPoses.Count != trajTimes.Count || cloud.Time is null)
+            return false;
+        if (!TryTimeSpan(cloud, out _, out double span) || span < 1e-12) return false;
+
+        // HDM uses 0.01s absolute with ~100–200 Hz IMU. Floor by half mean traj Δt so
+        // SE(3) First→Next fallback (coarser stamps) still assigns (smoke + sparse MRP).
+        double trajSpan = trajTimes[^1] - trajTimes[0];
+        double meanTrajDt = Math.Abs(trajSpan) / Math.Max(1, trajTimes.Count - 1);
+        double maxDt = Math.Max(HdmIndexPoseMaxDtSeconds, meanTrajDt * 0.55);
+        if (span < 0.2 || span > 120.0)
+            maxDt = Math.Max(maxDt, Math.Clamp(0.02 * span, 1e-4, meanTrajDt));
+
+        int matched = 0;
         for (int i = 0; i < cloud.Count; i++)
         {
-            // Full-span timestamp map — HDM index_pose ≤0.01s nearest; here SE(3) lerp by u.
-            double u = Math.Clamp((cloud.Time[i] - tMin) / span, 0.0, 1.0);
-            double f = u * (chain.Count - 1);
-            int i0 = Math.Clamp((int)Math.Floor(f), 0, chain.Count - 1);
-            int i1 = Math.Min(chain.Count - 1, i0 + 1);
-            double segU = i1 > i0 ? f - i0 : 0.0;
-            var poseU = LerpRigidSe3(chain[i0], chain[i1], segU);
+            double t = cloud.Time[i];
+            int k = FindNearestTrajIndex(trajTimes, t);
+            if (k < 0 || Math.Abs(trajTimes[k] - t) > maxDt)
+                continue; // keep sensor-local (= identity in poseRef frame)
 
+            matched++;
+            var poseU = trajPoses[k];
             if (!inversePolarity)
             {
                 poseU.Apply(cloud.X[i], cloud.Y[i], cloud.Z[i], out double wx, out double wy, out double wz);
@@ -2553,7 +2720,24 @@ public static class ContinuousScanAssembler
                 cloud.Z[i] = (float)lz;
             }
         }
-        return true;
+        return matched >= Math.Max(10, cloud.Count / 50);
+    }
+
+    private static int FindNearestTrajIndex(IReadOnlyList<double> times, double t)
+    {
+        int n = times.Count;
+        if (n == 0) return -1;
+        int lo = 0, hi = n - 1;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) >> 1;
+            if (times[mid] < t) lo = mid + 1;
+            else hi = mid;
+        }
+        int i = lo;
+        if (i > 0 && Math.Abs(times[i - 1] - t) <= Math.Abs(times[i] - t))
+            i--;
+        return i;
     }
 
     /// <summary>Legacy IMU local undistort (subtract Δ·α) — fallback when MRP deskew rejects.</summary>

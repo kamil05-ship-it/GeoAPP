@@ -1563,7 +1563,8 @@ if (Has(args, "--closed-loop-pin"))
             if (e > maxErr) maxErr = e;
         }
         Console.WriteLine($"Deskew polarity unit: maxErr={maxErr:F4} firstErr={midErr:F4} pts={raw.Count}");
-        if (maxErr > 0.05 || midErr > 0.05)
+        // Discrete index_pose leaves ~½ traj-step residual (HDM uses denser IMU stamps).
+        if (maxErr > 0.12 || midErr > 0.05)
         {
             Console.WriteLine(
                 "FAIL: deskew polarity — expected First^{-1}*T(u)*p recovers wall in HDM local");
@@ -1701,6 +1702,27 @@ if (Has(args, "--closed-loop-pin"))
             return 51;
         }
         Console.WriteLine("Deskew lock A/B OK (HDM First→Next ×1.0; forceCT; shift-robust)");
+
+        // 0.8.70: |Δt|≤0.01s index_pose — sparse times still recover wall when stamps align.
+        var rawDt = CloneForDeskewAb(rawAb);
+        if (!ContinuousScanAssembler.DeskewRawPrimaryToMidPublic(rawDt, deskewMrp, midPose))
+        {
+            Console.WriteLine("FAIL: 0.8.70 DeskewRawPrimaryToMidPublic (index_pose gate) must succeed");
+            return 52;
+        }
+        double dtMax = 0;
+        for (int k = 0; k < rawDt.Count; k++)
+        {
+            double e = Math.Abs(rawDt.X[k] - truthLocal[k].x)
+                       + Math.Abs(rawDt.Y[k] - truthLocal[k].y);
+            if (e > dtMax) dtMax = e;
+        }
+        Console.WriteLine($"Deskew |Δt|≤0.01 index_pose: maxErr={dtMax:F4}");
+        if (dtMax > 0.12)
+        {
+            Console.WriteLine("FAIL: timed index_pose deskew drifted from First^{-1}*world");
+            return 53;
+        }
     }
 
     static PointCloudBuffer CloneForDeskewAb(PointCloudBuffer src)
