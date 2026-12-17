@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.43:
+• Survey shape: po ★ + soft-scale — bounded HDM morph (frame-align start+heading, soft aniso XY, residual pull w=0.32 + cap 22 m)
+• Cel: korytarz/obiekt ~HDM lio_result z raw (nie pixel 1:1); bez arc-pull w=0.85 i bez cross-track shrink (ghost walls)
+• Cloud↔traj bound: morph na pozach przed merge/remesh; yaw z LIO
+• Smoke --closed-loop-pin: square→corridor aspect + gap≤1 m
+• Wersja 0.8.43
+
 Nowości w wersji 0.8.42:
 • Survey ★ close: żywe duże luki (0193~388 / 0194~700 / 0195~96) — maxGap pokrywa residual ≤0.55·L (nie hard-cap 450 / 0.32·L)
 • ★ traj-only nie skipuje LooksFolded (0195); SLAM anti-fold bez zmian

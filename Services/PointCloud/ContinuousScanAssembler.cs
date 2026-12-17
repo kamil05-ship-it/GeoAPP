@@ -362,7 +362,7 @@ public static class ContinuousScanAssembler
         if (adjHits > 0)
             Msg($"AI adjacent joins: dopracowano {adjHits} sąsiednich primary.");
 
-        // Survey close: ★ gap + soft-scale L — BEZ non-rigid HDM arc-pull (w=0.85 psuło poza→ghost walls).
+        // Survey close: ★ gap → soft-scale → bounded HDM shape (nie arc-pull w=0.85 / cross-track).
         TrySurveyCloseBeforeMerge(folder, odom.Poses, odom.Trajectory, options.ClosedLoop, log, Msg);
 
         // Deskew każde primary do własnego mid (HDM undistort lokalny) — NIE full-frame + first/last
@@ -1728,9 +1728,10 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Przed merge: ★ gap, potem soft-scale L (bez non-rigid HDM arc-pull / cross-track).
-    /// Kolejność: najpierw pin first↔last, potem scale od startu (zamknięta pętla zostaje zamknięta).
+    /// Przed merge: ★ gap → soft-scale L → bounded HDM shape morph (bez arc-pull w=0.85 / cross-track).
+    /// Kolejność: pin first↔last, scale od startu, potem frame-align + aniso + capped residual pull.
     /// Soft-scale przed ★ (0.8.40) powiększał lukę ponad maxGap → no-op pin.
+    /// Stary arc-pull mieszał LIO XY z absolutnym MRP (inna rama) → ghost walls.
     /// </summary>
     private static void TrySurveyCloseBeforeMerge(
         string? folder,
@@ -1753,16 +1754,20 @@ public static class ContinuousScanAssembler
         PoseXyExtents(poses, out double x0, out double y0);
         Note(
             $"Survey close pre-merge: gap≈{gap0:F1} m, XY≈{x0:F0}×{y0:F0} — " +
-            "★ gap then soft-scale (arc-pull OFF — cloud-safe raw).");
+            "★ gap → soft-scale → bounded HDM shape (legacy high-weight arc pull OFF).");
 
         double? refLen = null;
+        string? mrp = null;
         if (!string.IsNullOrWhiteSpace(folder))
+        {
             refLen = TryReadHdMappingRefLength(folder);
+            mrp = FindSessionPosesMrp(folder);
+        }
 
-        if (FindSessionPosesMrp(folder ?? "") is not null)
-            Note("Survey close: HDM MRP wykryty — używany tylko jako refLen/scale; bez per-pose arc-pull.");
+        if (mrp is not null)
+            Note("Survey close: HDM MRP wykryty — refLen/scale + bounded shape morph (frame-align, nie arc-pull).");
         else
-            Note("Survey close: brak MRP — tylko ★ gap na pozach.");
+            Note("Survey close: brak MRP — tylko ★ gap / soft-scale na pozach.");
 
         // ★ first: soft-scale after close keeps start≈end (uniform scale from pose[0]).
         LioSlamPipeline.ApplyTrajOnlyClosedLoopPublic(
@@ -1771,11 +1776,311 @@ public static class ContinuousScanAssembler
         if (refLen is double rl)
             TrySoftScalePathLength(poses, trajectory, rl, log, msg, blend: 0.40);
 
+        if (mrp is not null)
+        {
+            try
+            {
+                var hdm = LoadSessionPosesMrp(mrp);
+                if (hdm.Count >= 8)
+                    ApplyBoundedHdmShapeMorph(poses, trajectory, hdm, log, msg);
+                else
+                    Note($"HDM shape morph skip: MRP za krótki ({hdm.Count} poz).");
+            }
+            catch (Exception ex)
+            {
+                Note($"HDM shape morph skip: {ex.Message}");
+            }
+        }
+
         double gap1 = LioSlamPipeline.FirstLastGapMeters(poses);
         PoseXyExtents(poses, out double x1, out double y1);
         Note(
-            $"Survey close po ★: gap {gap0:F1}→{gap1:F3} m, XY {x0:F0}×{y0:F0}→{x1:F0}×{y1:F0} " +
+            $"Survey close po ★/shape: gap {gap0:F1}→{gap1:F3} m, XY {x0:F0}×{y0:F0}→{x1:F0}×{y1:F0} " +
             "(merge użyje tych poz).");
+    }
+
+    /// <summary>
+    /// Smoke / tests: bounded HDM shape morph na pozach (pre-merge, cloud↔traj bound).
+    /// </summary>
+    public static void ApplyBoundedHdmShapeMorphPublic(
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        IReadOnlyList<(double X, double Y, double Z)> hdmXy,
+        List<string> log,
+        Action<string>? msg = null) =>
+        ApplyBoundedHdmShapeMorph(poses, trajectory, hdmXy, log, msg);
+
+    /// <summary>
+    /// Cloud-safe shape toward HDM after ★ close:
+    /// 1) frame-align MRP into LIO (start + heading) — unika blendu obcych ram,
+    /// 2) soft anisotropic XY scale (centroid) → aspect korytarza,
+    /// 3) residual arc-fraction pull z capem |Δ| (nie w=0.85 arc-pull),
+    /// 4) soft re-pin first↔last jeśli morph otworzył lukę.
+    /// Yaw zostaje z LIO (bez mieszania R z MRP).
+    /// </summary>
+    private static void ApplyBoundedHdmShapeMorph(
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        IReadOnlyList<(double X, double Y, double Z)> hdmXy,
+        List<string> log,
+        Action<string>? msg = null)
+    {
+        void Note(string m)
+        {
+            log.Add(m);
+            msg?.Invoke(m);
+        }
+
+        if (poses.Count < 8 || hdmXy.Count < 8)
+            return;
+
+        PoseXyExtents(poses, out double xBefore, out double yBefore);
+        double gapBefore = LioSlamPipeline.FirstLastGapMeters(poses);
+
+        // --- 1) Frame-align HDM → LIO (translate start + rotate heading) ---
+        var hdmAligned = new (double X, double Y, double Z)[hdmXy.Count];
+        FrameAlignPathToLio(poses, hdmXy, hdmAligned);
+
+        // --- 2) Soft anisotropic XY toward aligned HDM extents (centroid) ---
+        PoseXyExtents(poses, out double lioX, out double lioY);
+        ExtentsOfXy(hdmAligned, out double hdmX, out double hdmY);
+        const double anisoBlend = 0.55;
+        double sx = lioX > 40 && hdmX > 40 ? hdmX / lioX : 1.0;
+        double sy = lioY > 40 && hdmY > 40 ? hdmY / lioY : 1.0;
+        sx = Math.Clamp(sx, 0.65, 1.55);
+        sy = Math.Clamp(sy, 0.65, 1.55);
+        double sxEff = 1.0 + anisoBlend * (sx - 1.0);
+        double syEff = 1.0 + anisoBlend * (sy - 1.0);
+        bool didAniso = Math.Abs(sxEff - 1.0) >= 0.03 || Math.Abs(syEff - 1.0) >= 0.03;
+        if (didAniso)
+        {
+            double cx = 0, cy = 0;
+            for (int i = 0; i < poses.Count; i++)
+            {
+                cx += poses[i].Tx;
+                cy += poses[i].Ty;
+            }
+            cx /= poses.Count;
+            cy /= poses.Count;
+            for (int i = 0; i < poses.Count; i++)
+            {
+                var p = poses[i];
+                poses[i] = new PointCloudIcp.RigidTransform
+                {
+                    Tx = cx + (p.Tx - cx) * sxEff,
+                    Ty = cy + (p.Ty - cy) * syEff,
+                    Tz = p.Tz,
+                    Yaw = p.Yaw, Pitch = 0, Roll = 0,
+                    Rmse = p.Rmse, Iterations = p.Iterations
+                };
+                trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_aniso");
+            }
+        }
+
+        // --- 3) Bounded residual pull (arc fraction, same frame, cap |Δ|) ---
+        const double pullW = 0.32;
+        const double maxDisp = 22.0;
+        var lioArc = BuildArcLengthsXy(poses);
+        var hdmArc = BuildArcLengthsXy(hdmAligned);
+        double lioLen = lioArc[^1];
+        double hdmLen = hdmArc[^1];
+        int pulled = 0;
+        double maxApplied = 0;
+        if (lioLen > 40 && hdmLen > 40)
+        {
+            for (int i = 0; i < poses.Count; i++)
+            {
+                double f = lioLen < 1e-6 ? 0 : lioArc[i] / lioLen;
+                SampleXyAtArcFraction(hdmAligned, hdmArc, f, out double tx, out double ty);
+                var p = poses[i];
+                double dx = tx - p.Tx;
+                double dy = ty - p.Ty;
+                double dist = Math.Sqrt(dx * dx + dy * dy);
+                if (dist < 0.05) continue;
+                if (dist > maxDisp)
+                {
+                    double s = maxDisp / dist;
+                    dx *= s;
+                    dy *= s;
+                    dist = maxDisp;
+                }
+                double ax = dx * pullW;
+                double ay = dy * pullW;
+                double applied = Math.Sqrt(ax * ax + ay * ay);
+                if (applied > maxApplied) maxApplied = applied;
+                poses[i] = new PointCloudIcp.RigidTransform
+                {
+                    Tx = p.Tx + ax,
+                    Ty = p.Ty + ay,
+                    Tz = p.Tz,
+                    Yaw = p.Yaw, Pitch = 0, Roll = 0,
+                    Rmse = p.Rmse, Iterations = p.Iterations
+                };
+                trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_shp");
+                pulled++;
+            }
+        }
+
+        // --- 4) Soft re-pin if morph opened first↔last ---
+        double gapMid = LioSlamPipeline.FirstLastGapMeters(poses);
+        if (gapMid > 0.40)
+        {
+            LioSlamPipeline.ApplyTrajOnlyClosedLoopPublic(
+                poses, trajectory, log, ClosedLoopPolicy.CharacteristicPoint, "ShapeRepin");
+        }
+
+        PoseXyExtents(poses, out double xAfter, out double yAfter);
+        double gapAfter = LioSlamPipeline.FirstLastGapMeters(poses);
+        Note(
+            $"HDM shape morph: frame-align + " +
+            (didAniso
+                ? $"aniso sXY={sxEff:F3}×{syEff:F3} "
+                : "aniso skip ") +
+            $"bounded-pull w={pullW:F2} cap={maxDisp:F0}m n={pulled}/{poses.Count} maxΔ≈{maxApplied:F1}m — " +
+            $"XY {xBefore:F0}×{yBefore:F0}→{xAfter:F0}×{yAfter:F0}, gap {gapBefore:F2}→{gapAfter:F3} " +
+            "(cloud-safe; legacy high-weight arc pull OFF).");
+    }
+
+    /// <summary>Przenieś ścieżkę HDM do ramy LIO: start + heading (bez skalowania).</summary>
+    private static void FrameAlignPathToLio(
+        IReadOnlyList<PointCloudIcp.RigidTransform> lio,
+        IReadOnlyList<(double X, double Y, double Z)> hdm,
+        (double X, double Y, double Z)[] dst)
+    {
+        double lx0 = lio[0].Tx, ly0 = lio[0].Ty;
+        double hx0 = hdm[0].X, hy0 = hdm[0].Y;
+        InitialHeadingXy(lio, out double lioC, out double lioS);
+        InitialHeadingXy(hdm, out double hdmC, out double hdmS);
+        // R = R_lio * R_hdm^{-1}: rotate HDM heading onto LIO heading
+        // cos(aL−aH)=cL*cH+sL*sH, sin(aL−aH)=sL*cH−cL*sH
+        double cos = lioC * hdmC + lioS * hdmS;
+        double sin = lioS * hdmC - lioC * hdmS;
+        for (int i = 0; i < hdm.Count; i++)
+        {
+            double dx = hdm[i].X - hx0;
+            double dy = hdm[i].Y - hy0;
+            dst[i] = (
+                lx0 + cos * dx - sin * dy,
+                ly0 + sin * dx + cos * dy,
+                hdm[i].Z);
+        }
+    }
+
+    private static void InitialHeadingXy(
+        IReadOnlyList<PointCloudIcp.RigidTransform> poses,
+        out double cos,
+        out double sin)
+    {
+        double x0 = poses[0].Tx, y0 = poses[0].Ty;
+        for (int i = 1; i < poses.Count; i++)
+        {
+            double dx = poses[i].Tx - x0, dy = poses[i].Ty - y0;
+            double d = Math.Sqrt(dx * dx + dy * dy);
+            if (d >= 2.0)
+            {
+                cos = dx / d;
+                sin = dy / d;
+                return;
+            }
+        }
+        cos = 1;
+        sin = 0;
+    }
+
+    private static void InitialHeadingXy(
+        IReadOnlyList<(double X, double Y, double Z)> pts,
+        out double cos,
+        out double sin)
+    {
+        double x0 = pts[0].X, y0 = pts[0].Y;
+        for (int i = 1; i < pts.Count; i++)
+        {
+            double dx = pts[i].X - x0, dy = pts[i].Y - y0;
+            double d = Math.Sqrt(dx * dx + dy * dy);
+            if (d >= 2.0)
+            {
+                cos = dx / d;
+                sin = dy / d;
+                return;
+            }
+        }
+        cos = 1;
+        sin = 0;
+    }
+
+    private static void ExtentsOfXy(
+        IReadOnlyList<(double X, double Y, double Z)> pts,
+        out double extX,
+        out double extY)
+    {
+        extX = 0;
+        extY = 0;
+        if (pts.Count == 0) return;
+        double minX = pts[0].X, maxX = pts[0].X, minY = pts[0].Y, maxY = pts[0].Y;
+        for (int i = 1; i < pts.Count; i++)
+        {
+            double x = pts[i].X, y = pts[i].Y;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+        extX = maxX - minX;
+        extY = maxY - minY;
+    }
+
+    private static double[] BuildArcLengthsXy(IReadOnlyList<PointCloudIcp.RigidTransform> poses)
+    {
+        var arc = new double[poses.Count];
+        for (int i = 1; i < poses.Count; i++)
+        {
+            double dx = poses[i].Tx - poses[i - 1].Tx;
+            double dy = poses[i].Ty - poses[i - 1].Ty;
+            arc[i] = arc[i - 1] + Math.Sqrt(dx * dx + dy * dy);
+        }
+        return arc;
+    }
+
+    private static double[] BuildArcLengthsXy(IReadOnlyList<(double X, double Y, double Z)> pts)
+    {
+        var arc = new double[pts.Count];
+        for (int i = 1; i < pts.Count; i++)
+        {
+            double dx = pts[i].X - pts[i - 1].X;
+            double dy = pts[i].Y - pts[i - 1].Y;
+            arc[i] = arc[i - 1] + Math.Sqrt(dx * dx + dy * dy);
+        }
+        return arc;
+    }
+
+    private static void SampleXyAtArcFraction(
+        IReadOnlyList<(double X, double Y, double Z)> pts,
+        double[] arc,
+        double frac,
+        out double x,
+        out double y)
+    {
+        frac = Math.Clamp(frac, 0, 1);
+        double target = frac * arc[^1];
+        if (target <= 0)
+        {
+            x = pts[0].X;
+            y = pts[0].Y;
+            return;
+        }
+        if (target >= arc[^1])
+        {
+            x = pts[^1].X;
+            y = pts[^1].Y;
+            return;
+        }
+        int hi = 1;
+        while (hi < arc.Length && arc[hi] < target) hi++;
+        int lo = hi - 1;
+        double span = arc[hi] - arc[lo];
+        double t = span < 1e-9 ? 0 : (target - arc[lo]) / span;
+        x = pts[lo].X + (pts[hi].X - pts[lo].X) * t;
+        y = pts[lo].Y + (pts[hi].Y - pts[lo].Y) * t;
     }
 
     /// <summary>Po merge: potwierdź że CSV/LAZ z tych samych (już survey-closed) poz.</summary>
