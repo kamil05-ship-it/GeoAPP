@@ -190,7 +190,7 @@ public static class ContinuousScanAssembler
                 var slamLbl = PipelineMethodCatalog.FindSlam(options.Slam).ShortLabel;
                 Msg(
                     $"session_poses.mrp wykryty ({Path.GetFileName(mrpForRemesh)}, {mrpPoses.Count} poz) — " +
-                    "remesh RAW lidar*.laz×MRP (1:1 MRP reliable deskew→mid + spray/sparse; traj=MRP; bez Hybrid LIO / bez scan_lio compose). " +
+                    "remesh RAW lidar*.laz×MRP (1:1 MRP one-step deskew→mid + spray/sparse; traj=MRP; bez Hybrid LIO / bez scan_lio compose). " +
                     $"LIO/SLAM UI={lioLbl}+{slamLbl} (nie użyte — PreferRawMrpRemesh=ON).");
                 return AssembleRawLidarOntoMrp(
                     folder, rawLidarFiles, mrpForRemesh, mrpPoses, options, progress, Msg, ct);
@@ -1394,7 +1394,7 @@ public static class ContinuousScanAssembler
         Note(
             $"RAW×MRP remesh: lidar={take}, MRP={Path.GetFileName(mrpPath)} n={mrpPoses.Count} " +
             $"(everyNth={everyNth}, maxPts={maxPts}) — " +
-            "1:1 MRP reliable deskew→mid + spray/sparse; bez Hybrid LIO; bez scan_lio×MRP compose.");
+            "1:1 MRP one-step deskew→mid + spray/sparse; bez Hybrid LIO; bez scan_lio×MRP compose.");
 
         var frames = new PointCloudBuffer[take];
         var loadOpts = ComputeResourceBudget.ParallelOptions(ct);
@@ -1589,7 +1589,7 @@ public static class ContinuousScanAssembler
 
         msg(
             $"RAW×MRP okna: primary={nPri} z {frames.Count} lidar → mapowane na {nMrp} poz MRP " +
-            $"(parts/file≈{partsPerFile}; 1:1 deskew→mid + spray; global sharpness).");
+            $"(parts/file≈{partsPerFile}; 1:1 one-step deskew→mid + spray; global sharpness).");
 
         int sprayCleaned = 0;
         for (int i = 0; i < primaryWindows.Count; i++)
@@ -1627,7 +1627,7 @@ public static class ContinuousScanAssembler
         string summary =
             $"RAW×MRP remesh: pliki={frames.Count}, primary={nPri}, MRP={nMrp}, pkt={merge.Cloud.Count:N0}, " +
             $"L≈{pathLen:F1} m, XY≈{xExt:F0}×{yExt:F0}, first↔last≈{flGap:F3} m " +
-            "(traj=MRP; cloud=raw 1:1 reliable deskew→mid + spray/sparse; nie scan_lio compose)";
+            "(traj=MRP; cloud=raw 1:1 one-step deskew→mid + spray/sparse; nie scan_lio compose)";
         msg(summary);
         return new RemeshCoreResult
         {
@@ -1641,8 +1641,8 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Per-primary remesh merge (0.8.59): 1:1 MRP mid + reliable deskew→mid (no CT world place).
-    /// PC @0.8.58: deskew→mid only 8/194 — jump max 12 rejected typical mid±1 (~12 m/step).
+    /// Per-primary remesh merge (0.8.60): 1:1 MRP + one-step deskew (mid→next only).
+    /// PC @0.8.59: mid±N deskew fired but over-applied motion → LiDAR sweep arcs vs HDM walls.
     /// </summary>
     private static PrimaryMergeResult MergeWorldByRemeshHybrid(
         IReadOnlyList<PointCloudBuffer> primaryWindows,
@@ -1676,9 +1676,9 @@ public static class ContinuousScanAssembler
 
             int midIdx = MapPrimaryIndexToMrp(p, nPri, nMrp);
             var poseMid = mrpPoses[midIdx];
-            EnsureRemeshTimeChannel(cloud);
+            EnsureRemeshTimeChannel(cloud, rewriteDegenerateOnly: true);
 
-            if (TryDeskewRawPrimaryToMidReliable(cloud, mrpPoses, midIdx))
+            if (TryDeskewRawPrimaryOneStep(cloud, mrpPoses, midIdx))
                 deskewed++;
             PointCloudProcessingPipeline.AppendTransformedPublic(world, cloud, poseMid);
             rigidN++;
@@ -1700,7 +1700,7 @@ public static class ContinuousScanAssembler
             msg(dup);
         }
         string line =
-            $"Cloud merge hybrid: {merged} primary (deskew→mid={deskewed}/{rigidN}, 1:1 MRP; " +
+            $"Cloud merge hybrid: {merged} primary (deskew→mid={deskewed}/{rigidN}, 1:1 one-step; " +
             $"pkt={world.Count:N0}; building stack + crisp).";
         log.Add(line);
         msg(line);
@@ -1708,10 +1708,11 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Reliable HDM-like undistort (0.8.59): pick a motion arc around mid that actually moves,
-    /// ensure time span, then poseLerp→inverse(mid). No CT world place.
+    /// One-step deskew (0.8.60): primary matches one MRP interval. Map time u∈[0,1] along
+    /// mid→next (or prev→mid at end). p' = Mid^{-1} * Pose(u) * p, then place at Mid.
+    /// Avoid mid±N (0.8.59) which over-deskewed into sweep arcs.
     /// </summary>
-    private static bool TryDeskewRawPrimaryToMidReliable(
+    private static bool TryDeskewRawPrimaryOneStep(
         PointCloudBuffer cloud,
         IReadOnlyList<PointCloudIcp.RigidTransform> mrpPoses,
         int midIdx)
@@ -1720,10 +1721,25 @@ public static class ContinuousScanAssembler
         midIdx = Math.Clamp(midIdx, 0, mrpPoses.Count - 1);
         var poseMid = mrpPoses[midIdx];
 
-        if (!TryPickDeskewArc(mrpPoses, midIdx, out int iLo, out int iHi, out double jump))
-            return false;
+        int iStart, iEnd;
+        if (midIdx < mrpPoses.Count - 1)
+        {
+            iStart = midIdx;
+            iEnd = midIdx + 1;
+        }
+        else
+        {
+            iStart = midIdx - 1;
+            iEnd = midIdx;
+        }
 
-        EnsureRemeshTimeChannel(cloud);
+        var poseA = mrpPoses[iStart];
+        var poseB = mrpPoses[iEnd];
+        double jump = PoseJump(poseA, poseB);
+        // One MRP step only — skip tiny/absurd; do not widen to ±2/±3.
+        if (jump < 0.03 || jump > 25.0) return false;
+
+        EnsureRemeshTimeChannel(cloud, rewriteDegenerateOnly: true);
         if (!cloud.HasTime || cloud.Time is null) return false;
 
         double tMin = cloud.Time[0], tMax = cloud.Time[0];
@@ -1734,95 +1750,80 @@ public static class ContinuousScanAssembler
             if (t > tMax) tMax = t;
         }
         double span = tMax - tMin;
-        if (span < 1e-12)
-        {
-            // Force sequential time so undistort can run.
-            for (int i = 0; i < cloud.Count; i++)
-                cloud.Time[i] = i / (double)Math.Max(1, cloud.Count - 1);
-            tMin = 0;
-            tMax = 1;
-            span = 1;
-        }
+        if (span < 1e-12) return false; // keep GPS; do not invent index time mid-scan
 
-        var poseA = mrpPoses[iLo];
-        var poseB = mrpPoses[iHi];
-        // Center the primary's time on mid along A→B (midU), so mid-time points stay put.
-        double midU = iHi > iLo ? (midIdx - iLo) / (double)(iHi - iLo) : 0.5;
-        midU = Math.Clamp(midU, 0.0, 1.0);
+        // u=0 → poseA, u=1 → poseB. When A=mid, mid-time start is identity after inverse.
+        double midU = iEnd > iStart ? (midIdx - iStart) / (double)(iEnd - iStart) : 0.0;
 
         for (int i = 0; i < cloud.Count; i++)
         {
             double u = (cloud.Time[i] - tMin) / span;
             u = Math.Clamp(u, 0.0, 1.0);
-            double arcU = Math.Clamp(midU + (u - 0.5), 0.0, 1.0);
-            var poseU = LerpRigidYawXy(poseA, poseB, arcU);
+            // Direction: forward along route A→B with time (not midU+(u-0.5) which skewed ends).
+            var poseU = LerpRigidSe3(poseA, poseB, u);
             poseU.Apply(cloud.X[i], cloud.Y[i], cloud.Z[i], out double wx, out double wy, out double wz);
             InverseApplyRigid(poseMid, wx, wy, wz, out double lx, out double ly, out double lz);
             cloud.X[i] = (float)lx;
             cloud.Y[i] = (float)ly;
             cloud.Z[i] = (float)lz;
         }
-        return jump >= 0.02;
+        // Silence unused when A=mid (midU=0) — kept for clarity/docs.
+        _ = midU;
+        return true;
     }
 
-    private static bool TryPickDeskewArc(
-        IReadOnlyList<PointCloudIcp.RigidTransform> mrp,
-        int midIdx,
-        out int iLo,
-        out int iHi,
-        out double jump)
+    /// <summary>SE(3) lerp: linear t + orthonormalized linear blend of R (keeps MRP matrices).</summary>
+    private static PointCloudIcp.RigidTransform LerpRigidSe3(
+        PointCloudIcp.RigidTransform a, PointCloudIcp.RigidTransform b, double u)
     {
-        iLo = midIdx;
-        iHi = midIdx;
-        jump = 0;
-        // Prefer mid±1, then ±2, then forward/back one step — PC 0.8.58 max-jump=12 killed ~mid±1.
-        int[] spans = [1, 2, 3];
-        foreach (int s in spans)
-        {
-            int lo = Math.Max(0, midIdx - s);
-            int hi = Math.Min(mrp.Count - 1, midIdx + s);
-            if (lo == hi) continue;
-            double j = PoseJump(mrp[lo], mrp[hi]);
-            if (j >= 0.02 && j <= 45.0)
-            {
-                iLo = lo;
-                iHi = hi;
-                jump = j;
-                return true;
-            }
-        }
-        // One-sided fallbacks.
-        if (midIdx < mrp.Count - 1)
-        {
-            double j = PoseJump(mrp[midIdx], mrp[midIdx + 1]);
-            if (j >= 0.02 && j <= 45.0)
-            {
-                iLo = midIdx;
-                iHi = midIdx + 1;
-                jump = j;
-                return true;
-            }
-        }
-        if (midIdx > 0)
-        {
-            double j = PoseJump(mrp[midIdx - 1], mrp[midIdx]);
-            if (j >= 0.02 && j <= 45.0)
-            {
-                iLo = midIdx - 1;
-                iHi = midIdx;
-                jump = j;
-                return true;
-            }
-        }
-        return false;
+        u = Math.Clamp(u, 0.0, 1.0);
+        if (!a.HasMatrix || !b.HasMatrix)
+            return LerpRigidYawXy(a, b, u);
+
+        double r00 = a.R00 + (b.R00 - a.R00) * u;
+        double r01 = a.R01 + (b.R01 - a.R01) * u;
+        double r02 = a.R02 + (b.R02 - a.R02) * u;
+        double r10 = a.R10 + (b.R10 - a.R10) * u;
+        double r11 = a.R11 + (b.R11 - a.R11) * u;
+        double r12 = a.R12 + (b.R12 - a.R12) * u;
+        double r20 = a.R20 + (b.R20 - a.R20) * u;
+        double r21 = a.R21 + (b.R21 - a.R21) * u;
+        double r22 = a.R22 + (b.R22 - a.R22) * u;
+        // Re-orthonormalize columns (Gram-Schmidt) so Apply stays rigid.
+        OrthoNormalizeColumns(ref r00, ref r10, ref r20, ref r01, ref r11, ref r21, ref r02, ref r12, ref r22);
+        return PointCloudIcp.RigidTransform.FromMatrixRows(
+            [r00, r01, r02, a.Tx + (b.Tx - a.Tx) * u],
+            [r10, r11, r12, a.Ty + (b.Ty - a.Ty) * u],
+            [r20, r21, r22, a.Tz + (b.Tz - a.Tz) * u]);
+    }
+
+    private static void OrthoNormalizeColumns(
+        ref double r00, ref double r10, ref double r20,
+        ref double r01, ref double r11, ref double r21,
+        ref double r02, ref double r12, ref double r22)
+    {
+        // col0
+        double n0 = Math.Sqrt(r00 * r00 + r10 * r10 + r20 * r20);
+        if (n0 < 1e-12) return;
+        r00 /= n0; r10 /= n0; r20 /= n0;
+        // col1 -= proj col0
+        double d1 = r00 * r01 + r10 * r11 + r20 * r21;
+        r01 -= d1 * r00; r11 -= d1 * r10; r21 -= d1 * r20;
+        double n1 = Math.Sqrt(r01 * r01 + r11 * r11 + r21 * r21);
+        if (n1 < 1e-12) return;
+        r01 /= n1; r11 /= n1; r21 /= n1;
+        // col2 = col0 × col1
+        r02 = r10 * r21 - r20 * r11;
+        r12 = r20 * r01 - r00 * r21;
+        r22 = r00 * r11 - r10 * r01;
     }
 
     private static double PoseJump(PointCloudIcp.RigidTransform a, PointCloudIcp.RigidTransform b) =>
         Math.Abs(b.Tx - a.Tx) + Math.Abs(b.Ty - a.Ty) + Math.Abs(b.Tz - a.Tz)
         + 2.0 * Math.Abs(NormalizeAngle(b.Yaw - a.Yaw));
 
-    /// <summary>Ensure a usable time channel for deskew (GPS or synthetic index).</summary>
-    private static void EnsureRemeshTimeChannel(PointCloudBuffer cloud)
+    /// <summary>Ensure time for deskew. Preserve GPS; only synthesize when missing/degenerate.</summary>
+    private static void EnsureRemeshTimeChannel(PointCloudBuffer cloud, bool rewriteDegenerateOnly = true)
     {
         if (cloud.Count < 2) return;
         if (!cloud.HasTime || cloud.Time is null)
@@ -1832,6 +1833,7 @@ public static class ContinuousScanAssembler
                 cloud.Time![i] = i / (double)Math.Max(1, cloud.Count - 1);
             return;
         }
+        if (!rewriteDegenerateOnly) return;
         double tMin = cloud.Time[0], tMax = cloud.Time[0];
         for (int i = 1; i < cloud.Count; i++)
         {

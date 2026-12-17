@@ -1,3 +1,9 @@
+Nowości w wersji 0.8.60:
+• GEO-246: one-step deskew mid→next (not mid±N) + SE(3) matrix lerp; fix 0.8.59 sweep arcs
+• Preserve GPS time; PreferRawMrpRemesh ON; 1:1 MRP; spray+sparseXY
+• Smoke --closed-loop-pin: one-step deskew→mid
+• Wersja 0.8.60
+
 Nowości w wersji 0.8.59:
 • GEO-246: reliable deskew→mid — jump max 45 m (0.8.58 max 12 killed ~mid±1); ensure time; densify→1:1
 • PC 0.8.58: deskew only 8/194; PreferRawMrpRemesh ON; spray+sparseXY
