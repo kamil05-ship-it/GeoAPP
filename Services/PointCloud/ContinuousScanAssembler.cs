@@ -190,7 +190,7 @@ public static class ContinuousScanAssembler
                 var slamLbl = PipelineMethodCatalog.FindSlam(options.Slam).ShortLabel;
                 Msg(
                     $"session_poses.mrp wykryty ({Path.GetFileName(mrpForRemesh)}, {mrpPoses.Count} poz) — " +
-                    "remesh RAW lidar*.laz×MRP (exact MRP mid stack + CT deskew + spray/sparse crisp; traj=MRP; bez Hybrid LIO / bez scan_lio compose). " +
+                    "remesh RAW lidar*.laz×MRP (rigid-first exact mid stack + spray/sparse crisp; traj=MRP; bez Hybrid LIO / bez scan_lio compose). " +
                     $"LIO/SLAM UI={lioLbl}+{slamLbl} (nie użyte — PreferRawMrpRemesh=ON).");
                 return AssembleRawLidarOntoMrp(
                     folder, rawLidarFiles, mrpForRemesh, mrpPoses, options, progress, Msg, ct);
@@ -1394,7 +1394,7 @@ public static class ContinuousScanAssembler
         Note(
             $"RAW×MRP remesh: lidar={take}, MRP={Path.GetFileName(mrpPath)} n={mrpPoses.Count} " +
             $"(everyNth={everyNth}, maxPts={maxPts}) — " +
-            "exact-MRP stack + CT deskew + spray/sparse crisp; bez Hybrid LIO; bez scan_lio×MRP compose.");
+            "rigid-first exact-MRP stack + spray/sparse crisp; bez Hybrid LIO; bez scan_lio×MRP compose.");
 
         var frames = new PointCloudBuffer[take];
         var loadOpts = ComputeResourceBudget.ParallelOptions(ct);
@@ -1614,7 +1614,7 @@ public static class ContinuousScanAssembler
         string summary =
             $"RAW×MRP remesh: pliki={frames.Count}, primary={nPri}, MRP={nMrp}, pkt={merge.Cloud.Count:N0}, " +
             $"L≈{pathLen:F1} m, XY≈{xExt:F0}×{yExt:F0}, first↔last≈{flGap:F3} m " +
-            "(traj=MRP; cloud=raw exact-mid stack + CT/spray/sparse; nie scan_lio compose)";
+            "(traj=MRP; cloud=raw rigid-first stack + spray/sparse; nie scan_lio compose)";
         msg(summary);
         return new RemeshCoreResult
         {
@@ -1628,8 +1628,9 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Per-primary remesh merge (0.8.57): exact MRP mid for stack (buildings overlay HDM);
-    /// CT deskew only along the primary's own arc — never mid±1 expand (that offset walls).
+    /// Per-primary remesh merge (0.8.57): HDM-like exact MRP mid rigid for stack on same raw×MRP.
+    /// PC @0.8.56: CT-first=381/476 ghosted double walls. Prefer rigid mid; CT only on long own-arcs.
+    /// Never mid±1 expand; never approx yaw deskew.
     /// </summary>
     private static PrimaryMergeResult MergeWorldByRemeshHybrid(
         IReadOnlyList<PointCloudBuffer> primaryWindows,
@@ -1652,6 +1653,8 @@ public static class ContinuousScanAssembler
 
         int nPri = primaryWindows.Count;
         int nMrp = mrpPoses.Count;
+        // When primaries≈MRP density, force rigid mids (HDM scan_lio style) — CT ghosts stack.
+        bool denseRigid = nPri >= (int)(nMrp * 0.70);
         long expectedPts = 0;
         int merged = 0, rigidN = 0, ctN = 0;
 
@@ -1661,13 +1664,12 @@ public static class ContinuousScanAssembler
             var cloud = primaryWindows[p];
             if (cloud is null || cloud.Count == 0 || p >= windowPoses.Count) continue;
 
-            // Exact mapped MRP mid — building overlay hard bar on new assembles.
+            // Exact mapped MRP mid — same pose path as HDM; buildings stack onto themselves.
             var poseMid = windowPoses[p];
             var (iLo, iHi) = RemeshPrimaryMrpArc(p, nPri, nMrp);
             iLo = Math.Clamp(iLo, 0, nMrp - 1);
             iHi = Math.Clamp(iHi, 0, nMrp - 1);
             if (iHi < iLo) (iLo, iHi) = (iHi, iLo);
-            // No mid±1 expand: neighbor MRP motion ghosted/offset walls vs HDM.
 
             var poseA = mrpPoses[iLo];
             var poseB = mrpPoses[iHi];
@@ -1676,11 +1678,10 @@ public static class ContinuousScanAssembler
                           + 2.0 * Math.Abs(NormalizeAngle(poseB.Yaw - poseA.Yaw));
             int arcSteps = iHi - iLo;
 
-            // CT only on a real own-arc with motion; else exact rigid mid (HDM stack).
-            bool tryCt = arcSteps >= 1 && jump >= 0.08 && jump <= 18.0
-                         && cloud.HasTime && cloud.Count >= 40;
+            // Rigid-first (HDM stack). CT only when primary spans long motion and not dense-rigid.
+            bool preferRigid = denseRigid || arcSteps <= 2 || jump < 1.0 || jump > 18.0;
             bool usedCt = false;
-            if (tryCt)
+            if (!preferRigid && cloud.HasTime && cloud.Count >= 40)
             {
                 usedCt = AppendTransformedContinuousTimeAlongMrp(
                     world, cloud, mrpPoses, iLo, iHi, poseMid);
@@ -1710,8 +1711,8 @@ public static class ContinuousScanAssembler
             msg(dup);
         }
         string line =
-            $"Cloud merge hybrid: {merged} primary (exact-mid rigid={rigidN}, CT-own-arc={ctN}; " +
-            $"pkt={world.Count:N0}; building stack + crisp).";
+            $"Cloud merge hybrid: {merged} primary (exact-mid rigid={rigidN}, CT-own-arc={ctN}" +
+            $"{(denseRigid ? "; dense-rigid" : "")}; pkt={world.Count:N0}; building stack + crisp).";
         log.Add(line);
         msg(line);
         return new PrimaryMergeResult { Cloud = world, Poses = poses, Trajectory = traj };
@@ -1861,8 +1862,8 @@ public static class ContinuousScanAssembler
         var poseB = mrpPoses[iHi];
         double jump = Math.Abs(poseB.Tx - poseA.Tx) + Math.Abs(poseB.Ty - poseA.Ty)
                       + Math.Abs(poseB.Tz - poseA.Tz) + 2.0 * Math.Abs(NormalizeAngle(poseB.Yaw - poseA.Yaw));
-        // Own-arc CT deskew; bail to exact mid when motion is tiny (stack) or absurd (ghosts).
-        if (jump < 0.08 || jump > 22.0)
+        // Bail to exact mid when motion is short (stack) or absurd (ghosts). Matches rigid-first merge.
+        if (jump < 1.0 || jump > 22.0 || iHi - iLo <= 2)
         {
             PointCloudProcessingPipeline.AppendTransformedPublic(dest, src, poseMid);
             return false;

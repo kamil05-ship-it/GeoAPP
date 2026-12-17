@@ -1,6 +1,7 @@
 Nowości w wersji 0.8.57:
-• GEO-246: same raw×MRP as HDM → exact mid stack (buildings on themselves; no mid±1 expand) + sparse-XY crisp
-• MaxPts 200k / N-split ≤4; PreferRawMrpRemesh ON; gate new assembles + independent 0194/0195 (not re-tweak 0193 product)
+• GEO-246: same raw×MRP as HDM → rigid-first exact mid stack (PC 0.8.56 CT-first ghosted walls) + sparse-XY crisp
+• Dense-rigid when nPri≈nMrp; CT only long own-arcs; no mid±1 / no approx deskew; MaxPts 200k / N-split ≤4
+• PreferRawMrpRemesh ON; gate new assembles + independent 0194/0195 (not re-tweak 0193 product)
 • Traj=MRP; bez compose scan_lio; bez 107M radiusOR hang
 • Smoke --closed-loop-pin: exact-mid stack + sparseXY
 • Wersja 0.8.57

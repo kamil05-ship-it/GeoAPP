@@ -1584,6 +1584,7 @@ if (Has(args, "--closed-loop-pin"))
     bool sawDenseOrCt = remesh.Log.Any(l =>
         l.Contains("hybrid", StringComparison.OrdinalIgnoreCase)
         || l.Contains("exact-mid", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("dense-rigid", StringComparison.OrdinalIgnoreCase)
         || l.Contains("building stack", StringComparison.OrdinalIgnoreCase)
         || l.Contains("CT-first", StringComparison.OrdinalIgnoreCase)
         || l.Contains("CT-own-arc", StringComparison.OrdinalIgnoreCase)
