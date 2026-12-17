@@ -190,7 +190,7 @@ public static class ContinuousScanAssembler
                 var slamLbl = PipelineMethodCatalog.FindSlam(options.Slam).ShortLabel;
                 Msg(
                     $"session_poses.mrp wykryty ({Path.GetFileName(mrpForRemesh)}, {mrpPoses.Count} poz) — " +
-                    "remesh RAW lidar*.laz×MRP (1:1 MRP dense-CT deskew ON + mid-fuse + spray-after; traj=MRP; bez Hybrid LIO / bez scan_lio compose). " +
+                    "remesh RAW lidar*.laz×MRP (1:1 MRP dense-CT×1.25 + radial-collapse + spray-after; traj=MRP; bez Hybrid LIO / bez scan_lio compose). " +
                     $"LIO/SLAM UI={lioLbl}+{slamLbl} (nie użyte — PreferRawMrpRemesh=ON).");
                 return AssembleRawLidarOntoMrp(
                     folder, rawLidarFiles, mrpForRemesh, mrpPoses, options, progress, Msg, ct);
@@ -1394,7 +1394,7 @@ public static class ContinuousScanAssembler
         Note(
             $"RAW×MRP remesh: lidar={take}, MRP={Path.GetFileName(mrpPath)} n={mrpPoses.Count} " +
             $"(stride+maxPts={maxPts}) — " +
-            "1:1 MRP dense-CT deskew ON + mid-fuse + spray-after; bez Hybrid LIO; bez scan_lio×MRP compose.");
+            "1:1 MRP dense-CT×1.25 + radial-collapse + spray-after; bez Hybrid LIO; bez scan_lio×MRP compose.");
 
         // Optional IMU for local undistort fallback when MRP deskew rejects (arcs).
         var imuByIndex = LoadImuIndex(folder, out _);
@@ -1604,7 +1604,7 @@ public static class ContinuousScanAssembler
 
         msg(
             $"RAW×MRP okna: primary={nPri} z {frames.Count} lidar → mapowane na {nMrp} poz MRP " +
-            $"(parts/file≈{partsPerFile}; 1:1 dense-CT deskew ON + mid-fuse + spray-after; global sharpness).");
+            $"(parts/file≈{partsPerFile}; 1:1 dense-CT×1.25 + mid-fuse + radial-collapse; global sharpness).");
 
         // 0.8.63: collapse multi-pass ghosts that share the same MRP mid before place.
         int beforeFuse = primaryWindows.Count;
@@ -1621,7 +1621,7 @@ public static class ContinuousScanAssembler
             cloudName, log, msg, ct, imuDeltas);
         NoteCloudTrajBound(merge.Poses, log, msg);
 
-        var cleaned = CleanRemeshUnifiedCloud(merge.Cloud, msg);
+        var cleaned = CleanRemeshUnifiedCloud(merge.Cloud, merge.Poses, msg);
         merge = new PrimaryMergeResult
         {
             Cloud = cleaned,
@@ -1635,7 +1635,7 @@ public static class ContinuousScanAssembler
         string summary =
             $"RAW×MRP remesh: pliki={frames.Count}, primary={nPri}, MRP={nMrp}, pkt={merge.Cloud.Count:N0}, " +
             $"L≈{pathLen:F1} m, XY≈{xExt:F0}×{yExt:F0}, first↔last≈{flGap:F3} m " +
-            "(traj=MRP; cloud=raw 1:1 dense-CT deskew ON + mid-fuse + spray-after; nie scan_lio compose)";
+            "(traj=MRP; cloud=raw 1:1 dense-CT×1.25 + mid-fuse + radial-collapse; nie scan_lio compose)";
         msg(summary);
         return new RemeshCoreResult
         {
@@ -1689,10 +1689,8 @@ public static class ContinuousScanAssembler
             NormalizeLidarStampTime(cloud, frameIndexHint: p);
 
             int src = p < primarySourceFrame.Count ? primarySourceFrame[p] : p;
-            PointCloudIcp.RigidTransform? imu =
-                imuDeltas is not null && (uint)src < (uint)imuDeltas.Count ? imuDeltas[src] : null;
-
-            var mode = DeskewPrimaryWithFallback(cloud, mrpPoses, midIdx, imu);
+            // 0.8.64: no IMU deskew mix (PC 0.8.63 imuLocal mixed polarity → residual ghosts).
+            var mode = DeskewPrimaryWithFallback(cloud, mrpPoses, midIdx, imuDelta: null);
             if (mode == DeskewApplyMode.DenseForward || mode == DeskewApplyMode.DenseInverse)
                 deskewed++;
             else if (mode == DeskewApplyMode.ImuLocal)
@@ -1728,9 +1726,10 @@ public static class ContinuousScanAssembler
             msg($"RAW×MRP primary spray clean: {sprayCleaned}/{merged} okien (after deskew; intensity+radiusOR).");
         string line =
             $"Cloud merge hybrid: {merged} primary (deskew→mid={deskewed}/{rigidN}, imuLocal={imuDeskew}, " +
-            $"1:1 dense-CT ON+mid-fuse; pkt={world.Count:N0}; building stack + crisp).";
+            $"1:1 dense-CT×1.25+mid-fuse; pkt={world.Count:N0}; building stack + crisp).";
         log.Add(line);
         msg(line);
+        _ = imuDeltas; // loaded for future A/B; unused in 0.8.64 merge (no IMU mix)
         return new PrimaryMergeResult { Cloud = world, Poses = poses, Trajectory = traj };
     }
 
@@ -1883,8 +1882,8 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// 0.8.63: always apply HDM-forward dense-CT when possible (PC 0.8.62: XY-RMS gate → deskew 0/N).
-    /// Arc-guard = mean |Δp| vs pose jump (not LocalXyRms). IMU only if dense fails/arc-rejected.
+    /// 0.8.64: HDM-forward dense-CT with motion scale (PC 0.8.63 under-deskew → thick/smear).
+    /// No IMU mix. Arc-guard = |Δp| vs jump. Tries scale 1.25 then 1.0; optional mid±2.
     /// </summary>
     private static DeskewApplyMode DeskewPrimaryWithFallback(
         PointCloudBuffer cloud,
@@ -1892,14 +1891,9 @@ public static class ContinuousScanAssembler
         int midIdx,
         PointCloudIcp.RigidTransform? imuDelta)
     {
+        _ = imuDelta; // intentionally unused — IMU deskew disabled for remesh (mixed ghosts)
         midIdx = Math.Clamp(midIdx, 0, mrpPoses.Count - 1);
-        int iPrev = midIdx > 0 ? midIdx - 1 : midIdx;
-        int iNext = midIdx < mrpPoses.Count - 1 ? midIdx + 1 : midIdx;
-        double jump = iNext != midIdx
-            ? PoseJump(mrpPoses[midIdx], mrpPoses[iNext])
-            : PoseJump(mrpPoses[iPrev], mrpPoses[midIdx]);
 
-        // Snapshot for restore / displacement arc-guard.
         int n = cloud.Count;
         var sx = new float[n];
         var sy = new float[n];
@@ -1911,41 +1905,49 @@ public static class ContinuousScanAssembler
             sz[i] = cloud.Z[i];
         }
 
-        if (TryApplyDenseMrpDeskew(cloud, mrpPoses, midIdx, inversePolarity: false))
+        // Prefer slight over-correction of half-step (1.25) to kill under-deskew thickness;
+        // fall back to 1.0; then mid±2 with scale 0.35 if mid±1 cannot run.
+        ReadOnlySpan<double> scales = [1.25, 1.0];
+        foreach (double scale in scales)
         {
-            MeanMaxDisplacement(sx, sy, sz, cloud, out double meanDisp, out double maxDisp);
-            // Typical half-step ~jump/2; reject only catastrophic over-deskew (painted fans).
-            double meanCap = Math.Max(8.0, jump * 2.5);
-            double maxCap = Math.Max(30.0, jump * 6.0);
-            if (meanDisp <= meanCap && maxDisp <= maxCap)
+            if (TryAcceptDenseDeskew(cloud, mrpPoses, midIdx, sx, sy, sz, spanSteps: 1, motionScale: scale))
                 return DeskewApplyMode.DenseForward;
-            // Restore and fall through to IMU / rigid.
-            for (int i = 0; i < n; i++)
-            {
-                cloud.X[i] = sx[i];
-                cloud.Y[i] = sy[i];
-                cloud.Z[i] = sz[i];
-            }
+            RestoreXyz(cloud, sx, sy, sz);
         }
-
-        if (imuDelta is { } imu)
-        {
-            double imuJump = Math.Abs(imu.Tx) + Math.Abs(imu.Ty) + Math.Abs(imu.Tz) + 2.0 * Math.Abs(imu.Yaw);
-            if (imuJump is >= 0.05 and <= 9.0 && TryApplyImuLocalDeskew(cloud, imu))
-            {
-                MeanMaxDisplacement(sx, sy, sz, cloud, out double meanDisp, out double maxDisp);
-                if (meanDisp <= 6.0 && maxDisp <= 20.0)
-                    return DeskewApplyMode.ImuLocal;
-                for (int i = 0; i < n; i++)
-                {
-                    cloud.X[i] = sx[i];
-                    cloud.Y[i] = sy[i];
-                    cloud.Z[i] = sz[i];
-                }
-            }
-        }
-
+        if (TryAcceptDenseDeskew(cloud, mrpPoses, midIdx, sx, sy, sz, spanSteps: 2, motionScale: 0.35))
+            return DeskewApplyMode.DenseForward;
+        RestoreXyz(cloud, sx, sy, sz);
         return DeskewApplyMode.Rigid;
+    }
+
+    private static bool TryAcceptDenseDeskew(
+        PointCloudBuffer cloud,
+        IReadOnlyList<PointCloudIcp.RigidTransform> mrpPoses,
+        int midIdx,
+        float[] sx, float[] sy, float[] sz,
+        int spanSteps,
+        double motionScale)
+    {
+        if (!TryApplyDenseMrpDeskew(cloud, mrpPoses, midIdx, inversePolarity: false, spanSteps, motionScale))
+            return false;
+        int iPrev = Math.Max(0, midIdx - spanSteps);
+        int iNext = Math.Min(mrpPoses.Count - 1, midIdx + spanSteps);
+        double jump = PoseJump(mrpPoses[iPrev], mrpPoses[iNext]) * Math.Max(0.25, motionScale);
+        MeanMaxDisplacement(sx, sy, sz, cloud, out double meanDisp, out double maxDisp);
+        double meanCap = Math.Max(10.0, jump * 2.0);
+        double maxCap = Math.Max(35.0, jump * 5.0);
+        return meanDisp <= meanCap && maxDisp <= maxCap;
+    }
+
+    private static void RestoreXyz(PointCloudBuffer cloud, float[] sx, float[] sy, float[] sz)
+    {
+        int n = Math.Min(cloud.Count, sx.Length);
+        for (int i = 0; i < n; i++)
+        {
+            cloud.X[i] = sx[i];
+            cloud.Y[i] = sy[i];
+            cloud.Z[i] = sz[i];
+        }
     }
 
     private static void MeanMaxDisplacement(
@@ -1971,34 +1973,38 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Dense MRP CT deskew (0.8.62): mid±1 with SE(3) subdiv, mid-centered ±½ step.
+    /// Dense MRP CT deskew: mid±spanSteps SE(3) chain, mid-centered.
+    /// <paramref name="motionScale"/> multiplies the ±½-step halfScale (1.25 = under-deskew fix).
     /// Forward: <c>Mid^{-1}*T(u)*p</c>; inverse: <c>T(u)^{-1}*Mid*p</c>.
     /// </summary>
     private static bool TryApplyDenseMrpDeskew(
         PointCloudBuffer cloud,
         IReadOnlyList<PointCloudIcp.RigidTransform> mrpPoses,
         int midIdx,
-        bool inversePolarity)
+        bool inversePolarity,
+        int spanSteps = 1,
+        double motionScale = 1.0)
     {
         if (cloud is null || cloud.Count < 20 || mrpPoses.Count < 2) return false;
         midIdx = Math.Clamp(midIdx, 0, mrpPoses.Count - 1);
+        spanSteps = Math.Clamp(spanSteps, 1, 3);
+        motionScale = Math.Clamp(motionScale, 0.2, 2.0);
         var poseMid = mrpPoses[midIdx];
 
-        int iPrev = midIdx > 0 ? midIdx - 1 : midIdx;
-        int iNext = midIdx < mrpPoses.Count - 1 ? midIdx + 1 : midIdx;
+        int iPrev = Math.Max(0, midIdx - spanSteps);
+        int iNext = Math.Min(mrpPoses.Count - 1, midIdx + spanSteps);
         if (iPrev == iNext) return false;
 
-        double jump = iNext != midIdx
-            ? PoseJump(poseMid, mrpPoses[iNext])
-            : PoseJump(mrpPoses[iPrev], poseMid);
-        if (jump < 0.03 || jump > 25.0) return false;
+        double jumpOne = iNext != midIdx
+            ? PoseJump(poseMid, mrpPoses[Math.Min(mrpPoses.Count - 1, midIdx + 1)])
+            : PoseJump(mrpPoses[Math.Max(0, midIdx - 1)], poseMid);
+        if (jumpOne < 0.03 || jumpOne > 25.0) return false;
 
         NormalizeLidarStampTime(cloud, frameIndexHint: midIdx);
         if (!cloud.HasTime || cloud.Time is null) return false;
         if (!TryTimeSpan(cloud, out double tMin, out double span) || span < 1e-12) return false;
 
-        // Dense SE(3) chain along prev→next (subdiv=4) — smoother R than one long lerp.
-        const int subdiv = 4;
+        const int subdiv = 6;
         var chain = new List<PointCloudIcp.RigidTransform>((iNext - iPrev) * subdiv + 1);
         for (int s = iPrev; s < iNext; s++)
         {
@@ -2008,11 +2014,12 @@ public static class ContinuousScanAssembler
         chain.Add(mrpPoses[iNext]);
         if (chain.Count < 2) return false;
 
-        // Mid parameter along chain.
         double midParam = iPrev == iNext ? 0.0
             : (midIdx - iPrev) / (double)(iNext - iPrev);
         bool twoSided = iPrev != midIdx && iNext != midIdx;
-        double halfScale = twoSided ? 0.5 : 1.0;
+        // Base halfScale maps primary onto ±½ of the chosen span; motionScale boosts under-deskew.
+        double halfScale = (twoSided ? 0.5 : 1.0) * motionScale / spanSteps;
+        halfScale = Math.Clamp(halfScale, 0.15, 1.0);
 
         for (int i = 0; i < cloud.Count; i++)
         {
@@ -2026,7 +2033,6 @@ public static class ContinuousScanAssembler
 
             if (!inversePolarity)
             {
-                // HDM/FAST-LIO: p_mid = Mid^{-1} * T(u) * p_sensor
                 poseU.Apply(cloud.X[i], cloud.Y[i], cloud.Z[i], out double wx, out double wy, out double wz);
                 InverseApplyRigid(poseMid, wx, wy, wz, out double lx, out double ly, out double lz);
                 cloud.X[i] = (float)lx;
@@ -2035,7 +2041,6 @@ public static class ContinuousScanAssembler
             }
             else
             {
-                // Inverse polarity candidate: p' = T(u)^{-1} * Mid * p
                 poseMid.Apply(cloud.X[i], cloud.Y[i], cloud.Z[i], out double wx, out double wy, out double wz);
                 InverseApplyRigid(poseU, wx, wy, wz, out double lx, out double ly, out double lz);
                 cloud.X[i] = (float)lx;
@@ -2605,31 +2610,46 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Global remesh clean (0.8.62): intensity + dedupe + sparse-XY + gateable radiusOR (after correct deskew).
+    /// Global remesh clean (0.8.64): intensity + radial ghost collapse + dedupe + sparseXY + radiusOR.
     /// Never full radiusOR on multi-10M (0.8.52 hang).
     /// </summary>
-    private static PointCloudBuffer CleanRemeshUnifiedCloud(PointCloudBuffer cloud, Action<string> msg)
+    private static PointCloudBuffer CleanRemeshUnifiedCloud(
+        PointCloudBuffer cloud,
+        IReadOnlyList<PointCloudIcp.RigidTransform> poses,
+        Action<string> msg)
     {
         if (cloud.Count < 200) return cloud;
         var before = cloud.Count;
         cloud = FilterLowIntensityNoise(cloud, keepPercentile: 0.08);
 
         string cleanKind = "intensity";
-        if (cloud.Count <= 1_500_000)
+
+        // Collapse multi-layer walls along rays from trajectory (PC 0.8.63 thick/ghost bands).
+        if (poses.Count >= 2 && cloud.Count is > 500 and <= 14_000_000)
         {
-            var sor = ScanCloudToolkit.StatisticalOutlierRemovalForRemesh(cloud, k: 8, stdMul: 1.10);
-            if (sor.Ok && sor.Cloud is { Count: > 100 } cleaned)
+            int beforeRad = cloud.Count;
+            var collapsed = CollapseRadialGhostLayers(cloud, poses, cellMeters: 0.18, bandMeters: 0.10);
+            if (collapsed.Count > 100 && collapsed.Count < beforeRad
+                && collapsed.Count >= beforeRad * 0.35)
             {
-                cloud = cleaned;
-                cleanKind = "intensity+SOR";
+                cloud = collapsed;
+                cleanKind += "+radialCollapse";
             }
         }
 
-        // Always thin multi-pass ghost layers with grid dedupe (HashSet O(n)) — never skip on multi-M.
-        // 0.8.62: 9.6M path skipped meaningful thin (kept ~all); force 6–8 cm for stack collapse.
-        double dedupeStep = cloud.Count <= 2_000_000 ? 0.06
-            : cloud.Count <= 12_000_000 ? 0.08
-            : 0.10;
+        if (cloud.Count <= 1_500_000)
+        {
+            var sor = ScanCloudToolkit.StatisticalOutlierRemovalForRemesh(cloud, k: 8, stdMul: 1.05);
+            if (sor.Ok && sor.Cloud is { Count: > 100 } cleaned)
+            {
+                cloud = cleaned;
+                cleanKind += "+SOR";
+            }
+        }
+
+        double dedupeStep = cloud.Count <= 2_000_000 ? 0.055
+            : cloud.Count <= 12_000_000 ? 0.07
+            : 0.09;
         int beforeDedup = cloud.Count;
         var dedup = ScanCloudToolkit.DeduplicateGridForRemesh(cloud, stepMeters: dedupeStep);
         if (dedup.Ok && dedup.Cloud is { Count: > 100 } dCloud
@@ -2639,8 +2659,7 @@ public static class ContinuousScanAssembler
             cleanKind += $"+dedupe{(int)(dedupeStep * 100)}cm";
         }
 
-        // Sparse XY cells = open-air / diagonal streak spray (PC 0.8.54 parking crop).
-        double sparseCell = cloud.Count <= 3_000_000 ? 0.28 : 0.38;
+        double sparseCell = cloud.Count <= 3_000_000 ? 0.26 : 0.36;
         int minSparse = cloud.Count <= 3_000_000 ? 5 : 4;
         var sparse = ScanCloudToolkit.ThinSparseSprayXyForRemesh(cloud, sparseCell, minSparse);
         if (sparse.Ok && sparse.Cloud is { Count: > 100 } sCloud)
@@ -2649,11 +2668,10 @@ public static class ContinuousScanAssembler
             cleanKind += "+sparseXY";
         }
 
-        // Light radiusOR only while still modest (gateable).
         if (cloud.Count is > 200 and <= 3_000_000)
         {
             int beforeOr = cloud.Count;
-            var ror = ScanCloudToolkit.RadiusOutlierRemovalForRemesh(cloud, radius: 0.42, minNeighbors: 3);
+            var ror = ScanCloudToolkit.RadiusOutlierRemovalForRemesh(cloud, radius: 0.40, minNeighbors: 3);
             if (ror.Ok && ror.Cloud is { Count: > 100 } orCloud
                 && orCloud.Count >= beforeOr * 0.40
                 && orCloud.Count < beforeOr)
@@ -2665,6 +2683,128 @@ public static class ContinuousScanAssembler
 
         msg($"RAW×MRP clean: {cleanKind} {before:N0}→{cloud.Count:N0} (whole-cloud crisp, gateable).");
         return cloud;
+    }
+
+    /// <summary>
+    /// Per XY cell, keep points whose range from nearest traj pose is near the modal band —
+    /// collapses parallel ghost walls along the viewing ray without killing thin single walls.
+    /// </summary>
+    private static PointCloudBuffer CollapseRadialGhostLayers(
+        PointCloudBuffer cloud,
+        IReadOnlyList<PointCloudIcp.RigidTransform> poses,
+        double cellMeters,
+        double bandMeters)
+    {
+        cellMeters = Math.Clamp(cellMeters, 0.10, 0.50);
+        bandMeters = Math.Clamp(bandMeters, 0.05, 0.25);
+        double inv = 1.0 / cellMeters;
+        int n = cloud.Count;
+        // Sample traj for nearest-pose lookup.
+        int poseStep = Math.Max(1, poses.Count / 400);
+        var poseXy = new List<(double x, double y)>(poses.Count / poseStep + 1);
+        for (int p = 0; p < poses.Count; p += poseStep)
+            poseXy.Add((poses[p].Tx, poses[p].Ty));
+
+        var cellRanges = new Dictionary<(int, int), List<float>>(n / 16);
+        for (int i = 0; i < n; i++)
+        {
+            double wx = cloud.OriginX + cloud.X[i];
+            double wy = cloud.OriginY + cloud.Y[i];
+            int gx = (int)Math.Floor(wx * inv);
+            int gy = (int)Math.Floor(wy * inv);
+            float range = (float)NearestPoseRange(wx, wy, poseXy);
+            var key = (gx, gy);
+            if (!cellRanges.TryGetValue(key, out var list))
+            {
+                list = new List<float>(8);
+                cellRanges[key] = list;
+            }
+            list.Add(range);
+        }
+
+        var cellMode = new Dictionary<(int, int), float>(cellRanges.Count);
+        foreach (var (key, ranges) in cellRanges)
+        {
+            if (ranges.Count < 4) continue;
+            ranges.Sort();
+            // Mode ≈ median for unimodal; for bimodal ghosts median still sits between — use densest 10cm bin.
+            float bestCenter = ranges[ranges.Count / 2];
+            int bestCount = 0;
+            int bin = Math.Max(1, (int)(bandMeters * 100)); // cm bins approx via float compare
+            for (int a = 0; a < ranges.Count; a++)
+            {
+                float lo = ranges[a];
+                float hi = lo + (float)bandMeters;
+                int c = 0;
+                for (int b = a; b < ranges.Count && ranges[b] <= hi; b++)
+                    c++;
+                if (c > bestCount)
+                {
+                    bestCount = c;
+                    bestCenter = lo + (float)(bandMeters * 0.5);
+                }
+                _ = bin;
+            }
+            cellMode[key] = bestCenter;
+        }
+
+        var keep = new bool[n];
+        int kept = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double wx = cloud.OriginX + cloud.X[i];
+            double wy = cloud.OriginY + cloud.Y[i];
+            int gx = (int)Math.Floor(wx * inv);
+            int gy = (int)Math.Floor(wy * inv);
+            if (!cellMode.TryGetValue((gx, gy), out float mode))
+            {
+                keep[i] = true;
+                kept++;
+                continue;
+            }
+            float range = (float)NearestPoseRange(wx, wy, poseXy);
+            if (Math.Abs(range - mode) <= bandMeters)
+            {
+                keep[i] = true;
+                kept++;
+            }
+        }
+        if (kept < 100 || kept >= n - 10)
+            return cloud;
+
+        var dst = new PointCloudBuffer
+        {
+            Name = cloud.Name + "_radial",
+            SourcePath = cloud.SourcePath,
+            ScannerKind = cloud.ScannerKind
+        };
+        dst.SetOrigin(cloud.OriginX, cloud.OriginY, cloud.OriginZ);
+        dst.EnsureCapacity(kept);
+        if (cloud.HasClassification) dst.EnableClassificationChannel();
+        if (cloud.HasTime) dst.EnableTimeChannel();
+        for (int i = 0; i < n; i++)
+        {
+            if (!keep[i]) continue;
+            dst.AddLocalPoint(
+                cloud.X[i], cloud.Y[i], cloud.Z[i],
+                cloud.Intensity[i], cloud.R[i], cloud.G[i], cloud.B[i],
+                cloud.HasTime && cloud.Time is not null ? cloud.Time[i] : null,
+                cloud.HasClassification ? cloud.Classification[i] : null);
+        }
+        dst.Trim();
+        return dst;
+    }
+
+    private static double NearestPoseRange(double wx, double wy, List<(double x, double y)> poseXy)
+    {
+        double best = double.PositiveInfinity;
+        for (int i = 0; i < poseXy.Count; i++)
+        {
+            double dx = wx - poseXy[i].x, dy = wy - poseXy[i].y;
+            double d = dx * dx + dy * dy;
+            if (d < best) best = d;
+        }
+        return Math.Sqrt(best);
     }
 
     /// <summary>Remove lowest-intensity spray (keep ≥ percentile). No-op without intensity.</summary>
