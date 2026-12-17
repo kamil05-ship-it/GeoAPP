@@ -1517,7 +1517,7 @@ if (Has(args, "--closed-loop-pin"))
         return 21;
     }
 
-    // 0.8.50: RAW×MRP — MRP-matched N-split + CT own-arc + wall-thin; no soft-stitch; traj=MRP.
+    // 0.8.51: RAW×MRP — denser N-split + CT own-arc + global clean (whole cloud); no soft-stitch.
     var remeshFrames = new List<PointCloudBuffer>();
     for (int i = 0; i < 8; i++)
     {
@@ -1589,8 +1589,12 @@ if (Has(args, "--closed-loop-pin"))
         || l.Contains("CT world remesh", StringComparison.OrdinalIgnoreCase));
     bool sawClean = remesh.Log.Any(l =>
         l.Contains("RAW×MRP clean", StringComparison.OrdinalIgnoreCase)
-        || l.Contains("wall-thin", StringComparison.OrdinalIgnoreCase)
-        || l.Contains("SOR", StringComparison.OrdinalIgnoreCase));
+        && (l.Contains("global sharpness", StringComparison.OrdinalIgnoreCase)
+            || l.Contains("SOR", StringComparison.OrdinalIgnoreCase)
+            || l.Contains("dedupe", StringComparison.OrdinalIgnoreCase)));
+    bool sawFacadeOnly = remesh.Log.Any(l =>
+        l.Contains("wall-thin", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("anisotropic wall", StringComparison.OrdinalIgnoreCase));
     bool sawSoftStitch = remesh.Log.Any(l =>
         l.Contains("soft-join", StringComparison.OrdinalIgnoreCase)
         || l.Contains("RAW×MRP stitch", StringComparison.OrdinalIgnoreCase));
@@ -1608,8 +1612,8 @@ if (Has(args, "--closed-loop-pin"))
     double cloudX = remesh.Cloud.Bounds.SizeX;
     double cloudY = remesh.Cloud.Bounds.SizeY;
     Console.WriteLine(
-        $"RAW×MRP remesh log={sawRemesh} ct={sawCtUnified} clean={sawClean} stitch={sawSoftStitch} " +
-        $"trajXY={remeshX:F0}×{remeshY:F0} mrpXY={mrpX:F0}×{mrpY:F0} " +
+        $"RAW×MRP remesh log={sawRemesh} ct={sawCtUnified} clean={sawClean} facadeOnly={sawFacadeOnly} " +
+        $"stitch={sawSoftStitch} trajXY={remeshX:F0}×{remeshY:F0} mrpXY={mrpX:F0}×{mrpY:F0} " +
         $"cloudXY={cloudX:F0}×{cloudY:F0} pts={remesh.Cloud.Count} gap={remesh.FirstLastGapMeters:F3} " +
         $"arc={arcLo}..{arcHi} nSplit={nSplit.Count} hijack={sawComposeHijack}");
     if (!sawRemesh || sawComposeHijack)
@@ -1624,8 +1628,13 @@ if (Has(args, "--closed-loop-pin"))
     }
     if (sawSoftStitch)
     {
-        Console.WriteLine("FAIL: 0.8.50 remesh must skip soft-stitch (keeps exact MRP mids)");
+        Console.WriteLine("FAIL: remesh must skip soft-stitch (keeps exact MRP mids)");
         return 33;
+    }
+    if (sawFacadeOnly || !sawClean)
+    {
+        Console.WriteLine("FAIL: 0.8.51 clean must be global sharpness (not facade-only wall-thin)");
+        return 34;
     }
     if (Math.Abs(remeshX - mrpX) > 5.0 || Math.Abs(remeshY - mrpY) > 5.0)
     {

@@ -190,7 +190,7 @@ public static class ContinuousScanAssembler
                 var slamLbl = PipelineMethodCatalog.FindSlam(options.Slam).ShortLabel;
                 Msg(
                     $"session_poses.mrp wykryty ({Path.GetFileName(mrpForRemesh)}, {mrpPoses.Count} poz) — " +
-                    "remesh RAW lidar*.laz×MRP (CT own-arc + N-split + wall-thin; traj=MRP; bez Hybrid LIO / bez scan_lio compose). " +
+                    "remesh RAW lidar*.laz×MRP (CT own-arc + N-split + global clean; traj=MRP; bez Hybrid LIO / bez scan_lio compose). " +
                     $"LIO/SLAM UI={lioLbl}+{slamLbl} (nie użyte — PreferRawMrpRemesh=ON).");
                 return AssembleRawLidarOntoMrp(
                     folder, rawLidarFiles, mrpForRemesh, mrpPoses, options, progress, Msg, ct);
@@ -1517,13 +1517,12 @@ public static class ContinuousScanAssembler
 
         var profile = LioOdometryProfile.For(options.Lio);
         int targetPts = Math.Max(8_000, profile.TargetChunkPoints);
-        // 0.8.50: when MRP denser than lidar files, split each file into N time-parts so
-        // nPri ≈ nMrp → CT arcs ~1 pose (HDM scan_lio thin walls). Cap 2..8 / file.
+        // 0.8.51: MRP-matched N-split (cap 2..16) so nPri≈nMrp → CT arcs ~1 pose / often rigid.
         int partsPerFile = 2;
         if (!options.SkipWindowSplit && frames.Count > 0 && mrpPoses.Count >= frames.Count * 2 - 4)
         {
             partsPerFile = (int)Math.Round(mrpPoses.Count / (double)Math.Max(1, frames.Count));
-            partsPerFile = Math.Clamp(partsPerFile, 2, 8);
+            partsPerFile = Math.Clamp(partsPerFile, 2, 16);
         }
 
         var primaryWindows = new List<PointCloudBuffer>();
@@ -1575,10 +1574,10 @@ public static class ContinuousScanAssembler
 
         msg(
             $"RAW×MRP okna: primary={nPri} z {frames.Count} lidar → mapowane na {nMrp} poz MRP " +
-            $"(1:1 mid; parts/file≈{partsPerFile}; CT own-arc — bez soft-stitch drift).");
+            $"(1:1 mid; parts/file≈{partsPerFile}; CT own-arc — global sharpness).");
 
-        // 0.8.50: skip soft adjacent stitch on remesh — CT own-arc already meets at MRP
-        // boundaries; ICP soft-join pulled mids off exact MRP and fattened facades.
+        // Skip soft adjacent stitch on remesh — CT own-arc meets at MRP boundaries;
+        // ICP soft-join pulled mids off exact MRP and smeared the whole cloud.
 
         var merge = MergeWorldByRemeshContinuousTime(
             primaryWindows, primarySourceFrame, windowPoses, mrpPoses,
@@ -1599,7 +1598,7 @@ public static class ContinuousScanAssembler
         string summary =
             $"RAW×MRP remesh: pliki={frames.Count}, primary={nPri}, MRP={nMrp}, pkt={merge.Cloud.Count:N0}, " +
             $"L≈{pathLen:F1} m, XY≈{xExt:F0}×{yExt:F0}, first↔last≈{flGap:F3} m " +
-            "(traj=MRP; cloud=raw CT own-arc + wall-thin; nie scan_lio compose)";
+            "(traj=MRP; cloud=raw CT own-arc + global clean; nie scan_lio compose)";
         msg(summary);
         return new RemeshCoreResult
         {
@@ -1756,8 +1755,9 @@ public static class ContinuousScanAssembler
         var poseB = mrpPoses[iHi];
         double jump = Math.Abs(poseB.Tx - poseA.Tx) + Math.Abs(poseB.Ty - poseA.Ty)
                       + Math.Abs(poseB.Tz - poseA.Tz) + 2.0 * Math.Abs(NormalizeAngle(poseB.Yaw - poseA.Yaw));
-        // Tiny span → rigid mid; huge span → avoid smear ghosts (tighter than 0.8.48's 40 m).
-        if (jump < 0.05 || jump > 28.0)
+        // 0.8.51: short arcs after dense N-split → rigid mid (HDM scan_lio style);
+        // huge span → avoid smear ghosts.
+        if (jump < 0.18 || jump > 22.0 || iHi - iLo <= 1 && jump < 0.55)
         {
             PointCloudProcessingPipeline.AppendTransformedPublic(dest, src, poseMid);
             return false;
@@ -1821,114 +1821,53 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Intensity spray cut + tighter SOR/OR + vertical wall-band collapse (0.8.50).
-    /// Large clouds (&gt;2.5M) skip SOR; wall-thin still runs (O(n) grid).
+    /// Global remesh clean (0.8.51): intensity spray + tight SOR/OR for the whole cloud
+    /// (walls/cars/ground/veg) — not facade-only morph. Large clouds skip SOR.
+    /// Mild grid dedupe removes multi-frame seam thickness without class-specific collapse.
     /// </summary>
     private static PointCloudBuffer CleanRemeshUnifiedCloud(PointCloudBuffer cloud, Action<string> msg)
     {
         if (cloud.Count < 200) return cloud;
         var before = cloud.Count;
-        cloud = FilterLowIntensityNoise(cloud, keepPercentile: 0.04);
+        cloud = FilterLowIntensityNoise(cloud, keepPercentile: 0.045);
 
+        string cleanKind;
         if (cloud.Count <= 2_500_000)
         {
-            var sor = ScanCloudToolkit.StatisticalOutlierRemovalForRemesh(cloud, k: 12, stdMul: 1.05);
+            var sor = ScanCloudToolkit.StatisticalOutlierRemovalForRemesh(cloud, k: 14, stdMul: 0.95);
             if (sor.Ok && sor.Cloud is { Count: > 100 } cleaned)
+            {
                 cloud = cleaned;
+                cleanKind = "intensity+SOR";
+            }
+            else
+                cleanKind = "intensity";
         }
         else
         {
-            var ror = ScanCloudToolkit.RadiusOutlierRemovalForRemesh(cloud, radius: 0.32, minNeighbors: 5);
+            var ror = ScanCloudToolkit.RadiusOutlierRemovalForRemesh(cloud, radius: 0.28, minNeighbors: 5);
             if (ror.Ok && ror.Cloud is { Count: > 100 } rClean)
+            {
                 cloud = rClean;
+                cleanKind = "intensity+radiusOR";
+            }
+            else
+                cleanKind = "intensity";
         }
 
-        int wallHits = CollapseRemeshVerticalWallBands(cloud, cellMeters: 0.28, minZSpan: 1.35, pull: 0.70);
-        msg(
-            $"RAW×MRP clean: intensity+SOR/OR + wall-thin {before:N0}→{cloud.Count:N0} " +
-            $"(wallCells={wallHits}).");
+        // Mild global seam dedupe (4 cm) — multi-frame bloom on edges/cars/ground, not facade-only.
+        int beforeDedup = cloud.Count;
+        var dedup = ScanCloudToolkit.DeduplicateGridForRemesh(cloud, stepMeters: 0.04);
+        if (dedup.Ok && dedup.Cloud is { Count: > 100 } dCloud
+            && dCloud.Count >= beforeDedup * 0.55
+            && dCloud.Count < beforeDedup)
+        {
+            cloud = dCloud;
+            cleanKind += "+dedupe4cm";
+        }
+
+        msg($"RAW×MRP clean: {cleanKind} {before:N0}→{cloud.Count:N0} (global sharpness).");
         return cloud;
-    }
-
-    /// <summary>
-    /// Collapse tall XY cells toward median ridge — thins facade bands without deleting cars
-    /// (cars: shorter Z / wider footprint → fewer cells meet minZSpan + density).
-    /// In-place; returns number of wall-like cells adjusted.
-    /// </summary>
-    private static int CollapseRemeshVerticalWallBands(
-        PointCloudBuffer cloud, double cellMeters, double minZSpan, double pull)
-    {
-        if (cloud.Count < 500) return 0;
-        cellMeters = Math.Clamp(cellMeters, 0.15, 1.0);
-        pull = Math.Clamp(pull, 0.0, 0.95);
-        minZSpan = Math.Max(0.8, minZSpan);
-
-        cloud.RecalculateBounds();
-        double ox = cloud.Bounds.MinX;
-        double oy = cloud.Bounds.MinY;
-        var cells = new Dictionary<(int, int), List<int>>(cloud.Count / 8);
-        for (int i = 0; i < cloud.Count; i++)
-        {
-            int cx = (int)Math.Floor((cloud.OriginX + cloud.X[i] - ox) / cellMeters);
-            int cy = (int)Math.Floor((cloud.OriginY + cloud.Y[i] - oy) / cellMeters);
-            if (!cells.TryGetValue((cx, cy), out var list))
-            {
-                list = new List<int>(16);
-                cells[(cx, cy)] = list;
-            }
-            list.Add(i);
-        }
-
-        int hits = 0;
-        foreach (var kv in cells)
-        {
-            var idx = kv.Value;
-            if (idx.Count < 8) continue;
-            float zMin = cloud.Z[idx[0]], zMax = cloud.Z[idx[0]];
-            for (int k = 0; k < idx.Count; k++)
-            {
-                float z = cloud.Z[idx[k]];
-                if (z < zMin) zMin = z;
-                if (z > zMax) zMax = z;
-            }
-            if (zMax - zMin < minZSpan) continue;
-            // Prefer median of mid-height band (facade body) over full-column mean (roof/ground pull).
-            float zLo = zMin + (zMax - zMin) * 0.25f;
-            float zHi = zMin + (zMax - zMin) * 0.80f;
-            var mid = new List<int>(idx.Count);
-            for (int k = 0; k < idx.Count; k++)
-            {
-                float z = cloud.Z[idx[k]];
-                if (z >= zLo && z <= zHi) mid.Add(idx[k]);
-            }
-            if (mid.Count < 4) continue;
-            mid.Sort((a, b) => cloud.X[a].CompareTo(cloud.X[b]));
-            float mx = cloud.X[mid[mid.Count / 2]];
-            mid.Sort((a, b) => cloud.Y[a].CompareTo(cloud.Y[b]));
-            float my = cloud.Y[mid[mid.Count / 2]];
-
-            // Thin strip check: RMS radius in XY around median — skip fat blobs (cars/trees).
-            double r2sum = 0;
-            for (int k = 0; k < mid.Count; k++)
-            {
-                double dx = cloud.X[mid[k]] - mx;
-                double dy = cloud.Y[mid[k]] - my;
-                r2sum += dx * dx + dy * dy;
-            }
-            double rms = Math.Sqrt(r2sum / mid.Count);
-            if (rms > cellMeters * 0.85) continue;
-
-            for (int k = 0; k < idx.Count; k++)
-            {
-                int i = idx[k];
-                cloud.X[i] = (float)(cloud.X[i] + (mx - cloud.X[i]) * pull);
-                cloud.Y[i] = (float)(cloud.Y[i] + (my - cloud.Y[i]) * pull);
-            }
-            hits++;
-        }
-        if (hits > 0)
-            cloud.RecalculateBounds();
-        return hits;
     }
 
     /// <summary>Remove lowest-intensity spray (keep ≥ percentile). No-op without intensity.</summary>
