@@ -99,7 +99,8 @@ public static class CadGmlKeywordCatalog
             Rule(66, "Punkt wys.", "OT_PunktOOkreslonejWysokosci", 0.75, true, false, null,
                 ["PUNKT_WYS", "HEIGHT_PT", "RZEDNA", "RZĘDNA"]),
             Rule(65, "Szafury / hatch", null, 0.72, true, true, "Diagonal45",
-                ["SZAFUR", "HATCH", "KRESKOW", "WYPELN", "WYPEŁN", "HATCHING"]),
+                ["SZAFURAMI", "SZRAFURAMI", "SZRAFUR", "SZAFUR", "SZRAF",
+                    "HATCH", "KRESKOW", "WYPELN", "WYPEŁN", "HATCHING"]),
             Rule(60, "Tekst / opis", null, 0.6, true, false, null,
                 ["TEKST", "TEXT", "OPIS", "LABEL", "ETYKIET"])
         ]

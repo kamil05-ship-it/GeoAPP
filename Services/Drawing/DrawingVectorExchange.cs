@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using GeoAPP.Models.Drawing;
+using GeoAPP.Models.Operaty;
 using OSGeo.OGR;
 using OSGeo.OSR;
 
@@ -114,9 +115,9 @@ public static class DrawingVectorExchange
         string baseName = Path.GetFileNameWithoutExtension(path);
         Directory.CreateDirectory(dir);
 
-        var points = new List<(Geometry Geom, string Kind, string Name, string Layer)>();
-        var lines = new List<(Geometry Geom, string Kind, string Name, string Layer)>();
-        var polygons = new List<(Geometry Geom, string Kind, string Name, string Layer)>();
+        var points = new List<ShpFeature>();
+        var lines = new List<ShpFeature>();
+        var polygons = new List<ShpFeature>();
 
         foreach (DrawingEntity entity in drawing.Entities)
         {
@@ -125,13 +126,26 @@ public static class DrawingVectorExchange
             string kind = entity.Kind.ToString();
             string name = entity.Text ?? entity.LinkedPointNumber ?? "";
             string layerName = drawing.FindLayer(entity.LayerId)?.Name ?? "";
+            string? szafur = null;
+            string? szafurId = null;
+            if (DrawingSzafurService.IsSzafur(entity))
+            {
+                SzafurPattern pat = DrawingSzafurService.GetPattern(entity);
+                szafur = pat.ToString();
+                szafurId = DrawingSzafurService.PatternId(pat);
+                if (string.IsNullOrWhiteSpace(layerName) ||
+                    !DrawingSzafurService.LooksLikeSzafurLayer(layerName))
+                    layerName = string.IsNullOrWhiteSpace(layerName) ? "Szafury" : layerName;
+            }
+
+            var feat = new ShpFeature(geom, kind, name, layerName, szafur, szafurId);
             wkbGeometryType type = wkbFlatten(geom.GetGeometryType());
             if (type == wkbGeometryType.wkbPoint)
-                points.Add((geom, kind, name, layerName));
+                points.Add(feat);
             else if (type == wkbGeometryType.wkbLineString)
-                lines.Add((geom, kind, name, layerName));
+                lines.Add(feat);
             else if (type == wkbGeometryType.wkbPolygon)
-                polygons.Add((geom, kind, name, layerName));
+                polygons.Add(feat);
             else
                 geom.Dispose();
         }
@@ -144,7 +158,9 @@ public static class DrawingVectorExchange
             ring.AddPoint_2D(parcel.Vertices[0].X, parcel.Vertices[0].Y);
             var poly = new Geometry(wkbGeometryType.wkbPolygon);
             poly.AddGeometry(ring);
-            polygons.Add((poly, "Parcel", parcel.Number, drawing.FindLayer(parcel.LayerId)?.Name ?? ""));
+            polygons.Add(new ShpFeature(
+                poly, "Parcel", parcel.Number,
+                drawing.FindLayer(parcel.LayerId)?.Name ?? "", null, null));
         }
 
         int epsg = ParseEpsg(drawing.CrsCode);
@@ -156,9 +172,8 @@ public static class DrawingVectorExchange
         if (polygons.Count > 0)
             written.Add(WriteShapefileLayer(driver, dir, baseName + "_polygons", wkbGeometryType.wkbPolygon, epsg, polygons));
 
-        foreach (var (geom, _, _, _) in points.Concat(lines).Concat(polygons))
-            geom.Dispose();
-
+        foreach (ShpFeature f in points.Concat(lines).Concat(polygons))
+            f.Geom.Dispose();
         if (written.Count == 0)
             throw new InvalidDataException("Brak geometrii do eksportu SHP (punkty/linie/poligony).");
 
@@ -176,13 +191,16 @@ public static class DrawingVectorExchange
         return written;
     }
 
+    private readonly record struct ShpFeature(
+        Geometry Geom, string Kind, string Name, string Layer, string? Szafur, string? SzafurId);
+
     private static string WriteShapefileLayer(
         Driver driver,
         string dir,
         string layerBaseName,
         wkbGeometryType geomType,
         int epsg,
-        List<(Geometry Geom, string Kind, string Name, string Layer)> features)
+        List<ShpFeature> features)
     {
         string shpPath = Path.Combine(dir, layerBaseName + ".shp");
         if (File.Exists(shpPath))
@@ -204,14 +222,23 @@ public static class DrawingVectorExchange
         FieldDefn layerField = new("layer", FieldType.OFTString);
         layerField.SetWidth(64);
         layer.CreateField(layerField, 1);
+        // DBF: max 10 znaków — szafur / szafur_id (pełne szafurPatternId tylko w GeoJSON).
+        FieldDefn szafurField = new(DrawingSzafurService.ShpFieldPattern, FieldType.OFTString);
+        szafurField.SetWidth(32);
+        layer.CreateField(szafurField, 1);
+        FieldDefn szafurIdField = new(DrawingSzafurService.ShpFieldPatternId, FieldType.OFTString);
+        szafurIdField.SetWidth(32);
+        layer.CreateField(szafurIdField, 1);
 
-        foreach (var (geom, kind, name, layerName) in features)
+        foreach (ShpFeature feat in features)
         {
             using Feature feature = new(layer.GetLayerDefn());
-            feature.SetGeometry(geom);
-            feature.SetField("kind", kind);
-            feature.SetField("name", name);
-            feature.SetField("layer", layerName);
+            feature.SetGeometry(feat.Geom);
+            feature.SetField("kind", feat.Kind);
+            feature.SetField("name", feat.Name);
+            feature.SetField("layer", feat.Layer);
+            feature.SetField(DrawingSzafurService.ShpFieldPattern, feat.Szafur ?? "");
+            feature.SetField(DrawingSzafurService.ShpFieldPatternId, feat.SzafurId ?? "");
             layer.CreateFeature(feature);
         }
 
@@ -249,15 +276,18 @@ public static class DrawingVectorExchange
         if (!doc.RootElement.TryGetProperty("features", out JsonElement features))
             throw new InvalidDataException("GeoJSON nie zawiera features.");
 
+        string pathHint = Path.GetFileNameWithoutExtension(path);
         foreach (JsonElement feature in features.EnumerateArray())
         {
             string sourceLayer = "GeoJSON";
             string? kind = null;
             string? number = null;
             string? text = null;
+            Dictionary<string, string>? propMap = null;
             if (feature.TryGetProperty("properties", out JsonElement props) &&
                 props.ValueKind == JsonValueKind.Object)
             {
+                propMap = ReadJsonStringProps(props);
                 if (props.TryGetProperty("layer", out JsonElement layerEl))
                     sourceLayer = layerEl.GetString() ?? sourceLayer;
                 if (props.TryGetProperty("kind", out JsonElement kindEl))
@@ -283,18 +313,42 @@ public static class DrawingVectorExchange
 
             string gtype = geometry.GetProperty("type").GetString() ?? "";
             JsonElement coords = geometry.GetProperty("coordinates");
-            if (string.Equals(kind, "Parcel", StringComparison.OrdinalIgnoreCase) ||
-                gtype.Equals("Polygon", StringComparison.OrdinalIgnoreCase))
+            if (gtype.Equals("Polygon", StringComparison.OrdinalIgnoreCase))
             {
                 var verts = ReadPolygon(coords);
                 if (verts.Count >= 3)
                 {
-                    parcels.Add(new DrawingParcel
+                    string? nameHint = text ?? number;
+                    if (!string.Equals(kind, "Parcel", StringComparison.OrdinalIgnoreCase) &&
+                        DrawingSzafurService.TryDetectSzafurFromImport(
+                            sourceLayer, pathHint, propMap, nameHint, out SzafurPattern pat))
                     {
-                        LayerId = target,
-                        Number = number ?? "",
-                        Vertices = verts
-                    });
+                        DrawingEntity szafur = DrawingSzafurService.CreateEntity(target, verts, pat);
+                        szafur.Attributes["sourceLayer"] = sourceLayer;
+                        entities.Add(szafur);
+                    }
+                    else if (string.Equals(kind, "Polygon", StringComparison.OrdinalIgnoreCase) ||
+                             string.Equals(kind, "Rectangle", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var polyEntity = new DrawingEntity
+                        {
+                            LayerId = target,
+                            Kind = DrawingEntityKind.Polygon,
+                            Vertices = verts,
+                            Text = text,
+                            Attributes = { ["sourceLayer"] = sourceLayer }
+                        };
+                        entities.Add(polyEntity);
+                    }
+                    else
+                    {
+                        parcels.Add(new DrawingParcel
+                        {
+                            LayerId = target,
+                            Number = number ?? "",
+                            Vertices = verts
+                        });
+                    }
                 }
 
                 continue;
@@ -315,12 +369,6 @@ public static class DrawingVectorExchange
                     Kind = DrawingEntityKind.Polyline,
                     Vertices = ReadLine(coords)
                 },
-                "Polygon" => new DrawingEntity
-                {
-                    LayerId = target,
-                    Kind = DrawingEntityKind.Polygon,
-                    Vertices = ReadPolygon(coords)
-                },
                 _ => null
             };
             if (entity is not null)
@@ -331,6 +379,24 @@ public static class DrawingVectorExchange
         }
 
         return (entities, parcels, layers.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList());
+    }
+
+    private static Dictionary<string, string> ReadJsonStringProps(JsonElement props)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (JsonProperty p in props.EnumerateObject())
+        {
+            map[p.Name] = p.Value.ValueKind switch
+            {
+                JsonValueKind.String => p.Value.GetString() ?? "",
+                JsonValueKind.Number => p.Value.ToString(),
+                JsonValueKind.True => "true",
+                JsonValueKind.False => "false",
+                _ => p.Value.ToString()
+            };
+        }
+
+        return map;
     }
 
     private static (List<DrawingEntity>, List<DrawingParcel>, List<string>) ImportOgr(
@@ -347,6 +413,7 @@ public static class DrawingVectorExchange
         Dictionary<string, DrawingLayerMapping>? map = mappings?
             .Where(m => m.Import)
             .ToDictionary(m => m.SourceLayer, StringComparer.OrdinalIgnoreCase);
+        string pathHint = Path.GetFileNameWithoutExtension(path);
 
         for (int i = 0; i < ds.GetLayerCount(); i++)
         {
@@ -359,6 +426,8 @@ public static class DrawingVectorExchange
             string target = map is not null && map.TryGetValue(sourceLayer, out DrawingLayerMapping? m)
                 ? m.TargetLayerId
                 : sourceLayer;
+            // Prefer explicit "layer" attr / file stem for EWMAPA szrafury named by SHP basename.
+            string detectLayer = PreferSzafurLayerHint(sourceLayer, pathHint);
 
             layer.ResetReading();
             Feature? feature;
@@ -368,18 +437,14 @@ public static class DrawingVectorExchange
                 {
                     Geometry? geom = feature.GetGeometryRef();
                     if (geom is null) continue;
+                    Dictionary<string, string> fieldMap = ReadOgrStringFields(feature);
                     string? name = null;
-                    try
-                    {
-                        int idx = feature.GetFieldIndex("name");
-                        if (idx < 0) idx = feature.GetFieldIndex("NUMBER");
-                        if (idx < 0) idx = feature.GetFieldIndex("nr");
-                        if (idx >= 0) name = feature.GetFieldAsString(idx);
-                    }
-                    catch
-                    {
-                        // ignore
-                    }
+                    if (fieldMap.TryGetValue("name", out string? n1)) name = n1;
+                    else if (fieldMap.TryGetValue("NUMBER", out string? n2)) name = n2;
+                    else if (fieldMap.TryGetValue("nr", out string? n3)) name = n3;
+                    if (fieldMap.TryGetValue("layer", out string? layerAttr) &&
+                        !string.IsNullOrWhiteSpace(layerAttr))
+                        detectLayer = PreferSzafurLayerHint(layerAttr, detectLayer);
 
                     wkbGeometryType type = wkbFlatten(geom.GetGeometryType());
                     if (type == wkbGeometryType.wkbPoint)
@@ -426,12 +491,35 @@ public static class DrawingVectorExchange
 
                         if (verts.Count >= 3)
                         {
-                            parcels.Add(new DrawingParcel
+                            fieldMap.TryGetValue("kind", out string? kindField);
+                            if (DrawingSzafurService.TryDetectSzafurFromImport(
+                                    detectLayer, pathHint, fieldMap, name, out SzafurPattern pat))
                             {
-                                LayerId = target,
-                                Number = name ?? "",
-                                Vertices = verts
-                            });
+                                DrawingEntity szafur = DrawingSzafurService.CreateEntity(target, verts, pat);
+                                szafur.Attributes["sourceLayer"] = sourceLayer;
+                                entities.Add(szafur);
+                            }
+                            else if (string.Equals(kindField, "Polygon", StringComparison.OrdinalIgnoreCase) ||
+                                     string.Equals(kindField, "Rectangle", StringComparison.OrdinalIgnoreCase))
+                            {
+                                entities.Add(new DrawingEntity
+                                {
+                                    LayerId = target,
+                                    Kind = DrawingEntityKind.Polygon,
+                                    Vertices = verts,
+                                    Text = name,
+                                    Attributes = { ["sourceLayer"] = sourceLayer }
+                                });
+                            }
+                            else
+                            {
+                                parcels.Add(new DrawingParcel
+                                {
+                                    LayerId = target,
+                                    Number = name ?? "",
+                                    Vertices = verts
+                                });
+                            }
                         }
                     }
                 }
@@ -439,6 +527,43 @@ public static class DrawingVectorExchange
         }
 
         return (entities, parcels, layers.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList());
+    }
+
+    private static string PreferSzafurLayerHint(string primary, string fallback)
+    {
+        if (DrawingSzafurService.LooksLikeSzafurLayer(primary)) return primary;
+        if (DrawingSzafurService.LooksLikeSzafurLayer(fallback)) return fallback;
+        return primary;
+    }
+
+    private static Dictionary<string, string> ReadOgrStringFields(Feature feature)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            FeatureDefn def = feature.GetDefnRef();
+            for (int i = 0; i < def.GetFieldCount(); i++)
+            {
+                FieldDefn? fd = def.GetFieldDefn(i);
+                if (fd is null) continue;
+                string key = fd.GetName();
+                try
+                {
+                    if (feature.IsFieldSet(i))
+                        map[key] = feature.GetFieldAsString(i) ?? "";
+                }
+                catch
+                {
+                    // skip unreadable field
+                }
+            }
+        }
+        catch
+        {
+            // ignore
+        }
+
+        return map;
     }
 
     private static object? EntityToGeoJsonGeometry(DrawingEntity entity)

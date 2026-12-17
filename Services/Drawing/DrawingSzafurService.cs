@@ -53,9 +53,195 @@ public static class DrawingSzafurService
     public static string DisplayLabel(SzafurPattern p) =>
         PatternOptions.FirstOrDefault(o => o.Pattern == p)?.Label ?? p.ToString();
 
+    /// <summary>
+    /// SHP/GeoJSON field names that carry pattern (DBF ≤10 znaków → <c>szafur_id</c>).
+    /// </summary>
+    public const string ShpFieldPattern = "szafur";
+    public const string ShpFieldPatternId = "szafur_id";
+
+    /// <summary>
+    /// Fragmenty nazw warstw/plików typowe dla EWMAPA szrafur, EWS oraz GeoAPP „Szafury/Szafurami”.
+    /// </summary>
+    private static readonly string[] SourceNameFragments =
+    [
+        "SZAFURAMI", "SZRAFURAMI", "SZRAFUR", "SZAFUR", "SZRAF",
+        "HATCHING", "HATCH", "KRESKOW", "WYPELN", "WYPEŁN", "WYPELNIE", "WYPEŁNIEN"
+    ];
+
+    private static readonly string[] PatternFieldNames =
+    [
+        AttrPattern, ShpFieldPattern, "szrafura", "szrafury", "wzor", "wzór", "pattern", "hatch",
+        "typ_szraf", "typszraf", "typ_szafur"
+    ];
+
+    private static readonly string[] PatternIdFieldNames =
+    [
+        AttrPatternId, ShpFieldPatternId, "szafurpat", "szfr_patid", "pattern_id", "wzor_id"
+    ];
+
     public static bool IsSzafur(DrawingEntity entity) =>
         entity.Kind is DrawingEntityKind.Polygon or DrawingEntityKind.Rectangle &&
         (entity.Attributes.ContainsKey(AttrPattern) || entity.Attributes.ContainsKey(AttrPatternId));
+
+    /// <summary>
+    /// Czy nazwa warstwy / pliku SHP wygląda na szrafurę (EWMAPA/EWS/GeoAPP).
+    /// </summary>
+    public static bool LooksLikeSzafurLayer(string? layerOrFileName)
+    {
+        if (string.IsNullOrWhiteSpace(layerOrFileName)) return false;
+        string n = NormalizeToken(layerOrFileName);
+        if (n is "SZAFURY" or "SZRAFURY" or "SZAFURA" or "SZRAFURA" or "SZAFURAMI" or "SZRAFURAMI")
+            return true;
+        foreach (string frag in SourceNameFragments)
+        {
+            if (n.Contains(NormalizeToken(frag), StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Detekcja szafury przy imporcie wektorowym: jawne pola, tekst, albo heurystyka warstwy/pliku.
+    /// Nie traktuje <c>kind=Parcel</c> jako szafury.
+    /// </summary>
+    public static bool TryDetectSzafurFromImport(
+        string? sourceLayer,
+        string? sourcePathOrBaseName,
+        IReadOnlyDictionary<string, string>? fields,
+        string? featureNameOrText,
+        out SzafurPattern pattern)
+    {
+        pattern = SzafurPattern.Diagonal45;
+        if (fields is not null &&
+            TryGetField(fields, "kind", out string? kind) &&
+            string.Equals(kind, "Parcel", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        if (fields is not null && TryReadPatternFromFields(fields, out pattern))
+            return true;
+
+        if (!string.IsNullOrWhiteSpace(featureNameOrText))
+        {
+            string t = featureNameOrText.Trim();
+            if (t.StartsWith("szafur:", StringComparison.OrdinalIgnoreCase))
+            {
+                pattern = ParsePattern(t["szafur:".Length..]);
+                return true;
+            }
+        }
+
+        // EWMAPA/EWS: często sama nazwa warstwy/pliku SHP (Szrafury, Szafurami, …) bez pól wzoru.
+        if (LooksLikeSzafurLayer(sourceLayer) ||
+            LooksLikeSzafurLayer(sourcePathOrBaseName) ||
+            LooksLikeSzafurLayer(PathFileBase(sourcePathOrBaseName)))
+        {
+            pattern = SzafurPattern.Diagonal45;
+            if (IsKnownPatternToken(featureNameOrText))
+                pattern = ParsePattern(featureNameOrText!);
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryReadPatternFromFields(
+        IReadOnlyDictionary<string, string> fields, out SzafurPattern pattern)
+    {
+        pattern = SzafurPattern.Diagonal45;
+        foreach (string key in PatternFieldNames)
+        {
+            if (!TryGetField(fields, key, out string? raw) || string.IsNullOrWhiteSpace(raw))
+                continue;
+            if (LooksLikeSzafurLayer(raw) && !IsKnownPatternToken(raw))
+            {
+                pattern = SzafurPattern.Diagonal45;
+                return true;
+            }
+
+            pattern = ParsePattern(raw);
+            return true;
+        }
+
+        foreach (string key in PatternIdFieldNames)
+        {
+            if (!TryGetField(fields, key, out string? raw) || string.IsNullOrWhiteSpace(raw))
+                continue;
+            string token = raw.Trim();
+            if (token.StartsWith("szafur-", StringComparison.OrdinalIgnoreCase))
+                token = token["szafur-".Length..];
+            pattern = ParsePattern(token);
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsKnownPatternToken(string? token)
+    {
+        if (string.IsNullOrWhiteSpace(token)) return false;
+        string t = token.Trim();
+        if (t.StartsWith("szafur:", StringComparison.OrdinalIgnoreCase))
+            t = t["szafur:".Length..];
+        if (t.StartsWith("szafur-", StringComparison.OrdinalIgnoreCase))
+            t = t["szafur-".Length..];
+        return PatternOptions.Any(o =>
+            o.Code.Equals(t, StringComparison.OrdinalIgnoreCase) ||
+            o.Label.Equals(t, StringComparison.OrdinalIgnoreCase) ||
+            o.Pattern.ToString().Equals(t, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool TryGetField(
+        IReadOnlyDictionary<string, string> fields, string name, out string? value)
+    {
+        foreach (var kv in fields)
+        {
+            if (kv.Key.Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = kv.Value;
+                return true;
+            }
+        }
+
+        value = null;
+        return false;
+    }
+
+    private static string NormalizeToken(string s)
+    {
+        var sb = new StringBuilder(s.Length);
+        foreach (char c in s.Trim().ToUpperInvariant())
+        {
+            sb.Append(c switch
+            {
+                'Ą' => 'A',
+                'Ć' => 'C',
+                'Ę' => 'E',
+                'Ł' => 'L',
+                'Ń' => 'N',
+                'Ó' => 'O',
+                'Ś' => 'S',
+                'Ź' or 'Ż' => 'Z',
+                _ => c
+            });
+        }
+
+        return sb.ToString();
+    }
+
+    private static string? PathFileBase(string? pathOrName)
+    {
+        if (string.IsNullOrWhiteSpace(pathOrName)) return null;
+        try
+        {
+            string name = System.IO.Path.GetFileNameWithoutExtension(pathOrName);
+            return string.IsNullOrWhiteSpace(name) ? pathOrName : name;
+        }
+        catch
+        {
+            return pathOrName;
+        }
+    }
 
     public static SzafurPattern GetPattern(DrawingEntity entity)
     {

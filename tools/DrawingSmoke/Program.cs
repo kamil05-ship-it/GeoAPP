@@ -439,4 +439,137 @@ string hatchRound = Path.Combine(dir, "szafur_hatch_roundtrip.dxf");
     }
 }
 
+// —— SHP/GeoJSON ↔ szafury (EWMAPA/EWS heurystyki + round-trip → DXF HATCH) ——
+if (!DrawingSzafurService.LooksLikeSzafurLayer("Szafurami"))
+    Fail("LooksLikeSzafurLayer Szafurami");
+if (!DrawingSzafurService.LooksLikeSzafurLayer("Szrafury"))
+    Fail("LooksLikeSzafurLayer Szrafury (EWMAPA)");
+if (!DrawingSzafurService.LooksLikeSzafurLayer("szrafura_budynki"))
+    Fail("LooksLikeSzafurLayer szrafura_*");
+if (DrawingSzafurService.LooksLikeSzafurLayer("Jezdnia"))
+    Fail("LooksLikeSzafurLayer false positive Jezdnia");
+if (!DrawingSzafurService.TryDetectSzafurFromImport(
+        "Szafury", null, null, null, out SzafurPattern ewPat) ||
+    ewPat != SzafurPattern.Diagonal45)
+    Fail("heurystyka warstwy Szafury");
+if (DrawingSzafurService.TryDetectSzafurFromImport(
+        "Dzialki", null,
+        new Dictionary<string, string> { ["kind"] = "Parcel" }, null, out _))
+    Fail("Parcel nie powinien być szafurą");
+Log("OK heurystyki EWMAPA/EWS szafury");
+
+string ewmapaGj = Path.Combine(dir, "ewmapa_szrafury.geojson");
+File.WriteAllText(ewmapaGj, """
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "layer": "Szrafury", "name": "1" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[0,0],[12,0],[12,6],[0,6],[0,0]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": { "layer": "Dzialki", "kind": "Parcel", "number": "1/1" },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[20,0],[30,0],[30,8],[20,8],[20,0]]]
+      }
+    }
+  ]
+}
+""", System.Text.Encoding.UTF8);
+var (ewEnts, ewParcels, _) = DrawingVectorExchange.Import(ewmapaGj);
+if (ewEnts.Count(DrawingSzafurService.IsSzafur) < 1)
+    Fail("GeoJSON Szrafury bez szafury");
+if (ewParcels.Count < 1)
+    Fail("GeoJSON Dzialki nie zostało działką");
+Log($"OK GeoJSON EWMAPA Szrafury→szafur + działka (ents={ewEnts.Count}, parcels={ewParcels.Count})");
+
+string shpDir = Path.Combine(dir, "shp_szafur");
+Directory.CreateDirectory(shpDir);
+string shpBase = Path.Combine(shpDir, "Szafurami");
+{
+    var shpDoc = DrawingDocument.CreateDefault();
+    if (!shpDoc.Layers.Any(l => l.Name.Equals("Szafury", StringComparison.OrdinalIgnoreCase)))
+    {
+        shpDoc.Layers.Add(new DrawingLayer { Name = "Szafury" });
+    }
+    string lid = shpDoc.Layers.First(l => l.Name.Equals("Szafury", StringComparison.OrdinalIgnoreCase)).Id;
+    shpDoc.Entities.Add(DrawingSzafurService.CreateEntity(
+        lid,
+        [new MapVertex(0, 0), new MapVertex(10, 0), new MapVertex(10, 5), new MapVertex(0, 5)],
+        SzafurPattern.Building));
+    shpDoc.Parcels.Add(new DrawingParcel
+    {
+        Number = "2/3",
+        LayerId = shpDoc.Layers.First().Id,
+        Vertices = [new(40, 0), new(50, 0), new(50, 7), new(40, 7)]
+    });
+    IReadOnlyList<string> written = DrawingVectorExchange.ExportShapefile(shpBase + ".shp", shpDoc);
+    if (written.Count < 1) Fail("brak SHP po eksporcie szafur");
+    Log($"OK SHP export szafury: {string.Join(", ", written.Select(Path.GetFileName))}");
+}
+
+string polyShp = Directory.GetFiles(shpDir, "*polygons*.shp").FirstOrDefault()
+                 ?? Directory.GetFiles(shpDir, "Szafurami.shp").FirstOrDefault()
+                 ?? "";
+if (string.IsNullOrEmpty(polyShp) || !File.Exists(polyShp))
+    Fail("brak pliku SHP polygons");
+var (shpEnts, shpParcels, _) = DrawingVectorExchange.Import(polyShp);
+if (shpEnts.Count(DrawingSzafurService.IsSzafur) < 1)
+    Fail("SHP import bez szafury (pola szafur / warstwa)");
+if (shpParcels.Count < 1)
+    Fail("SHP import zgubił działkę");
+if (DrawingSzafurService.GetPattern(shpEnts.First(DrawingSzafurService.IsSzafur)) != SzafurPattern.Building)
+    Fail("SHP round-trip wzór Building");
+Log($"OK SHP↔szafur round-trip (szafury={shpEnts.Count(DrawingSzafurService.IsSzafur)}, parcels={shpParcels.Count})");
+
+string shpToDxf = Path.Combine(dir, "szafur_from_shp.dxf");
+{
+    var dxfDoc = DrawingDocument.CreateDefault();
+    if (!dxfDoc.Layers.Any(l => l.Name.Equals("Szafury", StringComparison.OrdinalIgnoreCase)))
+        dxfDoc.Layers.Add(new DrawingLayer { Name = "Szafury" });
+    string szafurLid = dxfDoc.Layers.First(l =>
+        l.Name.Equals("Szafury", StringComparison.OrdinalIgnoreCase)).Id;
+    foreach (DrawingEntity e in shpEnts)
+    {
+        e.LayerId = szafurLid;
+        dxfDoc.Entities.Add(e);
+    }
+    DrawingDxfExchange.Export(shpToDxf, dxfDoc);
+    using var fs = File.OpenRead(shpToDxf);
+    var cad = DxfReader.Read(fs);
+    if (cad.Entities.OfType<Hatch>().Count() < 1)
+        Fail("SHP→DXF bez HATCH ze szafury");
+    Log("OK SHP→szafur→DXF HATCH");
+}
+
+// Plik o nazwie EWMAPA bez pól — sama nazwa pliku
+string ewShpName = Path.Combine(dir, "Szrafury.geojson");
+File.WriteAllText(ewShpName, """
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[1,1],[4,1],[4,3],[1,3],[1,1]]]
+      }
+    }
+  ]
+}
+""", System.Text.Encoding.UTF8);
+var (byNameEnts, byNameParcels, _) = DrawingVectorExchange.Import(ewShpName);
+if (byNameEnts.Count(DrawingSzafurService.IsSzafur) < 1)
+    Fail("heurystyka nazwy pliku Szrafury.geojson");
+if (byNameParcels.Count != 0)
+    Fail("Szrafury.geojson nie powinno tworzyć działek");
+Log("OK heurystyka nazwy pliku Szrafury");
+
 Log("DrawingSmoke: ALL OK");
