@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.46:
+• GEO-240: gdy session_poses.mrp istnieje — remesh RAW lidar*.laz na pozy MRP (CT deskew); traj=MRP, chmura z raw
+• Distinct od compose scan_lio×MRP (przycisk HDM); Hybrid LIO gdy MRP nieobecny
+• Dense mid-route pose-lock 0.8.45 OFF na Hybrid fallback (PC: zgniatał site XY bez skrzydeł)
+• Smoke --closed-loop-pin: mild shape + RAW×MRP remesh extents≈MRP
+• Wersja 0.8.46
+
 Nowości w wersji 0.8.45:
 • GEO-240: denser mid-route HDM pose-lock (per-frame MRP warp) zamiast kolejnego soft w-bump — skrzydła/bloki bliżej HDM
 • Po locku: AI traj contact-snap na near-miss/crossing; L undershoot recover + overshoot clamp (0194)

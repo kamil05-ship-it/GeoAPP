@@ -166,15 +166,34 @@ public static class ContinuousScanAssembler
         }
 
         // HDM compose (scan_lio × session_poses.mrp) = TYLKO na wyraźne żądanie (przycisk HDM /
-        // AssembleFromHdMappingPoses). Składaj na parent continuousScanning* = raw lidar*.laz+IMU
-        // → Hybrid LIO (sukces = kształt ≈ lio_result, nie shortcut MRP×scan_lio).
+        // AssembleFromHdMappingPoses). Składaj na parent continuousScanning* ≠ auto compose.
         if (options.AssembleFromHdMappingPoses)
             return AssembleFromPosesReg(folder, options, Msg, ct);
 
+        // GEO-240 / 0.8.46: gdy session_poses.mrp istnieje + raw lidar*.laz —
+        // remesh RAW na pozy MRP (CT deskew). Traj=MRP, chmura z lidar (nie scan_lio).
+        // Soft LIO→MRP morph nie wymyśli skrzydeł parkingu; pose-lock 0.8.45 zgniatał XY.
+        var rawLidarFiles = OrderContinuousFramePaths(Directory.GetFiles(folder, "lidar*.laz")).ToList();
+        string? mrpForRemesh = FindSessionPosesMrp(folder);
+        if (rawLidarFiles.Count > 0 && mrpForRemesh is not null)
+        {
+            var mrpPoses = LoadPosesReg(mrpForRemesh);
+            if (mrpPoses.Count >= 8)
+            {
+                Msg(
+                    $"session_poses.mrp wykryty ({Path.GetFileName(mrpForRemesh)}, {mrpPoses.Count} poz) — " +
+                    "remesh RAW lidar*.laz×MRP (CT deskew; traj=MRP; bez Hybrid LIO / bez scan_lio compose).");
+                return AssembleRawLidarOntoMrp(
+                    folder, rawLidarFiles, mrpForRemesh, mrpPoses, options, progress, Msg, ct);
+            }
+            Msg(
+                $"MRP {Path.GetFileName(mrpForRemesh)} za krótki ({mrpPoses.Count} poz) — fallback Hybrid LIO.");
+        }
+
         if (TryResolveHdMappingPoseBundle(folder, out _, out _))
         {
-            Msg("HDM lio_result wykryty obok raw — Składaj idzie RAW (lidar*.laz+IMU). " +
-                "MRP może soft-align traj; compose scan_lio×MRP tylko przyciskiem HDM.");
+            Msg("HDM lio_result wykryty obok raw — Składaj idzie Hybrid LIO (brak MRP remesh). " +
+                "Compose scan_lio×MRP tylko przyciskiem HDM.");
         }
 
         // MLS continuous: accel≈0 at const speed → IMU |T|≈0; keep last accepted Δ as seed.
@@ -190,7 +209,7 @@ public static class ContinuousScanAssembler
 
         // Sortowanie numeryczne po sufiksie (lidar_2 przed lidar_10) — lex OrderBy
         // dawało kłębek na początku trasy przy niezeropadowanych nazwach.
-        var lidarFiles = OrderContinuousFramePaths(Directory.GetFiles(folder, "lidar*.laz")).ToList();
+        var lidarFiles = rawLidarFiles;
         if (lidarFiles.Count == 0)
         {
             lidarFiles = OrderContinuousFramePaths(Directory.GetFiles(folder, "scan_lio_*.laz")).ToList();
@@ -362,7 +381,8 @@ public static class ContinuousScanAssembler
         if (adjHits > 0)
             Msg($"AI adjacent joins: dopracowano {adjHits} sąsiednich primary.");
 
-        // Survey close: ★ gap → soft-scale → denser HDM pose-lock + contact snap (nie arc-pull / compose).
+        // Survey close: ★ gap → soft-scale → mild HDM shape (pose-lock densy 0.8.45 OFF — zgniatał XY).
+        // Gdy MRP był dostępny, AssembleSync idzie RAW×MRP remesh (ten Hybrid path = brak MRP).
         TrySurveyCloseBeforeMerge(folder, odom.Poses, odom.Trajectory, options.ClosedLoop, log, Msg);
 
         // Deskew każde primary do własnego mid (HDM undistort lokalny) — NIE full-frame + first/last
@@ -1289,6 +1309,305 @@ public static class ContinuousScanAssembler
         return (outW, outS, outF, outP);
     }
 
+    /// <summary>
+    /// Remesh raw <c>lidar*.laz</c> onto HDM <c>session_poses.mrp</c> (exact R|t) with
+    /// continuous-time deskew. Product traj = MRP; cloud from raw lidar — NOT scan_lio compose.
+    /// </summary>
+    private static AssembleResult AssembleRawLidarOntoMrp(
+        string folder,
+        IReadOnlyList<string> lidarFiles,
+        string mrpPath,
+        IReadOnlyList<(string File, PointCloudIcp.RigidTransform T)> mrpPoses,
+        AssembleOptions options,
+        IProgress<PointCloudJobProgress>? progress,
+        Action<string> msg,
+        CancellationToken ct)
+    {
+        var log = new List<string>();
+        void Note(string m)
+        {
+            log.Add(m);
+            msg(m);
+        }
+
+        int take = options.MaxFrames <= 0
+            ? lidarFiles.Count
+            : Math.Min(options.MaxFrames, lidarFiles.Count);
+        if (take < lidarFiles.Count)
+        {
+            Note($"UWAGA: MaxFrames={options.MaxFrames} ucina remesh ({take}/{lidarFiles.Count}).");
+        }
+
+        double etaHint = JobEtaManual.Assemble.EstimateTotalSeconds(take, mrpPoses.Count, options.Slam);
+        PointCloudProgress.Report(progress,
+            $"RAW×MRP remesh: {take} lidar → {mrpPoses.Count} poz MRP…", 0.02, "assemble", etaHint);
+        Note(
+            $"RAW×MRP remesh: lidar={take}, MRP={Path.GetFileName(mrpPath)} n={mrpPoses.Count} " +
+            $"(everyNth={Math.Max(1, options.EveryNthPoint)}, maxPts={options.MaxPointsPerFrame}) — " +
+            "CT deskew; bez Hybrid LIO; bez scan_lio×MRP compose.");
+
+        var frames = new PointCloudBuffer[take];
+        var loadOpts = ComputeResourceBudget.ParallelOptions(ct);
+        loadOpts.MaxDegreeOfParallelism = Math.Max(1, Math.Min(loadOpts.MaxDegreeOfParallelism, 8));
+        int loadedCount = 0;
+        Parallel.For(0, take, loadOpts, i =>
+        {
+            ct.ThrowIfCancellationRequested();
+            var cloud = PointCloudLazIo.LoadSync(
+                lidarFiles[i],
+                everyNth: Math.Max(1, options.EveryNthPoint),
+                maxPoints: options.MaxPointsPerFrame,
+                ct: ct);
+            cloud = FilterRangeXyFromSensor(cloud, options.MinRangeMeters, options.MaxRangeMeters);
+            cloud.ScannerKind = ScannerKind.Mls;
+            if (!cloud.HasTime)
+            {
+                cloud.EnableTimeChannel();
+                for (int p = 0; p < cloud.Count; p++)
+                    cloud.Time![p] = i + p / (double)Math.Max(1, cloud.Count);
+            }
+            frames[i] = cloud;
+            int done = Interlocked.Increment(ref loadedCount);
+            if (done == 1 || done % 20 == 0 || done == take)
+            {
+                double loadFrac = 0.02 + 0.40 * done / Math.Max(1, take);
+                PointCloudProgress.Report(progress,
+                    $"RAW×MRP load {done}/{take}…", loadFrac, "assemble",
+                    etaHint * (1.0 - loadFrac));
+            }
+        });
+
+        var mrpOnly = new PointCloudIcp.RigidTransform[mrpPoses.Count];
+        for (int i = 0; i < mrpPoses.Count; i++)
+            mrpOnly[i] = mrpPoses[i].T;
+
+        var result = RemeshRawFramesOntoMrpPoses(
+            frames, mrpOnly, options, log, Note, ct,
+            Path.GetFileName(folder.TrimEnd('\\', '/')) + "_raw_mrp");
+        TryCompareToHdMapping(folder, result.Trajectory.ToList(), out double? refLen, out double? poseRmse, log);
+        PointCloudProgress.Report(progress, result.Summary, 1, "assemble", 0);
+
+        return new AssembleResult
+        {
+            Cloud = result.Cloud,
+            Trajectory = result.Trajectory,
+            Summary = result.Summary +
+                      (refLen is double rl ? $", HDMapping L≈{rl:F1} m" : "") +
+                      (poseRmse is double pr ? $", ΔL-step RMSE≈{pr:F3} m" : ""),
+            Log = log,
+            TrajectoryLengthMeters = result.TrajectoryLengthMeters,
+            ReferenceLengthMeters = refLen ?? result.ReferenceLengthMeters,
+            PoseRmseVsReferenceMeters = poseRmse,
+            FramesUsed = take,
+            MeanIcpRmse = 0,
+            FirstLastGapMeters = result.FirstLastGapMeters
+        };
+    }
+
+    /// <summary>
+    /// In-memory remesh: raw frame clouds → MRP poses (CT deskew). Smoke / diagnostics.
+    /// </summary>
+    public static AssembleResult RemeshRawFramesOntoMrpPosesPublic(
+        IReadOnlyList<PointCloudBuffer> frames,
+        IReadOnlyList<PointCloudIcp.RigidTransform> mrpPoses,
+        AssembleOptions? options = null,
+        IProgress<string>? progress = null,
+        CancellationToken ct = default)
+    {
+        options ??= new AssembleOptions();
+        var log = new List<string>();
+        void Msg(string m) { log.Add(m); progress?.Report(m); }
+        var r = RemeshRawFramesOntoMrpPoses(frames, mrpPoses, options, log, Msg, ct, "frames_raw_mrp");
+        return new AssembleResult
+        {
+            Cloud = r.Cloud,
+            Trajectory = r.Trajectory,
+            Summary = r.Summary,
+            Log = log,
+            TrajectoryLengthMeters = r.TrajectoryLengthMeters,
+            ReferenceLengthMeters = r.ReferenceLengthMeters,
+            FramesUsed = frames.Count,
+            MeanIcpRmse = 0,
+            FirstLastGapMeters = r.FirstLastGapMeters
+        };
+    }
+
+    /// <summary>Map primary chunk index → MRP pose index (arc-fraction / linear). Public for smoke.</summary>
+    public static int MapPrimaryIndexToMrp(int primaryIdx, int primaryCount, int mrpCount)
+    {
+        if (mrpCount <= 1) return 0;
+        if (primaryCount <= 1) return 0;
+        primaryIdx = Math.Clamp(primaryIdx, 0, primaryCount - 1);
+        return (int)Math.Round(primaryIdx * (double)(mrpCount - 1) / (primaryCount - 1));
+    }
+
+    private sealed class RemeshCoreResult
+    {
+        public required PointCloudBuffer Cloud { get; init; }
+        public required List<TrajectoryPose> Trajectory { get; init; }
+        public required string Summary { get; init; }
+        public double TrajectoryLengthMeters { get; init; }
+        public double? ReferenceLengthMeters { get; init; }
+        public double FirstLastGapMeters { get; init; }
+    }
+
+    private static RemeshCoreResult RemeshRawFramesOntoMrpPoses(
+        IReadOnlyList<PointCloudBuffer> frames,
+        IReadOnlyList<PointCloudIcp.RigidTransform> mrpPoses,
+        AssembleOptions options,
+        List<string> log,
+        Action<string> msg,
+        CancellationToken ct,
+        string cloudName)
+    {
+        if (frames.Count == 0)
+            throw new ArgumentException("Brak klatek lidar do remesh RAW×MRP.");
+        if (mrpPoses.Count < 2)
+            throw new ArgumentException("MRP za krótki do remesh.");
+
+        var profile = LioOdometryProfile.For(options.Lio);
+        int targetPts = Math.Max(8_000, profile.TargetChunkPoints);
+
+        var primaryWindows = new List<PointCloudBuffer>();
+        var primarySourceFrame = new List<int>();
+        for (int i = 0; i < frames.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var fr = frames[i];
+            if (fr is null || fr.Count == 0) continue;
+            List<PointCloudBuffer> parts;
+            if (options.SkipWindowSplit)
+                parts = [fr];
+            else
+            {
+                parts = PointCloudProcessingPipeline.SplitStationsPublic(fr, preferTime: true, targetPts);
+                if (parts.Count == 0) parts.Add(fr);
+                // Prefer ~2 chunks/file when MRP denser (~HDM scan_lio); avoid 1-pose smear.
+                if (parts.Count == 1 && fr.Count >= targetPts / 2 && mrpPoses.Count >= frames.Count * 2 - 4)
+                {
+                    var (ha, hb) = LioSlamPipeline.SplitChunkInHalfPublic(fr);
+                    if (ha.Count > 0 && hb.Count > 0)
+                        parts = [ha, hb];
+                }
+            }
+            for (int p = 0; p < parts.Count; p++)
+            {
+                primaryWindows.Add(parts[p]);
+                primarySourceFrame.Add(i);
+            }
+        }
+
+        if (primaryWindows.Count == 0)
+            throw new InvalidOperationException("Remesh RAW×MRP: puste okna po split.");
+
+        int nPri = primaryWindows.Count;
+        int nMrp = mrpPoses.Count;
+        var windowPoses = new List<PointCloudIcp.RigidTransform>(nPri);
+        var windowPrimary = new List<int>(nPri);
+        var mrpIndexPerPrimary = new int[nPri];
+        for (int p = 0; p < nPri; p++)
+        {
+            int mi = MapPrimaryIndexToMrp(p, nPri, nMrp);
+            mrpIndexPerPrimary[p] = mi;
+            windowPoses.Add(mrpPoses[mi]);
+            windowPrimary.Add(p); // 1 poza / primary (no densify children)
+        }
+
+        msg(
+            $"RAW×MRP okna: primary={nPri} z {frames.Count} lidar → mapowane na {nMrp} poz MRP " +
+            $"(1:1 mid; CT deskew sąsiadami).");
+
+        DeskewPrimaryOntoMrpContinuousTime(
+            primaryWindows, windowPoses, mrpPoses, mrpIndexPerPrimary, msg);
+
+        var merge = MergeWorldByPrimaryWindows(
+            primaryWindows, primarySourceFrame, windowPrimary, windowPoses, cloudName, log, msg);
+        NoteCloudTrajBound(merge.Poses, log, msg);
+
+        double pathLen = TrajectoryLength(merge.Trajectory);
+        double flGap = LioSlamPipeline.FirstLastGapMeters(merge.Poses);
+        PoseXyExtents(merge.Poses, out double xExt, out double yExt);
+        string summary =
+            $"RAW×MRP remesh: pliki={frames.Count}, primary={nPri}, MRP={nMrp}, pkt={merge.Cloud.Count:N0}, " +
+            $"L≈{pathLen:F1} m, XY≈{xExt:F0}×{yExt:F0}, first↔last≈{flGap:F3} m " +
+            "(traj=MRP; cloud=raw lidar; CT deskew; nie scan_lio compose)";
+        msg(summary);
+        return new RemeshCoreResult
+        {
+            Cloud = merge.Cloud,
+            Trajectory = merge.Trajectory,
+            Summary = summary,
+            TrajectoryLengthMeters = pathLen,
+            ReferenceLengthMeters = pathLen,
+            FirstLastGapMeters = flGap
+        };
+    }
+
+    /// <summary>
+    /// Continuous-time deskew each primary chunk to its MRP mid-pose using neighbour MRP motion.
+    /// </summary>
+    private static void DeskewPrimaryOntoMrpContinuousTime(
+        IReadOnlyList<PointCloudBuffer> primaryWindows,
+        IReadOnlyList<PointCloudIcp.RigidTransform> windowPoses,
+        IReadOnlyList<PointCloudIcp.RigidTransform> mrpPoses,
+        IReadOnlyList<int> mrpIndexPerPrimary,
+        Action<string> msg)
+    {
+        if (primaryWindows.Count == 0 || mrpPoses.Count < 2) return;
+        int deskewed = 0;
+        for (int p = 0; p < primaryWindows.Count; p++)
+        {
+            var cloud = primaryWindows[p];
+            if (cloud is null || cloud.Count < 80 || !cloud.HasTime || cloud.Time is null)
+                continue;
+
+            int mi = p < mrpIndexPerPrimary.Count ? mrpIndexPerPrimary[p] : p;
+            mi = Math.Clamp(mi, 0, mrpPoses.Count - 1);
+            int miNext = Math.Min(mrpPoses.Count - 1, mi + 1);
+            int miPrev = Math.Max(0, mi - 1);
+            // Motion spanning this chunk: prefer forward neighbour; fallback prev→self.
+            var a = miNext > mi ? mrpPoses[mi] : mrpPoses[miPrev];
+            var b = miNext > mi ? mrpPoses[miNext] : mrpPoses[mi];
+            var delta = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                NormalizeAngle(b.Yaw - a.Yaw),
+                0, 0,
+                b.Tx - a.Tx, b.Ty - a.Ty, Math.Clamp(b.Tz - a.Tz, -0.5, 0.5));
+
+            double jump = Math.Abs(delta.Tx) + Math.Abs(delta.Ty) + Math.Abs(delta.Tz)
+                          + 2.0 * Math.Abs(delta.Yaw);
+            // Inter-pose MRP step can be a few metres; allow up to ~15 m / chunk.
+            if (jump < 0.04 || jump > 15.0) continue;
+
+            double tMin = cloud.Time[0], tMax = cloud.Time[0];
+            for (int i = 1; i < cloud.Count; i++)
+            {
+                double t = cloud.Time[i];
+                if (t < tMin) tMin = t;
+                if (t > tMax) tMax = t;
+            }
+            double span = tMax - tMin;
+            if (span < 1e-9) continue;
+
+            double tMid = 0.5 * (tMin + tMax);
+            for (int i = 0; i < cloud.Count; i++)
+            {
+                double alpha = (cloud.Time[i] - tMid) / span;
+                double x = cloud.X[i] - delta.Tx * alpha;
+                double y = cloud.Y[i] - delta.Ty * alpha;
+                double z = cloud.Z[i] - delta.Tz * alpha * 0.5;
+                double yaw = -delta.Yaw * alpha;
+                double c = Math.Cos(yaw), s = Math.Sin(yaw);
+                cloud.X[i] = (float)(c * x - s * y);
+                cloud.Y[i] = (float)(s * x + c * y);
+                cloud.Z[i] = (float)z;
+            }
+            deskewed++;
+            _ = windowPoses; // poses already mid-MRP; deskew is local undistort only
+        }
+        if (deskewed > 0)
+            msg($"Deskew RAW→MRP CT: {deskewed}/{primaryWindows.Count} (neighbour MRP motion; merge = MRP poza).");
+    }
+
     private static AssembleResult AssembleFromPosesReg(
         string folder, AssembleOptions options, Action<string> msg, CancellationToken ct)
     {
@@ -1728,11 +2047,9 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Przed merge: ★ gap → soft-scale L → denser mid-route HDM pose-lock + contact snap
-    /// (bez arc-pull w=0.85 / cross-track / scan_lio×MRP compose).
-    /// Kolejność: pin first↔last, scale od startu, potem frame-align + mild aniso + per-frame lock.
-    /// Soft-scale przed ★ (0.8.40) powiększał lukę ponad maxGap → no-op pin.
-    /// Stary arc-pull mieszał LIO XY z absolutnym MRP (inna rama) → ghost walls.
+    /// Przed merge (Hybrid, gdy brak MRP remesh): ★ gap → soft-scale L → mild HDM shape
+    /// (bez denser pose-lock 0.8.45, bez arc-pull w=0.85 / cross-track / scan_lio compose).
+    /// Gdy MRP jest na dysku, AssembleSync remeshuje RAW×MRP i tu nie wchodzi.
     /// </summary>
     private static void TrySurveyCloseBeforeMerge(
         string? folder,
@@ -1755,7 +2072,7 @@ public static class ContinuousScanAssembler
         PoseXyExtents(poses, out double x0, out double y0);
         Note(
             $"Survey close pre-merge: gap≈{gap0:F1} m, XY≈{x0:F0}×{y0:F0} — " +
-            "★ gap → soft-scale → denser HDM pose-lock + contact (legacy arc-pull OFF).");
+            "★ gap → soft-scale → mild HDM shape (dense pose-lock OFF; legacy arc-pull OFF).");
 
         double? refLen = null;
         string? mrp = null;
@@ -1766,7 +2083,7 @@ public static class ContinuousScanAssembler
         }
 
         if (mrp is not null)
-            Note("Survey close: HDM MRP wykryty — refLen/scale + denser pose-lock (frame-align, nie compose).");
+            Note("Survey close: HDM MRP wykryty (Hybrid fallback) — mild shape only; dense pose-lock OFF.");
         else
             Note("Survey close: brak MRP — tylko ★ gap / soft-scale na pozach.");
 
@@ -1812,15 +2129,11 @@ public static class ContinuousScanAssembler
         ApplyBoundedHdmShapeMorph(poses, trajectory, hdmXy, log, msg);
 
     /// <summary>
-    /// Cloud-safe shape toward HDM after ★ close (0.8.45: denser mid-route pose lock):
-    /// Soft w-bump alone (0.8.44) still fuzzy vs parking wings / building blocks.
-    /// 1) frame-align MRP into LIO (start + heading) — unika blendu obcych ram,
-    /// 2) mild anisotropic XY seed (prefer grow; shrink floor chroni L),
-    /// 3) denser per-frame mid-route XY lock → frame-aligned HDM (nie soft w=0.50),
-    /// 4) AI traj contact snap na near-miss/crossing po locku,
-    /// 5) L undershoot recover + overshoot clamp (0194 class),
-    /// 6) soft re-pin first↔last.
-    /// Yaw zostaje z LIO; raw lidar remesh — NIE compose scan_lio×MRP.
+    /// Cloud-safe mild shape toward HDM after ★ close (Hybrid fallback only).
+    /// 0.8.46: dense mid-route pose-lock (0.8.45 w≤0.96 / cap=95 m) OFF — PC regress:
+    /// collapsed site XY (0193 264→214, 0194 297→205) bez skrzydeł parkingu.
+    /// Prefer RAW×MRP remesh when MRP exists. Here: frame-align + mild aniso + soft pull.
+    /// Yaw zostaje z LIO; NIE compose scan_lio×MRP.
     /// </summary>
     private static void ApplyBoundedHdmShapeMorph(
         List<PointCloudIcp.RigidTransform> poses,
@@ -1845,15 +2158,14 @@ public static class ContinuousScanAssembler
         var hdmAligned = new (double X, double Y, double Z)[hdmXy.Count];
         FrameAlignPathToLio(poses, hdmXy, hdmAligned);
 
-        // --- 2) Mild anisotropic XY seed toward aligned HDM extents (centroid) ---
-        // Lighter than 0.8.44 — pose-lock owns site/wing geometry; aniso only seeds span.
+        // --- 2) Mild anisotropic XY seed (prefer grow; no dense lock) ---
         PoseXyExtents(poses, out double lioX, out double lioY);
         ExtentsOfXy(hdmAligned, out double hdmX, out double hdmY);
-        const double anisoBlend = 0.45;
+        const double anisoBlend = 0.40;
         double sx = lioX > 40 && hdmX > 40 ? hdmX / lioX : 1.0;
         double sy = lioY > 40 && hdmY > 40 ? hdmY / lioY : 1.0;
-        sx = Math.Clamp(sx, 0.94, 1.55);
-        sy = Math.Clamp(sy, 0.94, 1.55);
+        sx = Math.Clamp(sx, 0.94, 1.45);
+        sy = Math.Clamp(sy, 0.94, 1.45);
         double sxEff = 1.0 + anisoBlend * (sx - 1.0);
         double syEff = 1.0 + anisoBlend * (sy - 1.0);
         bool didAniso = Math.Abs(sxEff - 1.0) >= 0.03 || Math.Abs(syEff - 1.0) >= 0.03;
@@ -1885,81 +2197,22 @@ public static class ContinuousScanAssembler
         var hdmArc = BuildArcLengthsXy(hdmAligned);
         double hdmLen = hdmArc[^1];
 
-        // --- 3) Denser per-frame mid-route pose lock (not soft weight bump) ---
-        // Every LIO pose → HDM sample at same arc fraction; mid-route w→~1 (wings/blocks),
-        // ends fade so ★ pin stays. Cap guards bad MRP match; still not uncapped arc-pull.
-        const double lockWPeak = 0.96;
-        const double lockMaxDisp = 95.0;
-        int locked = 0;
+        // --- 3) Dense pose-lock OFF (0.8.45 collapse). Mild soft pull only. ---
+        const double pullW = 0.32;
+        const double maxDisp = 28.0;
+        int pulled = 0;
         double maxApplied = 0;
         double maxWUsed = 0;
-        ApplyDenseMidRoutePoseLock(
-            poses, trajectory, hdmAligned, hdmArc, hdmLen,
-            lockWPeak, lockMaxDisp, labelSuffix: "_lock",
-            ref locked, ref maxApplied, ref maxWUsed);
-
-        // Light residual soft pull for any leftover after lock (ends / cap clips).
-        const double pullWResid = 0.22;
-        const double maxDispResid = 28.0;
-        int pulled = 0;
-        double maxApplied2 = 0;
-        double maxW2 = 0;
         ApplyBoundedArcPull(
             poses, trajectory, hdmAligned, hdmArc, hdmLen,
-            pullWResid, maxDispResid, labelSuffix: "_shp",
-            ref pulled, ref maxApplied2, ref maxW2);
-        if (maxApplied2 > maxApplied) maxApplied = maxApplied2;
-        if (maxW2 > maxWUsed) maxWUsed = maxW2;
+            pullW, maxDisp, labelSuffix: "_shp",
+            ref pulled, ref maxApplied, ref maxWUsed);
 
-        // --- 4) AI traj contact snap on near-miss / crossing after lock ---
+        // --- 4) Soft contact snap (mild) ---
         int contactSnaps = ApplyTrajContactSnapAfterMorph(
             poses, trajectory, hdmAligned, hdmArc, hdmLen, out double contactMaxΔ);
 
-        // --- 5) L undershoot recover + overshoot clamp (0193 short / 0194 long) ---
-        string lRecoverNote = "";
-        var lioArcAfter = BuildArcLengthsXy(poses);
-        double lioLenAfter = lioArcAfter[^1];
-        if (hdmLen > 80 && lioLenAfter > 50)
-        {
-            double ratio = hdmLen / lioLenAfter;
-            double sEff = 1.0;
-            string tag = "";
-            if (ratio > 1.08 && ratio < 1.55)
-            {
-                // Undershoot: mild grow toward HDM arc (0193 class).
-                const double recoverBlend = 0.40;
-                sEff = 1.0 + recoverBlend * (ratio - 1.0);
-                tag = "Lrec";
-            }
-            else if (ratio < 0.90 && ratio > 0.55)
-            {
-                // Overshoot after lock (0194 class): pull L back toward HDM.
-                const double shrinkBlend = 0.55;
-                sEff = 1.0 + shrinkBlend * (ratio - 1.0);
-                tag = "Lcap";
-            }
-            if (Math.Abs(sEff - 1.0) >= 0.02)
-            {
-                double x0 = poses[0].Tx, y0 = poses[0].Ty;
-                for (int i = 0; i < poses.Count; i++)
-                {
-                    var p = poses[i];
-                    poses[i] = new PointCloudIcp.RigidTransform
-                    {
-                        Tx = x0 + (p.Tx - x0) * sEff,
-                        Ty = y0 + (p.Ty - y0) * sEff,
-                        Tz = p.Tz,
-                        Yaw = p.Yaw, Pitch = 0, Roll = 0,
-                        Rmse = p.Rmse, Iterations = p.Iterations
-                    };
-                    trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_" + tag);
-                }
-                lRecoverNote =
-                    $" {tag} s={sEff:F3} ({lioLenAfter:F0}→~{lioLenAfter * sEff:F0}/{hdmLen:F0}m)";
-            }
-        }
-
-        // --- 6) Soft re-pin if morph opened first↔last ---
+        // --- 5) Soft re-pin if morph opened first↔last ---
         double gapMid = LioSlamPipeline.FirstLastGapMeters(poses);
         if (gapMid > 0.40)
         {
@@ -1974,12 +2227,11 @@ public static class ContinuousScanAssembler
             (didAniso
                 ? $"aniso sXY={sxEff:F3}×{syEff:F3} "
                 : "aniso skip ") +
-            $"pose-lock w≤{maxWUsed:F2} cap={lockMaxDisp:F0}m n={locked}/{poses.Count} maxΔ≈{maxApplied:F1}m" +
-            $" residual-pull n={pulled} contact-snap={contactSnaps}" +
+            $"mild-pull w≤{maxWUsed:F2} cap={maxDisp:F0}m n={pulled}/{poses.Count} maxΔ≈{maxApplied:F1}m" +
+            $" contact-snap={contactSnaps}" +
             (contactSnaps > 0 ? $" (Δ≤{contactMaxΔ:F1}m)" : "") +
-            lRecoverNote +
             $" — XY {xBefore:F0}×{yBefore:F0}→{xAfter:F0}×{yAfter:F0}, gap {gapBefore:F2}→{gapAfter:F3} " +
-            "(cloud-safe; denser mid-route lock + contact; legacy arc-pull OFF).");
+            "(cloud-safe; dense pose-lock OFF; prefer RAW×MRP remesh; legacy arc-pull OFF).");
     }
 
     /// <summary>
