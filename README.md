@@ -3,6 +3,8 @@ Aplikacja geodezyjna do Obliczeń, Rysowania, Analiz GIS, pracy ze skanerami i d
 
 Wątpię że wcześniejsze wersje działają lepiej bo dopiero łatam ten AI slop.
 
+contact: kamil.gniazdowski05@gmail.com
+
 Licencja: [MIT](LICENSE). Zgłaszanie luk: [SECURITY.md](SECURITY.md). Wkład: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Pobieranie
