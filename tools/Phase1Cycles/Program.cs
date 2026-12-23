@@ -1423,6 +1423,9 @@ static int RunDeskewStampTests()
     int weakRc = RunWeakTranslationWalkTests();
     if (weakRc != 0) return weakRc;
 
+    int flowRc = RunOpenSourceFlowTests();
+    if (flowRc != 0) return flowRc;
+
     Console.WriteLine("DESKEW_STAMP_TESTS_OK");
     return 0;
 }
@@ -1471,7 +1474,10 @@ static (List<PointCloudBuffer> Frames, List<PointCloudIcp.RigidTransform> Seeds,
         List<(double X, double Y, double Yaw)> path,
         Func<Random, (double Wx, double Wy, double Wz)> world,
         double rangeMax,
-        int pts)
+        int pts,
+        double seedTx = 0,
+        int everyNth = 1,
+        int maxPts = 0)
 {
     double gtL = 0, minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
     for (int i = 0; i < path.Count; i++)
@@ -1509,6 +1515,8 @@ static (List<PointCloudBuffer> Frames, List<PointCloudIcp.RigidTransform> Seeds,
             added++;
         }
         cloud.Trim();
+        if (everyNth > 1 || maxPts > 0)
+            cloud = DecimateEveryNth(cloud, Math.Max(1, everyNth), maxPts > 0 ? maxPts : int.MaxValue);
         frames.Add(cloud);
         var imuRow = new List<(long, double, double, double, double, double, double)>(40);
         double gz = f == 0 ? 0 : path[f].Yaw - path[f - 1].Yaw;
@@ -1524,7 +1532,7 @@ static (List<PointCloudBuffer> Frames, List<PointCloudIcp.RigidTransform> Seeds,
             double dyaw = pose.Yaw - prev.Yaw;
             while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
             while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
-            seeds.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(dyaw, 0, 0, 0, 0, 0));
+            seeds.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(dyaw, 0, 0, seedTx, 0, 0));
         }
         prev = pose;
     }
@@ -1728,6 +1736,183 @@ static int RunWeakTranslationWalkTests()
     {
         Console.WriteLine("FAIL: close on a real return must keep L and XY within a few percent");
         return 140;
+    }
+    return 0;
+}
+
+static PointCloudBuffer DecimateEveryNth(PointCloudBuffer src, int nth, int maxPts)
+{
+    var dst = new PointCloudBuffer { Name = src.Name, ScannerKind = src.ScannerKind };
+    dst.SetOrigin(src.OriginX, src.OriginY, src.OriginZ);
+    if (src.HasTime) dst.EnableTimeChannel();
+    int kept = 0;
+    var time = src.Time;
+    for (int i = 0; i < src.Count && kept < maxPts; i += nth)
+    {
+        double? t = time is not null && i < time.Length ? time[i] : null;
+        dst.AddLocalPoint(src.X[i], src.Y[i], src.Z[i], src.Intensity[i], time: t);
+        kept++;
+    }
+    dst.Trim();
+    return dst;
+}
+
+static PointCloudBuffer ShiftLocalCloud(PointCloudBuffer src, float dx, float dy, float dz)
+{
+    var dst = new PointCloudBuffer { Name = src.Name + "_shift", ScannerKind = src.ScannerKind };
+    dst.SetOrigin(src.OriginX, src.OriginY, src.OriginZ);
+    if (src.HasTime) dst.EnableTimeChannel();
+    var time = src.Time;
+    for (int i = 0; i < src.Count; i++)
+    {
+        double? t = time is not null && i < time.Length ? time[i] : null;
+        dst.AddLocalPoint(src.X[i] + dx, src.Y[i] + dy, src.Z[i] + dz, src.Intensity[i], time: t);
+    }
+    dst.Trim();
+    return dst;
+}
+
+static bool LogHasRemovedWalkControl(IEnumerable<string> log)
+{
+    foreach (var line in log)
+    {
+        if (line.Contains("ICP→CV", StringComparison.Ordinal)
+            || line.Contains("ICP slide clamp", StringComparison.Ordinal)
+            || line.StartsWith("Clamp kroku", StringComparison.Ordinal))
+        {
+            Console.WriteLine("FAIL: removed walk control still logged: " + line);
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool IcpCvCopiedPrevT(IEnumerable<string> log, double around)
+{
+    foreach (var line in log)
+    {
+        if (!line.Contains("ICP→CV", StringComparison.Ordinal)) continue;
+        int at = line.IndexOf("prev|T|=", StringComparison.Ordinal);
+        if (at < 0) continue;
+        string tail = line[(at + 8)..];
+        int cut = 0;
+        while (cut < tail.Length && (char.IsDigit(tail[cut]) || tail[cut] == '.')) cut++;
+        if (cut == 0) continue;
+        if (double.TryParse(tail[..cut], NumberStyles.Float, CultureInfo.InvariantCulture, out double prevT)
+            && Math.Abs(prevT - around) < 0.08)
+            return true;
+    }
+    return false;
+}
+
+static double TrajZBox(IReadOnlyList<TrajectoryPose> traj)
+{
+    double zMin = 1e9, zMax = -1e9;
+    foreach (var p in traj)
+    {
+        zMin = Math.Min(zMin, p.Z);
+        zMax = Math.Max(zMax, p.Z);
+    }
+    return zMax - zMin;
+}
+
+static int RunOpenSourceFlowTests()
+{
+    var straightPath = new List<(double X, double Y, double Yaw)>();
+    const double straightLen = 36.0;
+    int straightN = Math.Max(2, (int)Math.Round(straightLen / 1.2));
+    for (int i = 0; i < straightN; i++)
+        straightPath.Add((0.5 + i * (straightLen / (straightN - 1)), 0.0, 0.0));
+    (double Wx, double Wy, double Wz) Walls(Random rng)
+    {
+        int face = rng.Next(4);
+        if (face == 0) return (rng.NextDouble() * 40 - 2, -3.0, rng.NextDouble() * 3);
+        if (face == 1) return (rng.NextDouble() * 40 - 2, 3.0, rng.NextDouble() * 3);
+        if (face == 2) return (-1.5, rng.NextDouble() * 6 - 3, rng.NextDouble() * 3);
+        return (rng.NextDouble() * 40 - 2, rng.NextDouble() * 6 - 3, 0.0);
+    }
+
+    var dense = BuildWeakWalk(straightPath, Walls, 28, 2200);
+    var denseRun = ContinuousScanAssembler.AssembleFromFrames(
+        dense.Frames, dense.Seeds, WeakWalkOpts(ClosedLoopPolicy.CharacteristicPoint, SlamMethodId.PoseGraphBatch),
+        null, default, dense.Imu);
+    WeakWalkExtents(denseRun.Trajectory, out double dL, out double dX, out double dY);
+    double dZ = TrajZBox(denseRun.Trajectory);
+    Console.WriteLine($"Dense room star+PGB: L={dL:F1}/{dense.GtL:F1} X={dX:F1}/{dense.GtX:F1} Y={dY:F1} Zbbox={dZ:F2} (Z is a separate bar)");
+    if (LogHasRemovedWalkControl(denseRun.Log)) return 141;
+    if (dL < dense.GtL * 0.75 || dL > dense.GtL * 1.35)
+    {
+        Console.WriteLine($"FAIL: dense room length must stay near 36 m (0.75–1.35 GT), got L={dL:F1}/{dense.GtL:F1}");
+        return 142;
+    }
+
+    var nth = BuildWeakWalk(straightPath, Walls, 28, 4000, everyNth: 25, maxPts: 30000);
+    var nthRun = ContinuousScanAssembler.AssembleFromFrames(
+        nth.Frames, nth.Seeds, WeakWalkOpts(ClosedLoopPolicy.CharacteristicPoint, SlamMethodId.PoseGraphBatch),
+        null, default, nth.Imu);
+    WeakWalkExtents(nthRun.Trajectory, out double nL, out double nX, out double nY);
+    Console.WriteLine($"every-nth 25 weak-|T| star+PGB: L={nL:F1}/{nth.GtL:F1} X={nX:F1}/{nth.GtX:F1} Y={nY:F1}");
+    if (LogHasRemovedWalkControl(nthRun.Log)) return 143;
+    if (nL < nth.GtL * 0.75 || nL > nth.GtL * 1.35)
+    {
+        Console.WriteLine($"FAIL: every-nth 25 length must stay in 0.75–1.35 GT, got L={nL:F1}/{nth.GtL:F1}");
+        return 144;
+    }
+
+    var weak08 = BuildWeakWalk(straightPath, Walls, 28, 4000, seedTx: 0.08, everyNth: 25, maxPts: 30000);
+    var weak08Run = ContinuousScanAssembler.AssembleFromFrames(
+        weak08.Frames, weak08.Seeds, WeakWalkOpts(ClosedLoopPolicy.CharacteristicPoint, SlamMethodId.PoseGraphBatch),
+        null, default, weak08.Imu);
+    WeakWalkExtents(weak08Run.Trajectory, out double wL, out double wX, out double wY);
+    Console.WriteLine($"weakT=0.08 every-nth 25: L={wL:F1}/{weak08.GtL:F1} X={wX:F1}/{weak08.GtX:F1} Y={wY:F1}");
+    if (LogHasRemovedWalkControl(weak08Run.Log)) return 145;
+    if (IcpCvCopiedPrevT(weak08Run.Log, 0.35))
+    {
+        Console.WriteLine("FAIL: weakT=0.08 must not run an ICP→CV series that copies prev|T|≈0.35");
+        return 146;
+    }
+    if (wL < weak08.GtL * 0.75 || wL > weak08.GtL * 1.35)
+    {
+        Console.WriteLine($"FAIL: weakT=0.08 length must stay in 0.75–1.35 GT, got L={wL:F1}/{weak08.GtL:F1}");
+        return 147;
+    }
+
+    var injectFrames = nth.Frames.ToList();
+    int inj = Math.Clamp(injectFrames.Count / 2, 2, injectFrames.Count - 2);
+    injectFrames[inj] = ShiftLocalCloud(injectFrames[inj], 80f, 40f, 0f);
+    var injectRun = ContinuousScanAssembler.AssembleFromFrames(
+        injectFrames, nth.Seeds, WeakWalkOpts(ClosedLoopPolicy.CharacteristicPoint, SlamMethodId.PoseGraphBatch),
+        null, default, nth.Imu);
+    WeakWalkExtents(injectRun.Trajectory, out double iL, out double iX, out double iY);
+    Console.WriteLine($"inject no-corr every-nth 25: L={iL:F1}/{nth.GtL:F1} (baseline nth L={nL:F1}) X={iX:F1} Y={iY:F1}");
+    if (LogHasRemovedWalkControl(injectRun.Log)) return 148;
+    if (iL < nth.GtL * 0.75 || iL > nth.GtL * 1.35)
+    {
+        Console.WriteLine($"FAIL: inject no-corr must keep length in 0.75–1.35 GT, got L={iL:F1}/{nth.GtL:F1}");
+        return 149;
+    }
+
+    var openPoses = new List<PointCloudIcp.RigidTransform>();
+    var openTraj = new List<TrajectoryPose>();
+    double ox = 0, oy = 0, oyaw = 0;
+    for (int i = 0; i < 56; i++)
+    {
+        var p = PointCloudIcp.RigidTransform.FromYawPitchRoll(oyaw, 0, 0, ox, oy, 0);
+        openPoses.Add(p);
+        openTraj.Add(p.ToPose(i, "open"));
+        oyaw += 0.02;
+        ox += 0.90 * Math.Cos(oyaw);
+        oy += 0.90 * Math.Sin(oyaw);
+    }
+    WeakPoseStats(openPoses, out double openL0, out double openX0, out double openY0);
+    var openLog = new List<string>();
+    LioSlamPipeline.ApplyTrajOnlyClosedLoopPublic(openPoses, openTraj, openLog, ClosedLoopPolicy.CharacteristicPoint, "OpenCloseFlow");
+    WeakPoseStats(openPoses, out double openL1, out double openX1, out double openY1);
+    Console.WriteLine($"Close without return: L {openL0:F1}→{openL1:F1} XY {openX0:F1}x{openY0:F1}→{openX1:F1}x{openY1:F1}");
+    if (Math.Abs(openL1 - openL0) > 0.05 || Math.Abs(openX1 - openX0) > 0.05 || Math.Abs(openY1 - openY0) > 0.05)
+    {
+        Console.WriteLine("FAIL: close without return must leave L and XY");
+        return 150;
     }
     return 0;
 }

@@ -226,7 +226,8 @@ public static class ContinuousScanAssembler
                 "Compose scan_lio×MRP tylko przyciskiem HDM.");
         }
 
-        // MLS continuous: accel≈0 at const speed → IMU |T|≈0; keep last accepted Δ as seed.
+        // MLS continuous: accel≈0 at const speed → IMU |T|≈0; previous-window motion
+        // is only a prediction seed. Map matching owns the accepted pose.
         // Soft IMU fallback: przy słabym |T| nie zeruj ICP (PC 0193: ICP→IMU ~297/391 → blob).
         // Planar 4-DOF: PC @ 141c27c L/X OK ale Z=581 blowup + Y=242 — pitch/roll/Z muszą być uziemione.
         // (Hillclimb AssembleFromFrames leaves these as caller set.)
@@ -815,6 +816,7 @@ public static class ContinuousScanAssembler
         PointCloudIcp.RigidTransform lastHealthyDelta = PointCloudIcp.RigidTransform.Identity;
         var recentStepM = new List<double>(8);
         int nWin = Math.Max(1, windows.Count);
+        bool appliedWorldPose = false;
 
         for (int i = 0; i < windows.Count; i++)
         {
@@ -831,6 +833,7 @@ public static class ContinuousScanAssembler
             var chunk = windows[i];
             PointCloudIcp.RigidTransform delta;
 
+            appliedWorldPose = false;
             if (i == 0)
             {
                 delta = PointCloudIcp.RigidTransform.Identity;
@@ -841,6 +844,132 @@ public static class ContinuousScanAssembler
             {
                 if (TryImuAttitude(imuWindowAtt, i - 1, out double pPrev, out double rPrev))
                     abs = WithPitchRoll(abs, pPrev, rPrev);
+
+                // HDMapping step 1 / DLIO: IMU (AHRS) predicts the world pose, points go
+                // into the map with that pose, matching updates the world pose. Hillclimb
+                // without IMU attitude stays on the relative map align below.
+                // IMU walk stays on the world map. A folded path must not drop into the
+                // old ICP→CV / clamp ladder; loop close still waits until after odometry.
+                bool useWorldMapNow = profile.ScanToMap && localMap is not null;
+                bool absoluteMapNow = useWorldMapNow && imuWindowAtt is not null;
+                if (absoluteMapNow)
+                {
+                    var imuSeed = SanitizeImuSeed(windowSeeds[i]);
+                    var seed = imuSeed;
+                    double imuT = SeedTranslationMeters(imuSeed);
+                    double lastMotionT = SeedTranslationMeters(prevDelta);
+                    double healthyT = SeedTranslationMeters(lastHealthyDelta);
+                    bool prevReverse = healthyT >= 0.22 && lastMotionT >= 0.12
+                        && (prevDelta.Tx * lastHealthyDelta.Tx + prevDelta.Ty * lastHealthyDelta.Ty
+                            + prevDelta.Tz * lastHealthyDelta.Tz) < 0;
+                    // Weak IMU |T|: HDMapping places the scan with the previous window
+                    // motion before the map match. A densify half that stalled is not that
+                    // motion — keep the last healthy step so the next window is not placed
+                    // at seed 0. This is a prediction seed, not ICP→CV after a reject.
+                    var motion = prevDelta;
+                    double motionT = lastMotionT;
+                    bool straightish = Math.Abs(NormalizeAngle(imuSeed.Yaw)) < 15.0 * Math.PI / 180.0;
+                    if (imuT < 0.25 && i >= 2 && straightish
+                        && (lastMotionT < 0.18 || prevReverse) && healthyT >= 0.18)
+                    {
+                        motion = lastHealthyDelta;
+                        motionT = healthyT;
+                    }
+                    if (imuT < 0.25 && motionT >= 0.12 && i >= 2)
+                    {
+                        double cv = Math.Clamp(0.72 + 0.20 * ((0.25 - imuT) / 0.25), 0.70, 0.92);
+                        // Gyro yaw stays, including a silent gyro on a straight walk.
+                        // Copying previous-window yaw let corridor ICP wander the heading.
+                        seed = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                            imuSeed.Yaw,
+                            imuSeed.Pitch, imuSeed.Roll,
+                            imuSeed.Tx * (1 - cv) + motion.Tx * cv,
+                            imuSeed.Ty * (1 - cv) + motion.Ty * cv,
+                            imuSeed.Tz * (1 - cv) + motion.Tz * cv);
+                    }
+                    var predictedAbs = PointCloudProcessingPipeline.ComposePublic(abs, seed);
+                    var seeded = PointCloudProcessingPipeline.TransformCopyPublic(chunk, predictedAbs);
+                    PointCloudIcp.RigidTransform AlignWorld(
+                        PointCloudBuffer src) =>
+                        AlignWorldCentered(
+                            src, localMap!, predictedAbs,
+                            profile.MaxIterations, profile.VoxelSize, profile.PointToPlane, profile.MaxSamples,
+                            options.MultiScaleIcp, options.TrimmedIcp, options.HuberIcp,
+                            options.NormalConsistencyIcp, options.PlanarMotionIcp);
+                    PointCloudIcp.RigidTransform corr;
+                    if (profile.ContinuousTimeSplit && seeded.Count > 400)
+                    {
+                        var (ha, hb) = LioSlamPipeline.SplitChunkInHalfPublic(seeded);
+                        int halfIters = profile.MaxIterations / 2 + 1;
+                        int halfSamples = Math.Max(800, profile.MaxSamples / 2);
+                        var d1 = AlignWorldCentered(
+                            ha, localMap!, predictedAbs,
+                            halfIters, profile.VoxelSize, profile.PointToPlane, halfSamples,
+                            options.MultiScaleIcp, options.TrimmedIcp, options.HuberIcp,
+                            options.NormalConsistencyIcp, options.PlanarMotionIcp);
+                        if (!double.IsFinite(d1.Rmse))
+                        {
+                            corr = AlignWorld(seeded);
+                        }
+                        else
+                        {
+                            var midAbs = PointCloudProcessingPipeline.ComposePublic(AsMatrix(d1), predictedAbs);
+                            var hbMoved = PointCloudProcessingPipeline.TransformCopyPublic(hb, d1);
+                            var d2 = AlignWorldCentered(
+                                hbMoved, localMap!, midAbs,
+                                halfIters, profile.VoxelSize, profile.PointToPlane, halfSamples,
+                                options.MultiScaleIcp, options.TrimmedIcp, options.HuberIcp,
+                                options.NormalConsistencyIcp, options.PlanarMotionIcp);
+                            corr = !double.IsFinite(d2.Rmse)
+                                ? d1
+                                : PointCloudProcessingPipeline.ComposePublic(AsMatrix(d2), AsMatrix(d1)) with
+                                {
+                                    Rmse = 0.5 * (d1.Rmse + d2.Rmse),
+                                    Iterations = d1.Iterations + d2.Iterations
+                                };
+                        }
+                    }
+                    else
+                    {
+                        corr = AlignWorld(seeded);
+                    }
+
+                    if (double.IsFinite(corr.Rmse))
+                    {
+                        // DLIO: T = T_corr * T_prior. Keep the world pose from the map.
+                        abs = PointCloudProcessingPipeline.ComposePublic(AsMatrix(corr), predictedAbs);
+                        recentRmse.Add(corr.Rmse);
+                        if (recentRmse.Count > 8) recentRmse.RemoveAt(0);
+                        rmseSum += corr.Rmse;
+                        rmseN++;
+                    }
+                    else
+                    {
+                        // Map gave no motion: keep the prediction (IMU, or previous
+                        // window motion already folded into the seed). Next window still matches.
+                        abs = predictedAbs;
+                        imuFallback++;
+                        log.Add($"Map gave no motion @ okno {i} — keep IMU/previous-window prediction.");
+                    }
+
+                    delta = RelativeRigid(poseList.Count > 0 ? poseList[^1] : abs, abs);
+                    prevDelta = delta;
+                    double acceptedT = SeedTranslationMeters(delta);
+                    if (acceptedT >= 0.22 && acceptedT < 3.5)
+                    {
+                        double href = SeedTranslationMeters(lastHealthyDelta);
+                        bool sameWay = href < 0.22
+                            || delta.Tx * lastHealthyDelta.Tx + delta.Ty * lastHealthyDelta.Ty
+                               + delta.Tz * lastHealthyDelta.Tz >= 0;
+                        bool turned = Math.Abs(NormalizeAngle(delta.Yaw)) >= 15.0 * Math.PI / 180.0
+                                      || Math.Abs(NormalizeAngle(seed.Yaw)) >= 15.0 * Math.PI / 180.0;
+                        if (sameWay || turned)
+                            lastHealthyDelta = delta;
+                    }
+                    appliedWorldPose = true;
+                }
+                else
+                {
                 var imuSeedRaw = SanitizeImuSeed(windowSeeds[i]);
                 var seed = imuSeedRaw;
                 bool seedOk = IsImuSeedTrustworthy(seed);
@@ -1357,9 +1486,11 @@ public static class ContinuousScanAssembler
                     recentStepM.Add(acceptedStep);
                     if (recentStepM.Count > 8) recentStepM.RemoveAt(0);
                 }
+                }
             }
 
-            abs = PointCloudProcessingPipeline.ComposePublic(abs, delta);
+            if (!appliedWorldPose)
+                abs = PointCloudProcessingPipeline.ComposePublic(abs, delta);
             if (TryImuAttitude(imuWindowAtt, i, out double pAbs, out double rAbs))
                 abs = WithPitchRoll(abs, pAbs, rAbs);
             if (options.PlanarMotionIcp)
@@ -1380,50 +1511,8 @@ public static class ContinuousScanAssembler
             if (profile.ScanToMap || localMap is null)
                 localMap = PointCloudProcessingPipeline.MergeLocalMapPublic(localMap, chunk, abs, profile.LocalMapMaxPoints, profile.LocalMapVoxel);
             prev = chunk;
-
-            if (i > 6 && LioSlamPipeline.UsesOnlineLoops(options.Slam))
-            {
-                if (LioSlamPipeline.LooksFolded(poseList, out double foldExt, out double foldLen))
-                {
-                    if (i == 7 || i + 1 == windows.Count || i % 20 == 0)
-                        log.Add($"Anti-fold: skip online LC @ {i} (XY≈{foldExt:F1} m / L≈{foldLen:F1} m).");
-                }
-                else
-                {
-                    double lcRadius = options.Slam == SlamMethodId.SoftProximityLoops ? 18 : 12;
-                    var before = abs;
-                    // GEO-227: ★ may close first↔last only in last quarter — mid-route
-                    // allowReturnToStart soft-pulled outbound into a blob (L≈275 on 0193).
-                    bool allowRet =
-                        (options.ClosedLoop is ClosedLoopPolicy.CharacteristicPoint
-                            or ClosedLoopPolicy.Auto)
-                        && LioSlamPipeline.IsReturnToStartWindow(i, windows.Count)
-                        && LioSlamPipeline.LooksLikeRealReturn(poseList, out _, out _);
-                    PointCloudProcessingPipeline.TryLoopClosurePublic(
-                        trajectory, i, windows, ref abs, log, radiusMeters: lcRadius, allowReturnToStart: allowRet);
-                    double ldx = abs.Tx - before.Tx, ldy = abs.Ty - before.Ty, ldz = abs.Tz - before.Tz;
-                    if (ldx * ldx + ldy * ldy + ldz * ldz > 36.0)
-                    {
-                        log.Add($"LC odrzucony @ okno {i}: skok {Math.Sqrt(ldx * ldx + ldy * ldy + ldz * ldz):F1} m.");
-                        abs = before;
-                    }
-                    else if (options.PlanarMotionIcp)
-                    {
-                        // LC nie wolno pompować Z / pitch / roll (PC Z=581).
-                        abs = new PointCloudIcp.RigidTransform
-                        {
-                            Tx = abs.Tx, Ty = abs.Ty,
-                            Tz = before.Tz + Math.Clamp(abs.Tz - before.Tz, -0.12, 0.12),
-                            Yaw = abs.Yaw, Pitch = 0, Roll = 0,
-                            Rmse = abs.Rmse, Iterations = abs.Iterations
-                        };
-                    }
-                    if (TryImuAttitude(imuWindowAtt, i, out double pLc, out double rLc))
-                        abs = WithPitchRoll(abs, pLc, rLc);
-                    poseList[^1] = abs;
-                    trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
-                }
-            }
+            // Loop close stays after odometry (SLAM). Online LC here used to pull the
+            // walk before the map trajectory was finished.
         }
 
         if (imuFallback > 0)
