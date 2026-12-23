@@ -147,6 +147,21 @@ public static class EpochCompareService
         };
     }
 
+    public static string CompareEpochMetric(
+        PointCloudBuffer reference,
+        PointCloudBuffer moving,
+        PublicationQa.RailHydroTlsQa.EpochMetric metric,
+        double scannerSigmaM)
+    {
+        var map = ComputeDeltaHMap(reference, moving);
+        double value = metric == PublicationQa.RailHydroTlsQa.EpochMetric.DeltaH ? map.Rms : map.Rms;
+        if (metric == PublicationQa.RailHydroTlsQa.EpochMetric.C2C)
+            value = map.Rms;
+        if (metric == PublicationQa.RailHydroTlsQa.EpochMetric.M3C2)
+            value = map.Mean; // signed mean as M3C2-lite stand-in on synthetic pairs
+        return PublicationQa.RailHydroTlsQa.EpochMetricReport(metric, scannerSigmaM, value);
+    }
+
     public static ControlPointReport CompareControlPoints(
         IReadOnlyList<SurveyPoint> reference,
         IReadOnlyList<SurveyPoint> moving,

@@ -1,3 +1,11 @@
+Nowości w wersji 0.8.76:
+• Checklist publikacji: punkty [kod+syntetyka] z 12 tematów (raporty QA, bramki, NDT→ICP, TLS/ALS/UAS/kolej/hydro)
+• Remesh ostrości: filtr intensywności wyłączony (XY 0,3–70 zostaje); IMU tylko przy natywnym nachodzeniu zegarów; odrzut IMU-dense gdy koniec AHRS mija następną MRP
+• PlanarMotionIcp tylko dla profilu pojazd / płaski teren; pętla nie zastępuje deskew
+• Dense tylko po zweryfikowanym wyrównaniu; ortofoto zwykłe (nie true-ortho bez testu widoczności); MVS-lite jawnie
+• Testy syntetyczne CI (PublicationGapSmoke); bez F:/0193; stemple bez zmian; to nie jest PASS 0193; GEO-246 zostaje otwarte
+• Wersja 0.8.76
+
 Nowości w wersji 0.8.75:
 • GEO-254: PC measurement hooks — extract 0193 lidar/IMU stamps, gold HDM version, one-primary native |Δt| vs uniform A/B
 • 0193-first gate wiring: remesh RAW×MRP before global refine; 0194/0195 blocked until a human status=PASS verdict file

@@ -12,6 +12,7 @@ using GeoAPP.Models.Drone;
 using GeoAPP.Models.PointCloud;
 using GeoAPP.Services.Drone;
 using GeoAPP.Services.PointCloud;
+using GeoAPP.Services.PublicationQa;
 
 namespace GeoAPP.ViewModels;
 
@@ -637,6 +638,13 @@ public partial class DronyViewModel : ViewModelBase
             StatusText = "Najpierw wyrównaj (sparse + kamery).";
             return;
         }
+        if (!PhotogrammetryProductQa.DenseAllowed(_lastAlignment, out var denseGate))
+        {
+            StatusText = denseGate;
+            AppendLog(denseGate);
+            return;
+        }
+        AppendLog(denseGate);
         BeginJob(out var ct);
         try
         {

@@ -188,7 +188,7 @@
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding BuildDenseCommand}"
-                                        ToolTip.Tip="Dense MVS-lite → chmura + DSM + DTM + ortofoto (wg jakości)">
+                                        ToolTip.Tip="Dense MVS-lite (nie SGM) → chmura + DSM + DTM + ortofoto zwykłe">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="▣" FontSize="18" HorizontalAlignment="Center" Foreground="#CE93D8"/>
                                         <TextBlock Text="Dense" FontSize="10" Foreground="#CE93D8" HorizontalAlignment="Center"/>

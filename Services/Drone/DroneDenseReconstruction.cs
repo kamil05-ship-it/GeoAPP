@@ -8,6 +8,7 @@ using GeoAPP.Models.Analysis;
 using GeoAPP.Models.Drone;
 using GeoAPP.Models.PointCloud;
 using GeoAPP.Services.PointCloud;
+using GeoAPP.Services.PublicationQa;
 using SkiaSharp;
 
 namespace GeoAPP.Services.Drone;
@@ -45,6 +46,10 @@ public static class DroneDenseReconstruction
         var aligned = cameras.Where(c => c.Aligned).ToList();
         if (sparse.Count < 20 || aligned.Count < 2)
             return Fail("Dense wymaga sparse (≥20 pkt) i ≥2 wyrównanych kamer.");
+        double coverage = cameras.Count == 0 ? 0 : aligned.Count / (double)cameras.Count;
+        int weakCams = cameras.Count(c => !c.Aligned || c.MatchCount < 2);
+        if (coverage < 0.6 || weakCams > cameras.Count / 2)
+            return Fail($"Dense zablokowany: niezweryfikowane wyrównanie (kompletność {coverage:P0}, słabe kamery {weakCams}).");
 
         PointCloudProgress.Report(progress, $"Dense [{settings.Label}]: zakres…", 0.05, "dense");
         double minX = sparse.Min(p => p.X), maxX = sparse.Max(p => p.X);
@@ -65,7 +70,7 @@ public static class DroneDenseReconstruction
         int rows = Math.Clamp((int)Math.Ceiling((maxY - minY) / cell) + 1, 8, settings.MaxGridSide);
 
         // IDW height surface from sparse (DSM seed)
-        PointCloudProgress.Report(progress, $"Dense MVS-lite {cols}×{rows}…", 0.15, "dense");
+        PointCloudProgress.Report(progress, $"Dense MVS-lite (nie SGM/MVS) {cols}×{rows}…", 0.15, "dense");
         var seed = BuildLocalPlaneSurface(sparse, minX, minY, cell, cols, rows);
 
         // Load photo bitmaps for coloring (optional — demo may have empty paths)
@@ -204,7 +209,16 @@ public static class DroneDenseReconstruction
 
         var report = new StringBuilder();
         report.AppendLine("=== Produkty gęste (dense / DSM / DTM / orto) ===");
+        report.AppendLine(PhotogrammetryProductQa.DenseMethodLabel(sgmMvs: false));
         report.AppendLine($"Jakość: {settings.Label} · minViews={settings.MinViews} · conf≥{settings.ConfidenceFloor:F2}");
+        report.AppendLine(PhotogrammetryProductQa.DtmApproxDsmWarning(dsm, dtm));
+        report.AppendLine(PhotogrammetryProductQa.DsmProductCard(
+            gcp: 0, check: 0, georef: "SfM/Hybrid", flight: "parametry lotu w QA",
+            dense: settings.Label, dtmFilter: "klasyfikacja gruntu / morfologia"));
+        report.AppendLine(PhotogrammetryProductQa.OrdinaryOrthoLabel());
+        report.AppendLine(PhotogrammetryProductQa.OrthoFrameManifest());
+        report.AppendLine(PhotogrammetryProductQa.GeometryNotTextureNote());
+        report.AppendLine(PhotogrammetryProductQa.RasterAfterSharpLidarNote());
         report.AppendLine($"Komórka: {cell:F3} m · siatka {cols}×{rows} (max {settings.MaxGridSide})");
         report.AppendLine($"Seed Z: {seed.Source}");
         report.AppendLine(
@@ -427,6 +441,9 @@ public static class DroneDenseReconstruction
             if (groundOnly && cloud.HasClassification
                 && cloud.Classification[i] != AsprsClassification.Ground)
                 continue;
+            if (!maxZ && cloud.HasClassification
+                && !RailHydroTlsQa.DtmUsesPoint(cloud.Classification[i]))
+                continue;
             double x = cloud.OriginX + cloud.X[i];
             double y = cloud.OriginY + cloud.Y[i];
             double z = cloud.OriginZ + cloud.Z[i];
@@ -599,7 +616,7 @@ public static class DroneDenseReconstruction
             bool colored = false;
             if (anyPhoto)
             {
-                // Nearest-camera projection with simple distance weight (true ortho path)
+                // Nearest-camera projection (ordinary ortho — no visibility test)
                 double bestDist = double.PositiveInfinity;
                 byte pr = 0, pg = 0, pb = 0;
                 foreach (var cam in cameras)
@@ -646,8 +663,8 @@ public static class DroneDenseReconstruction
         }
 
         string source = photoCells > 0
-            ? $"photo-ortho ({photoCells} cells) + dense RGB fallback"
-            : "dense-RGB mosaic";
+            ? $"ortofoto zwykłe ({photoCells} cells) + dense RGB fallback"
+            : "dense-RGB mosaic (ortofoto zwykłe)";
         return new DroneOrthoImage
         {
             Width = w,

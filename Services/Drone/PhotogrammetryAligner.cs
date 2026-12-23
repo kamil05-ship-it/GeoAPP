@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using GeoAPP.Models.Drone;
 using GeoAPP.Models.PointCloud;
 using GeoAPP.Services.PointCloud;
+using GeoAPP.Services.PublicationQa;
 
 namespace GeoAPP.Services.Drone;
 
@@ -361,12 +362,32 @@ public static class PhotogrammetryAligner
         if (!string.IsNullOrWhiteSpace(refineNote))
             report += refineNote + Environment.NewLine;
         report += DescribeWeakCameras(cameras) + Environment.NewLine;
+        var alignDraft = new DroneAlignmentResult
+        {
+            Success = aligned >= 2,
+            Method = "★ Hybrid GNSS+features (bez BA)",
+            ReportText = report,
+            PhotoCount = ordered.Count,
+            AlignedPhotoCount = aligned,
+            MatchedPairCount = matchedPairs,
+            RejectedPairCount = rejectedPairs,
+            SparsePointCount = sparse.Count,
+            MeanResidualPx = meanResidual,
+            CoverageRatio = coverage,
+            Cameras = cameras,
+            SparsePoints = sparse,
+            SparseCloud = cloud,
+            RejectedPairLabels = rejectedLabels
+        };
+        report += PhotogrammetryProductQa.AlignmentHonestyReport(
+            alignDraft, cameraParamSource: "EXIF/preset (szachownica nadpisuje)", bundleAdjustmentRan: false);
+        report += PhotogrammetryProductQa.GcpInBundleHonesty(gcpInBa: false) + Environment.NewLine;
 
         PointCloudProgress.Report(progress, "Wyrównanie Hybrid gotowe.", 1.0, "align");
         return new DroneAlignmentResult
         {
             Success = aligned >= 2,
-            Method = "★ Hybrid GNSS+features",
+            Method = "★ Hybrid GNSS+features (bez BA)",
             ReportText = report,
             PhotoCount = ordered.Count,
             AlignedPhotoCount = aligned,
@@ -509,6 +530,18 @@ public static class PhotogrammetryAligner
             ordered.Count, aligned, matchedPairs, rejectedPairs,
             sparse.Count, meanResidual, coverage, rejectedLabels,
             features.Count(f => f is not null));
+        report += PhotogrammetryProductQa.AlignmentHonestyReport(
+            new DroneAlignmentResult
+            {
+                Success = aligned >= 2,
+                PhotoCount = ordered.Count,
+                AlignedPhotoCount = aligned,
+                CoverageRatio = coverage,
+                MeanResidualPx = meanResidual,
+                Cameras = cameras
+            },
+            cameraParamSource: "EXIF/preset (szachownica nadpisuje)",
+            bundleAdjustmentRan: false);
 
         PointCloudProgress.Report(progress, "Wyrównanie relative gotowe.", 1.0, "align");
         await Task.CompletedTask;

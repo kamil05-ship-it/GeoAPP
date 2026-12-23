@@ -80,17 +80,17 @@ public static class PipelineMethodCatalog
         {
             Key = "lio-ndt",
             LioId = LioMethodId.NdtLite,
-            ShortLabel = "NDT-lite",
-            DisplayName = "NDT-lite",
-            Description = "Lekki NDT: grubsze voxele / dopasowanie do centroidów (aproksymacja point-to-plane)."
+            ShortLabel = "NDT",
+            DisplayName = "NDT → ICP",
+            Description = "NDT: średnia i kowariancja w voxelu jako start rejestracji, potem ICP point-to-plane. Dawna etykieta NDT-lite była grubszym voxel ICP."
         },
         new PipelineMethodOption
         {
             Key = "lio-gicp",
             LioId = LioMethodId.GicpPointToPlane,
-            ShortLabel = "GICP-ish",
-            DisplayName = "GICP / point-to-plane",
-            Description = "Silniejsze point-to-plane ICP z większą liczbą próbek — wolniejsze, dokładniejsze lokalnie."
+            ShortLabel = "P2Plane",
+            DisplayName = "Point-to-plane ICP",
+            Description = "Silniejsze point-to-plane ICP z większą liczbą próbek — wolniejsze, dokładniejsze lokalnie. To nie jest GICP płaszczyzna–płaszczyzna."
         },
         new PipelineMethodOption
         {

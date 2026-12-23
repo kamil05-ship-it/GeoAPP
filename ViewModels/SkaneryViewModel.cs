@@ -12,6 +12,7 @@ using GeoAPP.Models;
 using GeoAPP.Models.PointCloud;
 using GeoAPP.Services;
 using GeoAPP.Services.PointCloud;
+using GeoAPP.Services.PublicationQa;
 
 namespace GeoAPP.ViewModels;
 
@@ -1667,6 +1668,13 @@ public partial class SkaneryViewModel : ViewModelBase
             return;
         }
         if (IsBusy) return;
+        bool sharp = PublicationQaReports.CloudLooksSharp(cloud, 0.45);
+        AppendLog(VehicleAlsUasQa.ClassificationOrderNote(sharp));
+        if (!sharp)
+        {
+            StatusText = "Klasyfikacja wstrzymana: najpierw ostra chmura.";
+            return;
+        }
         var methodId = SelectedClassificationMethod?.Id ?? ClassificationMethodId.GeoAppHybrid;
         if (methodId == ClassificationMethodId.TrainedModel && _userModel is null)
         {
@@ -2822,6 +2830,16 @@ public partial class SkaneryViewModel : ViewModelBase
             return;
         }
         if (IsBusy) return;
+        var colorGate = PublicationQaReports.CheckColorizeReadiness(
+            boresightKnown: BuildManualOrientationOrNull(force: false) is not null,
+            manualMode: BuildManualOrientationOrNull(force: false) is not null,
+            cloudSharpEnough: PublicationQaReports.CloudLooksSharp(cloud, 0.45));
+        AppendLog(colorGate.Reason);
+        if (!colorGate.Allowed)
+        {
+            StatusText = colorGate.Reason;
+            return;
+        }
         _processCts?.Cancel();
         _processCts = new CancellationTokenSource();
         BeginJob(_processCts, out var ct);

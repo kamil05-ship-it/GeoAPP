@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using GeoAPP.Models.PointCloud;
 using GeoAPP.Services.Drone;
+using GeoAPP.Services.PublicationQa;
 
 namespace GeoAPP.Services.PointCloud;
 
@@ -117,8 +118,20 @@ public static class GpsTrajectoryAligner
         Result result;
         if (options.Mode == AlignMode.SnapGps)
         {
-            PointCloudProgress.Report(progress, "GPS align: snap…", 0.55, "gps-align");
-            result = Snap(localTrajectory, gpsEnu, scale, offset, pairing, pairs, frame, log);
+            var gnssQ = VehicleAlsUasQa.EvaluateGnss(gpsTrack);
+            log.Add(gnssQ.Summary);
+            if (!VehicleAlsUasQa.AllowSilentSnap(gnssQ))
+            {
+                log.Add("Snap GPS odrzucony: jakość GNSS nieznana lub zdegradowana — Umeyama zamiast cichego snapu.");
+                PointCloudProgress.Report(progress, "GPS align: Umeyama (snap zablokowany)…", 0.55, "gps-align");
+                result = Similarity(localTrajectory, gpsEnu, pairs, scale, offset, pairing, frame,
+                    options, cloud, progress, ct, log);
+            }
+            else
+            {
+                PointCloudProgress.Report(progress, "GPS align: snap…", 0.55, "gps-align");
+                result = Snap(localTrajectory, gpsEnu, scale, offset, pairing, pairs, frame, log);
+            }
         }
         else
         {
