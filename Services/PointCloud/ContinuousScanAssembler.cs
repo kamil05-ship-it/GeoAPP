@@ -1442,7 +1442,8 @@ public static class ContinuousScanAssembler
             cloud = FilterRangeXyFromSensor(cloud, options.MinRangeMeters, options.MaxRangeMeters);
             // Sharpness remesh: keep the same XY range as HDM; do not drop weak edge returns by intensity.
             cloud.ScannerKind = ScannerKind.Mls;
-            NormalizeLidarStampTime(cloud, frameIndexHint: i);
+            DropRemeshPointsWithoutGpsTime(cloud);
+            NormalizeLidarStampTime(cloud, frameIndexHint: i, inventFromIndex: false);
             frames[i] = cloud;
             int frameIdx = ExtractIndex(lidarFiles[i]);
             if (frameIdx >= 0 && imuByIndex.TryGetValue(frameIdx, out var imuRows))
@@ -1467,6 +1468,7 @@ public static class ContinuousScanAssembler
 
         // 0.8.65: lock deskew polarity from real A/B vs HDM scan_lio — no blind ×motion.
         var poseTimes = ResolveMrpPoseTimesSeconds(mrpPath, frames, mrpPoses.Count);
+        Note(DescribeMrpPoseTimeSource(LastMrpPoseTimeSource));
         var deskewLock = LockDeskewFromScanLioSession(
             folder, frames, mrpPoses, Note, ct, imuPerFrame, poseTimes);
         Note($"RAW×MRP deskew lock: {deskewLock.Describe()}");
@@ -1574,17 +1576,51 @@ public static class ContinuousScanAssembler
         int nMrp,
         IReadOnlyList<double>? provided = null)
     {
+        LastMrpPoseTimeSource = "";
         if (nMrp < 2) return null;
         if (IsUsablePoseTimeList(provided, nMrp) && PoseTimesOverlapLidar(provided!, frames))
+        {
+            LastMrpPoseTimeSource = "provided";
             return provided as double[] ?? provided!.ToArray();
+        }
 
         if (!string.IsNullOrWhiteSpace(mrpPath)
             && TryLoadMrpPoseTimesFromTrajectoryLio(mrpPath, nMrp, out var fromTraj)
             && PoseTimesOverlapLidar(fromTraj, frames))
+        {
+            LastMrpPoseTimeSource = "csv";
             return fromTraj;
+        }
 
-        return InferUniformMrpPoseTimes(frames, nMrp);
+        var uniform = InferUniformMrpPoseTimes(frames, nMrp);
+        if (uniform is not null)
+            LastMrpPoseTimeSource = "uniform";
+        return uniform;
     }
+
+    /// <summary>Last pose-time source: <c>csv</c>, <c>uniform</c>, or <c>provided</c>.</summary>
+    public static string LastMrpPoseTimeSource { get; private set; } = "";
+
+    /// <summary>CI: resolve MRP pose times and report csv vs uniform vs provided.</summary>
+    public static double[]? ResolveMrpPoseTimesPublic(
+        string? mrpPath,
+        IReadOnlyList<PointCloudBuffer> frames,
+        int nMrp,
+        IReadOnlyList<double>? provided,
+        out string source)
+    {
+        var times = ResolveMrpPoseTimesSeconds(mrpPath, frames, nMrp, provided);
+        source = LastMrpPoseTimeSource;
+        return times;
+    }
+
+    public static string DescribeMrpPoseTimeSource(string source) => source switch
+    {
+        "csv" => "RAW×MRP czasy póz = z CSV (trajectory_lio).",
+        "uniform" => "RAW×MRP czasy póz = równe (brak trajectory_lio albo czasy nie nachodzą na lidar).",
+        "provided" => "RAW×MRP czasy póz = z listy.",
+        _ => "RAW×MRP czasy póz = brak."
+    };
 
     private static bool IsUsablePoseTimeList(IReadOnlyList<double>? times, int nMrp)
     {
@@ -1841,11 +1877,15 @@ public static class ContinuousScanAssembler
         for (int i = 0; i < frames.Count; i++)
         {
             if (frames[i] is { Count: > 1 } frNorm)
-                NormalizeLidarStampTime(frNorm, frameIndexHint: i);
+            {
+                DropRemeshPointsWithoutGpsTime(frNorm);
+                NormalizeLidarStampTime(frNorm, frameIndexHint: i, inventFromIndex: false);
+            }
         }
 
         mrpPoseTimesSeconds = ResolveMrpPoseTimesSeconds(
             mrpPath: null, frames, mrpPoses.Count, mrpPoseTimesSeconds);
+        msg(DescribeMrpPoseTimeSource(LastMrpPoseTimeSource));
 
         var primaryWindows = new List<PointCloudBuffer>();
         var primarySourceFrame = new List<int>();
@@ -2035,7 +2075,8 @@ public static class ContinuousScanAssembler
             int midIdx = FindNearestMrpIndex(poseMid, mrpPoses);
             // Same MRP matrix for local undistort T_ref and for placing the primary.
             var poseRefPlace = mrpPoses[Math.Clamp(midIdx, 0, nMrp - 1)];
-            NormalizeLidarStampTime(cloud, frameIndexHint: p);
+            DropRemeshPointsWithoutGpsTime(cloud);
+            NormalizeLidarStampTime(cloud, frameIndexHint: p, inventFromIndex: false);
 
             int src = p < primarySourceFrame.Count ? primarySourceFrame[p] : p;
             IReadOnlyList<ImuSample>? imu = null;
@@ -2086,7 +2127,7 @@ public static class ContinuousScanAssembler
             msg(dup);
         }
         if (sprayCleaned > 0)
-            msg($"RAW×MRP primary spray clean: {sprayCleaned}/{merged} okien (after deskew; intensity+radiusOR).");
+            msg($"RAW×MRP primary spray clean: {sprayCleaned}/{merged} okien (after deskew; radiusOR, intensity off).");
         string line =
             $"Cloud merge hybrid: {merged} primary (imuDense={imuDense}, deskew={deskewed}/{rigidN}, " +
             $"imuHit={imuHit} imuDrop={imuDrop}, firstNextHit={fallbackHit} firstNextLerp={fallbackLerp}, " +
@@ -2357,7 +2398,8 @@ public static class ContinuousScanAssembler
         if (samples is null) return fail;
 
         var cloud = CloneLocalExact(rawPrimary, rawPrimary.Name + (uniformTimestamps ? "_unif" : "_native"));
-        NormalizeLidarStampTime(cloud, frameIndexHint: midIdx);
+        DropRemeshPointsWithoutGpsTime(cloud);
+        NormalizeLidarStampTime(cloud, frameIndexHint: midIdx, inventFromIndex: false);
         if (!cloud.HasTime || cloud.Time is null) return fail;
         if (!TryTimeSpan(cloud, out double tMin, out double span) || span < 1e-12) return fail;
         midIdx = Math.Clamp(midIdx, 0, mrpPoses.Count - 1);
@@ -2441,7 +2483,8 @@ public static class ContinuousScanAssembler
             PointCloudBuffer? scanLioLocal = null,
             IReadOnlyList<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>? imu = null)
     {
-        NormalizeLidarStampTime(rawPrimary, frameIndexHint: midIdx);
+        DropRemeshPointsWithoutGpsTime(rawPrimary);
+        NormalizeLidarStampTime(rawPrimary, frameIndexHint: midIdx, inventFromIndex: false);
         double rigidScore = LocalXyRms(rawPrimary);
         var imuSamples = MapPublicImu(imu);
 
@@ -2496,7 +2539,8 @@ public static class ContinuousScanAssembler
         if (scanLioLocal is null || scanLioLocal.Count < 20)
             return DeskewLock.HdmSafeDefault with { Source = "default-no-scan_lio" };
 
-        NormalizeLidarStampTime(rawPrimary, frameIndexHint: midIdx);
+        DropRemeshPointsWithoutGpsTime(rawPrimary);
+        NormalizeLidarStampTime(rawPrimary, frameIndexHint: midIdx, inventFromIndex: false);
         midIdx = Math.Clamp(midIdx, 0, mrpPoses.Count - 1);
 
         // 0.8.69: HDM has no motionScale — only rigid / forward×1.0 / inverse×1.0 polarity.
@@ -2651,7 +2695,8 @@ public static class ContinuousScanAssembler
             if (imuPerFrame is not null && srcFrame >= 0 && srcFrame < imuPerFrame.Count)
                 imuAb = imuPerFrame[srcFrame];
 
-            NormalizeLidarStampTime(rawPrimary, frameIndexHint: midIdx);
+            DropRemeshPointsWithoutGpsTime(rawPrimary);
+            NormalizeLidarStampTime(rawPrimary, frameIndexHint: midIdx, inventFromIndex: false);
             samplesUsed++;
             EstimateXyShiftForOverlap(rawPrimary, scanLio, out double rigidShiftX, out double rigidShiftY);
 
@@ -3124,7 +3169,8 @@ public static class ContinuousScanAssembler
         _ = motionScale;
         spanSteps = Math.Clamp(spanSteps, 1, 3);
 
-        NormalizeLidarStampTime(cloud, frameIndexHint: midIdx);
+        DropRemeshPointsWithoutGpsTime(cloud);
+        NormalizeLidarStampTime(cloud, frameIndexHint: midIdx, inventFromIndex: false);
         if (!cloud.HasTime || cloud.Time is null) return false;
         if (!TryTimeSpan(cloud, out double tMin, out double span) || span < 1e-12) return false;
 
@@ -3250,7 +3296,8 @@ public static class ContinuousScanAssembler
 
     /// <summary>
     /// Madgwick 6DoF AHRS intermediate traj, anchored at <paramref name="poseRef"/>.
-    /// Translation follows the MRP First→Next chord (AHRS is orientation, not a free accel integral).
+    /// Orientation from AHRS; translation inside the window from IMU accel (gravity removed),
+    /// still pinned to MRP <paramref name="poseRef"/> / <paramref name="poseNext"/> at the ends.
     /// End is checked against <paramref name="poseNext"/>; no 0.15–4 scale warp.
     /// Keep native LiDAR-clock seconds when they overlap the cloud window.
     /// </summary>
@@ -3265,6 +3312,7 @@ public static class ContinuousScanAssembler
     {
         poses = new List<PointCloudIcp.RigidTransform>();
         times = new List<double>();
+        LastImuDenseTranslation = "";
         if (imuSamples.Count < 8 || tCloudMax <= tCloudMin) return false;
 
         double timeScale = DetectImuTimeScaleToSeconds(imuSamples);
@@ -3316,8 +3364,18 @@ public static class ContinuousScanAssembler
 
         var q = DeskewAhrs.FromRigid(poseRef);
         const double madgwickBeta = 0.08;
-        poses.Add(poseRef);
-        times.Add(windowT[0]);
+        const double gMs2 = 9.80665;
+        var qHist = new List<DeskewAhrs.Quat>(window.Count) { q };
+        var tHist = new List<double>(window.Count) { windowT[0] };
+        var px = new List<double>(window.Count) { poseRef.Tx };
+        var py = new List<double>(window.Count) { poseRef.Ty };
+        var pz = new List<double>(window.Count) { poseRef.Tz };
+
+        double vSpan = cloudSpan > 1e-9 ? cloudSpan : Math.Max(1e-9, windowT[^1] - windowT[0]);
+        double vx = (poseNext.Tx - poseRef.Tx) / vSpan;
+        double vy = (poseNext.Ty - poseRef.Ty) / vSpan;
+        double vz = (poseNext.Tz - poseRef.Tz) / vSpan;
+        double x = poseRef.Tx, y = poseRef.Ty, z = poseRef.Tz;
 
         for (int i = 1; i < window.Count; i++)
         {
@@ -3329,17 +3387,46 @@ public static class ContinuousScanAssembler
             double ax = window[i].Ax * accelToG;
             double ay = window[i].Ay * accelToG;
             double az = window[i].Az * accelToG;
-            q = DeskewAhrs.MadgwickUpdate(q, gx, gy, gz, ax, ay, az, dt, madgwickBeta);
+            // Linear acceleration is not gravity: drop the accel correction so AHRS is not tilted.
+            double aMagG = Math.Sqrt(ax * ax + ay * ay + az * az);
+            double betaUse = Math.Abs(aMagG - 1.0) > 0.02 ? 0.0 : madgwickBeta;
+            q = DeskewAhrs.MadgwickUpdate(q, gx, gy, gz, ax, ay, az, dt, betaUse);
 
-            double u = cloudSpan > 1e-12
-                ? Math.Clamp((windowT[i] - tCloudMin) / cloudSpan, 0.0, 1.0)
-                : 0.0;
-            double tx = poseRef.Tx + (poseNext.Tx - poseRef.Tx) * u;
-            double ty = poseRef.Ty + (poseNext.Ty - poseRef.Ty) * u;
-            double tz = poseRef.Tz + (poseNext.Tz - poseRef.Tz) * u;
-            poses.Add(DeskewAhrs.ToRigid(q, tx, ty, tz));
-            times.Add(windowT[i]);
+            var rot = DeskewAhrs.ToRigid(q, 0, 0, 0);
+            double awx = (rot.R00 * ax + rot.R01 * ay + rot.R02 * az) * gMs2;
+            double awy = (rot.R10 * ax + rot.R11 * ay + rot.R12 * az) * gMs2;
+            double awz = (rot.R20 * ax + rot.R21 * ay + rot.R22 * az) * gMs2 - gMs2;
+            vx += awx * dt;
+            vy += awy * dt;
+            vz += awz * dt;
+            x += vx * dt;
+            y += vy * dt;
+            z += vz * dt;
+
+            qHist.Add(q);
+            tHist.Add(windowT[i]);
+            px.Add(x);
+            py.Add(y);
+            pz.Add(z);
         }
+        if (qHist.Count < 8) return false;
+
+        // poseRef / poseNext sit on the lidar window [tCloudMin, tCloudMax], not on the IMU pad.
+        InterpIntegratedXyz(tHist, px, py, pz, tCloudMin, out double pMinX, out double pMinY, out double pMinZ);
+        InterpIntegratedXyz(tHist, px, py, pz, tCloudMax, out double pMaxX, out double pMaxY, out double pMaxZ);
+        double r0x = poseRef.Tx - pMinX, r0y = poseRef.Ty - pMinY, r0z = poseRef.Tz - pMinZ;
+        double r1x = poseNext.Tx - pMaxX, r1y = poseNext.Ty - pMaxY, r1z = poseNext.Tz - pMaxZ;
+        double winSpan = Math.Max(1e-12, cloudSpan);
+        for (int i = 0; i < qHist.Count; i++)
+        {
+            double u = Math.Clamp((tHist[i] - tCloudMin) / winSpan, 0.0, 1.0);
+            double tx = px[i] + r0x * (1.0 - u) + r1x * u;
+            double ty = py[i] + r0y * (1.0 - u) + r1y * u;
+            double tz = pz[i] + r0z * (1.0 - u) + r1z * u;
+            poses.Add(DeskewAhrs.ToRigid(qHist[i], tx, ty, tz));
+            times.Add(tHist[i]);
+        }
+        LastImuDenseTranslation = "imu-accel-anchored";
         if (poses.Count < 8) return false;
 
         var end = poses[^1];
@@ -3367,11 +3454,66 @@ public static class ContinuousScanAssembler
         return true;
     }
 
+    private static void InterpIntegratedXyz(
+        IReadOnlyList<double> times,
+        IReadOnlyList<double> px,
+        IReadOnlyList<double> py,
+        IReadOnlyList<double> pz,
+        double t,
+        out double x,
+        out double y,
+        out double z)
+    {
+        int n = times.Count;
+        if (n == 0)
+        {
+            x = y = z = 0;
+            return;
+        }
+        if (t <= times[0] || n == 1)
+        {
+            x = px[0]; y = py[0]; z = pz[0];
+            return;
+        }
+        if (t >= times[n - 1])
+        {
+            x = px[n - 1]; y = py[n - 1]; z = pz[n - 1];
+            return;
+        }
+        int i = 1;
+        while (i < n && times[i] < t) i++;
+        int i0 = i - 1;
+        double den = times[i] - times[i0];
+        double u = den > 1e-15 ? (t - times[i0]) / den : 0.0;
+        x = px[i0] + (px[i] - px[i0]) * u;
+        y = py[i0] + (py[i] - py[i0]) * u;
+        z = pz[i0] + (pz[i] - pz[i0]) * u;
+    }
+
     /// <summary>Last AHRS end-vs-next-MRP check (CI / diagnostics).</summary>
     public static (double Scale, double TransMeters, double RotDeg) LastAhrsEndCheck { get; private set; }
     public static bool LastAhrsRejected { get; private set; }
     public static string LastDeskewFallbackReason { get; private set; } = "";
     public static string LastImuClockPolicy { get; private set; } = "";
+    public static string LastImuDenseTranslation { get; private set; } = "";
+
+    /// <summary>CI: IMU-dense intermediate traj (AHRS rotation + accel translation, MRP-anchored).</summary>
+    public static bool TryBuildImuAnchoredIntermediateTrajPublic(
+        IReadOnlyList<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)> imu,
+        PointCloudIcp.RigidTransform poseRef,
+        PointCloudIcp.RigidTransform poseNext,
+        double tCloudMin,
+        double tCloudMax,
+        out List<PointCloudIcp.RigidTransform> poses,
+        out List<double> times)
+    {
+        poses = new List<PointCloudIcp.RigidTransform>();
+        times = new List<double>();
+        var samples = MapPublicImu(imu);
+        if (samples is null) return false;
+        return TryBuildImuAnchoredIntermediateTraj(
+            samples, poseRef, poseNext, tCloudMin, tCloudMax, out poses, out times);
+    }
 
     /// <summary>
     /// HDM index_pose: last traj stamp at or before the point, <c>|Δt|≤0.01 s</c>.
@@ -3514,11 +3656,13 @@ public static class ContinuousScanAssembler
     /// HDM working clock = seconds on the LiDAR clock. Raw Mandeye <c>gps_time</c> is already
     /// seconds; <c>scan_lio</c> stores nanoseconds. Convert, then keep stamps unless missing.
     /// </summary>
-    private static void NormalizeLidarStampTime(PointCloudBuffer cloud, int frameIndexHint = 0)
+    private static void NormalizeLidarStampTime(
+        PointCloudBuffer cloud, int frameIndexHint = 0, bool inventFromIndex = true)
     {
         if (cloud.Count < 2) return;
         if (!cloud.HasTime || cloud.Time is null)
         {
+            if (!inventFromIndex) return;
             cloud.EnableTimeChannel();
             for (int i = 0; i < cloud.Count; i++)
                 cloud.Time![i] = frameIndexHint + i / (double)Math.Max(1, cloud.Count - 1);
@@ -3537,6 +3681,7 @@ public static class ContinuousScanAssembler
 
         if (!TryTimeSpan(cloud, out _, out double span) || span < 1e-9)
         {
+            if (!inventFromIndex) return;
             for (int i = 0; i < cloud.Count; i++)
                 cloud.Time[i] = frameIndexHint + i / (double)Math.Max(1, cloud.Count - 1);
             return;
@@ -3556,10 +3701,41 @@ public static class ContinuousScanAssembler
         }
         if (inversions > checks / 5)
         {
+            if (!inventFromIndex) return;
             for (int i = 0; i < cloud.Count; i++)
                 cloud.Time[i] = frameIndexHint + i / (double)Math.Max(1, cloud.Count - 1);
         }
     }
+
+    /// <summary>
+    /// Remesh RAW×MRP: drop points with missing / non-finite / gps_time==0 stamps.
+    /// Do not invent time from the point index (HDM skips those returns).
+    /// </summary>
+    private static void DropRemeshPointsWithoutGpsTime(PointCloudBuffer cloud)
+    {
+        if (cloud is null || cloud.Count == 0) return;
+        if (!cloud.HasTime || cloud.Time is null)
+        {
+            cloud.KeepByMask(new bool[cloud.Count]);
+            return;
+        }
+        int n = cloud.Count;
+        var keep = new bool[n];
+        int kept = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double t = cloud.Time[i];
+            bool ok = double.IsFinite(t) && t != 0.0;
+            keep[i] = ok;
+            if (ok) kept++;
+        }
+        if (kept != n)
+            cloud.KeepByMask(keep);
+    }
+
+    /// <summary>CI: remesh path drops gps_time==0 / missing stamps instead of inventing index time.</summary>
+    public static void DropRemeshPointsWithoutGpsTimePublic(PointCloudBuffer cloud) =>
+        DropRemeshPointsWithoutGpsTime(cloud);
 
     private static bool TryTimeSpan(PointCloudBuffer cloud, out double tMin, out double span)
     {
@@ -3807,28 +3983,13 @@ public static class ContinuousScanAssembler
         Math.Abs(b.Tx - a.Tx) + Math.Abs(b.Ty - a.Ty) + Math.Abs(b.Tz - a.Tz)
         + 2.0 * Math.Abs(NormalizeAngle(b.Yaw - a.Yaw));
 
-    /// <summary>Ensure time for deskew. Preserve GPS; only synthesize when missing/degenerate.</summary>
+    /// <summary>
+    /// Remesh time: keep native GPS. Drop missing / gps_time==0; do not invent time from index.
+    /// </summary>
     private static void EnsureRemeshTimeChannel(PointCloudBuffer cloud, bool rewriteDegenerateOnly = true)
     {
-        if (cloud.Count < 2) return;
-        if (!cloud.HasTime || cloud.Time is null)
-        {
-            cloud.EnableTimeChannel();
-            for (int i = 0; i < cloud.Count; i++)
-                cloud.Time![i] = i / (double)Math.Max(1, cloud.Count - 1);
-            return;
-        }
-        if (!rewriteDegenerateOnly) return;
-        double tMin = cloud.Time[0], tMax = cloud.Time[0];
-        for (int i = 1; i < cloud.Count; i++)
-        {
-            double t = cloud.Time[i];
-            if (t < tMin) tMin = t;
-            if (t > tMax) tMax = t;
-        }
-        if (tMax - tMin >= 1e-9) return;
-        for (int i = 0; i < cloud.Count; i++)
-            cloud.Time[i] = i / (double)Math.Max(1, cloud.Count - 1);
+        _ = rewriteDegenerateOnly;
+        DropRemeshPointsWithoutGpsTime(cloud);
     }
 
     private static void DensifyPrimariesTowardCount(
@@ -4169,12 +4330,12 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Per-primary spray thin (0.8.62): run AFTER deskew on local mid frame — intensity + radiusOR.
+    /// Per-primary spray thin (0.8.62): run AFTER deskew on local mid frame — radiusOR.
+    /// Intensity percentile is off on RAW×MRP (same as 0.8.76 load).
     /// </summary>
     private static PointCloudBuffer CleanRemeshPrimarySpray(PointCloudBuffer cloud)
     {
         if (cloud.Count < 80) return cloud;
-        cloud = FilterLowIntensityNoise(cloud, keepPercentile: 0.08);
         if (cloud.Count is < 80 or > 180_000) return cloud;
         var ror = ScanCloudToolkit.RadiusOutlierRemovalForRemesh(cloud, radius: 0.42, minNeighbors: 4);
         if (ror.Ok && ror.Cloud is { Count: > 40 } cleaned
@@ -4185,7 +4346,8 @@ public static class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Global remesh clean (0.8.67): intensity + radial ghost collapse + dedupe + sparseXY + radiusOR.
+    /// Global remesh clean (0.8.67): radial ghost collapse + dedupe + sparseXY + radiusOR.
+    /// Intensity percentile is off on RAW×MRP (same as 0.8.76 load).
     /// When A/B locked rigid, use tighter radial/dedupe (PC 0.8.66 ghost walls without CT).
     /// Never full radiusOR on multi-10M (0.8.52 hang).
     /// </summary>
@@ -4198,9 +4360,8 @@ public static class ContinuousScanAssembler
         if (cloud.Count < 200) return cloud;
         var before = cloud.Count;
         bool thinRigid = deskewLock is { ApplyDeskew: false };
-        cloud = FilterLowIntensityNoise(cloud, keepPercentile: thinRigid ? 0.10 : 0.08);
 
-        string cleanKind = thinRigid ? "intensity+rigidThin" : "intensity";
+        string cleanKind = thinRigid ? "intensity-off+rigidThin" : "intensity-off";
 
         // Collapse multi-layer walls along rays from trajectory (PC 0.8.63 thick/ghost bands).
         if (poses.Count >= 2 && cloud.Count is > 500 and <= 14_000_000)
@@ -4396,48 +4557,18 @@ public static class ContinuousScanAssembler
         PointCloudBuffer cloud, double minRangeMeters = 0.3, double maxRangeMeters = 70) =>
         FilterRangeXyFromSensor(cloud, minRangeMeters, maxRangeMeters);
 
-    /// <summary>Remove lowest-intensity spray (keep ≥ percentile). No-op without intensity.</summary>
-    private static PointCloudBuffer FilterLowIntensityNoise(PointCloudBuffer cloud, double keepPercentile)
+    /// <summary>CI: RAW×MRP spray after deskew — intensity percentile off.</summary>
+    public static PointCloudBuffer CleanRemeshPrimarySprayPublic(PointCloudBuffer cloud) =>
+        CleanRemeshPrimarySpray(cloud);
+
+    /// <summary>CI: RAW×MRP unified clean — intensity percentile off.</summary>
+    public static PointCloudBuffer CleanRemeshUnifiedCloudPublic(
+        PointCloudBuffer cloud,
+        IReadOnlyList<PointCloudIcp.RigidTransform> poses,
+        bool rigidLock = false)
     {
-        if (cloud.Count < 50 || !cloud.HasIntensity) return cloud;
-        keepPercentile = Math.Clamp(keepPercentile, 0.0, 0.20);
-        int n = cloud.Count;
-        int sampleStep = Math.Max(1, n / 20_000);
-        var sample = new List<float>((n / sampleStep) + 1);
-        for (int i = 0; i < n; i += sampleStep)
-            sample.Add(cloud.Intensity[i]);
-        sample.Sort();
-        float thr = sample[Math.Clamp((int)(sample.Count * keepPercentile), 0, sample.Count - 1)];
-        // If nearly flat intensity, skip.
-        float hi = sample[^1];
-        if (hi - thr < 1e-3f) return cloud;
-
-        int kept = 0;
-        for (int i = 0; i < n; i++)
-            if (cloud.Intensity[i] >= thr) kept++;
-        if (kept <= 100 || kept >= n - 10) return cloud;
-
-        var filtered = new PointCloudBuffer
-        {
-            Name = cloud.Name,
-            SourcePath = cloud.SourcePath,
-            ScannerKind = cloud.ScannerKind
-        };
-        filtered.SetOrigin(cloud.OriginX, cloud.OriginY, cloud.OriginZ);
-        filtered.EnsureCapacity(kept);
-        if (cloud.HasClassification) filtered.EnableClassificationChannel();
-        if (cloud.HasTime) filtered.EnableTimeChannel();
-        for (int i = 0; i < n; i++)
-        {
-            if (cloud.Intensity[i] < thr) continue;
-            filtered.AddLocalPoint(
-                cloud.X[i], cloud.Y[i], cloud.Z[i], cloud.Intensity[i],
-                cloud.R[i], cloud.G[i], cloud.B[i],
-                cloud.HasTime ? cloud.Time![i] : null,
-                cloud.HasClassification ? cloud.Classification[i] : null);
-        }
-        filtered.Trim();
-        return filtered;
+        var lockParams = rigidLock ? DeskewLock.Rigid("ci") : DeskewLock.HdmSafeDefault;
+        return CleanRemeshUnifiedCloud(cloud, poses, _ => { }, lockParams);
     }
 
     private static AssembleResult AssembleFromPosesReg(
