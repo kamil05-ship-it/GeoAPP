@@ -105,6 +105,8 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
 
+### 0.8.83
+- Hybrid LIO: densify halves keep the same-frame pose; a new frame is seeded with the previous frame step; when a corridor slide does not change map overlap, the prediction stays; dense room ★+PoseGraphBatch stays near 36 m; deskew stamps unchanged; not Mandeye PASS
 ### 0.8.82
 - Hybrid LIO: IMU predicts the world pose, scan-to-map matching updates that pose, unmatched points are dropped; CV copy, slide clamp and 4 m step clamp are off the IMU walk; loop close stays after odometry on a real return; deskew stamps unchanged; not 0193 PASS
 ### 0.8.81

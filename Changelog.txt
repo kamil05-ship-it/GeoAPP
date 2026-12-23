@@ -1,3 +1,9 @@
+Nowości w wersji 0.8.83:
+• Hybrid LIO: druga połowa densify zostaje na pozie tej samej klatki; nowa klatka dostaje pełny krok poprzedniej klatki jako seed, bez ściskania 0,92
+• Gdy point-to-plane nie widzi ruchu wzdłuż korytarza (przesunięcie skanu nie zmienia pokrycia mapy), zostaje predykcja; dopasowanie nadal poprawia pozę, gdy przesunięcie zmienia pokrycie
+• Gęsty pokój ★+PoseGraphBatch zostaje blisko 36 m; slide clamp, clamp 4 m i ICP→CV nie wracają; wzór deskew bez zmian; to nie jest PASS Mandeye ani 0193
+• Wersja 0.8.83
+
 Nowości w wersji 0.8.82:
 • Hybrid LIO: IMU/AHRS przewiduje pozę świata; punkty idą do mapy tą pozą; korespondencja w mapie, punkt bez pary wypada; okno nie dostaje RMSE=∞ za mniej niż 12 par
 • Dopasowanie aktualizuje pozę świata (DLIO T = T_corr × T_prior); gdy mapa nie daje ruchu, zostaje predykcja IMU albo ruch poprzedniego okna jako seed, następne okno i tak idzie
