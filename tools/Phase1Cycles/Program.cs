@@ -222,10 +222,8 @@ static int RunDeskewStampTests()
         {
             double t = imuT0 + (imuT1 - imuT0) * i / Math.Max(1, n - 1);
             long stamp = nanoseconds ? (long)Math.Round(t * 1e9) : (long)Math.Round(t);
-            // Ramp +X accel so prefix-bias removal still leaves a non-zero integrated path.
-            // Prefix at rest so bias≈0; then +X accel so integration is non-degenerate.
-            double ax = i < Math.Max(8, n / 8) ? 0.0 : 0.8;
-            list.Add((stamp, ax, 0.0, 1.0, 0, 0, 0));
+            // Accel in g, gyro rad/s. Constant-velocity walk: gravity only (AHRS orientation).
+            list.Add((stamp, 0.0, 0.0, 1.0, 0, 0, 0));
         }
         return list;
     }
@@ -318,9 +316,237 @@ static int RunDeskewStampTests()
         Console.WriteLine("FAIL: First→Next deskew drifted from HDM local wall");
         return 69;
     }
+    var noImuStats = ContinuousScanAssembler.LastDeskewAssignStats;
+    Console.WriteLine($"First→Next stats mode={noImuStats.Mode} usedImu={noImuStats.UsedImu} hit={noImuStats.Hit} lerp={noImuStats.Lerped}");
+    if (noImuStats.UsedImu || noImuStats.Mode.Contains("imu-dense", StringComparison.OrdinalIgnoreCase))
+    {
+        Console.WriteLine("FAIL: First→Next fallback must not be labelled IMU-dense");
+        return 70;
+    }
+
+    // 6) IMU-dense hard |Δt|≤0.01: a point outside the threshold must be dropped, not given a neighbor pose.
+    var rawDrop = MakeWall(nsLidar: false);
+    rawDrop.AddLocalPoint(99f, 99f, 99f, 50f, 120, 120, 120, null);
+    rawDrop.Time![rawDrop.Count - 1] = t1 + 0.08; // last IMU ≈ t1+0.05 → |Δt|≈0.03 > 0.01
+    rawDrop.Trim();
+    int beforeDrop = rawDrop.Count;
+    if (!ContinuousScanAssembler.DeskewRawPrimaryWithImuPublic(rawDrop, mrp, mid, imuBoot))
+    {
+        Console.WriteLine("FAIL: IMU-dense deskew must succeed when one point is outside |Δt|≤0.01");
+        return 71;
+    }
+    var dropStats = ContinuousScanAssembler.LastDeskewAssignStats;
+    bool keptOutlier = false;
+    for (int i = 0; i < rawDrop.Count; i++)
+    {
+        if (Math.Abs(rawDrop.X[i] - 99f) < 0.5f && Math.Abs(rawDrop.Y[i] - 99f) < 0.5f)
+            keptOutlier = true;
+    }
+    Console.WriteLine($"IMU hard index_pose: before={beforeDrop} after={rawDrop.Count} hit={dropStats.Hit} drop={dropStats.Drop} keptOutlier={keptOutlier}");
+    if (keptOutlier || rawDrop.Count != 40 || dropStats.Drop < 1 || !dropStats.HardIndexPose)
+    {
+        Console.WriteLine("FAIL: point outside |Δt|≤0.01 must be dropped and must not receive a neighbor pose");
+        return 72;
+    }
+
+    // 7) SLERP First→Next: identity → 90° yaw at u=0.5 must be ~45°, not a matrix blend.
+    var yaw0 = PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 0, 0, 0);
+    var yaw90 = PointCloudIcp.RigidTransform.FromYawPitchRoll(Math.PI / 2, 0, 0, 2, 0, 0);
+    var yawHalf = ContinuousScanAssembler.SlerpRigidPublic(yaw0, yaw90, 0.5);
+    Console.WriteLine($"SLERP yaw half={yawHalf.Yaw:F4} expected={Math.PI / 4:F4}");
+    if (Math.Abs(yawHalf.Yaw - Math.PI / 4) > 0.03 || Math.Abs(yawHalf.Tx - 1.0) > 1e-9)
+    {
+        Console.WriteLine("FAIL: First→Next interpolator must SLERP rotation and lerp translation");
+        return 73;
+    }
+
+    // 8) 6DoF AHRS pitch/roll — planar yaw+XY must not be enough.
+    const double pitch1 = 18.0 * Math.PI / 180.0;
+    const double roll1 = 12.0 * Math.PI / 180.0;
+    var mrp6 = new List<PointCloudIcp.RigidTransform>
+    {
+        PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 0, 0, 0),
+        PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 2, 0, 0),
+        PointCloudIcp.RigidTransform.FromYawPitchRoll(0, pitch1, roll1, 4, 0, 0)
+    };
+    var pose6Ref = mrp6[1];
+    var pose6Next = mrp6[2];
+    var rawPitch = new PointCloudBuffer { Name = "deskew_pitch_roll", ScannerKind = ScannerKind.Mls };
+    rawPitch.EnableTimeChannel();
+    var truth6 = new List<(double x, double y, double z)>();
+    for (int k = 0; k < 40; k++)
+    {
+        double u = k / 39.0;
+        double t = t0 + (t1 - t0) * u;
+        double pitch = pitch1 * u;
+        double roll = roll1 * u;
+        double tx = pose6Ref.Tx + (pose6Next.Tx - pose6Ref.Tx) * u;
+        var poseU = PointCloudIcp.RigidTransform.FromYawPitchRoll(0, pitch, roll, tx, 0, 0);
+        double wx = 10.0, wy = -2.0 + 4.0 * u, wz = 1.0;
+        InverseSensor(poseU, wx, wy, wz, out double sx, out double sy, out double sz);
+        rawPitch.AddLocalPoint((float)sx, (float)sy, (float)sz, 50f, 120, 120, 120, null);
+        rawPitch.Time![rawPitch.Count - 1] = t;
+        InverseSensor(pose6Ref, wx, wy, wz, out double lx, out double ly, out double lz);
+        truth6.Add((lx, ly, lz));
+    }
+    rawPitch.Trim();
+    var imu6 = new List<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>();
+    const int nImu6 = 250;
+    double imu6T0 = t0 - 0.05, imu6T1 = t1 + 0.05;
+    PointCloudIcp.RigidTransform? prevPose = null;
+    double prevT = imu6T0;
+    for (int i = 0; i < nImu6; i++)
+    {
+        double t = imu6T0 + (imu6T1 - imu6T0) * i / (nImu6 - 1);
+        double u = Math.Clamp((t - t0) / (t1 - t0), 0.0, 1.0);
+        double pitch = pitch1 * u;
+        double roll = roll1 * u;
+        var poseU = PointCloudIcp.RigidTransform.FromYawPitchRoll(0, pitch, roll, 0, 0, 0);
+        // Gravity in sensor frame: R^T * [0,0,1] g.
+        double ax = poseU.R20, ay = poseU.R21, az = poseU.R22;
+        double gx = 0, gy = 0, gz = 0;
+        if (prevPose is { } p0)
+        {
+            double dt = Math.Max(1e-6, t - prevT);
+            BodyRateFromDelta(p0, poseU, dt, out gx, out gy, out gz);
+        }
+        imu6.Add(((long)Math.Round(t * 1e9), ax, ay, az, gx, gy, gz));
+        prevPose = poseU;
+        prevT = t;
+    }
+    if (!ContinuousScanAssembler.DeskewRawPrimaryWithImuPublic(rawPitch, mrp6, mid, imu6))
+    {
+        Console.WriteLine("FAIL: 6DoF AHRS IMU-dense deskew must fire on pitch/roll motion");
+        return 74;
+    }
+    double pitchMax = 0;
+    int nPitch = Math.Min(rawPitch.Count, truth6.Count);
+    for (int k = 0; k < nPitch; k++)
+    {
+        double e = Math.Abs(rawPitch.X[k] - truth6[k].x)
+                   + Math.Abs(rawPitch.Y[k] - truth6[k].y)
+                   + Math.Abs(rawPitch.Z[k] - truth6[k].z);
+        if (e > pitchMax) pitchMax = e;
+    }
+    var ahrsEnd = ContinuousScanAssembler.LastAhrsEndCheck;
+    Console.WriteLine($"AHRS pitch/roll maxErr={pitchMax:F4} endScale={ahrsEnd.Scale:F3} Δt={ahrsEnd.TransMeters:F3}m ΔR={ahrsEnd.RotDeg:F2}°");
+    if (pitchMax > 0.25)
+    {
+        Console.WriteLine("FAIL: AHRS pitch/roll deskew drifted — planar yaw+XY is not enough");
+        return 75;
+    }
+    if (Math.Abs(ahrsEnd.Scale - 1.0) > 0.12)
+    {
+        Console.WriteLine($"FAIL: AHRS end scale must stay near 1, got {ahrsEnd.Scale:F3}");
+        return 76;
+    }
+
+    // 9) Same reference pose for undistort and place (synthetic remesh, no scan files).
+    var remeshFrames = new List<PointCloudBuffer>();
+    var remeshMrp = new List<PointCloudIcp.RigidTransform>
+    {
+        PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 0, 0, 0),
+        PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 2, 0, 0),
+        PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 4, 0, 0)
+    };
+    for (int f = 0; f < 3; f++)
+    {
+        var fr = new PointCloudBuffer { Name = $"rf{f}", ScannerKind = ScannerKind.Mls };
+        fr.EnableTimeChannel();
+        for (int k = 0; k < 40; k++)
+        {
+            double u = k / 39.0;
+            fr.AddLocalPoint(8f, (float)(-1 + 2 * u), 1f, 80f, 120, 120, 120, null);
+            fr.Time![fr.Count - 1] = 2.5 + f + u * 0.8;
+        }
+        fr.Trim();
+        remeshFrames.Add(fr);
+    }
+    var remesh = ContinuousScanAssembler.RemeshRawFramesOntoMrpPosesPublic(
+        remeshFrames, remeshMrp,
+        new ContinuousScanAssembler.AssembleOptions { SkipWindowSplit = true, EveryNthPoint = 1, MaxPointsPerFrame = 0 });
+    if (remesh.Trajectory.Count < 3)
+    {
+        Console.WriteLine($"FAIL: remesh trajectory count={remesh.Trajectory.Count}");
+        return 77;
+    }
+    for (int i = 0; i < 3; i++)
+    {
+        var tp = remesh.Trajectory[i];
+        var mp = remeshMrp[i];
+        double d = Math.Abs(tp.X - mp.Tx) + Math.Abs(tp.Y - mp.Ty) + Math.Abs(tp.Z - mp.Tz);
+        if (d > 1e-6)
+        {
+            Console.WriteLine($"FAIL: place pose must equal undistort MRP ref at i={i} d={d:F4}");
+            return 78;
+        }
+    }
+    Console.WriteLine("Same T_ref for undistort and place: remesh traj matches MRP mids");
+
+    // 10) A/B with IMU samples; inverse must still run IMU-dense.
+    var rawAbImu = MakeWall(nsLidar: false);
+    var abImu = ContinuousScanAssembler.AbCompareDeskewToScanLioPublic(rawAbImu, mrp, mid, imu: imuBoot);
+    Console.WriteLine($"A/B with IMU: mode={abImu.Mode} fwd={abImu.ForwardScore:F3} inv={abImu.InverseScore:F3}");
+    if (abImu.Mode is not ("dense-forward" or "rigid"))
+    {
+        Console.WriteLine($"FAIL: A/B with IMU must score IMU-dense forward/rigid, got {abImu.Mode}");
+        return 79;
+    }
+    var rawInvImu = MakeWall(nsLidar: false);
+    if (!ContinuousScanAssembler.DeskewRawPrimaryWithImuPublic(rawInvImu, mrp, mid, imuBoot, inversePolarity: true))
+    {
+        Console.WriteLine("FAIL: inverse polarity must not silently disable IMU-dense");
+        return 80;
+    }
+    var invStats = ContinuousScanAssembler.LastDeskewAssignStats;
+    if (!invStats.UsedImu || !invStats.HardIndexPose)
+    {
+        Console.WriteLine($"FAIL: inverse+IMU must stay IMU-dense, stats={invStats}");
+        return 81;
+    }
+    Console.WriteLine($"Inverse+IMU stayed IMU-dense hit={invStats.Hit} drop={invStats.Drop}");
 
     Console.WriteLine("DESKEW_STAMP_TESTS_OK");
     return 0;
+}
+
+static void InverseSensor(
+    PointCloudIcp.RigidTransform pose, double wx, double wy, double wz,
+    out double sx, out double sy, out double sz)
+{
+    double dx = wx - pose.Tx, dy = wy - pose.Ty, dz = wz - pose.Tz;
+    sx = pose.R00 * dx + pose.R10 * dy + pose.R20 * dz;
+    sy = pose.R01 * dx + pose.R11 * dy + pose.R21 * dz;
+    sz = pose.R02 * dx + pose.R12 * dy + pose.R22 * dz;
+}
+
+/// <summary>Body-frame gyro (rad/s) from consecutive orientations: ω = vee(R0^T R1) / dt.</summary>
+static void BodyRateFromDelta(
+    PointCloudIcp.RigidTransform a, PointCloudIcp.RigidTransform b, double dt,
+    out double gx, out double gy, out double gz)
+{
+    // R_rel = R_a^T * R_b
+    double r00 = a.R00 * b.R00 + a.R10 * b.R10 + a.R20 * b.R20;
+    double r01 = a.R00 * b.R01 + a.R10 * b.R11 + a.R20 * b.R21;
+    double r02 = a.R00 * b.R02 + a.R10 * b.R12 + a.R20 * b.R22;
+    double r10 = a.R01 * b.R00 + a.R11 * b.R10 + a.R21 * b.R20;
+    double r11 = a.R01 * b.R01 + a.R11 * b.R11 + a.R21 * b.R21;
+    double r12 = a.R01 * b.R02 + a.R11 * b.R12 + a.R21 * b.R22;
+    double r20 = a.R02 * b.R00 + a.R12 * b.R10 + a.R22 * b.R20;
+    double r21 = a.R02 * b.R01 + a.R12 * b.R11 + a.R22 * b.R21;
+    double r22 = a.R02 * b.R02 + a.R12 * b.R12 + a.R22 * b.R22;
+    double trace = r00 + r11 + r22;
+    double cos = Math.Clamp((trace - 1.0) * 0.5, -1.0, 1.0);
+    double angle = Math.Acos(cos);
+    if (angle < 1e-10)
+    {
+        gx = gy = gz = 0;
+        return;
+    }
+    double s = 2.0 * Math.Sin(angle);
+    gx = (r21 - r12) / s * angle / dt;
+    gy = (r02 - r20) / s * angle / dt;
+    gz = (r10 - r01) / s * angle / dt;
 }
 
 if (Has(args, "--lio-slam-catalog"))

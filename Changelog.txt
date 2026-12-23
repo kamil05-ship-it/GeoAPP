@@ -1,3 +1,12 @@
+Nowości w wersji 0.8.73:
+• GEO-246: IMU-dense deskew — hard |Δt|≤0.01 last-pose assign, drop unmatched, no neighbor lerp
+• Madgwick 6DoF AHRS (gyro xyz, accel in g); MRP start anchor, end check vs next MRP, no 0.15–4 scale
+• Same MRP pose for local undistort and primary place; First→Next fallback uses SLERP (not IMU-dense)
+• Session A/B deskew uses IMU samples when present; inverse no longer silently disables IMU-dense
+• Synthetic CI tests (no scan data); stamp units / time-cut / uniform timestamps / intensity / spray unchanged
+• PreferRawMrpRemesh ON; gate 0193-first — this is not 0193 PASS
+• Wersja 0.8.73
+
 Nowości w wersji 0.8.72:
 • GEO-246: HDM stamp sync — lidar gps_time seconds + IMU ns/1e9 on the LiDAR clock; clip IMU to the primary window
 • Keep native point stamps; uniform timestamps only if |Δt|≤0.01 misses; count IMU-dense as deskew

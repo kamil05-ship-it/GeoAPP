@@ -422,6 +422,92 @@ public sealed class PointCloudBuffer
         _hasDensity = true;
     }
 
+    /// <summary>Keep points whose mask is true; compact all channels in place.</summary>
+    public void KeepByMask(bool[] keep)
+    {
+        int n = _count;
+        if (keep is null || keep.Length < n) return;
+        int w = 0;
+        for (int i = 0; i < n; i++)
+        {
+            if (!keep[i]) continue;
+            if (w != i)
+            {
+                _x[w] = _x[i];
+                _y[w] = _y[i];
+                _z[w] = _z[i];
+                _intensity[w] = _intensity[i];
+                _r[w] = _r[i];
+                _g[w] = _g[i];
+                _b[w] = _b[i];
+                _classification[w] = _classification[i];
+                if (_time is not null) _time[w] = _time[i];
+                if (_station is not null) _station[w] = _station[i];
+                if (_epoch is not null) _epoch[w] = _epoch[i];
+                if (_returnNumber is not null) _returnNumber[w] = _returnNumber[i];
+                if (_scanAngle is not null) _scanAngle[w] = _scanAngle[i];
+                if (_density is not null) _density[w] = _density[i];
+            }
+            w++;
+        }
+        Volatile.Write(ref _count, w);
+        _hasDensity = false;
+        _density = null;
+    }
+
+    /// <summary>Overwrite this buffer with a copy of <paramref name="src"/> (deskew restore).</summary>
+    public void ReplaceContentsFrom(PointCloudBuffer src)
+    {
+        Name = src.Name;
+        SourcePath = src.SourcePath;
+        ScannerKind = src.ScannerKind;
+        if (src.HasOrigin)
+            SetOrigin(src.OriginX, src.OriginY, src.OriginZ);
+        int n = src.Count;
+        EnsureCapacity(Math.Max(n, 1));
+        Array.Copy(src.X, _x, n);
+        Array.Copy(src.Y, _y, n);
+        Array.Copy(src.Z, _z, n);
+        Array.Copy(src.Intensity, _intensity, n);
+        Array.Copy(src.R, _r, n);
+        Array.Copy(src.G, _g, n);
+        Array.Copy(src.B, _b, n);
+        Array.Copy(src.Classification, _classification, n);
+        if (src.HasTime && src.Time is not null)
+        {
+            EnableTimeChannel();
+            Array.Copy(src.Time, _time!, n);
+        }
+        if (src.HasClassification)
+            EnableClassificationChannel();
+        if (src.HasStation && src.Station is not null)
+        {
+            EnableStationChannel();
+            Array.Copy(src.Station, _station!, n);
+        }
+        if (src.HasEpoch && src.Epoch is not null)
+        {
+            EnableEpochChannel();
+            Array.Copy(src.Epoch, _epoch!, n);
+        }
+        if (src.HasReturnNumber && src.ReturnNumber is not null)
+        {
+            EnableReturnNumberChannel();
+            Array.Copy(src.ReturnNumber, _returnNumber!, n);
+        }
+        if (src.HasScanAngle && src.ScanAngle is not null)
+        {
+            EnableScanAngleChannel();
+            Array.Copy(src.ScanAngle, _scanAngle!, n);
+        }
+        _hasRgb = src.HasRgb;
+        _hasIntensity = src.HasIntensity;
+        Volatile.Write(ref _count, n);
+        _hasDensity = false;
+        _density = null;
+        RecalculateBounds();
+    }
+
     public void Trim()
     {
         int n = _count;
