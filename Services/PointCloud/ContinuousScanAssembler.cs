@@ -423,7 +423,7 @@ public static class ContinuousScanAssembler
             0.14, "assemble",
             JobEtaManual.Assemble.EstimateTotalSeconds(0, windows.Count, options.Slam));
 
-        var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, progress, ct, log, frameToWindow, folder, imuWindowAtt);
+        var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, progress, ct, log, frameToWindow, folder, imuWindowAtt, windowSourceFrame);
 
         // Joins NA surowej odometrii (zanim ★ close) — kontakty/adjacent widzą prawdziwy overlap sekcji.
         int contactHits = RefinePrimaryContacts(
@@ -573,7 +573,7 @@ public static class ContinuousScanAssembler
         var imuWindowAtt = ExpandImuAttitudeToWindows(imuFrameAtt, windowSourceFrame);
         Msg($"AssembleFromFrames: {windows.Count} klatek, blend={imuBlend:F2}, msIcp={options.MultiScaleIcp}, denser={options.RejectBadIcp}, trim={options.TrimmedIcp}, huber={options.HuberIcp}, imuFb={options.FallBackImuOnBadIcp}");
         var jobProgress = PointCloudProgress.FromString(progress);
-        var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, jobProgress, ct, log, frameToWindow, sessionFolder: null, imuWindowAtt);
+        var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, jobProgress, ct, log, frameToWindow, sessionFolder: null, imuWindowAtt, windowSourceFrame);
         // Bez folderu HDM: ★ gap na pozach przed merge (bez cross-track).
         TrySurveyCloseBeforeMerge(null, odom.Poses, odom.Trajectory, options.ClosedLoop, log, Msg);
         SnapPosesToImuAttitude(odom.Poses, odom.Trajectory, imuWindowAtt, log);
@@ -801,7 +801,8 @@ public static class ContinuousScanAssembler
         List<string> log,
         IReadOnlyList<int>? frameToWindow = null,
         string? sessionFolder = null,
-        IReadOnlyList<ImuWindowAttitude>? imuWindowAtt = null)
+        IReadOnlyList<ImuWindowAttitude>? imuWindowAtt = null,
+        IReadOnlyList<int>? windowSourceFrame = null)
     {
         var trajectory = new List<TrajectoryPose>(windows.Count);
         var poseList = new List<PointCloudIcp.RigidTransform>(windows.Count);
@@ -814,6 +815,7 @@ public static class ContinuousScanAssembler
         var recentRmse = new List<double>(8);
         PointCloudIcp.RigidTransform prevDelta = PointCloudIcp.RigidTransform.Identity;
         PointCloudIcp.RigidTransform lastHealthyDelta = PointCloudIcp.RigidTransform.Identity;
+        double lastAlongX = 0, lastAlongY = 0, lastAlongZ = 0;
         var recentStepM = new List<double>(8);
         int nWin = Math.Max(1, windows.Count);
         bool appliedWorldPose = false;
@@ -862,30 +864,41 @@ public static class ContinuousScanAssembler
                     bool prevReverse = healthyT >= 0.22 && lastMotionT >= 0.12
                         && (prevDelta.Tx * lastHealthyDelta.Tx + prevDelta.Ty * lastHealthyDelta.Ty
                             + prevDelta.Tz * lastHealthyDelta.Tz) < 0;
-                    // Weak IMU |T|: HDMapping places the scan with the previous window
+                    // Densify splits one scan into two halves of the same pose. The second
+                    // half must stay on that pose. Seeding it with the previous window step
+                    // overshoots by a full frame; the map then pulls back, the accepted step
+                    // shrinks, and the next seed shrinks with it until the walk stalls.
+                    bool sameFrameHalf = windowSourceFrame is not null
+                        && i > 0
+                        && (uint)i < (uint)windowSourceFrame.Count
+                        && windowSourceFrame[i] == windowSourceFrame[i - 1];
+                    // Weak IMU |T|: HDMapping places the scan with the previous frame
                     // motion before the map match. A densify half that stalled is not that
-                    // motion — keep the last healthy step so the next window is not placed
-                    // at seed 0. This is a prediction seed, not ICP→CV after a reject.
+                    // motion — keep the last healthy frame step so the next frame is not
+                    // placed at seed 0. This is a prediction seed, not ICP→CV after a reject.
                     var motion = prevDelta;
                     double motionT = lastMotionT;
                     bool straightish = Math.Abs(NormalizeAngle(imuSeed.Yaw)) < 15.0 * Math.PI / 180.0;
-                    if (imuT < 0.25 && i >= 2 && straightish
+                    if (imuT < 0.25 && !sameFrameHalf && i >= 2 && straightish && healthyT >= 0.18)
+                    {
+                        motion = lastHealthyDelta;
+                        motionT = healthyT;
+                    }
+                    else if (imuT < 0.25 && i >= 2 && straightish
                         && (lastMotionT < 0.18 || prevReverse) && healthyT >= 0.18)
                     {
                         motion = lastHealthyDelta;
                         motionT = healthyT;
                     }
-                    if (imuT < 0.25 && motionT >= 0.12 && i >= 2)
+                    if (imuT < 0.25 && !sameFrameHalf && motionT >= 0.12 && i >= 2)
                     {
-                        double cv = Math.Clamp(0.72 + 0.20 * ((0.25 - imuT) / 0.25), 0.70, 0.92);
-                        // Gyro yaw stays, including a silent gyro on a straight walk.
-                        // Copying previous-window yaw let corridor ICP wander the heading.
+                        // Weak |T| has no usable IMU translation. Seed the previous frame
+                        // step in full. A 0.92 blend accepted back into lastHealthy shrank
+                        // every later seed (1.24 → 1.14 → 1.05) and shortened the walk.
                         seed = PointCloudIcp.RigidTransform.FromYawPitchRoll(
                             imuSeed.Yaw,
                             imuSeed.Pitch, imuSeed.Roll,
-                            imuSeed.Tx * (1 - cv) + motion.Tx * cv,
-                            imuSeed.Ty * (1 - cv) + motion.Ty * cv,
-                            imuSeed.Tz * (1 - cv) + motion.Tz * cv);
+                            motion.Tx, motion.Ty, motion.Tz);
                     }
                     var predictedAbs = PointCloudProcessingPipeline.ComposePublic(abs, seed);
                     var seeded = PointCloudProcessingPipeline.TransformCopyPublic(chunk, predictedAbs);
@@ -938,6 +951,29 @@ public static class ContinuousScanAssembler
                     {
                         // DLIO: T = T_corr * T_prior. Keep the world pose from the map.
                         abs = PointCloudProcessingPipeline.ComposePublic(AsMatrix(corr), predictedAbs);
+                        // Point-to-plane on two side walls does not observe along-track motion
+                        // once the start wall leaves the scan. The match can slide backward
+                        // with a fine RMSE. Keep the prediction on that unobserved axis:
+                        // a new frame keeps the previous-frame seed, a densify half stays put.
+                        if (imuT < 0.25 && straightish && poseList.Count > 0)
+                        {
+                            double alongX = predictedAbs.Tx - poseList[^1].Tx;
+                            double alongY = predictedAbs.Ty - poseList[^1].Ty;
+                            double alongZ = predictedAbs.Tz - poseList[^1].Tz;
+                            if (sameFrameHalf && lastAlongX * lastAlongX + lastAlongY * lastAlongY + lastAlongZ * lastAlongZ > 0.04)
+                            {
+                                alongX = lastAlongX; alongY = lastAlongY; alongZ = lastAlongZ;
+                            }
+                            bool seesAlong = SlideChangesOverlap(seeded, localMap!, alongX, alongY, alongZ);
+                            if (!seesAlong)
+                            {
+                                double gx = abs.Tx - predictedAbs.Tx;
+                                double gy = abs.Ty - predictedAbs.Ty;
+                                double gz = abs.Tz - predictedAbs.Tz;
+                                if (gx * gx + gy * gy + gz * gz > 0.25 * 0.25)
+                                    abs = predictedAbs;
+                            }
+                        }
                         recentRmse.Add(corr.Rmse);
                         if (recentRmse.Count > 8) recentRmse.RemoveAt(0);
                         rmseSum += corr.Rmse;
@@ -955,7 +991,9 @@ public static class ContinuousScanAssembler
                     delta = RelativeRigid(poseList.Count > 0 ? poseList[^1] : abs, abs);
                     prevDelta = delta;
                     double acceptedT = SeedTranslationMeters(delta);
-                    if (acceptedT >= 0.22 && acceptedT < 3.5)
+                    // A densify half that only corrects the pose is not the frame step.
+                    // Remember the last full frame step so a short half cannot shrink the seed.
+                    if (!sameFrameHalf && acceptedT >= 0.22 && acceptedT < 3.5)
                     {
                         double href = SeedTranslationMeters(lastHealthyDelta);
                         bool sameWay = href < 0.22
@@ -963,8 +1001,19 @@ public static class ContinuousScanAssembler
                                + delta.Tz * lastHealthyDelta.Tz >= 0;
                         bool turned = Math.Abs(NormalizeAngle(delta.Yaw)) >= 15.0 * Math.PI / 180.0
                                       || Math.Abs(NormalizeAngle(seed.Yaw)) >= 15.0 * Math.PI / 180.0;
-                        if (sameWay || turned)
+                        bool fullStep = href < 0.22 || turned || acceptedT >= Math.Max(0.55, 0.88 * href);
+                        if ((sameWay || turned) && fullStep)
                             lastHealthyDelta = delta;
+                    }
+                    if (!sameFrameHalf && poseList.Count > 0)
+                    {
+                        double sx = abs.Tx - poseList[^1].Tx;
+                        double sy = abs.Ty - poseList[^1].Ty;
+                        double sz = abs.Tz - poseList[^1].Tz;
+                        if (sx * sx + sy * sy + sz * sz >= 0.20 * 0.20)
+                        {
+                            lastAlongX = sx; lastAlongY = sy; lastAlongZ = sz;
+                        }
                     }
                     appliedWorldPose = true;
                 }
@@ -7076,6 +7125,83 @@ public static class ContinuousScanAssembler
         if (!double.IsFinite(centered.Rmse))
             return centered;
         return WorldCorrectionFromCentered(centered, cx, cy, cz);
+    }
+
+    /// <summary>
+    /// True when sliding the placed scan along the step changes how well it overlaps the map.
+    /// A corridor of two side walls looks the same after that slide; a start or end wall does not.
+    /// </summary>
+    private static bool SlideChangesOverlap(
+        PointCloudBuffer seeded, PointCloudBuffer map, double dx, double dy, double dz)
+    {
+        double len = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        if (len < 0.20 || seeded.Count < 40 || map.Count < 40) return true;
+        dx = dx / len * 0.45;
+        dy = dy / len * 0.45;
+        dz = dz / len * 0.45;
+        var grid = BuildOverlapGrid(map, 0.50);
+        double here = OverlapFraction(seeded, map, grid, 0, 0, 0);
+        double fwd = OverlapFraction(seeded, map, grid, dx, dy, dz);
+        double back = OverlapFraction(seeded, map, grid, -dx, -dy, -dz);
+        // Degenerate only when the scan already overlaps the map and a slide keeps that overlap.
+        // A poor overlap is not evidence that along-track is free.
+        bool slideKeepsOverlap = here >= 0.96 && fwd >= 0.96 && back >= 0.96;
+        return !slideKeepsOverlap;
+    }
+
+    private static Dictionary<(int, int, int), List<int>> BuildOverlapGrid(PointCloudBuffer map, double cell)
+    {
+        var grid = new Dictionary<(int, int, int), List<int>>();
+        for (int i = 0; i < map.Count; i++)
+        {
+            var key = (
+                (int)Math.Floor((map.OriginX + map.X[i]) / cell),
+                (int)Math.Floor((map.OriginY + map.Y[i]) / cell),
+                (int)Math.Floor((map.OriginZ + map.Z[i]) / cell));
+            if (!grid.TryGetValue(key, out var list))
+            {
+                list = new List<int>(4);
+                grid[key] = list;
+            }
+            list.Add(i);
+        }
+        return grid;
+    }
+
+    private static double OverlapFraction(
+        PointCloudBuffer src, PointCloudBuffer map,
+        Dictionary<(int, int, int), List<int>> grid,
+        double dx, double dy, double dz)
+    {
+        int step = Math.Max(1, src.Count / 280);
+        int hit = 0, n = 0;
+        const double max2 = 0.38 * 0.38;
+        for (int i = 0; i < src.Count; i += step)
+        {
+            double x = src.OriginX + src.X[i] + dx;
+            double y = src.OriginY + src.Y[i] + dy;
+            double z = src.OriginZ + src.Z[i] + dz;
+            n++;
+            int cx = (int)Math.Floor(x / 0.50);
+            int cy = (int)Math.Floor(y / 0.50);
+            int cz = (int)Math.Floor(z / 0.50);
+            bool found = false;
+            for (int ox = -1; ox <= 1 && !found; ox++)
+            for (int oy = -1; oy <= 1 && !found; oy++)
+            for (int oz = -1; oz <= 1 && !found; oz++)
+            {
+                if (!grid.TryGetValue((cx + ox, cy + oy, cz + oz), out var list)) continue;
+                foreach (int j in list)
+                {
+                    double mx = map.OriginX + map.X[j] - x;
+                    double my = map.OriginY + map.Y[j] - y;
+                    double mz = map.OriginZ + map.Z[j] - z;
+                    if (mx * mx + my * my + mz * mz <= max2) { found = true; break; }
+                }
+            }
+            if (found) hit++;
+        }
+        return n == 0 ? 1 : hit / (double)n;
     }
 
     private static PointCloudBuffer ShiftCloud(PointCloudBuffer src, double dx, double dy, double dz)

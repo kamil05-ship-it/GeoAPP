@@ -1840,9 +1840,9 @@ static int RunOpenSourceFlowTests()
     double dZ = TrajZBox(denseRun.Trajectory);
     Console.WriteLine($"Dense room star+PGB: L={dL:F1}/{dense.GtL:F1} X={dX:F1}/{dense.GtX:F1} Y={dY:F1} Zbbox={dZ:F2} (Z is a separate bar)");
     if (LogHasRemovedWalkControl(denseRun.Log)) return 141;
-    if (dL < dense.GtL * 0.75 || dL > dense.GtL * 1.35)
+    if (dL < dense.GtL * 0.90 || dL > dense.GtL * 1.35)
     {
-        Console.WriteLine($"FAIL: dense room length must stay near 36 m (0.75–1.35 GT), got L={dL:F1}/{dense.GtL:F1}");
+        Console.WriteLine($"FAIL: dense room length must stay near 36 m (0.90–1.35 GT), got L={dL:F1}/{dense.GtL:F1}");
         return 142;
     }
 
