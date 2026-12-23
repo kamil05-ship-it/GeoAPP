@@ -1,3 +1,11 @@
+Nowości w wersji 0.8.82:
+• Hybrid LIO: IMU/AHRS przewiduje pozę świata; punkty idą do mapy tą pozą; korespondencja w mapie, punkt bez pary wypada; okno nie dostaje RMSE=∞ za mniej niż 12 par
+• Dopasowanie aktualizuje pozę świata (DLIO T = T_corr × T_prior); gdy mapa nie daje ruchu, zostaje predykcja IMU albo ruch poprzedniego okna jako seed, następne okno i tak idzie
+• Zdjęte z chodu Hybrid z IMU: drabinka ICP→CV / soft-fallback, slide clamp, Clamp kroku 4 m, online LC w odometrii. Loop close zostaje po odometrii, ★ tylko przy LooksLikeRealReturn
+• Lock pitch/roll IMU z 0.8.79, wzór deskew, jednostki stempla i epoka bez zmian; Hillclimb bez IMU zostaje na względnym align mapy
+• Testy syntetyczne: every-nth 25 + ★ + PoseGraphBatch, weakT=0.08, inject no-corr, gęsty pokój ~36 m, close bez powrotu; Z na gęstym chodzie jest osobnym paskiem; to nie jest PASS 0193
+• Wersja 0.8.82
+
 Nowości w wersji 0.8.81:
 • Hybrid LIO: predykcja, ICP i mapa w jednej ramce świata; poprawka ICP jest lewym mnożnikiem pozy (jak DLIO T = T_corr × T_prior), liczona wokół pozy przewidzianej
 • Przy słabym |T| translacja seeda nie jest ścinana do zera; CV nie kopiuje już skróconego ani cofniętego kroku; translacja kroku wychodzi z dopasowania do mapy, yaw może zostać z gyro

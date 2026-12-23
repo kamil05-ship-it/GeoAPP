@@ -274,6 +274,10 @@ public static class PointCloudIcp
         // Trimmed ICP: keep best fraction of correspondences (reject far outliers).
         const double trimKeep = 0.80;
         const double minNormalDot = 0.2; // ~78° — reject opposite/orthogonal mismatches
+        // A point without a pair is dropped. The window is not failed just because
+        // fewer than 12 pairs remain — HDMapping / FAST-LIO / DLIO keep going with
+        // the pairs that exist, and leave the prediction if none remain.
+        int minSolve = planarMotion ? 4 : 6;
         for (int iter = 0; iter < maxIterations; iter++)
         {
             iters = iter + 1;
@@ -354,12 +358,12 @@ public static class PointCloudIcp
                 used++;
                 rmseAcc += d2A[i];
             }
-            if (used < 12) break;
+            if (used < 1) break;
 
             // Select inliers: trimmed percentile or all hits.
             if (trimmed && used >= 20)
             {
-                int keepN = Math.Max(12, (int)(used * trimKeep));
+                int keepN = Math.Max(minSolve, (int)(used * trimKeep));
                 var dists = new double[used];
                 int k = 0;
                 for (int i = 0; i < hit.Length; i++)
@@ -388,9 +392,14 @@ public static class PointCloudIcp
                 kept++;
                 keptSse += d2A[i];
             }
-            if (kept < 12) break;
+            if (kept < 1)
+            {
+                lastRmse = Math.Sqrt(rmseAcc / used);
+                break;
+            }
             double rmse = Math.Sqrt(keptSse / kept);
             lastRmse = rmse;
+            if (kept < minSolve) break;
             // Adaptive correspondence gate: tighten around current RMSE.
             // When trimmed/huber (clutter), use a tighter multiplier so outliers don't re-enter.
             double adaptMul = (trimmed || huber) ? 2.5 : 3.0;
@@ -514,7 +523,8 @@ public static class PointCloudIcp
             }
         }
 
-        // Bez udanej iteracji (za mało korespondencji) → Inf, nie 0 (0 = „idealny match” w LC/global refine).
+        // Zero pairs → Inf so loop closure does not treat a miss as a perfect match.
+        // A handful of pairs stays finite: unmatched points were dropped, the window continues.
         double outRmse = double.IsFinite(lastRmse) ? lastRmse : double.PositiveInfinity;
         return new RigidTransform
         {
