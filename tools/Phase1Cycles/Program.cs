@@ -1420,8 +1420,332 @@ static int RunDeskewStampTests()
         return 115;
     }
 
+    int weakRc = RunWeakTranslationWalkTests();
+    if (weakRc != 0) return weakRc;
+
     Console.WriteLine("DESKEW_STAMP_TESTS_OK");
     return 0;
+}
+
+static ContinuousScanAssembler.AssembleOptions WeakWalkOpts(ClosedLoopPolicy loop, SlamMethodId slam) => new()
+{
+    Lio = LioMethodId.GeoAppHybrid,
+    Slam = slam,
+    UseImuPrior = true,
+    SkipWindowSplit = true,
+    MultiScaleIcp = true,
+    RejectBadIcp = true,
+    TrimmedIcp = true,
+    HuberIcp = true,
+    FallBackImuOnBadIcp = true,
+    SoftImuFallback = true,
+    ConstantVelocitySeed = true,
+    NormalConsistencyIcp = true,
+    PlanarMotionIcp = false,
+    PlatformMotion = "Walk",
+    AcquisitionProfile = "City",
+    ClosedLoop = loop,
+    PreferRawMrpRemesh = false
+};
+
+static void WeakWalkExtents(IReadOnlyList<TrajectoryPose> traj, out double length, out double extX, out double extY)
+{
+    double minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    length = 0;
+    for (int i = 0; i < traj.Count; i++)
+    {
+        minX = Math.Min(minX, traj[i].X); maxX = Math.Max(maxX, traj[i].X);
+        minY = Math.Min(minY, traj[i].Y); maxY = Math.Max(maxY, traj[i].Y);
+        if (i == 0) continue;
+        double dx = traj[i].X - traj[i - 1].X, dy = traj[i].Y - traj[i - 1].Y, dz = traj[i].Z - traj[i - 1].Z;
+        length += Math.Sqrt(dx * dx + dy * dy + dz * dz);
+    }
+    extX = maxX - minX;
+    extY = maxY - minY;
+}
+
+static (List<PointCloudBuffer> Frames, List<PointCloudIcp.RigidTransform> Seeds,
+    List<IReadOnlyList<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>?> Imu,
+    double GtL, double GtX, double GtY)
+    BuildWeakWalk(
+        List<(double X, double Y, double Yaw)> path,
+        Func<Random, (double Wx, double Wy, double Wz)> world,
+        double rangeMax,
+        int pts)
+{
+    double gtL = 0, minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    for (int i = 0; i < path.Count; i++)
+    {
+        minX = Math.Min(minX, path[i].X); maxX = Math.Max(maxX, path[i].X);
+        minY = Math.Min(minY, path[i].Y); maxY = Math.Max(maxY, path[i].Y);
+        if (i == 0) continue;
+        double dx = path[i].X - path[i - 1].X, dy = path[i].Y - path[i - 1].Y;
+        gtL += Math.Sqrt(dx * dx + dy * dy);
+    }
+    double pitch = 17.6 * Math.PI / 180.0;
+    var frames = new List<PointCloudBuffer>();
+    var seeds = new List<PointCloudIcp.RigidTransform>();
+    var imu = new List<IReadOnlyList<(long, double, double, double, double, double, double)>?>();
+    PointCloudIcp.RigidTransform prev = default;
+    long imuStamp0 = 1_700_000_000_000_000_000L;
+    for (int f = 0; f < path.Count; f++)
+    {
+        var pose = PointCloudIcp.RigidTransform.FromYawPitchRoll(path[f].Yaw, pitch, 0, path[f].X, path[f].Y, 1.4);
+        var cloud = new PointCloudBuffer { Name = "weak" + f, ScannerKind = ScannerKind.Mls };
+        cloud.EnableTimeChannel();
+        var rng = new Random(4000 + f);
+        int added = 0, guard = 0;
+        while (added < pts && guard < pts * 40)
+        {
+            guard++;
+            var (wx, wy, wz) = world(rng);
+            double ddx = wx - pose.Tx, ddy = wy - pose.Ty, ddz = wz - pose.Tz;
+            double lx = pose.R00 * ddx + pose.R10 * ddy + pose.R20 * ddz;
+            double ly = pose.R01 * ddx + pose.R11 * ddy + pose.R21 * ddz;
+            double lz = pose.R02 * ddx + pose.R12 * ddy + pose.R22 * ddz;
+            double rxy = Math.Sqrt(lx * lx + ly * ly);
+            if (rxy < 0.35 || rxy > rangeMax) continue;
+            cloud.AddLocalPoint((float)lx, (float)ly, (float)lz, 70f, time: added / (double)pts);
+            added++;
+        }
+        cloud.Trim();
+        frames.Add(cloud);
+        var imuRow = new List<(long, double, double, double, double, double, double)>(40);
+        double gz = f == 0 ? 0 : path[f].Yaw - path[f - 1].Yaw;
+        while (gz > Math.PI) gz -= 2 * Math.PI;
+        while (gz < -Math.PI) gz += 2 * Math.PI;
+        long tBase = imuStamp0 + f * 1_000_000_000L;
+        for (int s = 0; s < 40; s++)
+            imuRow.Add((tBase + s * 20_000_000L, -pose.R20, -pose.R21, -pose.R22, 0, 0, gz));
+        imu.Add(imuRow);
+        if (f == 0) seeds.Add(PointCloudIcp.RigidTransform.Identity);
+        else
+        {
+            double dyaw = pose.Yaw - prev.Yaw;
+            while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
+            while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
+            seeds.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(dyaw, 0, 0, 0, 0, 0));
+        }
+        prev = pose;
+    }
+    return (frames, seeds, imu, gtL, maxX - minX, maxY - minY);
+}
+
+static bool FallbackReasonsLogged(IEnumerable<string> log)
+{
+    foreach (var line in log)
+    {
+        if (line.StartsWith("ICP→IMU fallback:", StringComparison.Ordinal))
+            continue;
+        if (!line.StartsWith("ICP→", StringComparison.Ordinal)
+            && !line.StartsWith("ICP soft-fallback", StringComparison.Ordinal)
+            && !line.StartsWith("ICP keep", StringComparison.Ordinal))
+            continue;
+        bool reasoned = line.Contains("RMSE", StringComparison.Ordinal)
+            || line.Contains("kąt", StringComparison.Ordinal)
+            || line.Contains("przeciw", StringComparison.Ordinal)
+            || line.Contains("prev short", StringComparison.Ordinal)
+            || line.Contains("weak IMU", StringComparison.Ordinal);
+        if (!reasoned)
+        {
+            Console.WriteLine("FAIL: fallback line has no reason: " + line);
+            return false;
+        }
+        Console.WriteLine("fallback reason: " + line);
+    }
+    return true;
+}
+
+static int RunWeakTranslationWalkTests()
+{
+    var straightPath = new List<(double X, double Y, double Yaw)>();
+    const double straightLen = 36.0;
+    int straightN = Math.Max(2, (int)Math.Round(straightLen / 1.2));
+    for (int i = 0; i < straightN; i++)
+        straightPath.Add((0.5 + i * (straightLen / (straightN - 1)), 0.0, 0.0));
+    var straight = BuildWeakWalk(straightPath, rng =>
+    {
+        int face = rng.Next(4);
+        if (face == 0) return (rng.NextDouble() * 40 - 2, -3.0, rng.NextDouble() * 3);
+        if (face == 1) return (rng.NextDouble() * 40 - 2, 3.0, rng.NextDouble() * 3);
+        if (face == 2) return (-1.5, rng.NextDouble() * 6 - 3, rng.NextDouble() * 3);
+        return (rng.NextDouble() * 40 - 2, rng.NextDouble() * 6 - 3, 0.0);
+    }, 28, 1800);
+    var straightRun = ContinuousScanAssembler.AssembleFromFrames(
+        straight.Frames, straight.Seeds, WeakWalkOpts(ClosedLoopPolicy.Off, SlamMethodId.None),
+        null, default, straight.Imu);
+    WeakWalkExtents(straightRun.Trajectory, out double sL, out double sX, out double sY);
+    Console.WriteLine($"Weak-T straight Off: L={sL:F1}/{straight.GtL:F1} X={sX:F1}/{straight.GtX:F1} Y={sY:F1}");
+    if (!FallbackReasonsLogged(straightRun.Log)) return 130;
+    if (sL < straight.GtL * 0.75 || sL > straight.GtL * 1.35 || sX < straight.GtX * 0.75 || sX > straight.GtX * 1.35)
+    {
+        Console.WriteLine($"FAIL: straight weak-|T| walk length/X must stay in 0.75–1.35 GT, got L={sL:F1} X={sX:F1}");
+        return 131;
+    }
+
+    var corridorPath = new List<(double X, double Y, double Yaw)>();
+    {
+        double yaw = 0;
+        double len = 46.5;
+        int n = Math.Max(1, (int)Math.Round(len / 1.2));
+        for (int i = 0; i < n; i++)
+        {
+            double u = (i + 0.5) / n;
+            corridorPath.Add((1.5 + (48.0 - 1.5) * u, 1.5, yaw));
+        }
+    }
+    var corridor = BuildWeakWalk(corridorPath, rng =>
+    {
+        int face = rng.Next(5);
+        if (face == 0) return (rng.NextDouble() * 52 - 2, 0.0, rng.NextDouble() * 2.6);
+        if (face == 1) return (rng.NextDouble() * 52 - 2, 3.0, rng.NextDouble() * 2.6);
+        if (face == 2) return (rng.NextDouble() * 52 - 2, 1.5, 0.0);
+        if (face == 3) return (0.0, rng.NextDouble() * 3.0, rng.NextDouble() * 2.6);
+        return (50.0, rng.NextDouble() * 3.0, rng.NextDouble() * 2.6);
+    }, 40, 1600);
+    var corridorRun = ContinuousScanAssembler.AssembleFromFrames(
+        corridor.Frames, corridor.Seeds, WeakWalkOpts(ClosedLoopPolicy.Off, SlamMethodId.None),
+        null, default, corridor.Imu);
+    WeakWalkExtents(corridorRun.Trajectory, out double cL, out double cX, out double cY);
+    Console.WriteLine($"Weak-T corridor Off: L={cL:F1}/{corridor.GtL:F1} along={cX:F1}/{corridor.GtX:F1} Y={cY:F1}");
+    if (!FallbackReasonsLogged(corridorRun.Log)) return 132;
+    if (cX < corridor.GtX * 0.75 || cX > corridor.GtX * 1.35 || cL < corridor.GtL * 0.75 || cL > corridor.GtL * 1.35)
+    {
+        Console.WriteLine($"FAIL: corridor along-track must stay in 0.75–1.35 GT, got L={cL:F1} X={cX:F1}");
+        return 133;
+    }
+
+    var turnPath = new List<(double X, double Y, double Yaw)>();
+    void TurnLine(double x0, double y0, double x1, double y1)
+    {
+        double yaw = Math.Atan2(y1 - y0, x1 - x0);
+        double len = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+        int n = Math.Max(1, (int)Math.Round(len / 1.2));
+        for (int i = 0; i < n; i++)
+        {
+            double u = (i + 0.5) / n;
+            turnPath.Add((x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, yaw));
+        }
+    }
+    TurnLine(2, 2, 18, 2);
+    for (int k = 1; k <= 6; k++)
+        turnPath.Add((18, 2, k * (Math.PI / 2) / 6.0));
+    TurnLine(18, 2, 18, 16);
+    var turn = BuildWeakWalk(turnPath, rng =>
+    {
+        int face = rng.Next(6);
+        if (face == 0) return (rng.NextDouble() * 22, rng.NextDouble() * 18, 0.0);
+        if (face == 1) return (0.0, rng.NextDouble() * 18, rng.NextDouble() * 3);
+        if (face == 2) return (22.0, rng.NextDouble() * 18, rng.NextDouble() * 3);
+        if (face == 3) return (rng.NextDouble() * 22, 0.0, rng.NextDouble() * 3);
+        if (face == 4) return (rng.NextDouble() * 22, 18.0, rng.NextDouble() * 3);
+        return (10.0, 8.0, rng.NextDouble() * 2.4);
+    }, 28, 2000);
+    var turnOff = ContinuousScanAssembler.AssembleFromFrames(
+        turn.Frames, turn.Seeds, WeakWalkOpts(ClosedLoopPolicy.Off, SlamMethodId.None),
+        null, default, turn.Imu);
+    WeakWalkExtents(turnOff.Trajectory, out double tL, out double tX, out double tY);
+    var turnEnd = turnOff.Trajectory[^1];
+    double turnYaw = turnEnd.Yaw * 180.0 / Math.PI;
+    Console.WriteLine($"Weak-T turn Off: L={tL:F1}/{turn.GtL:F1} XY={tX:F1}x{tY:F1} yaw={turnYaw:F0} endY={turnEnd.Y:F1}");
+    if (!FallbackReasonsLogged(turnOff.Log)) return 134;
+    if (tY < turn.GtY * 0.75 || Math.Abs(turnYaw - 90) > 20 || turnEnd.Y < turn.GtY * 0.6)
+    {
+        Console.WriteLine("FAIL: 90° turn Off must finish the second leg with end yaw near 90°");
+        return 135;
+    }
+
+    var turnStar = ContinuousScanAssembler.AssembleFromFrames(
+        turn.Frames, turn.Seeds, WeakWalkOpts(ClosedLoopPolicy.CharacteristicPoint, SlamMethodId.PoseGraphBatch),
+        null, default, turn.Imu);
+    WeakWalkExtents(turnStar.Trajectory, out double starL, out double starX, out double starY);
+    Console.WriteLine($"Weak-T turn star: L={starL:F1}/{turn.GtL:F1} XY={starX:F1}x{starY:F1}");
+    if (!FallbackReasonsLogged(turnStar.Log)) return 136;
+    if (starY < turn.GtY * 0.75 || starY < 8.0)
+    {
+        Console.WriteLine($"FAIL: 90° turn with star must not collapse Y, got Y={starY:F1}");
+        return 137;
+    }
+
+    // Open curve that does not return: a small forced gap must not pin.
+    var openPoses = new List<PointCloudIcp.RigidTransform>();
+    var openTraj = new List<TrajectoryPose>();
+    double ox = 0, oy = 0, oyaw = 0;
+    for (int i = 0; i < 56; i++)
+    {
+        var p = PointCloudIcp.RigidTransform.FromYawPitchRoll(oyaw, 0, 0, ox, oy, 0);
+        openPoses.Add(p);
+        openTraj.Add(p.ToPose(i, "open"));
+        oyaw += 0.02;
+        ox += 0.90 * Math.Cos(oyaw);
+        oy += 0.90 * Math.Sin(oyaw);
+    }
+    double odx = openPoses[^1].Tx - openPoses[0].Tx, ody = openPoses[^1].Ty - openPoses[0].Ty;
+    double onat = Math.Sqrt(odx * odx + ody * ody);
+    double os = 6.481 / Math.Max(onat, 1e-6);
+    var olast = openPoses[^1];
+    openPoses[^1] = PointCloudIcp.RigidTransform.FromYawPitchRoll(olast.Yaw, 0, 0, openPoses[0].Tx + odx * os, openPoses[0].Ty + ody * os, 0);
+    openTraj[^1] = openPoses[^1].ToPose(55, "open");
+    WeakPoseStats(openPoses, out double openL0, out double openX0, out double openY0);
+    var openLog = new List<string>();
+    LioSlamPipeline.ApplyTrajOnlyClosedLoopPublic(openPoses, openTraj, openLog, ClosedLoopPolicy.CharacteristicPoint, "OpenClose");
+    WeakPoseStats(openPoses, out double openL1, out double openX1, out double openY1);
+    Console.WriteLine($"Close non-return: L {openL0:F1}→{openL1:F1} XY {openX0:F1}x{openY0:F1}→{openX1:F1}x{openY1:F1}");
+    if (Math.Abs(openL1 - openL0) > 0.05 || Math.Abs(openX1 - openX0) > 0.05 || Math.Abs(openY1 - openY0) > 0.05)
+    {
+        Console.WriteLine("FAIL: close on a path that did not return must leave L and XY");
+        return 138;
+    }
+
+    // Real return with a residual gap: last poses approach the start.
+    var retPoses = new List<PointCloudIcp.RigidTransform>();
+    var retTraj = new List<TrajectoryPose>();
+    int rn = 40;
+    for (int i = 0; i < rn; i++)
+    {
+        double t = i / (double)(rn - 1);
+        double ang = t * 2 * Math.PI;
+        double x = 12 * Math.Sin(ang);
+        double y = 12 * (1 - Math.Cos(ang));
+        if (i == rn - 1) { x = 1.6; y = 0.8; }
+        var p = PointCloudIcp.RigidTransform.FromYawPitchRoll(ang, 0, 0, x, y, 0);
+        retPoses.Add(p);
+        retTraj.Add(p.ToPose(i, "ret"));
+    }
+    WeakPoseStats(retPoses, out double retL0, out double retX0, out double retY0);
+    double retGap0 = LioSlamPipeline.FirstLastGapMeters(retPoses);
+    var retLog = new List<string>();
+    LioSlamPipeline.ApplyTrajOnlyClosedLoopPublic(retPoses, retTraj, retLog, ClosedLoopPolicy.CharacteristicPoint, "ReturnClose");
+    WeakPoseStats(retPoses, out double retL1, out double retX1, out double retY1);
+    double retGap1 = LioSlamPipeline.FirstLastGapMeters(retPoses);
+    Console.WriteLine($"Close real return: gap {retGap0:F3}→{retGap1:F3} L {retL0:F1}→{retL1:F1} XY {retX0:F1}x{retY0:F1}→{retX1:F1}x{retY1:F1}");
+    if (retGap1 >= retGap0 * 0.5 || retGap1 > 0.4)
+    {
+        Console.WriteLine("FAIL: close on a real return must drop first↔last");
+        return 139;
+    }
+    if (Math.Abs(retL1 - retL0) > retL0 * 0.05 || Math.Abs(retX1 - retX0) > retX0 * 0.05 || Math.Abs(retY1 - retY0) > retY0 * 0.05)
+    {
+        Console.WriteLine("FAIL: close on a real return must keep L and XY within a few percent");
+        return 140;
+    }
+    return 0;
+}
+
+static void WeakPoseStats(IReadOnlyList<PointCloudIcp.RigidTransform> poses, out double length, out double extX, out double extY)
+{
+    double minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    length = 0;
+    for (int i = 0; i < poses.Count; i++)
+    {
+        minX = Math.Min(minX, poses[i].Tx); maxX = Math.Max(maxX, poses[i].Tx);
+        minY = Math.Min(minY, poses[i].Ty); maxY = Math.Max(maxY, poses[i].Ty);
+        if (i == 0) continue;
+        double dx = poses[i].Tx - poses[i - 1].Tx, dy = poses[i].Ty - poses[i - 1].Ty, dz = poses[i].Tz - poses[i - 1].Tz;
+        length += Math.Sqrt(dx * dx + dy * dy + dz * dz);
+    }
+    extX = maxX - minX;
+    extY = maxY - minY;
 }
 
 static int RunPcMeasureHooksTests()
@@ -2824,9 +3148,9 @@ if (Has(args, "--closed-loop-pin"))
         posesTraj, trajTraj, logTraj, ClosedLoopPolicy.CharacteristicPoint, "TrajOnlySmoke");
     double gapTraj = LioSlamPipeline.FirstLastGapMeters(posesTraj);
     Console.WriteLine($"Survey★ API large-gap {gapBig0:F1}→{gapTraj:F3} m (used pre-merge, then remesh)");
-    if (gapTraj > 0.35)
+    if (Math.Abs(gapTraj - gapBig0) > 0.05)
     {
-        Console.WriteLine("FAIL: ApplyTrajOnlyClosedLoopPublic should still pin large first↔last");
+        Console.WriteLine("FAIL: ★ traj-only must not pin a large gap that is not a real return");
         return 12;
     }
 
@@ -2857,9 +3181,9 @@ if (Has(args, "--closed-loop-pin"))
         posesMega, trajMega, logMega, ClosedLoopPolicy.CharacteristicPoint, "MegaGap");
     double gapMega1 = LioSlamPipeline.FirstLastGapMeters(posesMega);
     Console.WriteLine($"Survey★ mega-gap {gapMega0:F1}→{gapMega1:F3} m");
-    if (gapMega1 > 0.40)
+    if (Math.Abs(gapMega1 - gapMega0) > 0.05)
     {
-        Console.WriteLine("FAIL: ★ must close ~700 m residual (pre-0.8.42 maxGap=450 skipped)");
+        Console.WriteLine("FAIL: ★ must not pin a ~700 m residual that is not a real return");
         return 16;
     }
 
@@ -2900,13 +3224,14 @@ if (Has(args, "--closed-loop-pin"))
     LioSlamPipeline.ApplyTrajOnlyClosedLoopPublic(
         posesFold, trajFold, logFold, ClosedLoopPolicy.CharacteristicPoint, "FoldStar");
     double gapFold1 = LioSlamPipeline.FirstLastGapMeters(posesFold);
-    bool sawFoldWarn = logFold.Any(l =>
-        l.Contains("fold warn", StringComparison.OrdinalIgnoreCase));
+    bool sawFoldSkip = logFold.Any(l =>
+        l.Contains("not a real return", StringComparison.OrdinalIgnoreCase)
+        || l.Contains("LooksFolded", StringComparison.OrdinalIgnoreCase));
     Console.WriteLine(
-        $"★ fold traj-only gap {gapFold0:F1}→{gapFold1:F3} foldWarn={sawFoldWarn} XY≈{fExt:F0}/L≈{fLen:F0}");
-    if (!sawFoldWarn || gapFold1 > 0.40)
+        $"★ fold traj-only gap {gapFold0:F1}→{gapFold1:F3} skip={sawFoldSkip} XY≈{fExt:F0}/L≈{fLen:F0}");
+    if (!sawFoldSkip || Math.Abs(gapFold1 - gapFold0) > 0.05)
     {
-        Console.WriteLine("FAIL: ★ traj-only must pin despite LooksFolded (0195 @ pre-0.8.42)");
+        Console.WriteLine("FAIL: ★ traj-only must not pin a LooksFolded path");
         return 18;
     }
 

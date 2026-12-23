@@ -1,3 +1,12 @@
+Nowości w wersji 0.8.81:
+• Hybrid LIO: predykcja, ICP i mapa w jednej ramce świata; poprawka ICP jest lewym mnożnikiem pozy (jak DLIO T = T_corr × T_prior), liczona wokół pozy przewidzianej
+• Przy słabym |T| translacja seeda nie jest ścinana do zera; CV nie kopiuje już skróconego ani cofniętego kroku; translacja kroku wychodzi z dopasowania do mapy, yaw może zostać z gyro
+• Fallback nie podmienia kroku na poprzednią deltę, gdy ta delta jest już krótka; powód fallbacku jest w logu
+• ★ close i neighbor polish tylko przy prawdziwym powrocie, który nie jest LooksFolded; otwarta albo zwinięta trasa nie jest pinowana
+• Tłumienie 0,88, yaw refine ×0,40 i limit 12° są logowane i wyłączone na chodzie ze słabym |T|; lock pitch/roll IMU z 0.8.79 zostaje; Hillclimb bez IMU zostaje na względnym align mapy
+• Testy syntetyczne: prosty chód 36 m, korytarz, zakręt 90° Off i ★, close bez powrotu i close przy prawdziwym powrocie; wzór deskew, jednostki stempla i epoka bez zmian; to nie jest PASS 0193
+• Wersja 0.8.81
+
 Nowości w wersji 0.8.80:
 • Hybrid LIO: scan-to-map przewiduje pozę absolutną w mapie świata; seed względny nie jest liczony drugi raz, więc długość trasy i zasięg XY idą za chodem indoor i outdoor
 • Przy słabym |T| IMU yaw z gyro zostaje w seedzie; zakręt nie jest ścinany blendem ani limitem 32°, a limit kroku yaw nie ucina seeda zakrętu

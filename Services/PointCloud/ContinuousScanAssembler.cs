@@ -376,16 +376,22 @@ public static class ContinuousScanAssembler
                 windowSourceFrame.Add(i);
                 windowPrimary.Add(primaryId);
                 double f = (parts.Count <= 1 ? 1.0 : 1.0 / parts.Count) * imuBlend;
+                double fAtt = f;
+                double fT = f;
                 if (!IsImuSeedTrustworthy(seed))
-                    f *= 0.25;
+                {
+                    fAtt *= 0.25;
+                    // Weak |T| is already near zero. Do not scale that translation toward zero;
+                    // the scan-to-map match supplies the step. Attitude still follows the IMU lock.
+                }
                 // MLS ground: yaw+XY z IMU/CV; pitch/roll/Tz ≈ 0 (ΔH trasy ~1–2 m, nie setki).
                 // Gyro yaw zostaje przy słabym |T| — blend translacji nie może zjeść zakrętu.
                 windowSeeds.Add(SanitizeImuSeed(PointCloudIcp.RigidTransform.FromYawPitchRoll(
-                    seed.Yaw * ImuYawSeedScale(seed, f),
-                    options.PlanarMotionIcp ? 0 : seed.Pitch * f,
-                    options.PlanarMotionIcp ? 0 : seed.Roll * f,
-                    seed.Tx * f, seed.Ty * f,
-                    options.PlanarMotionIcp ? 0 : seed.Tz * f)));
+                    seed.Yaw * ImuYawSeedScale(seed, fAtt),
+                    options.PlanarMotionIcp ? 0 : seed.Pitch * fAtt,
+                    options.PlanarMotionIcp ? 0 : seed.Roll * fAtt,
+                    seed.Tx * fT, seed.Ty * fT,
+                    options.PlanarMotionIcp ? 0 : seed.Tz * fT)));
             }
         }
 
@@ -535,12 +541,17 @@ public static class ContinuousScanAssembler
         {
             var seed = SanitizeImuSeed(seeds[i]);
             double f = imuBlend;
+            double fAtt = f;
+            double fT = f;
             if (!IsImuSeedTrustworthy(seed))
-                f *= 0.25;
+            {
+                fAtt *= 0.25;
+                // Weak |T| stays unscaled. Map match owns translation; gyro keeps yaw.
+            }
             // Gyro yaw zostaje przy słabym |T| — ICP nie odzyska zakrętu spoza promienia NN.
             windowSeeds.Add(SanitizeImuSeed(PointCloudIcp.RigidTransform.FromYawPitchRoll(
-                seed.Yaw * ImuYawSeedScale(seed, f), seed.Pitch * f, seed.Roll * f,
-                seed.Tx * f, seed.Ty * f, seed.Tz * f)));
+                seed.Yaw * ImuYawSeedScale(seed, fAtt), seed.Pitch * fAtt, seed.Roll * fAtt,
+                seed.Tx * fT, seed.Ty * fT, seed.Tz * fT)));
             windowSourceFrame.Add(i);
         }
         var windowPrimary = new List<int>(frames.Count);
@@ -801,6 +812,7 @@ public static class ContinuousScanAssembler
         int imuFallback = 0;
         var recentRmse = new List<double>(8);
         PointCloudIcp.RigidTransform prevDelta = PointCloudIcp.RigidTransform.Identity;
+        PointCloudIcp.RigidTransform lastHealthyDelta = PointCloudIcp.RigidTransform.Identity;
         var recentStepM = new List<double>(8);
         int nWin = Math.Max(1, windows.Count);
 
@@ -835,11 +847,33 @@ public static class ContinuousScanAssembler
                 bool yawOk = IsImuYawTrustworthy(imuSeedRaw);
                 double seedT0 = SeedTranslationMeters(seed);
                 double prevT0 = SeedTranslationMeters(prevDelta);
-                // Constant-velocity: (a) słaby IMU |T| → T z prevΔ, yaw ZOSTAW z gyro;
-                // (b) inaczej tylko gdy seed mocno nie zgadza się z prev (spike).
+                double recentMed = MedianStepMeters(recentStepM);
+                double recentLow = LowerQuartileStepMeters(recentStepM);
+                double healthyT = SeedTranslationMeters(lastHealthyDelta);
+                // Densify pairs alternate a shorter and a longer half. A short step is one
+                // well below the recent lower quartile, not merely below the median.
+                bool prevReverse = healthyT >= 0.22 && prevT0 >= 0.12
+                    && (prevDelta.Tx * lastHealthyDelta.Tx + prevDelta.Ty * lastHealthyDelta.Ty
+                        + prevDelta.Tz * lastHealthyDelta.Tz) < 0;
+                bool prevShort = prevT0 < 0.18
+                    || (recentLow >= 0.22 && prevT0 < recentLow * 0.55)
+                    || prevReverse;
+                // Constant-velocity places the scan when IMU |T| is weak. It must not copy a
+                // step that is already short — the map match owns translation after placement.
                 if (options.ConstantVelocitySeed && i >= 2)
                 {
-                    if (seedT0 < 0.25 && prevT0 >= 0.12)
+                    // After a stall, place the scan with the last forward step instead of a zero seed.
+                    if (seedT0 < 0.25 && prevShort && healthyT >= 0.22 && !prevReverse)
+                    {
+                        seed = SanitizeImuSeed(PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                            yawOk ? seed.Yaw : lastHealthyDelta.Yaw,
+                            seed.Pitch, seed.Roll,
+                            lastHealthyDelta.Tx, lastHealthyDelta.Ty, lastHealthyDelta.Tz));
+                        seedOk = IsImuSeedTrustworthy(seed);
+                        if (i % 25 == 0)
+                            log.Add($"CV seed T from last healthy |T|={healthyT:F2} @ okno {i} (prev stalled).");
+                    }
+                    else if (seedT0 < 0.25 && prevT0 >= 0.12 && !prevShort)
                     {
                         double cv = Math.Clamp(0.72 + 0.20 * ((0.25 - seedT0) / 0.25), 0.70, 0.92);
                         // Yaw: lekko ku prev tylko gdy gyro milczy; inaczej trzymaj IMU yaw.
@@ -856,6 +890,11 @@ public static class ContinuousScanAssembler
                         seedOk = IsImuSeedTrustworthy(seed);
                         if (i % 25 == 0)
                             log.Add($"CV seed T (weak IMU |T|={seedT0:F2}→{SeedTranslationMeters(seed):F2}, yawOk={yawOk}) @ okno {i}.");
+                    }
+                    else if (seedT0 < 0.25 && prevShort)
+                    {
+                        if (i % 25 == 0)
+                            log.Add($"CV skip short prev |T|={prevT0:F2} m (median={recentMed:F2}) @ okno {i} — map match owns T.");
                     }
                     else
                     {
@@ -903,19 +942,28 @@ public static class ContinuousScanAssembler
 
                 // Hybrid★ ContinuousTimeSplit: half→half Align jak LioSlamPipeline (wcześniej martwy na Składaj).
                 PointCloudIcp.RigidTransform refine;
+                PointCloudIcp.RigidTransform AlignPlaced(
+                    PointCloudBuffer src, int iters, int samples) =>
+                    absoluteMap
+                        ? AlignWorldCentered(
+                            src, refCloud, predictedAbs,
+                            iters, profile.VoxelSize, profile.PointToPlane, samples,
+                            options.MultiScaleIcp, options.TrimmedIcp, options.HuberIcp,
+                            options.NormalConsistencyIcp, options.PlanarMotionIcp)
+                        : PointCloudIcp.Align(
+                            src, refCloud,
+                            iters, profile.VoxelSize, profile.PointToPlane, samples,
+                            multiScale: options.MultiScaleIcp,
+                            trimmed: options.TrimmedIcp,
+                            huber: options.HuberIcp,
+                            normalConsistency: options.NormalConsistencyIcp,
+                            planarMotion: options.PlanarMotionIcp);
                 if (profile.ContinuousTimeSplit && seeded.Count > 400)
                 {
                     var (ha, hb) = LioSlamPipeline.SplitChunkInHalfPublic(seeded);
                     int halfIters = profile.MaxIterations / 2 + 1;
                     int halfSamples = Math.Max(800, profile.MaxSamples / 2);
-                    var d1 = PointCloudIcp.Align(
-                        ha, refCloud,
-                        halfIters, profile.VoxelSize, profile.PointToPlane, halfSamples,
-                        multiScale: options.MultiScaleIcp,
-                        trimmed: options.TrimmedIcp,
-                        huber: options.HuberIcp,
-                        normalConsistency: options.NormalConsistencyIcp,
-                        planarMotion: options.PlanarMotionIcp);
+                    var d1 = AlignPlaced(ha, halfIters, halfSamples);
                     if (!double.IsFinite(d1.Rmse))
                     {
                         refine = PointCloudIcp.RigidTransform.Identity with
@@ -929,14 +977,7 @@ public static class ContinuousScanAssembler
                         var mid = PointCloudProcessingPipeline.ComposePublic(
                             PointCloudIcp.RigidTransform.Identity, d1);
                         var hbMoved = PointCloudProcessingPipeline.TransformCopyPublic(hb, mid);
-                        var d2 = PointCloudIcp.Align(
-                            hbMoved, refCloud,
-                            halfIters, profile.VoxelSize, profile.PointToPlane, halfSamples,
-                            multiScale: options.MultiScaleIcp,
-                            trimmed: options.TrimmedIcp,
-                            huber: options.HuberIcp,
-                            normalConsistency: options.NormalConsistencyIcp,
-                            planarMotion: options.PlanarMotionIcp);
+                        var d2 = AlignPlaced(hbMoved, halfIters, halfSamples);
                         refine = !double.IsFinite(d2.Rmse)
                             ? PointCloudIcp.RigidTransform.Identity with
                             {
@@ -950,19 +991,16 @@ public static class ContinuousScanAssembler
                 }
                 else
                 {
-                    refine = PointCloudIcp.Align(
-                        seeded, refCloud,
-                        profile.MaxIterations, profile.VoxelSize, profile.PointToPlane, profile.MaxSamples,
-                        multiScale: options.MultiScaleIcp,
-                        trimmed: options.TrimmedIcp,
-                        huber: options.HuberIcp,
-                        normalConsistency: options.NormalConsistencyIcp,
-                        planarMotion: options.PlanarMotionIcp);
+                    refine = AlignPlaced(seeded, profile.MaxIterations, profile.MaxSamples);
                 }
 
+                // DLIO: source and target already in the world frame, T = T_corr * T_prior.
+                // Compose(corr, prior) applies prior first. Keep that world pose; the relative
+                // residual below is only for the existing angle/RMSE gates.
                 if (absoluteMap && double.IsFinite(refine.Rmse))
                 {
-                    var corrected = PointCloudProcessingPipeline.ComposePublic(refine, predictedAbs);
+                    var corr = AsMatrix(refine);
+                    var corrected = PointCloudProcessingPipeline.ComposePublic(corr, predictedAbs);
                     var relative = RelativeRigid(abs, corrected);
                     refine = PointCloudProcessingPipeline.ComposePublic(InverseRigid(seed), relative) with
                     {
@@ -1091,11 +1129,14 @@ public static class ContinuousScanAssembler
                             Rmse = refine.Rmse,
                             Iterations = refine.Iterations
                         };
-                        refine = LioSlamPipeline.DampMotion(refine, profile.MotionDamping);
+                        if (!(weakImuT && imuWindowAtt is not null))
+                            refine = LioSlamPipeline.DampMotion(refine, profile.MotionDamping);
+                        else
+                            log.Add($"Motion damp ×{1.0 - profile.MotionDamping:F2} skipped @ okno {i} (soft-fallback, weak-T walk).");
                         log.Add($"ICP soft-fallback→IMU @ okno {i}: keep={keep:F2}/yaw={yawKeep:F2}, {rejectReason}" +
                                 (weakImuT ? " (weakIMU)" : "") + ".");
                     }
-                    else if (weakImuT && prevT0 >= 0.12)
+                    else if (weakImuT && prevT0 >= 0.12 && !prevShort)
                     {
                         // Kątowy reject: T z CV, yaw z IMU (nie prevΔ yaw — unikaj kopiowania wander).
                         seed = SanitizeImuSeed(PointCloudIcp.RigidTransform.FromYawPitchRoll(
@@ -1106,6 +1147,19 @@ public static class ContinuousScanAssembler
                             options.PlanarMotionIcp ? 0 : prevDelta.Tz));
                         refine = PointCloudIcp.RigidTransform.Identity;
                         log.Add($"ICP→CV @ okno {i}: {rejectReason} (weak IMU |T|, prev|T|={prevT0:F2}).");
+                    }
+                    else if (weakImuT && prevShort)
+                    {
+                        // Previous delta is already short. Copying it would freeze the shortened walk.
+                        if (double.IsFinite(refine.Rmse) && refine.Rmse < 1.6)
+                        {
+                            log.Add($"ICP keep map T @ okno {i}: {rejectReason} (prev short |T|={prevT0:F2}, median={recentMed:F2}).");
+                        }
+                        else
+                        {
+                            refine = PointCloudIcp.RigidTransform.Identity;
+                            log.Add($"ICP→IMU @ okno {i}: {rejectReason} (prev short |T|={prevT0:F2}, no map T).");
+                        }
                     }
                     else if (weakImuT && double.IsFinite(refine.Rmse) && refine.Rmse < 1.6)
                     {
@@ -1141,8 +1195,12 @@ public static class ContinuousScanAssembler
                             damp = Math.Clamp(damp + 0.12 * Math.Min(over - 1.0, 2.0), 0, 0.55);
                         }
                     }
-                    // Przy weak T dodatkowo tłum yaw refine (gyro prowadzi heading).
-                    if (weakImuT && yawOk)
+                    // Weak-T walk: yaw×0.40 used to clip a healthy map step. Log and leave the refine.
+                    if (weakImuT && yawOk && imuWindowAtt is not null)
+                    {
+                        log.Add($"Yaw refine ×0.40 skipped @ okno {i} (weak-T walk, yaw refine kept).");
+                    }
+                    else if (weakImuT && yawOk)
                     {
                         refine = new PointCloudIcp.RigidTransform
                         {
@@ -1154,6 +1212,7 @@ public static class ContinuousScanAssembler
                             Roll = options.PlanarMotionIcp ? 0 : refine.Roll * 0.40,
                             Rmse = refine.Rmse, Iterations = refine.Iterations
                         };
+                        log.Add($"Yaw refine ×0.40 @ okno {i}.");
                     }
                     else if (options.PlanarMotionIcp)
                     {
@@ -1164,7 +1223,18 @@ public static class ContinuousScanAssembler
                             Rmse = refine.Rmse, Iterations = refine.Iterations
                         };
                     }
-                    refine = LioSlamPipeline.DampMotion(refine, damp);
+                    // Damping 0.88 scales the ICP residual. On weak |T| that residual is the step.
+                    if (weakImuT && imuWindowAtt is not null)
+                    {
+                        if (damp > 1e-9 && (i == 1 || i % 25 == 0))
+                            log.Add($"Motion damp ×{1.0 - damp:F2} skipped @ okno {i} (weak-T walk).");
+                    }
+                    else
+                    {
+                        if (damp > 1e-9 && (i == 1 || i % 25 == 0))
+                            log.Add($"Motion damp ×{1.0 - damp:F2} @ okno {i}.");
+                        refine = LioSlamPipeline.DampMotion(refine, damp);
+                    }
                     if (double.IsFinite(refine.Rmse))
                     {
                         recentRmse.Add(refine.Rmse);
@@ -1227,40 +1297,59 @@ public static class ContinuousScanAssembler
                     double dYaw = NormalizeAngle(delta.Yaw - seed.Yaw);
                     if (Math.Abs(dYaw) > refineLim)
                     {
-                        delta = PointCloudIcp.RigidTransform.FromYawPitchRoll(
-                            NormalizeAngle(seed.Yaw + Math.Sign(dYaw) * refineLim),
-                            delta.Pitch, delta.Roll,
-                            delta.Tx, delta.Ty, delta.Tz) with
+                        if (imuWindowAtt is not null)
                         {
-                            Rmse = delta.Rmse,
-                            Iterations = delta.Iterations
-                        };
+                            log.Add($"Yaw cap 12° skipped @ okno {i}: |Δyaw|={Math.Abs(dYaw) * 180.0 / Math.PI:F1}° (weak-T walk).");
+                        }
+                        else
+                        {
+                            delta = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                                NormalizeAngle(seed.Yaw + Math.Sign(dYaw) * refineLim),
+                                delta.Pitch, delta.Roll,
+                                delta.Tx, delta.Ty, delta.Tz) with
+                            {
+                                Rmse = delta.Rmse,
+                                Iterations = delta.Iterations
+                            };
+                            log.Add($"Yaw cap 12° @ okno {i}: |Δyaw|={Math.Abs(dYaw) * 180.0 / Math.PI:F1}°.");
+                        }
                     }
                 }
                 delta = ClampStepDelta(delta, maxTransMeters: 4.0, maxYawRad: yawCap, log, i);
                 if (options.PlanarMotionIcp)
                     delta = ClampMlsGroundDelta(delta);
-                // Anti-reverse: nie pozwalaj CV/ICP odwracać kierunku vs prev (zygzak → L↑ extent↓).
-                if (i >= 3 && prevT0 >= 0.20)
+                // Anti-reverse: a stalled previous step used to disarm this check, and the
+                // next window could flip and CV would copy the reverse.
+                double holdT = healthyT >= 0.22 ? healthyT : prevT0;
+                var hold = healthyT >= 0.22 ? lastHealthyDelta : prevDelta;
+                if (i >= 3 && holdT >= 0.20)
                 {
-                    double dot = delta.Tx * prevDelta.Tx + delta.Ty * prevDelta.Ty;
+                    double dot = delta.Tx * hold.Tx + delta.Ty * hold.Ty + delta.Tz * hold.Tz;
                     double dt = SeedTranslationMeters(delta);
-                    if (dt > 0.15 && dot < -0.15 * prevT0 * dt)
+                    if (dt > 0.15 && dot < 0)
                     {
-                        delta = new PointCloudIcp.RigidTransform
+                        delta = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                            delta.Yaw, delta.Pitch, delta.Roll,
+                            hold.Tx, hold.Ty, hold.Tz) with
                         {
-                            Tx = delta.Tx * 0.25, Ty = delta.Ty * 0.25, Tz = delta.Tz * 0.25,
-                            Yaw = delta.Yaw, Pitch = 0, Roll = 0,
-                            Rmse = delta.Rmse, Iterations = delta.Iterations
+                            Rmse = delta.Rmse,
+                            Iterations = delta.Iterations
                         };
                         if (options.PlanarMotionIcp)
                             delta = ClampMlsGroundDelta(delta);
-                        if (i % 30 == 0)
-                            log.Add($"Anti-reverse damp @ okno {i} (dot<0 vs prevΔ).");
+                        log.Add($"Anti-reverse hold @ okno {i}: map step reversed, keep last forward |T|={holdT:F2} m.");
                     }
                 }
                 prevDelta = delta;
                 double acceptedStep = SeedTranslationMeters(delta);
+                double healthyCap = recentMed >= 0.22 ? Math.Max(1.15, recentMed * 1.85) : 1.6;
+                if (acceptedStep >= 0.22 && acceptedStep <= healthyCap)
+                {
+                    double href = SeedTranslationMeters(lastHealthyDelta);
+                    if (href < 0.22
+                        || delta.Tx * lastHealthyDelta.Tx + delta.Ty * lastHealthyDelta.Ty + delta.Tz * lastHealthyDelta.Tz >= 0)
+                        lastHealthyDelta = delta;
+                }
                 // Include the short half of a densify pair (~0.2 m) so the median stays
                 // near one window, not the longer half. Skip in-place turn steps.
                 if (acceptedStep >= 0.12 && acceptedStep < 3.5)
@@ -1308,7 +1397,8 @@ public static class ContinuousScanAssembler
                     bool allowRet =
                         (options.ClosedLoop is ClosedLoopPolicy.CharacteristicPoint
                             or ClosedLoopPolicy.Auto)
-                        && LioSlamPipeline.IsReturnToStartWindow(i, windows.Count);
+                        && LioSlamPipeline.IsReturnToStartWindow(i, windows.Count)
+                        && LioSlamPipeline.LooksLikeRealReturn(poseList, out _, out _);
                     PointCloudProcessingPipeline.TryLoopClosurePublic(
                         trajectory, i, windows, ref abs, log, radiusMeters: lcRadius, allowReturnToStart: allowRet);
                     double ldx = abs.Tx - before.Tx, ldy = abs.Ty - before.Ty, ldz = abs.Tz - before.Tz;
@@ -1368,6 +1458,14 @@ public static class ContinuousScanAssembler
         // (polish może lekko otworzyć lukę first↔last).
         bool polish = options.NeighborPosePolish
                       || options.ClosedLoop == ClosedLoopPolicy.CharacteristicPoint;
+        bool starLoop = options.ClosedLoop == ClosedLoopPolicy.CharacteristicPoint;
+        bool realReturn = LioSlamPipeline.LooksLikeRealReturn(poseList, out double retGap, out double retLen);
+        if (polish && starLoop && !realReturn)
+        {
+            log.Add(
+                $"Neighbor polish skip: not a real return (gap={retGap:F2} m, L={retLen:F1} m) or path LooksFolded.");
+            polish = false;
+        }
         if (polish && windows.Count >= 3)
         {
             PolishNeighborPoses(windows, poseList, trajectory, options, log, ct);
@@ -1453,7 +1551,8 @@ public static class ContinuousScanAssembler
             // Fine catch-up (same idea as TLS E3).
             if (corr.Rmse < 0.55)
             {
-                var mid = PointCloudProcessingPipeline.ComposePublic(poses[i], corr);
+                // Scan and map are in the world frame. The ICP correction is a left multiplier.
+                var mid = PointCloudProcessingPipeline.ComposePublic(corr, poses[i]);
                 var moved2 = PointCloudProcessingPipeline.TransformCopyPublic(windows[i], mid);
                 var fine = PointCloudIcp.Align(
                     moved2, map!,
@@ -1480,7 +1579,7 @@ public static class ContinuousScanAssembler
                     Yaw = corr.Yaw * alpha, Pitch = corr.Pitch * alpha, Roll = corr.Roll * alpha,
                     Rmse = corr.Rmse, Iterations = corr.Iterations
                 };
-                poses[i] = PointCloudProcessingPipeline.ComposePublic(poses[i], soft);
+                poses[i] = PointCloudProcessingPipeline.ComposePublic(soft, poses[i]);
                 trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_np");
                 applied++;
             }
@@ -6845,6 +6944,85 @@ public static class ContinuousScanAssembler
         t.HasMatrix
             ? t
             : PointCloudIcp.RigidTransform.FromYawPitchRoll(t.Yaw, t.Pitch, t.Roll, t.Tx, t.Ty, t.Tz);
+
+    private static double MedianStepMeters(List<double> steps)
+    {
+        if (steps.Count == 0) return 0;
+        var ordered = steps.OrderBy(v => v).ToList();
+        return ordered[ordered.Count / 2];
+    }
+
+    private static double LowerQuartileStepMeters(List<double> steps)
+    {
+        if (steps.Count == 0) return 0;
+        var ordered = steps.OrderBy(v => v).ToList();
+        return ordered[ordered.Count / 4];
+    }
+
+    /// <summary>
+    /// ICP in a frame centered on the predicted world pose. Euler ICP rotates about the
+    /// coordinate origin; a scan already placed tens of metres away loses the along-track step.
+    /// The returned correction is the world left multiplier (DLIO T_corr).
+    /// </summary>
+    private static PointCloudIcp.RigidTransform AlignWorldCentered(
+        PointCloudBuffer sourceWorld,
+        PointCloudBuffer targetWorld,
+        PointCloudIcp.RigidTransform predictedAbs,
+        int maxIterations,
+        double voxelSize,
+        bool pointToPlane,
+        int maxSamples,
+        bool multiScale,
+        bool trimmed,
+        bool huber,
+        bool normalConsistency,
+        bool planarMotion)
+    {
+        double cx = predictedAbs.Tx, cy = predictedAbs.Ty, cz = predictedAbs.Tz;
+        var src = ShiftCloud(sourceWorld, -cx, -cy, -cz);
+        var dst = ShiftCloud(targetWorld, -cx, -cy, -cz);
+        var centered = PointCloudIcp.Align(
+            src, dst, maxIterations, voxelSize, pointToPlane, maxSamples,
+            multiScale, trimmed, huber, normalConsistency, planarMotion);
+        if (!double.IsFinite(centered.Rmse))
+            return centered;
+        return WorldCorrectionFromCentered(centered, cx, cy, cz);
+    }
+
+    private static PointCloudBuffer ShiftCloud(PointCloudBuffer src, double dx, double dy, double dz)
+    {
+        var dst = new PointCloudBuffer { Name = src.Name, ScannerKind = src.ScannerKind };
+        dst.SetOrigin(0, 0, 0);
+        var inten = src.Intensity;
+        for (int i = 0; i < src.Count; i++)
+        {
+            float wx = (float)(src.OriginX + src.X[i] + dx);
+            float wy = (float)(src.OriginY + src.Y[i] + dy);
+            float wz = (float)(src.OriginZ + src.Z[i] + dz);
+            float intensity = inten is not null && i < inten.Length ? inten[i] : 0f;
+            dst.AddLocalPoint(wx, wy, wz, intensity);
+        }
+        dst.Trim();
+        return dst;
+    }
+
+    /// <summary>Centered correction C, world point p: p' = R(p - c) + t + c.</summary>
+    private static PointCloudIcp.RigidTransform WorldCorrectionFromCentered(
+        PointCloudIcp.RigidTransform centered, double cx, double cy, double cz)
+    {
+        var m = AsMatrix(centered);
+        double tx = cx + m.Tx - (m.R00 * cx + m.R01 * cy + m.R02 * cz);
+        double ty = cy + m.Ty - (m.R10 * cx + m.R11 * cy + m.R12 * cz);
+        double tz = cz + m.Tz - (m.R20 * cx + m.R21 * cy + m.R22 * cz);
+        return PointCloudIcp.RigidTransform.FromMatrixRows(
+            new[] { m.R00, m.R01, m.R02, tx },
+            new[] { m.R10, m.R11, m.R12, ty },
+            new[] { m.R20, m.R21, m.R22, tz }) with
+        {
+            Rmse = centered.Rmse,
+            Iterations = centered.Iterations
+        };
+    }
 
     /// <summary>Inverse rigid transform, translation in the source frame.</summary>
     private static PointCloudIcp.RigidTransform InverseRigid(PointCloudIcp.RigidTransform t)
