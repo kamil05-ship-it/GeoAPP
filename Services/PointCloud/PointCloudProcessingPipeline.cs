@@ -351,7 +351,7 @@ public static class PointCloudProcessingPipeline
             afterIcp.RecalculateBounds();
             strips[i - 1].RecalculateBounds();
             double dzGround = EstimateGroundVerticalOffset(strips[i - 1], afterIcp);
-            if (Math.Abs(dzGround) > 0.02)
+            if (Math.Abs(dzGround) > 0.02 && refine.Rmse > 0.08)
             {
                 // Soft-damp after clamp — raw ground ΔZ often saturates ±1.25 and overshoots (G2).
                 dzGround = Math.Clamp(dzGround, -1.25, 1.25) * 0.76;

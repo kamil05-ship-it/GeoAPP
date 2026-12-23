@@ -105,6 +105,8 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
 
+### 0.8.78
+- Hybrid ICP: fix 6-DOF point-to-plane pitch Jacobian; reject refine that reverses the IMU step; HillclimbSmoke B3 poseRMSE below B2h; not 0193 PASS
 ### 0.8.77
 - RAW×MRP remesh: IMU-dense translation from accel (MRP-anchored ends); pose-time log uniform vs CSV; intensity cut off after deskew; drop gps_time==0; synthetic CI; not 0193 PASS
 ### 0.8.76

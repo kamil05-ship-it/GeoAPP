@@ -470,7 +470,9 @@ public static class PointCloudIcp
                             w *= 0.25 + 0.75 * Math.Abs(rz);
                         double j0 = rx, j1 = ry, j2 = rz;
                         double j3 = ry * sxA[i] - rx * syA[i];
-                        double j4 = rz * sxA[i] - rx * szA[i];
+                        // Pitch Jacobian: n·(∂p/∂pitch) = nx*sz − nz*sx. Swapped sign walked
+                        // pitch the wrong way (Hillclimb B3 6-DOF diverge).
+                        double j4 = rx * szA[i] - rz * sxA[i];
                         double j5 = rz * syA[i] - ry * szA[i];
                         AccumulateWeighted(a, b, j0, j1, j2, j3, j4, j5, residual, w);
                     }
