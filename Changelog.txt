@@ -1,3 +1,9 @@
+Nowości w wersji 0.8.78:
+• Hybrid ICP: poprawiony znak Jacobiego pitch w 6-DOF point-to-plane (odzysk znanego pitch, bez ucieczki)
+• Odometria Hybrid: odrzut refine ICP, który cofa krok IMU — Hillclimb B3 (trim+Huber+IMU fallback) znów poniżej B2h
+• ALS/TLS smoke: nie psuj już ciasnego ICP polishiem gruntu / drugim przebiegiem trimmed; RAW×MRP deskew i stemple bez zmian
+• Wersja 0.8.78
+
 Nowości w wersji 0.8.77:
 • RAW×MRP IMU-dense: translacja w oknie z IMU/AHRS (accel), kotwice MRP na końcach okna — nie sama cięciwa poseRef→poseNext
 • Czasy póz MRP: gdy brak trajectory_lio albo czasy nie nachodzą na lidar, zostają równe + jawny log „równe” vs „z CSV”

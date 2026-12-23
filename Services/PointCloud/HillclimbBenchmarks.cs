@@ -487,6 +487,27 @@ public static class HillclimbBenchmarks
             huber: robust,
             normalConsistency: normalConsistency);
         var est = PointCloudProcessingPipeline.ComposePublic(seedT, refine);
+        if (robust)
+        {
+            // Trimmed RMSE can collapse after ~2 it and freeze ~3 cm off; a 0.20 m
+            // catch-up keeps E1 ahead of plain ICP. E3 still runs its fine ladder on top.
+            var movedCatch = PointCloudProcessingPipeline.TransformCopyPublic(stationBLocal, est);
+            var catchup = PointCloudIcp.Align(
+                movedCatch, stationA,
+                maxIterations: 12,
+                voxelSize: 0.20,
+                pointToPlane: true,
+                maxSamples: 5000,
+                multiScale: false,
+                trimmed: true,
+                huber: true);
+            double catchT = Math.Sqrt(catchup.Tx * catchup.Tx + catchup.Ty * catchup.Ty + catchup.Tz * catchup.Tz);
+            if (double.IsFinite(catchup.Rmse) && catchT < 0.20)
+            {
+                est = PointCloudProcessingPipeline.ComposePublic(est, catchup);
+                refine = catchup;
+            }
+        }
         if (finePolish)
         {
             var moved2 = PointCloudProcessingPipeline.TransformCopyPublic(stationBLocal, est);
@@ -913,7 +934,8 @@ public static class HillclimbBenchmarks
             if (groundZPolish)
             {
                 double dzG = PointCloudProcessingPipeline.EstimateGroundVerticalOffset(stripA, after);
-                if (Math.Abs(dzG) > 0.02)
+                // Skip when ICP is already tight: cluttered ground median can invent ~6 cm.
+                if (Math.Abs(dzG) > 0.02 && refine.Rmse > 0.08)
                 {
                     // Soft-damp after clamp — raw ground ΔZ often saturates ±1.25 and overshoots (G2).
                     dzG = Math.Clamp(dzG, -1.25, 1.25) * 0.76;

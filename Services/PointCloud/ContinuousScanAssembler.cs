@@ -904,6 +904,20 @@ public static class ContinuousScanAssembler
                 bool reject = false;
                 string rejectReason = "";
                 bool weakImuT = seedT0 < 0.25;
+                // Hybrid: after a usable IMU step, reject an ICP refine that pulls
+                // backward against that seed. On sparse/cluttered windows NN can
+                // slide even when RMSE looks fine; trimmed+Huber then sneaks under
+                // the 20° angle gate and shrinks the trajectory (Hillclimb B3).
+                if (seedT0 >= 0.25)
+                {
+                    double refineT = SeedTranslationMeters(refine);
+                    double closing = refine.Tx * seed.Tx + refine.Ty * seed.Ty + refine.Tz * seed.Tz;
+                    if (refineT > 0.12 && closing < 0)
+                    {
+                        reject = true;
+                        rejectReason = $"refine przeciw IMU |T|={refineT:F3} m";
+                    }
+                }
                 if (options.FallBackImuOnBadIcp)
                 {
                     // Słaby IMU: wyższy próg RMSE — lepiej niedoskonały ICP niż freeze (Identity).
