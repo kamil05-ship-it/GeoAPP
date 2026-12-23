@@ -105,6 +105,8 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
 
+### 0.8.72
+- RAW×MRP remesh: HDM stamp sync (lidar seconds + IMU ns/1e9, clip IMU to primary); native |Δt|≤0.01; PreferRawMrpRemesh ON
 ### 0.8.71
 - RAW×MRP remesh: HDM time sync (IMU remap + uniform point timestamps) so |Δt|≤0.01 deskew fires; PreferRawMrpRemesh ON
 ### 0.8.70
@@ -464,7 +466,7 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 - SLAM Pose-graph + GNSS-aware: soft-pull do żywego śladu GPS (NMEA/GPX/CSV z 0.7.17) — ENU → Umeyama → LIO
 - Wiring: Skanery „Przetwórz” + continuous assemble przekazują ślad gdy wybrano PG+GNSS* (≥3 próbki)
 - Fallback etykiet gps/gnss/rtk bez zmian; inspiracja hd_mapper (MapsHD/HDMapping)
-- Smoke: Phase1Cycles --lio-slam-catalog sprawdza konsumpcję syntetycznego GPS
+- Smoke: Phase1Cycles --deskew-stamp-tests (syntetyczne pozy + znaczniki czasu, bez F:); --lio-slam-catalog sprawdza konsumpcję syntetycznego GPS
 
 ### 0.7.76 → 0.7.26 — overnight Analizy + Modelowanie CAD/MS
 

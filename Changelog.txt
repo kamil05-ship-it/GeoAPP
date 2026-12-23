@@ -1,3 +1,9 @@
+Nowości w wersji 0.8.72:
+• GEO-246: HDM stamp sync — lidar gps_time seconds + IMU ns/1e9 on the LiDAR clock; clip IMU to the primary window
+• Keep native point stamps; uniform timestamps only if |Δt|≤0.01 misses; count IMU-dense as deskew
+• Synthetic CI tests (poses + timestamps, no scan data); PreferRawMrpRemesh ON; gate 0193-first
+• Wersja 0.8.72
+
 Nowości w wersji 0.8.71:
 • GEO-246: fix HDM time sync — remap IMU onto cloud window + uniform point timestamps (default HDM)
 • |Δt|≤0.01 assign actually fires (PC 0.8.70 imuDense but deskew 0); soft SE(3) lerp if miss
