@@ -105,6 +105,8 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
 
+### 0.8.73
+- RAW×MRP remesh: Madgwick 6DoF AHRS IMU-dense deskew, hard |Δt|≤0.01 drop unmatched, SLERP First→Next fallback, A/B with IMU; PreferRawMrpRemesh ON
 ### 0.8.72
 - RAW×MRP remesh: HDM stamp sync (lidar seconds + IMU ns/1e9, clip IMU to primary); native |Δt|≤0.01; PreferRawMrpRemesh ON
 ### 0.8.71
