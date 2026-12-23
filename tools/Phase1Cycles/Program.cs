@@ -1173,6 +1173,131 @@ static int RunDeskewStampTests()
         return 112;
     }
 
+    // Dense room walk: weak IMU |T| (Mandeye const-speed) plus a mount tilt.
+    // Path length and XY extent must follow the corridor, including both corners.
+    var densePath = new List<(double X, double Y, double Yaw)>();
+    void DenseLine(double x0, double y0, double x1, double y1)
+    {
+        double yaw = Math.Atan2(y1 - y0, x1 - x0);
+        double len = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+        int n = Math.Max(1, (int)Math.Round(len / 1.2));
+        for (int i = 0; i < n; i++)
+        {
+            double u = (i + 0.5) / n;
+            densePath.Add((x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, yaw));
+        }
+    }
+    void DenseTurn(double x, double y, double yaw0, double yaw1)
+    {
+        for (int k = 1; k <= 4; k++)
+            densePath.Add((x, y, yaw0 + (yaw1 - yaw0) * k / 4.0));
+    }
+    DenseLine(3, 3, 21, 3);
+    DenseTurn(21, 3, 0, Math.PI / 2);
+    DenseLine(21, 3, 21, 15);
+    DenseTurn(21, 15, Math.PI / 2, Math.PI);
+    DenseLine(21, 15, 8, 15);
+    double denseGtL = 0, denseMinX = 1e9, denseMaxX = -1e9, denseMinY = 1e9, denseMaxY = -1e9;
+    for (int i = 0; i < densePath.Count; i++)
+    {
+        denseMinX = Math.Min(denseMinX, densePath[i].X);
+        denseMaxX = Math.Max(denseMaxX, densePath[i].X);
+        denseMinY = Math.Min(denseMinY, densePath[i].Y);
+        denseMaxY = Math.Max(denseMaxY, densePath[i].Y);
+        if (i == 0) continue;
+        double dx = densePath[i].X - densePath[i - 1].X, dy = densePath[i].Y - densePath[i - 1].Y;
+        denseGtL += Math.Sqrt(dx * dx + dy * dy);
+    }
+    double densePitch = 17.6 * Math.PI / 180.0;
+    var denseFrames = new List<PointCloudBuffer>();
+    var denseSeeds = new List<PointCloudIcp.RigidTransform>();
+    var denseImu = new List<IReadOnlyList<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>?>();
+    PointCloudIcp.RigidTransform densePrev = default;
+    for (int f = 0; f < densePath.Count; f++)
+    {
+        var pose = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+            densePath[f].Yaw, densePitch, 0, densePath[f].X, densePath[f].Y, 1.4);
+        var cloud = new PointCloudBuffer { Name = "dense" + f, ScannerKind = ScannerKind.Mls };
+        cloud.EnableTimeChannel();
+        int added = 0, guard = 0;
+        var rng = new Random(1000 + f);
+        while (added < 7000 && guard < 70000)
+        {
+            guard++;
+            double wx, wy, wz;
+            int face = guard % 7;
+            if (face == 0) { wx = rng.NextDouble() * 26; wy = rng.NextDouble() * 18; wz = 0; }
+            else if (face == 1) { wx = 0; wy = rng.NextDouble() * 18; wz = rng.NextDouble() * 3; }
+            else if (face == 2) { wx = 26; wy = rng.NextDouble() * 18; wz = rng.NextDouble() * 3; }
+            else if (face == 3) { wx = rng.NextDouble() * 26; wy = 0; wz = rng.NextDouble() * 3; }
+            else if (face == 4) { wx = rng.NextDouble() * 26; wy = 18; wz = rng.NextDouble() * 3; }
+            else if (face == 5) { wx = 8 + (rng.NextDouble() - 0.5) * 0.8; wy = 7 + (rng.NextDouble() - 0.5) * 0.8; wz = rng.NextDouble() * 2.2; }
+            else { wx = 16 + (rng.NextDouble() - 0.5) * 0.6; wy = 12 + (rng.NextDouble() - 0.5) * 0.6; wz = rng.NextDouble() * 2.5; }
+            double ddx = wx - pose.Tx, ddy = wy - pose.Ty, ddz = wz - pose.Tz;
+            double lx = pose.R00 * ddx + pose.R10 * ddy + pose.R20 * ddz;
+            double ly = pose.R01 * ddx + pose.R11 * ddy + pose.R21 * ddz;
+            double lz = pose.R02 * ddx + pose.R12 * ddy + pose.R22 * ddz;
+            double rxy = Math.Sqrt(lx * lx + ly * ly);
+            if (rxy < 0.4 || rxy > 32) continue;
+            cloud.AddLocalPoint((float)lx, (float)ly, (float)lz, 80f, time: added / 7000.0);
+            added++;
+        }
+        cloud.Trim();
+        denseFrames.Add(cloud);
+        var imuRow = new List<(long, double, double, double, double, double, double)>(40);
+        double gz = f == 0 ? 0 : densePath[f].Yaw - densePath[f - 1].Yaw;
+        long tBase = imuStamp0 + 200_000_000_000L + f * 1_000_000_000L;
+        for (int s = 0; s < 40; s++)
+            imuRow.Add((tBase + s * 20_000_000L, -pose.R20, -pose.R21, -pose.R22, 0, 0, gz));
+        denseImu.Add(imuRow);
+        if (f == 0) denseSeeds.Add(PointCloudIcp.RigidTransform.Identity);
+        else
+        {
+            double dyaw = pose.Yaw - densePrev.Yaw;
+            while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
+            while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
+            denseSeeds.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(dyaw, 0, 0, 0, 0, 0));
+        }
+        densePrev = pose;
+    }
+    var dense = ContinuousScanAssembler.AssembleFromFrames(
+        denseFrames, denseSeeds, walkOpts, progress: null, ct: default, imuSamplesPerFrame: denseImu);
+    double dMinX = 1e9, dMaxX = -1e9, dMinY = 1e9, dMaxY = -1e9, maxDenseP = 0, maxDenseR = 0;
+    foreach (var p in dense.Trajectory)
+    {
+        dMinX = Math.Min(dMinX, p.X); dMaxX = Math.Max(dMaxX, p.X);
+        dMinY = Math.Min(dMinY, p.Y); dMaxY = Math.Max(dMaxY, p.Y);
+        maxDenseP = Math.Max(maxDenseP, Math.Abs(p.Pitch));
+        maxDenseR = Math.Max(maxDenseR, Math.Abs(p.Roll));
+    }
+    double denseX = dMaxX - dMinX, denseY = dMaxY - dMinY;
+    double gtX = denseMaxX - denseMinX, gtY = denseMaxY - denseMinY;
+    var denseEnd = dense.Trajectory[^1];
+    Console.WriteLine(
+        $"Hybrid dense tilt walk: L={dense.TrajectoryLengthMeters:F1}/{denseGtL:F1} m " +
+        $"XY={denseX:F1}x{denseY:F1} vs {gtX:F1}x{gtY:F1} end=({denseEnd.X:F1},{denseEnd.Y:F1}) " +
+        $"yaw={denseEnd.Yaw * 180 / Math.PI:F0}° pitch={maxDenseP * 180 / Math.PI:F1}° roll={maxDenseR * 180 / Math.PI:F1}°");
+    if (dense.TrajectoryLengthMeters < denseGtL * 0.75 || dense.TrajectoryLengthMeters > denseGtL * 1.50)
+    {
+        Console.WriteLine($"FAIL: dense walk length must follow the path, got {dense.TrajectoryLengthMeters:F1} vs {denseGtL:F1} m");
+        return 116;
+    }
+    if (denseX < gtX * 0.75 || denseX > gtX * 1.35 || denseY < gtY * 0.75 || denseY > gtY * 1.35)
+    {
+        Console.WriteLine($"FAIL: dense walk XY extent must follow the room, got {denseX:F1}x{denseY:F1} vs {gtX:F1}x{gtY:F1}");
+        return 117;
+    }
+    if (denseEnd.Y < gtY * 0.6 || Math.Abs(denseEnd.Yaw) < 2.4)
+    {
+        Console.WriteLine("FAIL: dense walk must finish the second corner and the return leg");
+        return 118;
+    }
+    if (maxDenseP > 8.0 * Math.PI / 180.0 || maxDenseR > 8.0 * Math.PI / 180.0)
+    {
+        Console.WriteLine("FAIL: dense tilt walk must keep relative pitch/roll from running away");
+        return 119;
+    }
+
     // 19) Outdoor slope: IMU pitch changes on the ramp — LIO must follow, not freeze to 0.
     static void InversePose(PointCloudIcp.RigidTransform pose, double wx, double wy, double wz,
         out double lx, out double ly, out double lz)
@@ -1277,7 +1402,8 @@ static int RunDeskewStampTests()
     Console.WriteLine(
         $"Hybrid outdoor slope: n={sloped.Trajectory.Count} earlyPitch={earlySlopeP * 180 / Math.PI:F1}° " +
         $"lastPitch={lastSlopeP * 180 / Math.PI:F1}° max|pitch|={maxSlopeP * 180 / Math.PI:F1}° " +
-        $"max|roll|={maxSlopeR * 180 / Math.PI:F1}° rampGT={rampPitch * 180 / Math.PI:F1}°");
+        $"max|roll|={maxSlopeR * 180 / Math.PI:F1}° rampGT={rampPitch * 180 / Math.PI:F1}° " +
+        $"L={sloped.TrajectoryLengthMeters:F1} m");
     if (Math.Abs(earlySlopeP) > 6.0 * Math.PI / 180.0)
     {
         Console.WriteLine("FAIL: outdoor flat approach must keep pitch near IMU (~0 relative)");
