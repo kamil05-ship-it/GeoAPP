@@ -77,7 +77,7 @@ public static class ScannerDeviceCatalog
         P("riegl-vq", "RIEGL VQ ALS", "RIEGL", ScannerKind.Als,
             ["riegl vq", "vq-780", "vq-1560", "riegl als"],
             LioMethodId.NdtLite, SlamMethodId.GlobalIcpRefine,
-            "ALS strip — NDT-lite + global refine."),
+            "ALS strip — NDT → ICP + global refine."),
 
         // —— Trimble ——
         P("trimble-x7", "Trimble X7 / X9 / SX12", "Trimble", ScannerKind.Tls,

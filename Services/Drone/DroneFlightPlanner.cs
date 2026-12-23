@@ -24,7 +24,8 @@ public static class DroneFlightPlanner
         double focalMm = 8.8,
         int imageWidthPx = 4000,
         int imageHeightPx = 3000,
-        double edgePaddingM = 0)
+        double edgePaddingM = 0,
+        string platform = "Multirotor")
     {
         if (edgePaddingM > 0)
         {
@@ -56,6 +57,9 @@ public static class DroneFlightPlanner
             sb.Append($" · pad {edgePaddingM:F1} m");
         if (clamped)
             sb.Append($" · UWAGA: przycięto z {rawRows}×{rawCols} do {SoftWaypointCap}");
+        sb.Append(platform.Contains("wing", StringComparison.OrdinalIgnoreCase) || platform.Contains("stało", StringComparison.OrdinalIgnoreCase)
+            ? " · profil stałopłat (dłuższe odcinki, inna dynamika GNSS)"
+            : " · profil wielowirnikowiec");
 
         return new DroneFlightPlan
         {

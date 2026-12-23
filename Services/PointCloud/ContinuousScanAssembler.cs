@@ -56,8 +56,15 @@ public static class ContinuousScanAssembler
         /// <summary>
         /// 4-DOF ICP (Tx,Ty,Tz,Yaw) — zamraża pitch/roll (MLS / pojazdy naziemne).
         /// Opt-in: na hard corridor fixture pogarsza poseRMSE vs 6-DOF (B3p SKIP).
+        /// Domyślnie wyłączone; włączane tylko dla profilu pojazd / płaski teren.
         /// </summary>
         public bool PlanarMotionIcp { get; set; }
+        /// <summary>Platforma ruchu: Walk / Drive / Boat. Drive włącza 4-DOF na płaskim terenie.</summary>
+        public string PlatformMotion { get; set; } = "Walk";
+        /// <summary>Profil akwizycji: City / ForestCanopy / Indoor / Vehicle.</summary>
+        public string AcquisitionProfile { get; set; } = "City";
+        /// <summary>Płaski teren (jezdnia, parking) — pozwala na PlanarMotionIcp przy Drive.</summary>
+        public bool FlatTerrainProfile { get; set; }
         /// <summary>Gdy ICP RMSE &gt; gate — użyj tylko seed IMU (bez refine).</summary>
         public bool FallBackImuOnBadIcp { get; set; } = true;
         /// <summary>
@@ -227,7 +234,13 @@ public static class ContinuousScanAssembler
         {
             options.ConstantVelocitySeed = true;
             options.SoftImuFallback = true;
-            options.PlanarMotionIcp = true;
+            // Planar 4-DOF only for vehicle / flat-terrain profiles (stairs and buildings need 6-DOF).
+            bool planarOk = options.FlatTerrainProfile
+                || string.Equals(options.PlatformMotion, "Drive", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(options.AcquisitionProfile, "Vehicle", StringComparison.OrdinalIgnoreCase);
+            options.PlanarMotionIcp = planarOk && options.PlanarMotionIcp;
+            if (!planarOk)
+                options.PlanarMotionIcp = false;
         }
 
         // Sortowanie numeryczne po sufiksie (lidar_2 przed lidar_10) — lex OrderBy
@@ -1396,6 +1409,9 @@ public static class ContinuousScanAssembler
             $"(stride+maxPts={maxPts}) — " +
             "1:1 MRP dense-CT locked via scan_lio A/B + radial-collapse + spray-after; " +
             "bez Hybrid LIO; bez scan_lio×MRP compose.");
+        Note("Kolejność: najpierw prostowanie skanu (deskew), potem graf. Pętla nie zastępuje deskew.");
+        Note("Filtr ostrości remeshu: XY 0,3–70 m; filtr intensywności wyłączony na tej ścieżce (krawędź syntetyczna zostaje).");
+        Note("Stemple: jednostki i epoka bez zmian do pomiaru 0193 — ten przebieg nie jest PASS 0193.");
 
         // 0.8.70: keep full IMU samples for HDM intermediate traj (|Δt|≤0.01s assign).
         var imuByIndex = LoadImuIndex(folder, out _);
@@ -1424,7 +1440,7 @@ public static class ContinuousScanAssembler
                 maxPoints: maxPts,
                 ct: ct);
             cloud = FilterRangeXyFromSensor(cloud, options.MinRangeMeters, options.MaxRangeMeters);
-            cloud = FilterLowIntensityNoise(cloud, keepPercentile: 0.02);
+            // Sharpness remesh: keep the same XY range as HDM; do not drop weak edge returns by intensity.
             cloud.ScannerKind = ScannerKind.Mls;
             NormalizeLidarStampTime(cloud, frameIndexHint: i);
             frames[i] = cloud;
@@ -3263,43 +3279,20 @@ public static class ContinuousScanAssembler
         bool nativeOverlap = imuSpan > 1e-6
             && !(imuT1 < tCloudMin - 1.0 || imuT0 > tCloudMax + 1.0);
 
-        double offset = 0;
+        // Native overlap only. Offset / stretch remap is not a shared clock.
+        LastImuClockPolicy = nativeOverlap ? "native-overlap" : "rejected-no-native-overlap";
         if (!nativeOverlap)
-        {
-            double imuMid = 0.5 * (imuT0 + imuT1);
-            double cloudMid = 0.5 * (tCloudMin + tCloudMax);
-            offset = cloudMid - imuMid;
-            double shifted0 = imuT0 + offset, shifted1 = imuT1 + offset;
-            nativeOverlap = imuSpan > 1e-6
-                && !(shifted1 < tCloudMin - 1.0 || shifted0 > tCloudMax + 1.0)
-                && Math.Abs(imuSpan - cloudSpan) <= Math.Max(2.0, 0.75 * Math.Max(imuSpan, cloudSpan));
-            if (!nativeOverlap) offset = 0;
-        }
-
-        bool stretchRemap = !nativeOverlap
-            && imuSpan > 1e-6
-            && imuSpan <= cloudSpan * 2.5
-            && cloudSpan <= imuSpan * 2.5;
-        if (!nativeOverlap && !stretchRemap)
             return false;
 
         var window = new List<ImuSample>(imuSamples.Count);
         var windowT = new List<double>(imuSamples.Count);
         for (int i = 0; i < imuSamples.Count; i++)
         {
-            double tNative = imuSec[i] + offset;
-            if (nativeOverlap && (tNative < tCloudMin - pad || tNative > tCloudMax + pad))
+            double tNative = imuSec[i];
+            if (tNative < tCloudMin - pad || tNative > tCloudMax + pad)
                 continue;
             window.Add(imuSamples[i]);
-            if (nativeOverlap)
-                windowT.Add(tNative);
-            else
-            {
-                double u = imuSpan > 1e-12
-                    ? (imuSec[i] - imuT0) / imuSpan
-                    : i / (double)Math.Max(1, imuSamples.Count - 1);
-                windowT.Add(tCloudMin + u * cloudSpan);
-            }
+            windowT.Add(tNative);
         }
         if (window.Count < 8) return false;
 
@@ -3357,18 +3350,28 @@ public static class ContinuousScanAssembler
         double endRotDeg = DeskewAhrs.RotationAngleRad(end, poseNext) * 180.0 / Math.PI;
         double jump = Math.Max(1e-6, PoseJump(poseRef, poseNext));
         double scale = jump > 1e-9 ? (PoseJump(poseRef, end) / jump) : 1.0;
-        // Safety only: scale must stay near 1. Never warp with 0.15–4.
+        LastAhrsEndCheck = (scale, endTrans, endRotDeg);
+        // End miss vs next MRP: reject IMU-dense on this window; caller falls back to First→Next.
         if (Math.Abs(scale - 1.0) > 0.12 || endTrans > 0.35 || endRotDeg > 12.0)
         {
-            System.Diagnostics.Debug.WriteLine(
-                $"IMU AHRS end vs next MRP: scale={scale:F3} Δt={endTrans:F3}m ΔR={endRotDeg:F2}° (no aggressive scale)");
+            LastAhrsRejected = true;
+            LastDeskewFallbackReason =
+                $"IMU-dense odrzucony: koniec AHRS mija następną MRP scale={scale:F3} Δt={endTrans:F3}m ΔR={endRotDeg:F2}° → First→Next";
+            System.Diagnostics.Debug.WriteLine(LastDeskewFallbackReason);
+            poses = new List<PointCloudIcp.RigidTransform>();
+            times = new List<double>();
+            return false;
         }
-        LastAhrsEndCheck = (scale, endTrans, endRotDeg);
+        LastAhrsRejected = false;
+        LastDeskewFallbackReason = "";
         return true;
     }
 
     /// <summary>Last AHRS end-vs-next-MRP check (CI / diagnostics).</summary>
     public static (double Scale, double TransMeters, double RotDeg) LastAhrsEndCheck { get; private set; }
+    public static bool LastAhrsRejected { get; private set; }
+    public static string LastDeskewFallbackReason { get; private set; } = "";
+    public static string LastImuClockPolicy { get; private set; } = "";
 
     /// <summary>
     /// HDM index_pose: last traj stamp at or before the point, <c>|Δt|≤0.01 s</c>.
@@ -4387,6 +4390,11 @@ public static class ContinuousScanAssembler
         }
         return Math.Sqrt(best);
     }
+
+    /// <summary>CI: sharpness remesh load filters = XY range only (intensity off).</summary>
+    public static PointCloudBuffer ApplySharpnessRemeshLoadFiltersPublic(
+        PointCloudBuffer cloud, double minRangeMeters = 0.3, double maxRangeMeters = 70) =>
+        FilterRangeXyFromSensor(cloud, minRangeMeters, maxRangeMeters);
 
     /// <summary>Remove lowest-intensity spray (keep ≥ percentile). No-op without intensity.</summary>
     private static PointCloudBuffer FilterLowIntensityNoise(PointCloudBuffer cloud, double keepPercentile)

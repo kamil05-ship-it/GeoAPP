@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using GeoAPP.Models.PointCloud;
 using GeoAPP.Services.Drone;
+using GeoAPP.Services.PublicationQa;
 
 namespace GeoAPP.Services.PointCloud;
 
@@ -27,7 +28,10 @@ public static class LioSlamPipeline
         var log = new List<string>
         {
             $"LIO: {lioOpt.DisplayName}",
-            $"SLAM: {slamOpt.DisplayName}"
+            $"SLAM: {slamOpt.DisplayName}",
+            SlamLioPublicationQa.LioMethodCard(lioId),
+            SlamLioPublicationQa.HybridNoMrpDeskewNote(),
+            NdtAndTlsRegistration.HonestMetricName(lioOpt.DisplayName)
         };
         PointCloudProgress.Report(progress, log[0], 0.03, "mls");
         PointCloudProgress.Report(progress, log[1], 0.04, "mls");
@@ -105,7 +109,15 @@ public static class LioSlamPipeline
         }
         else
         {
+            var beforeLoop = trajectory.Select(t => new TrajectoryPose
+            {
+                Time = t.Time, X = t.X, Y = t.Y, Z = t.Z, Yaw = t.Yaw, Pitch = t.Pitch, Roll = t.Roll, Label = t.Label
+            }).ToList();
             ApplySlam(slamId, chunks, poseList, trajectory, log, progress, ct, gpsTrack);
+            var two = SlamLioPublicationQa.MeasureLoopDrift(beforeLoop, trajectory);
+            log.Add(two.Summary);
+            log.Add(SlamLioPublicationQa.FactorLog(icpMoved: true, loopMoved: slamId != SlamMethodId.None, gnssMoved: gpsTrack is { Count: >= 3 }));
+            log.Add(SlamLioPublicationQa.LoopConstraintNote(two.GlobalErrorM));
         }
 
         PointCloudProgress.Report(progress, "MLS: składanie chmury (CPU Parallel)…", 0.92, "mls");

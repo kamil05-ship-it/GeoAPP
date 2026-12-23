@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using GeoAPP.Models.PointCloud;
+using GeoAPP.Services.PublicationQa;
 
 namespace GeoAPP.Services.PointCloud;
 
@@ -264,7 +265,7 @@ public static class LioMethodAdvisor
         bool early = false;
 
         PointCloudProgress.Report(progress,
-            $"Probe MLS ({candidates.Count} metod, {probeCloud.Count:N0} pkt) — mean ICP RMSE", 0.05, "probe");
+            $"Probe MLS ({candidates.Count} metod, {probeCloud.Count:N0} pkt) — mean ICP RMSE + ostrość (osobno)", 0.05, "probe");
 
         foreach (var pair in candidates)
         {
@@ -318,7 +319,8 @@ public static class LioMethodAdvisor
             : "słaby";
         string summary =
             $"Probe→apply MLS: {winner.Label} (RMSE={best:F4} m, {quality}, próby={trials.Count}, early={early}). " +
-            "Zwycięzca stosowany do pełnej chmury.";
+            "Zwycięzca stosowany do pełnej chmury. Ranking nie z jednej sceny; ostrość osobno od RMSE. " +
+            SlamLioPublicationQa.LocalizeToMapNote();
 
         return new ProbeResult
         {

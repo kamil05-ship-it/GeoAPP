@@ -1,0 +1,41 @@
+name: Publication gap tests
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  publication-gap:
+    name: Synthetic publication checklist
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build GeoAPP + smokes
+        run: |
+          dotnet build GeoAPP.csproj -c Release -p:GeoAppGpuDx12=false
+          dotnet build tools/PublicationGapSmoke/PublicationGapSmoke.csproj -c Release -p:GeoAppGpuDx12=false
+          dotnet build tools/Phase1Cycles/Phase1Cycles.csproj -c Release -p:GeoAppGpuDx12=false
+          dotnet build tools/DroneSmoke/DroneSmoke.csproj -c Release -p:GeoAppGpuDx12=false
+
+      - name: Run publication gap synthetic tests
+        run: dotnet run --project tools/PublicationGapSmoke/PublicationGapSmoke.csproj -c Release --no-build
+
+      - name: Keep existing deskew stamp tests
+        run: dotnet run --project tools/Phase1Cycles/Phase1Cycles.csproj -c Release --no-build -- --deskew-stamp-tests
+
+      - name: Drone synthetic smoke
+        run: dotnet run --project tools/DroneSmoke/DroneSmoke.csproj -c Release --no-build

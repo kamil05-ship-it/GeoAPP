@@ -5,6 +5,7 @@ using GeoAPP.Models.Drawing;
 using GeoAPP.Models.Modeling;
 using GeoAPP.Models.PointCloud;
 using GeoAPP.Services.PointCloud;
+using GeoAPP.Services.PublicationQa;
 
 namespace GeoAPP.Services.Modeling;
 
@@ -1029,6 +1030,7 @@ public static class ElementAutoDetector
         if (cloud is null || cloud.Count < 40)
             return DemoTracks();
 
+        _ = RailHydroTlsQa.RailInputGate(cloud, requireSharp: false);
         EnsureClassified(cloud);
         var railPts = new List<P3>();
         int step = Math.Max(1, cloud.Count / 8000);

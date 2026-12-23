@@ -9,6 +9,7 @@ using GeoAPP.Models.Drone;
 using GeoAPP.Models.PointCloud;
 using GeoAPP.Services.Modeling;
 using GeoAPP.Services.PointCloud;
+using GeoAPP.Services.PublicationQa;
 
 namespace GeoAPP.Services.Drone;
 
@@ -69,6 +70,7 @@ public static class DroneLidarProductPipeline
         var payload = DroneLidarPayloadCatalog.Match(
             payloadHint, cloud.Name, cloud.SourcePath);
         cloud.ScannerKind = ScannerKind.Als;
+        PointCloudProgress.Report(progress, VehicleAlsUasQa.PhotoVsLidarFlight(lidarPayload: true), 0.12, "drone-lidar");
 
         PointCloudProgress.Report(progress, "Drone LiDAR: strip/ALS-lite…", 0.15, "drone-lidar");
         var processed = PointCloudProcessingPipeline.Process(
@@ -104,6 +106,11 @@ public static class DroneLidarProductPipeline
 
         var sb = new StringBuilder();
         sb.AppendLine("Drone-mounted LiDAR payload → models (not TLS/MLS scanner module)");
+        sb.AppendLine(VehicleAlsUasQa.PhotoVsLidarFlight(lidarPayload: true));
+        sb.AppendLine(VehicleAlsUasQa.LidarDensityVsHeight(aglM: 80, densityPerM2: world.Count / Math.Max(1, b.SizeX * b.SizeY)));
+        sb.AppendLine($"DTM rozdzielczość jawna: {cell:F2} m");
+        bool canopy = world.HasClassification && ground < world.Count * 0.15;
+        sb.AppendLine(VehicleAlsUasQa.ForestTrunkWarning(canopyOnly: canopy));
         sb.AppendLine(CultureInfo.InvariantCulture,
             $"points={world.Count:N0} ground≈{ground:N0} ({cls.GroundFraction:P0})");
         sb.AppendLine(CultureInfo.InvariantCulture,
@@ -177,6 +184,9 @@ public static class DroneLidarProductPipeline
         {
             if (groundOnly && cloud.HasClassification
                 && cloud.Classification[i] != AsprsClassification.Ground)
+                continue;
+            if (!maxZ && cloud.HasClassification
+                && !RailHydroTlsQa.DtmUsesPoint(cloud.Classification[i]))
                 continue;
             double x = cloud.OriginX + cloud.X[i];
             double y = cloud.OriginY + cloud.Y[i];

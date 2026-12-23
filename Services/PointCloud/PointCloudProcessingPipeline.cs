@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using GeoAPP.Models.PointCloud;
+using GeoAPP.Services.PublicationQa;
 
 namespace GeoAPP.Services.PointCloud;
 
@@ -50,12 +51,13 @@ public static class PointCloudProcessingPipeline
             kind = DetectKind(cloud);
 
         PointCloudProgress.Report(progress, $"Tryb przetwarzania: {kind} · {PointCloudCompute.BackendName}", 0.02, "pipeline");
-        return kind switch
+        var result = kind switch
         {
             ScannerKind.Tls => ProcessTls(cloud, slamMethod, tlsMode, tlsTargets, progress, ct),
             ScannerKind.Als => ProcessAls(cloud, slamMethod, progress, ct),
             _ => LioSlamPipeline.RunMls(cloud, lioMethod, slamMethod, progress, ct, gpsTrack)
         };
+        return PublicationQaAttach.WithReports(result, cloud);
     }
 
     // --- public wrappers for LioSlamPipeline (same assembly helpers) ---
@@ -116,8 +118,20 @@ public static class PointCloudProcessingPipeline
         CancellationToken ct)
     {
         var log = new List<string>();
-        var stations = SplitIntoStations(cloud, preferTime: false, targetPoints: 40_000);
-        log.Add($"TLS: {stations.Count} stanowisk, tryb={tlsMode}");
+        var imported = NdtAndTlsRegistration.SplitStationsByImport(cloud);
+        List<PointCloudBuffer> stations;
+        if (imported.Count >= 2)
+        {
+            stations = imported;
+            log.Add($"TLS: import wielu stanowisk po kanale Station ({stations.Count}) — bez cięcia klastrami.");
+        }
+        else
+        {
+            stations = SplitIntoStations(cloud, preferTime: false, targetPoints: 40_000);
+            log.Add($"TLS: {stations.Count} stanowisk (klastry jednej chmury), tryb={tlsMode}");
+        }
+        log.Add(NdtAndTlsRegistration.HonestMetricName("GICP / point-to-plane"));
+        log.Add("Kolejność TLS: zgrubne złożenie → ICP / point-to-plane.");
         PointCloudProgress.Report(progress, log[^1], 0.05, "tls");
 
         if (tlsMode is TlsRegistrationMode.Targets or TlsRegistrationMode.TargetsThenIcp)
@@ -161,8 +175,18 @@ public static class PointCloudProcessingPipeline
             double frac = 0.08 + 0.75 * (i / (double)Math.Max(1, stations.Count - 1));
             PointCloudProgress.Report(progress, $"TLS rejestracja stanowiska {i + 1}/{stations.Count}…", frac, "tls");
             // rejestruj do poprzedniego + do kotwicy (multi-view lite)
-            var toPrev = PointCloudIcp.Align(stations[i], stations[i - 1], maxIterations: 25, voxelSize: 0.25,
-                multiScale: true, trimmed: true, huber: true);
+            PointCloudIcp.RigidTransform toPrev;
+            if (tlsTargets is null || tlsTargets.Count < 3)
+            {
+                // Brak tarcz i ręcznego ustawienia: NDT / start globalny, potem ICP.
+                toPrev = NdtAndTlsRegistration.AlignNdtThenIcp(stations[i], stations[i - 1]);
+                log.Add($"TLS {i}: NDT→ICP start (brak tarcz).");
+            }
+            else
+            {
+                toPrev = PointCloudIcp.Align(stations[i], stations[i - 1], maxIterations: 25, voxelSize: 0.25,
+                    multiScale: true, trimmed: true, huber: true);
+            }
             var composed = Compose(poses[i - 1], toPrev);
             if (i > 1)
             {
@@ -235,6 +259,15 @@ public static class PointCloudProcessingPipeline
             }
         }
 
+        var refined = NdtAndTlsRegistration.MultiViewRefine(stations, poses);
+        for (int i = 0; i < refined.Count; i++)
+        {
+            poses[i] = refined[i];
+            if (i < trajectory.Count)
+                trajectory[i] = poses[i].ToPose(i, $"tls_{i}");
+        }
+        log.Add("TLS: wyrównanie wielowidokowe po łańcuchu par (błąd pierwszej pary nie kumuluje się w ciemno).");
+
         PointCloudProgress.Report(progress, "TLS: składanie chmury (CPU Parallel)…", 0.92, "tls");
         var world = new PointCloudBuffer { Name = cloud.Name + "_tls", ScannerKind = ScannerKind.Tls };
         for (int i = 0; i < stations.Count; i++)
@@ -271,8 +304,20 @@ public static class PointCloudProcessingPipeline
         PointCloudBuffer cloud, SlamMethodId slamMethod, IProgress<PointCloudJobProgress>? progress, CancellationToken ct)
     {
         var log = new List<string>();
-        var strips = SplitAlsStrips(cloud, stripCount: Math.Clamp(cloud.Count / 30_000, 2, 12));
-        log.Add($"ALS: {strips.Count} pasów");
+        List<PointCloudBuffer> strips;
+        var byMeta = NdtAndTlsRegistration.SplitStationsByImport(cloud);
+        if (byMeta.Count >= 2)
+        {
+            strips = byMeta;
+            log.Add($"ALS: {strips.Count} pasów z metadanych (id pasa) — bez zgadywania.");
+            log.Add(VehicleAlsUasQa.AlsModeNote(hasStripsAndTrajectory: true));
+        }
+        else
+        {
+            strips = SplitAlsStrips(cloud, stripCount: Math.Clamp(cloud.Count / 30_000, 2, 12));
+            log.Add($"ALS: {strips.Count} pasów wyciętych geometrycznie (tryb B — chmura złożona).");
+            log.Add(VehicleAlsUasQa.AlsModeNote(hasStripsAndTrajectory: false));
+        }
         PointCloudProgress.Report(progress, log[^1], 0.05, "als");
 
         var poses = new PointCloudIcp.RigidTransform[strips.Count];
@@ -321,6 +366,9 @@ public static class PointCloudProcessingPipeline
                 rmseN++;
             }
             log.Add($"ALS pas {i}: ΔZ≈{dz:F2} m, RMSE={(double.IsFinite(refine.Rmse) ? refine.Rmse.ToString("F3") : "FAIL")} m");
+            var ov = VehicleAlsUasQa.OverlapStats(strips[i - 1], afterIcp);
+            log.Add(ov.Summary);
+            log.Add(VehicleAlsUasQa.DensityMapBeforeDsm(strips[i]));
         }
 
         var slamOpt = PipelineMethodCatalog.FindSlam(slamMethod);
