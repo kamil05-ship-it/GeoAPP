@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.79:
+• Hybrid LIO: pitch/roll z attitude IMU (accel), odrzut ICP gdy pitch/roll nie zgadza się z IMU — działa indoor i outdoor, bez założenia płaskiej podłogi
+• Seed IMU nadal bez absolutnego przechyłu startu; świat LIO zostaje w ramce pierwszej klatki (względny pitch/roll)
+• PlanarMotionIcp bez zmian (Walk zostaje 6-DOF); wzór deskew i stemple bez zmian; to nie jest PASS 0193
+• Test syntetyczny: chód poziomy + pochyła ścieżka outdoor; IMU Mandeye (−Z, tilt≈17.6°)
+• Wersja 0.8.79
+
 Nowości w wersji 0.8.78:
 • Hybrid ICP: poprawiony znak Jacobiego pitch w 6-DOF point-to-plane (odzysk znanego pitch, bez ucieczki)
 • Odometria Hybrid: odrzut refine ICP, który cofa krok IMU — Hillclimb B3 (trim+Huber+IMU fallback) znów poniżej B2h
