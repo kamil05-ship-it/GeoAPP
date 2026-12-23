@@ -1,3 +1,11 @@
+Nowości w wersji 0.8.80:
+• Hybrid LIO: scan-to-map przewiduje pozę absolutną w mapie świata; seed względny nie jest liczony drugi raz, więc długość trasy i zasięg XY idą za chodem indoor i outdoor
+• Przy słabym |T| IMU yaw z gyro zostaje w seedzie; zakręt nie jest ścinany blendem ani limitem 32°, a limit kroku yaw nie ucina seeda zakrętu
+• Pitch/roll ICP nadal z attitude IMU (bez cofania poprawki 0.8.79); przy słabym |T| rozbieżny pitch/roll jest zdejmowany przed bramką kąta
+• Gdy pitch/roll ICP nie zgadza się z IMU, krok dłuższy niż ostatni chód jest skracany do mediany kroku — ICP nie zsuwa się wzdłuż korytarza po zdjęciu attitude
+• Wzór deskew i stemple bez zmian; test syntetyczny gęstego chodu z przechyłem; to nie jest PASS 0193
+• Wersja 0.8.80
+
 Nowości w wersji 0.8.79:
 • Hybrid LIO: pitch/roll z attitude IMU (accel), odrzut ICP gdy pitch/roll nie zgadza się z IMU — działa indoor i outdoor, bez założenia płaskiej podłogi
 • Seed IMU nadal bez absolutnego przechyłu startu; świat LIO zostaje w ramce pierwszej klatki (względny pitch/roll)

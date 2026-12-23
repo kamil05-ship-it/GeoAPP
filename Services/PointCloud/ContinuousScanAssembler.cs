@@ -379,8 +379,9 @@ public static class ContinuousScanAssembler
                 if (!IsImuSeedTrustworthy(seed))
                     f *= 0.25;
                 // MLS ground: yaw+XY z IMU/CV; pitch/roll/Tz ≈ 0 (ΔH trasy ~1–2 m, nie setki).
+                // Gyro yaw zostaje przy słabym |T| — blend translacji nie może zjeść zakrętu.
                 windowSeeds.Add(SanitizeImuSeed(PointCloudIcp.RigidTransform.FromYawPitchRoll(
-                    seed.Yaw * f,
+                    seed.Yaw * ImuYawSeedScale(seed, f),
                     options.PlanarMotionIcp ? 0 : seed.Pitch * f,
                     options.PlanarMotionIcp ? 0 : seed.Roll * f,
                     seed.Tx * f, seed.Ty * f,
@@ -447,7 +448,6 @@ public static class ContinuousScanAssembler
             primaryWindows, primarySourceFrame, windowPrimary, odom.Poses,
             Path.GetFileName(folder.TrimEnd('\\', '/')) + "_assembled",
             log, Msg);
-
         NoteCloudTrajBound(merge.Poses, log, Msg);
 
         TryCompareToHdMapping(folder, merge.Trajectory, out double? refLen, out double? poseRmse, log);
@@ -537,8 +537,9 @@ public static class ContinuousScanAssembler
             double f = imuBlend;
             if (!IsImuSeedTrustworthy(seed))
                 f *= 0.25;
+            // Gyro yaw zostaje przy słabym |T| — ICP nie odzyska zakrętu spoza promienia NN.
             windowSeeds.Add(SanitizeImuSeed(PointCloudIcp.RigidTransform.FromYawPitchRoll(
-                seed.Yaw * f, seed.Pitch * f, seed.Roll * f,
+                seed.Yaw * ImuYawSeedScale(seed, f), seed.Pitch * f, seed.Roll * f,
                 seed.Tx * f, seed.Ty * f, seed.Tz * f)));
             windowSourceFrame.Add(i);
         }
@@ -800,6 +801,7 @@ public static class ContinuousScanAssembler
         int imuFallback = 0;
         var recentRmse = new List<double>(8);
         PointCloudIcp.RigidTransform prevDelta = PointCloudIcp.RigidTransform.Identity;
+        var recentStepM = new List<double>(8);
         int nWin = Math.Max(1, windows.Count);
 
         for (int i = 0; i < windows.Count; i++)
@@ -842,8 +844,10 @@ public static class ContinuousScanAssembler
                         double cv = Math.Clamp(0.72 + 0.20 * ((0.25 - seedT0) / 0.25), 0.70, 0.92);
                         // Yaw: lekko ku prev tylko gdy gyro milczy; inaczej trzymaj IMU yaw.
                         double yawCv = yawOk ? 0.12 : cv * 0.55;
+                        // A corner is a real gyro step, not a spike versus the previous heading.
+                        double yawKeep = seed.Yaw * (1 - yawCv) + prevDelta.Yaw * yawCv;
                         seed = SanitizeImuSeed(PointCloudIcp.RigidTransform.FromYawPitchRoll(
-                            seed.Yaw * (1 - yawCv) + prevDelta.Yaw * yawCv,
+                            yawKeep,
                             seed.Pitch * (1 - cv) + prevDelta.Pitch * cv,
                             seed.Roll * (1 - cv) + prevDelta.Roll * cv,
                             seed.Tx * (1 - cv) + prevDelta.Tx * cv,
@@ -866,8 +870,11 @@ public static class ContinuousScanAssembler
                                 options.ConstantVelocityBlend + 0.25 * Math.Min(disagree, 1.5),
                                 0.2, 0.75);
                             if (!seedOk) cv = Math.Max(cv, 0.55);
+                            // A walking corner is a gyro step. Blending it toward the previous
+                            // heading left the sparse synthetic loop going straight.
+                            double yawKeep = seed.Yaw * (1 - cv) + prevDelta.Yaw * cv;
                             seed = SanitizeImuSeed(PointCloudIcp.RigidTransform.FromYawPitchRoll(
-                                seed.Yaw * (1 - cv) + prevDelta.Yaw * cv,
+                                yawKeep,
                                 seed.Pitch * (1 - cv) + prevDelta.Pitch * cv,
                                 seed.Roll * (1 - cv) + prevDelta.Roll * cv,
                                 seed.Tx * (1 - cv) + prevDelta.Tx * cv,
@@ -877,13 +884,20 @@ public static class ContinuousScanAssembler
                         }
                     }
                 }
-                var seeded = PointCloudProcessingPipeline.TransformCopyPublic(chunk, seed);
-                // Anti-fold: gdy traj już zwija się w miejscu, nie matchuj do blobowej local-map.
+                // Local map is world-frame. A weak relative seed aligned as if it were
+                // absolute counted the step twice; the 4 m clamp / IMU fallback then cut the walk.
+                // Trusted translation seeds (Hillclimb) keep the previous relative map align.
                 bool mapFolded = i > 30 && poseList.Count >= 10
                                  && LioSlamPipeline.LooksFolded(poseList, out _, out _);
-                PointCloudBuffer refCloud = profile.ScanToMap && localMap is not null && !mapFolded
-                    ? localMap
-                    : prev!;
+                bool useWorldMap = profile.ScanToMap && localMap is not null && !mapFolded;
+                // No IMU attitude: keep the Hillclimb relative map align. With IMU, the
+                // world map must see the absolute predicted pose or the walk is double-counted.
+                bool absoluteMap = useWorldMap && imuWindowAtt is not null;
+                var predictedAbs = absoluteMap
+                    ? PointCloudProcessingPipeline.ComposePublic(abs, seed)
+                    : seed;
+                var seeded = PointCloudProcessingPipeline.TransformCopyPublic(chunk, predictedAbs);
+                PointCloudBuffer refCloud = useWorldMap ? localMap! : prev!;
                 if (mapFolded && i % 20 == 0)
                     log.Add($"Anti-fold: scan-to-scan (nie local-map) @ okno {i}.");
 
@@ -946,9 +960,21 @@ public static class ContinuousScanAssembler
                         planarMotion: options.PlanarMotionIcp);
                 }
 
+                if (absoluteMap && double.IsFinite(refine.Rmse))
+                {
+                    var corrected = PointCloudProcessingPipeline.ComposePublic(refine, predictedAbs);
+                    var relative = RelativeRigid(abs, corrected);
+                    refine = PointCloudProcessingPipeline.ComposePublic(InverseRigid(seed), relative) with
+                    {
+                        Rmse = refine.Rmse,
+                        Iterations = refine.Iterations
+                    };
+                }
+
                 bool reject = false;
                 string rejectReason = "";
                 bool weakImuT = seedT0 < 0.25;
+                bool pitchRollStripped = false;
                 // Hybrid: after a usable IMU step, reject an ICP refine that pulls
                 // backward against that seed. On sparse/cluttered windows NN can
                 // slide even when RMSE looks fine; trimmed+Huber then sneaks under
@@ -979,6 +1005,24 @@ public static class ContinuousScanAssembler
                     }
                 }
 
+                // Weak |T| (Mandeye walk): drop disagreeing pitch/roll before the angle
+                // gate. Otherwise a tilted scan rejects the step and CV shortens the walk.
+                // Trusted translation keeps the later strip so a strong seed is unchanged.
+                if (weakImuT
+                    && TryImuAttitude(imuWindowAtt, i, out _, out _)
+                    && TryImuAttitude(imuWindowAtt, i - 1, out _, out _))
+                {
+                    const double imuPitchRollGateDeg = 10.0;
+                    double prDeg = Math.Max(Math.Abs(NormalizeAngle(refine.Pitch)), Math.Abs(NormalizeAngle(refine.Roll)))
+                                   * 180.0 / Math.PI;
+                    if (prDeg > imuPitchRollGateDeg)
+                    {
+                        refine = WithPitchRoll(refine, 0, 0);
+                        pitchRollStripped = true;
+                        log.Add($"ICP pitch/roll vs IMU {prDeg:F1}° > {imuPitchRollGateDeg:F0}° @ okno {i} — zostaw T, attitude z IMU.");
+                    }
+                }
+
                 // Bramka kąta: ufaj gyro yaw nawet przy słabym |T| (osobno od trust T).
                 // Przy weak T zacieśnij próg — ICP yaw wander → L↑ extent↓ (PC 66×108).
                 // Nie ściskaj ≤8° (58c36ab) — PC: Y/close regresja; lateral → HDM soft-align.
@@ -1005,8 +1049,7 @@ public static class ContinuousScanAssembler
 
                 // Hybrid stays 6-DOF for indoor stairs and outdoor slopes. ICP pitch/roll
                 // must agree with IMU attitude — not a flat-floor / PlanarMotionIcp assumption.
-                // Per-step 20° still accumulated to tens of degrees on calibration-room trial-2.
-                if (!reject
+                if (!reject && !weakImuT
                     && TryImuAttitude(imuWindowAtt, i, out _, out _)
                     && TryImuAttitude(imuWindowAtt, i - 1, out _, out _))
                 {
@@ -1015,8 +1058,9 @@ public static class ContinuousScanAssembler
                                    * 180.0 / Math.PI;
                     if (prDeg > imuPitchRollGateDeg)
                     {
-                        reject = true;
-                        rejectReason = $"pitch/roll ICP vs IMU {prDeg:F1}° > {imuPitchRollGateDeg:F0}°";
+                        refine = WithPitchRoll(refine, 0, 0);
+                        pitchRollStripped = true;
+                        log.Add($"ICP pitch/roll vs IMU {prDeg:F1}° > {imuPitchRollGateDeg:F0}° @ okno {i} — zostaw T, attitude z IMU.");
                     }
                 }
 
@@ -1137,6 +1181,29 @@ public static class ContinuousScanAssembler
                 }
 
                 delta = PointCloudProcessingPipeline.ComposePublic(seed, refine);
+                // A 6-DOF refine that needed a large pitch/roll correction can carry a
+                // corridor slide in its translation. After attitude is stripped, keep the
+                // step near the recent walking length so CV cannot copy a multi-metre jump.
+                if (pitchRollStripped && weakImuT && recentStepM.Count >= 3)
+                {
+                    var ordered = recentStepM.OrderBy(v => v).ToList();
+                    double medianStep = ordered[ordered.Count / 2];
+                    double deltaT = SeedTranslationMeters(delta);
+                    // Turn windows are short. Clamp only a multi-metre slide, not a normal step.
+                    double slideLim = Math.Max(1.55, medianStep * 2.0);
+                    if (medianStep >= 0.35 && deltaT > slideLim)
+                    {
+                        double scale = medianStep / deltaT;
+                        delta = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                            delta.Yaw, delta.Pitch, delta.Roll,
+                            delta.Tx * scale, delta.Ty * scale, delta.Tz * scale) with
+                        {
+                            Rmse = delta.Rmse,
+                            Iterations = delta.Iterations
+                        };
+                        log.Add($"ICP slide clamp @ okno {i}: |T|={deltaT:F2}→{medianStep:F2} m po pitch/roll vs IMU.");
+                    }
+                }
                 if (TryImuAttitude(imuWindowAtt, i, out double pI, out double rI)
                     && TryImuAttitude(imuWindowAtt, i - 1, out double pIm1, out double rIm1))
                 {
@@ -1149,8 +1216,27 @@ public static class ContinuousScanAssembler
                 double yawCap = options.ImuMaxCorrectionAngleDeg > 0
                     ? options.ImuMaxCorrectionAngleDeg * Math.PI / 180.0
                     : 0.45;
+                // Cap is a bound on the composed step. A trusted gyro turn can exceed 12–20°,
+                // and clipping that heading left the walk going straight (XY collapsed).
+                double seedYawAbs = Math.Abs(NormalizeAngle(seed.Yaw));
+                if (seedYawAbs + 8.0 * Math.PI / 180.0 > yawCap)
+                    yawCap = seedYawAbs + 8.0 * Math.PI / 180.0;
                 if (weakImuT && yawOk)
-                    yawCap = Math.Min(yawCap, 12.0 * Math.PI / 180.0);
+                {
+                    double refineLim = 12.0 * Math.PI / 180.0;
+                    double dYaw = NormalizeAngle(delta.Yaw - seed.Yaw);
+                    if (Math.Abs(dYaw) > refineLim)
+                    {
+                        delta = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                            NormalizeAngle(seed.Yaw + Math.Sign(dYaw) * refineLim),
+                            delta.Pitch, delta.Roll,
+                            delta.Tx, delta.Ty, delta.Tz) with
+                        {
+                            Rmse = delta.Rmse,
+                            Iterations = delta.Iterations
+                        };
+                    }
+                }
                 delta = ClampStepDelta(delta, maxTransMeters: 4.0, maxYawRad: yawCap, log, i);
                 if (options.PlanarMotionIcp)
                     delta = ClampMlsGroundDelta(delta);
@@ -1174,6 +1260,14 @@ public static class ContinuousScanAssembler
                     }
                 }
                 prevDelta = delta;
+                double acceptedStep = SeedTranslationMeters(delta);
+                // Include the short half of a densify pair (~0.2 m) so the median stays
+                // near one window, not the longer half. Skip in-place turn steps.
+                if (acceptedStep >= 0.12 && acceptedStep < 3.5)
+                {
+                    recentStepM.Add(acceptedStep);
+                    if (recentStepM.Count > 8) recentStepM.RemoveAt(0);
+                }
             }
 
             abs = PointCloudProcessingPipeline.ComposePublic(abs, delta);
@@ -6383,10 +6477,24 @@ public static class ContinuousScanAssembler
     public static bool IsImuYawTrustworthy(PointCloudIcp.RigidTransform seed)
     {
         double yaw = Math.Abs(NormalizeAngle(seed.Yaw));
-        // Pusty seed / absurd — nie gate'uj; umiarkowany yaw z gyro — tak.
+        // Pusty seed / absurd — nie gate'uj; yaw z gyro, także zakręt w rzadkiej klatce — tak.
         if (yaw < 1e-6) return false;
         if (yaw > 40.0 * Math.PI / 180.0) return false;
         return true;
+    }
+
+    /// <summary>
+    /// Weak |T| still scales translation. Gyro yaw is kept: correspondence radius
+    /// cannot recover a corner that the seed blend crushed.
+    /// </summary>
+    private static double ImuYawSeedScale(PointCloudIcp.RigidTransform seed, double translationScale)
+    {
+        if (IsImuSeedTrustworthy(seed))
+            return translationScale;
+        double yaw = Math.Abs(NormalizeAngle(seed.Yaw));
+        if (yaw > 1e-4 && yaw <= 90.0 * Math.PI / 180.0)
+            return 1.0;
+        return translationScale;
     }
 
     private static double SeedTranslationMeters(PointCloudIcp.RigidTransform s) =>
@@ -6450,16 +6558,28 @@ public static class ContinuousScanAssembler
         // to zabijało jedyny dobry sygnał IMU (gyro) → ICP yaw wander → L↑ extent↓.
         if (t < 0.25)
         {
-            const double maxYawWeak = 28.0 * Math.PI / 180.0;
+            const double maxYawWeak = 45.0 * Math.PI / 180.0;
             if (yawAbs > maxYawWeak && yawAbs > 1e-9)
                 yaw *= maxYawWeak / yawAbs;
             return PointCloudIcp.RigidTransform.FromYawPitchRoll(
                 yaw, seed.Pitch * 0.25, seed.Roll * 0.25,
                 seed.Tx, seed.Ty, seed.Tz);
         }
+        // CV can lift a weak translation just over 0.25 m. Curvature trust would then
+        // crush a real corner (45° → ~11°) and the walk continues straight.
+        if (yawAbs >= 15.0 * Math.PI / 180.0 && t < 0.40)
+        {
+            const double maxYawTurn = 45.0 * Math.PI / 180.0;
+            if (yawAbs > maxYawTurn && yawAbs > 1e-9)
+                yaw *= maxYawTurn / yawAbs;
+            return PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                yaw, seed.Pitch, seed.Roll, seed.Tx, seed.Ty, seed.Tz);
+        }
         double trust = 1.0;
         double curv = yawAbs / Math.Max(t, 0.08);
-        if (curv > 0.55)
+        // A corner (|yaw| large, walking step) is not an IMU spike. Curvature trust
+        // cut a 90° turn to ~47° and the scan kept translating past the corner.
+        if (curv > 0.55 && !(yawAbs > 40.0 * Math.PI / 180.0 && t >= 0.45 && t <= 3.0))
             trust = Math.Clamp(0.55 / curv, 0.12, 1.0);
         const double maxYaw = 32.0 * Math.PI / 180.0;
         if (yawAbs * trust > maxYaw && yawAbs > 1e-9)
@@ -6720,6 +6840,33 @@ public static class ContinuousScanAssembler
             Rmse = t.Rmse,
             Iterations = t.Iterations
         };
+
+    private static PointCloudIcp.RigidTransform AsMatrix(PointCloudIcp.RigidTransform t) =>
+        t.HasMatrix
+            ? t
+            : PointCloudIcp.RigidTransform.FromYawPitchRoll(t.Yaw, t.Pitch, t.Roll, t.Tx, t.Ty, t.Tz);
+
+    /// <summary>Inverse rigid transform, translation in the source frame.</summary>
+    private static PointCloudIcp.RigidTransform InverseRigid(PointCloudIcp.RigidTransform t)
+    {
+        var m = AsMatrix(t);
+        double tx = -(m.R00 * m.Tx + m.R10 * m.Ty + m.R20 * m.Tz);
+        double ty = -(m.R01 * m.Tx + m.R11 * m.Ty + m.R21 * m.Tz);
+        double tz = -(m.R02 * m.Tx + m.R12 * m.Ty + m.R22 * m.Tz);
+        return PointCloudIcp.RigidTransform.FromMatrixRows(
+            new[] { m.R00, m.R10, m.R20, tx },
+            new[] { m.R01, m.R11, m.R21, ty },
+            new[] { m.R02, m.R12, m.R22, tz }) with
+        {
+            Rmse = t.Rmse,
+            Iterations = t.Iterations
+        };
+    }
+
+    /// <summary>Relative step δ with Compose(from, δ) = to.</summary>
+    private static PointCloudIcp.RigidTransform RelativeRigid(
+        PointCloudIcp.RigidTransform from, PointCloudIcp.RigidTransform to) =>
+        PointCloudProcessingPipeline.ComposePublic(InverseRigid(from), to);
 
     private static void SnapPosesToImuAttitude(
         List<PointCloudIcp.RigidTransform> poses,
