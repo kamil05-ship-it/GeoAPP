@@ -635,6 +635,17 @@ public static class PointCloudProcessingPipeline
             var prev = trajectory[j];
             double dx = cur.X - prev.X, dy = cur.Y - prev.Y, dz = cur.Z - prev.Z;
             if (dx * dx + dy * dy + dz * dz > r2) continue;
+            // A nearby pose a few windows back is the same corridor, not a revisit.
+            double pathBetween = 0;
+            for (int k = j + 1; k <= currentIndex; k++)
+            {
+                double px = trajectory[k].X - trajectory[k - 1].X;
+                double py = trajectory[k].Y - trajectory[k - 1].Y;
+                double pz = trajectory[k].Z - trajectory[k - 1].Z;
+                pathBetween += Math.Sqrt(px * px + py * py + pz * pz);
+            }
+            double gap = Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            if (pathBetween < Math.Max(16.0, gap * 2.2)) continue;
             // Duży skok ΔZ przy LC zwykle = degeneracja / zły match (warstwy w pionie).
             if (Math.Abs(dz) > Math.Max(2.5, radiusMeters * 0.35)) continue;
 
@@ -668,7 +679,8 @@ public static class PointCloudProcessingPipeline
             var softIcp = PointCloudIcp.RigidTransform.FromYawPitchRoll(
                 corr.Yaw * alpha, corr.Pitch * alpha, corr.Roll * alpha,
                 corr.Tx * alpha, corr.Ty * alpha, corr.Tz * alpha);
-            abs = Compose(abs, softIcp);
+            // Chunks are already in the world frame, so the ICP correction is a left multiplier.
+            abs = Compose(softIcp, abs);
             abs = new PointCloudIcp.RigidTransform
             {
                 Tx = abs.Tx * (1 - pull) + prev.X * pull,

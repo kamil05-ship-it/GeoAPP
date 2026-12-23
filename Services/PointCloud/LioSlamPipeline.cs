@@ -384,16 +384,15 @@ public static class LioSlamPipeline
         }
         if (closedLoop == ClosedLoopPolicy.CharacteristicPoint)
         {
-            if (LooksFolded(poses, out double ext, out double len))
+            if (!LooksLikeRealReturn(poses, out double gap, out double len))
             {
+                LooksFolded(poses, out double ext, out _);
                 log.Add(
-                    $"ClosedLoop=★ traj-only: fold warn XY≈{ext:F1}/L≈{len:F1} — " +
-                    "i tak pin first↔last (survey remesh, bez mid-route LC).");
+                    $"ClosedLoop=★ traj-only skip: not a real return (gap={gap:F2} m, L≈{len:F1} m, XY≈{ext:F1}). " +
+                    "Pin stays off while the path is open or LooksFolded.");
+                return;
             }
-            else
-            {
-                log.Add("ClosedLoop=★ CharacteristicPoint — zakładaj zamknięcie (pin pozycji, yaw słaby).");
-            }
+            log.Add("ClosedLoop=★ CharacteristicPoint — real return, pin pozycji (yaw słaby).");
             CloseLoopTrajOnly(poses, trajectory, log, tag);
             return;
         }
@@ -428,6 +427,56 @@ public static class LioSlamPipeline
         if (gapMeters <= 8.0) return true;
         if (gapMeters <= 18.0 && gapMeters / pathLenMeters <= 0.12) return true;
         return false;
+    }
+
+    /// <summary>
+    /// Real return: the end is near the start, the path left the start, the approach is continuous,
+    /// and the trajectory is not LooksFolded. A small gap alone is not a return.
+    /// </summary>
+    public static bool LooksLikeRealReturn(
+        IReadOnlyList<PointCloudIcp.RigidTransform> poses,
+        out double gapMeters,
+        out double pathLenMeters)
+    {
+        gapMeters = 0;
+        pathLenMeters = 0;
+        if (poses.Count < 8) return false;
+        if (LooksFolded(poses, out _, out pathLenMeters))
+        {
+            gapMeters = FirstLastGapMeters(poses);
+            return false;
+        }
+        if (!LooksLikeClosedLoop(poses, out gapMeters, out pathLenMeters))
+            return false;
+
+        var start = poses[0];
+        double far = 0;
+        var steps = new List<double>(poses.Count);
+        for (int i = 0; i < poses.Count; i++)
+        {
+            double dx = poses[i].Tx - start.Tx;
+            double dy = poses[i].Ty - start.Ty;
+            double dz = poses[i].Tz - start.Tz;
+            far = Math.Max(far, Math.Sqrt(dx * dx + dy * dy + dz * dz));
+            if (i == 0) continue;
+            double sx = poses[i].Tx - poses[i - 1].Tx;
+            double sy = poses[i].Ty - poses[i - 1].Ty;
+            double sz = poses[i].Tz - poses[i - 1].Tz;
+            steps.Add(Math.Sqrt(sx * sx + sy * sy + sz * sz));
+        }
+        if (far < Math.Max(12.0, gapMeters * 3.0))
+            return false;
+
+        steps.Sort();
+        double med = steps.Count > 0 ? steps[steps.Count / 2] : 0;
+        int approachIdx = Math.Max(1, poses.Count * 7 / 8);
+        var ap = poses[approachIdx];
+        double ax = ap.Tx - start.Tx, ay = ap.Ty - start.Ty, az = ap.Tz - start.Tz;
+        double approach = Math.Sqrt(ax * ax + ay * ay + az * az);
+        // A teleported last pose leaves the previous stretch far from the start.
+        if (approach > gapMeters + Math.Max(4.0, med * 6.0) && approach > gapMeters * 2.5)
+            return false;
+        return true;
     }
 
     /// <summary>Max(ΔX, ΔY) poz trajektorii — rozciągłość w planie (nie L ścieżki).</summary>
@@ -506,7 +555,14 @@ public static class LioSlamPipeline
         }
         if (policy == ClosedLoopPolicy.CharacteristicPoint)
         {
-            log.Add("ClosedLoop=★ CharacteristicPoint — zakładaj zamknięcie (pin pozycji, yaw słaby).");
+            if (!LooksLikeRealReturn(poses, out double starGap, out double starLen))
+            {
+                log.Add(
+                    $"ClosedLoop=★ skip: not a real return (gap={starGap:F2} m / L≈{starLen:F1} m). " +
+                    "Open or folded path is not pinned.");
+                return false;
+            }
+            log.Add("ClosedLoop=★ CharacteristicPoint — real return, pin pozycji (yaw słaby).");
             return true;
         }
         bool hit = LooksLikeClosedLoop(poses, out double gap, out double pathLen);
