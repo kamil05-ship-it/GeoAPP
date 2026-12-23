@@ -55,6 +55,35 @@ for (int i = 0; i < filtered.Count; i++)
 if (filtered.Count != before || edgeKept < 10) Fail("intensity filter must not drop synthetic wall edge");
 Ok("1.4 remesh intensity off, edge stays");
 
+var weakWall = new PointCloudBuffer { Name = "weak", ScannerKind = ScannerKind.Mls };
+weakWall.SetOrigin(0, 0, 0);
+for (int i = 0; i < 40; i++)
+for (int j = 0; j < 40; j++)
+{
+    float inten = ((i * 40 + j) % 20 == 0) ? 1f : 80f;
+    weakWall.AddLocalPoint(5f, (float)(-2 + 4.0 * j / 39.0), (float)(0.2 + 2.4 * i / 39.0), inten, 120, 120, 120);
+}
+weakWall.Trim();
+int weakBefore = 0;
+for (int i = 0; i < weakWall.Count; i++)
+    if (weakWall.Intensity[i] <= 2f) weakBefore++;
+var sprayAfter = ContinuousScanAssembler.CleanRemeshPrimarySprayPublic(weakWall);
+int sprayWeakAfter = 0;
+for (int i = 0; i < sprayAfter.Count; i++)
+    if (sprayAfter.Intensity[i] <= 2f) sprayWeakAfter++;
+var unifiedAfter = ContinuousScanAssembler.CleanRemeshUnifiedCloudPublic(
+    weakWall,
+    [
+        PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 0, 0, 0),
+        PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 2, 0, 0)
+    ]);
+int unifiedWeakAfter = 0;
+for (int i = 0; i < unifiedAfter.Count; i++)
+    if (unifiedAfter.Intensity[i] <= 2f) unifiedWeakAfter++;
+if (sprayWeakAfter < weakBefore || unifiedWeakAfter < 8)
+    Fail("RAW×MRP remesh after deskew must keep intensity percentile off");
+Ok($"0.8.77 remesh intensity off after deskew sprayWeak={sprayWeakAfter} unifiedWeak={unifiedWeakAfter}");
+
 if (PublicationQaReports.ProfileFor("ForestCanopy").PoseSource != "SLAM") Fail("forest pose");
 if (PublicationQaReports.ProfileFor("Indoor").PoseSource != "SLAM") Fail("indoor pose");
 if (PublicationQaReports.MotionFor("Walk").PlanarMotion) Fail("walk must be 6-DOF");
@@ -175,6 +204,88 @@ Ok("3.4 AHRS end miss rejects IMU-dense");
 if (!SlamLioPublicationQa.LioMethodCard(LioMethodId.FastLioStyle).Contains("prostuje")) Fail("lio card");
 Ok("3.11 LIO method card");
 Ok("3.6-3.7 covered by existing deskew-stamp CI (same T_ref, time-cut)");
+
+var poseFrames = new List<PointCloudBuffer>();
+var poseFr = new PointCloudBuffer { Name = "pt", ScannerKind = ScannerKind.Mls };
+poseFr.EnableTimeChannel();
+for (int k = 0; k < 40; k++)
+    poseFr.AddLocalPoint(1f, k, 0, 40, 1, 1, 1, 2.5 + k / 39.0);
+poseFr.Trim();
+poseFrames.Add(poseFr);
+string poseSmokeDir = Path.Combine(Path.GetTempPath(), "geoapp-gap-posetimes-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(poseSmokeDir);
+try
+{
+    string mrpNoCsv = Path.Combine(poseSmokeDir, "session_poses.mrp");
+    File.WriteAllText(mrpNoCsv, "2\n");
+    ContinuousScanAssembler.ResolveMrpPoseTimesPublic(mrpNoCsv, poseFrames, 3, null, out string srcU);
+    if (srcU != "uniform") Fail("missing CSV must keep uniform pose times");
+    if (!ContinuousScanAssembler.DescribeMrpPoseTimeSource(srcU).Contains("równe")) Fail("uniform pose-time log");
+    File.WriteAllText(Path.Combine(poseSmokeDir, "trajectory_lio_0.csv"), "timestamp_nanoseconds\n2500000000\n");
+    File.WriteAllText(Path.Combine(poseSmokeDir, "trajectory_lio_1.csv"), "timestamp_nanoseconds\n3000000000\n");
+    File.WriteAllText(Path.Combine(poseSmokeDir, "trajectory_lio_2.csv"), "timestamp_nanoseconds\n3500000000\n");
+    var csvOk = ContinuousScanAssembler.ResolveMrpPoseTimesPublic(mrpNoCsv, poseFrames, 3, null, out string srcC);
+    if (srcC != "csv" || csvOk is null || Math.Abs(csvOk[1] - 3.0) > 1e-9) Fail("CSV pose times");
+    if (!ContinuousScanAssembler.DescribeMrpPoseTimeSource(srcC).Contains("z CSV")) Fail("csv pose-time log");
+    File.WriteAllText(Path.Combine(poseSmokeDir, "trajectory_lio_0.csv"), "timestamp_nanoseconds\n100000000000\n");
+    File.WriteAllText(Path.Combine(poseSmokeDir, "trajectory_lio_1.csv"), "timestamp_nanoseconds\n101000000000\n");
+    File.WriteAllText(Path.Combine(poseSmokeDir, "trajectory_lio_2.csv"), "timestamp_nanoseconds\n102000000000\n");
+    ContinuousScanAssembler.ResolveMrpPoseTimesPublic(mrpNoCsv, poseFrames, 3, null, out string srcFar);
+    if (srcFar != "uniform") Fail("non-overlapping CSV must fall back to uniform");
+    Ok("0.8.77 pose times uniform vs CSV log");
+}
+finally
+{
+    try { Directory.Delete(poseSmokeDir, recursive: true); } catch { /* ignore */ }
+}
+
+var gpsZero = new PointCloudBuffer { Name = "gps0", ScannerKind = ScannerKind.Mls };
+gpsZero.EnableTimeChannel();
+for (int k = 0; k < 40; k++)
+    gpsZero.AddLocalPoint(1f, k, 0, 40, 1, 1, 1, k % 8 == 0 ? 0.0 : 2.5 + k / 39.0);
+gpsZero.Trim();
+int gpsN = gpsZero.Count;
+ContinuousScanAssembler.DropRemeshPointsWithoutGpsTimePublic(gpsZero);
+bool gpsKeptZero = false;
+for (int i = 0; i < gpsZero.Count; i++)
+    if (gpsZero.Time![i] == 0) gpsKeptZero = true;
+if (gpsKeptZero || gpsZero.Count >= gpsN) Fail("gps_time==0 must be dropped on remesh");
+Ok("0.8.77 gps_time==0 dropped on remesh");
+
+const double yawTurn = 40.0 * Math.PI / 180.0;
+var mrpAcc = new List<PointCloudIcp.RigidTransform>
+{
+    PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 0, 0, 0),
+    PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 2, 0, 0),
+    PointCloudIcp.RigidTransform.FromYawPitchRoll(yawTurn, 0, 0, 3.2, 0.5, 0)
+};
+double tAcc0 = 2.50, tAcc1 = 3.50, spanAcc = tAcc1 - tAcc0;
+var imuAcc = new List<(long, double, double, double, double, double, double)>();
+for (int i = 0; i < 200; i++)
+{
+    double t = tAcc0 - 0.05 + (spanAcc + 0.10) * i / 199.0;
+    bool inWin = t >= tAcc0 && t <= tAcc1;
+    double u = Math.Clamp((t - tAcc0) / spanAcc, 0.0, 1.0);
+    double yaw = yawTurn * u;
+    var poseU = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+        yaw, 0, 0,
+        2 + 1.2 * u * u,
+        0.5 * u * u,
+        0);
+    double axw = inWin ? 2.4 : 0.0, ayw = inWin ? 1.0 : 0.0, azw = 9.80665;
+    double sx = poseU.R00 * axw + poseU.R10 * ayw + poseU.R20 * azw;
+    double sy = poseU.R01 * axw + poseU.R11 * ayw + poseU.R21 * azw;
+    double sz = poseU.R02 * axw + poseU.R12 * ayw + poseU.R22 * azw;
+    double gz = inWin ? yawTurn / spanAcc : 0.0;
+    imuAcc.Add(((long)Math.Round(t * 1e9), sx / 9.80665, sy / 9.80665, sz / 9.80665, 0, 0, gz));
+}
+if (!ContinuousScanAssembler.TryBuildImuAnchoredIntermediateTrajPublic(
+        imuAcc, mrpAcc[1], mrpAcc[2], tAcc0, tAcc1, out var imuTraj, out _))
+    Fail("IMU-dense traj accel+turn");
+double midTx = imuTraj[imuTraj.Count / 2].Tx;
+if (ContinuousScanAssembler.LastImuDenseTranslation != "imu-accel-anchored") Fail("imu translation source");
+if (Math.Abs(midTx - 2.6) < 0.12) Fail("IMU-dense translation must leave the linear MRP chord");
+Ok($"0.8.77 IMU-dense accel+turn midTx={midTx:F3}");
 
 // --- 4 vehicle ---
 var drive = VehicleAlsUasQa.ImportSyntheticDrive(12, 400, 30, 8, true);

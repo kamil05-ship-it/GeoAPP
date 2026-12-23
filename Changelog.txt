@@ -1,3 +1,11 @@
+Nowości w wersji 0.8.77:
+• RAW×MRP IMU-dense: translacja w oknie z IMU/AHRS (accel), kotwice MRP na końcach okna — nie sama cięciwa poseRef→poseNext
+• Czasy póz MRP: gdy brak trajectory_lio albo czasy nie nachodzą na lidar, zostają równe + jawny log „równe” vs „z CSV”
+• Remesh RAW×MRP po deskew: percentyl intensywności wyłączony (CleanRemeshPrimarySpray / CleanRemeshUnifiedCloud), jak przy wczytaniu 0.8.76
+• gps_time==0 / brak stempla: odrzut na ścieżce remeshu, bez wymyślania czasu z indeksu
+• Testy syntetyczne (ściana z przyspieszeniem i skrętem, czasy póz, intensywność, gps_time==0); wzór deskew, jednostki stempli i epoka bez zmian; to nie jest PASS 0193
+• Wersja 0.8.77
+
 Nowości w wersji 0.8.76:
 • Checklist publikacji: punkty [kod+syntetyka] z 12 tematów (raporty QA, bramki, NDT→ICP, TLS/ALS/UAS/kolej/hydro)
 • Remesh ostrości: filtr intensywności wyłączony (XY 0,3–70 zostaje); IMU tylko przy natywnym nachodzeniu zegarów; odrzut IMU-dense gdy koniec AHRS mija następną MRP
