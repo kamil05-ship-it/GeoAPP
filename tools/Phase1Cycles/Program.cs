@@ -149,6 +149,180 @@ if (Has(args, "--eta-manual"))
     return 0;
 }
 
+if (Has(args, "--deskew-stamp-tests"))
+{
+    int rc = RunDeskewStampTests();
+    return rc;
+}
+
+static int RunDeskewStampTests()
+{
+    Console.WriteLine("Deskew stamp tests — synthetic poses + timestamps (no scan data)");
+
+    // 1) Lidar stamp units from median Δt.
+    var sec = Enumerable.Range(0, 40).Select(i => 12.0 + i * 0.002).ToList();
+    var ns = sec.Select(t => t * 1e9).ToList();
+    double sSec = ContinuousScanAssembler.DetectLidarStampScaleToSeconds(sec);
+    double sNs = ContinuousScanAssembler.DetectLidarStampScaleToSeconds(ns);
+    Console.WriteLine($"lidar scale s={sSec:g} ns={sNs:g}");
+    if (Math.Abs(sSec - 1.0) > 1e-15 || Math.Abs(sNs - 1e-9) > 1e-15)
+    {
+        Console.WriteLine("FAIL: lidar stamp scale must be 1 for seconds and 1e-9 for nanoseconds");
+        return 60;
+    }
+
+    var nsCloud = new PointCloudBuffer { Name = "ns_stamps", ScannerKind = ScannerKind.Mls };
+    nsCloud.EnableTimeChannel();
+    for (int i = 0; i < 40; i++)
+    {
+        nsCloud.AddLocalPoint(1, 0, 0, 10, 1, 1, 1, ns[i]);
+    }
+    nsCloud.Trim();
+    ContinuousScanAssembler.NormalizeLidarStampsToHdmSecondsPublic(nsCloud);
+    if (Math.Abs(nsCloud.Time![0] - 12.0) > 1e-6 || Math.Abs(nsCloud.Time[39] - (12.0 + 39 * 0.002)) > 1e-6)
+    {
+        Console.WriteLine($"FAIL: ns lidar stamps must convert to HDM seconds, got {nsCloud.Time[0]} .. {nsCloud.Time[39]}");
+        return 61;
+    }
+
+    // Shared wall: First @ x=2 t=2.50 s (boot clock, |t|<10), Next @ x=4 t=3.50 s.
+    var mrp = new List<PointCloudIcp.RigidTransform>
+    {
+        PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 0, 0, 0),
+        PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 2, 0, 0),
+        PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 4, 0, 0)
+    };
+    const int mid = 1;
+    var poseRef = mrp[mid];
+    var poseNext = mrp[mid + 1];
+    const double t0 = 2.50;
+    const double t1 = 3.50;
+
+    PointCloudBuffer MakeWall(bool nsLidar)
+    {
+        var raw = new PointCloudBuffer { Name = "deskew_wall_imu", ScannerKind = ScannerKind.Mls };
+        raw.EnableTimeChannel();
+        for (int k = 0; k < 40; k++)
+        {
+            double u = k / 39.0;
+            double t = t0 + (t1 - t0) * u;
+            double tx = poseRef.Tx + (poseNext.Tx - poseRef.Tx) * u;
+            raw.AddLocalPoint((float)(10.0 - tx), (float)(-2.0 + 4.0 * u), 1f, 50f, 120, 120, 120, null);
+            raw.Time![raw.Count - 1] = nsLidar ? t * 1e9 : t;
+        }
+        raw.Trim();
+        return raw;
+    }
+
+    List<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)> MakeImu(
+        double imuT0, double imuT1, int n, bool nanoseconds)
+    {
+        var list = new List<(long, double, double, double, double, double, double)>(n);
+        for (int i = 0; i < n; i++)
+        {
+            double t = imuT0 + (imuT1 - imuT0) * i / Math.Max(1, n - 1);
+            long stamp = nanoseconds ? (long)Math.Round(t * 1e9) : (long)Math.Round(t);
+            // Ramp +X accel so prefix-bias removal still leaves a non-zero integrated path.
+            // Prefix at rest so bias≈0; then +X accel so integration is non-degenerate.
+            double ax = i < Math.Max(8, n / 8) ? 0.0 : 0.8;
+            list.Add((stamp, ax, 0.0, 1.0, 0, 0, 0));
+        }
+        return list;
+    }
+
+    double WallErr(PointCloudBuffer raw)
+    {
+        double maxErr = 0;
+        for (int k = 0; k < raw.Count; k++)
+        {
+            double u = k / 39.0;
+            double wy = -2.0 + 4.0 * u;
+            double e = Math.Abs(raw.X[k] - (10.0 - poseRef.Tx))
+                       + Math.Abs(raw.Y[k] - wy)
+                       + Math.Abs(raw.Z[k] - 1.0);
+            if (e > maxErr) maxErr = e;
+        }
+        return maxErr;
+    }
+
+    double MeanAbsX(PointCloudBuffer raw)
+    {
+        double acc = 0;
+        for (int k = 0; k < raw.Count; k++)
+            acc += Math.Abs(raw.X[k] - (10.0 - poseRef.Tx));
+        return acc / Math.Max(1, raw.Count);
+    }
+
+    // 2) Boot-clock lidar seconds + IMU nanoseconds, |t|<10 — old |imuT0|>10 gate missed this.
+    var rawBoot = MakeWall(nsLidar: false);
+    double rawX = MeanAbsX(rawBoot);
+    var imuBoot = MakeImu(t0 - 0.05, t1 + 0.05, 120, nanoseconds: true);
+    if (!ContinuousScanAssembler.DeskewRawPrimaryWithImuPublic(rawBoot, mrp, mid, imuBoot))
+    {
+        Console.WriteLine("FAIL: IMU-dense deskew must fire on boot-clock lidar seconds + IMU ns");
+        return 62;
+    }
+    double errBoot = WallErr(rawBoot);
+    double bootX = MeanAbsX(rawBoot);
+    Console.WriteLine($"boot-clock IMU deskew maxErr={errBoot:F4} mean|dX|={bootX:F4} raw={rawX:F4} x0={rawBoot.X[0]:F3} xN={rawBoot.X[^1]:F3}");
+    if (bootX >= rawX - 0.05 || Math.Abs(rawBoot.X[0] - (10.0 - poseRef.Tx)) > 0.08)
+    {
+        Console.WriteLine("FAIL: boot-clock IMU deskew must move points toward First^{-1}*world");
+        return 63;
+    }
+
+    // 3) Same wall with lidar stamps in nanoseconds (scan_lio units).
+    var rawNs = MakeWall(nsLidar: true);
+    if (!ContinuousScanAssembler.DeskewRawPrimaryWithImuPublic(rawNs, mrp, mid, imuBoot))
+    {
+        Console.WriteLine("FAIL: IMU-dense deskew must fire after converting lidar ns → seconds");
+        return 64;
+    }
+    double errNs = WallErr(rawNs);
+    double nsX = MeanAbsX(rawNs);
+    Console.WriteLine($"lidar-ns IMU deskew maxErr={errNs:F4} mean|dX|={nsX:F4}");
+    if (nsX >= rawX - 0.05)
+    {
+        Console.WriteLine("FAIL: lidar-ns deskew must move points toward First^{-1}*world");
+        return 65;
+    }
+
+    // 4) 20 s IMU file vs 1 s primary slice — must clip, not stretch-remap the whole file.
+    var rawSlice = MakeWall(nsLidar: false);
+    var imu20s = MakeImu(0.0, 20.0, 2000, nanoseconds: true);
+    if (!ContinuousScanAssembler.DeskewRawPrimaryWithImuPublic(rawSlice, mrp, mid, imu20s))
+    {
+        Console.WriteLine("FAIL: 20 s IMU file must clip onto the 1 s primary window");
+        return 66;
+    }
+    double errSlice = WallErr(rawSlice);
+    double sliceX = MeanAbsX(rawSlice);
+    Console.WriteLine($"20s-IMU clip deskew maxErr={errSlice:F4} mean|dX|={sliceX:F4}");
+    if (sliceX >= rawX - 0.05)
+    {
+        Console.WriteLine("FAIL: clipped 20 s IMU deskew drifted — likely stretch-remap of the whole file");
+        return 67;
+    }
+
+    // 5) Native First→Next without IMU still recovers the synthetic wall (times in seconds).
+    var rawNoImu = MakeWall(nsLidar: false);
+    if (!ContinuousScanAssembler.DeskewRawPrimaryToMidPublic(rawNoImu, mrp, mid))
+    {
+        Console.WriteLine("FAIL: First→Next deskew must succeed without IMU");
+        return 68;
+    }
+    double errNoImu = WallErr(rawNoImu);
+    Console.WriteLine($"First→Next no-IMU maxErr={errNoImu:F4}");
+    if (errNoImu > 0.12)
+    {
+        Console.WriteLine("FAIL: First→Next deskew drifted from HDM local wall");
+        return 69;
+    }
+
+    Console.WriteLine("DESKEW_STAMP_TESTS_OK");
+    return 0;
+}
+
 if (Has(args, "--lio-slam-catalog"))
 {
     Console.WriteLine($"LIO/SLAM catalog smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");

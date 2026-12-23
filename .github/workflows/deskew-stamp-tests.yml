@@ -1,0 +1,36 @@
+name: Deskew stamp tests
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  deskew-stamp:
+    name: Synthetic deskew stamps
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build GeoAPP + Phase1Cycles
+        run: |
+          dotnet build GeoAPP.csproj -c Release -p:GeoAppGpuDx12=false
+          dotnet build tools/Phase1Cycles/Phase1Cycles.csproj -c Release -p:GeoAppGpuDx12=false
+
+      - name: Run synthetic deskew stamp tests
+        run: dotnet run --project tools/Phase1Cycles/Phase1Cycles.csproj -c Release --no-build -- --deskew-stamp-tests
+
+      - name: Run closed-loop pin + First→Next deskew smoke
+        run: dotnet run --project tools/Phase1Cycles/Phase1Cycles.csproj -c Release --no-build -- --closed-loop-pin
