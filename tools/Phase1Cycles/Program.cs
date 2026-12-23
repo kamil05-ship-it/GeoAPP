@@ -1011,6 +1011,18 @@ static int RunDeskewStampTests()
         Console.WriteLine($"FAIL: remesh must not invent index time after dropping gps_time==0, t0={gpsZero.Time[0]}");
         return 106;
     }
+    var t0Window = new PointCloudBuffer { Name = "t0_window", ScannerKind = ScannerKind.Mls };
+    t0Window.EnableTimeChannel();
+    for (int k = 0; k < 40; k++)
+        t0Window.AddLocalPoint(1f, (float)k, 0f, 40f, 120, 120, 120, k / 39.0);
+    t0Window.Trim();
+    ContinuousScanAssembler.DropRemeshPointsWithoutGpsTimePublic(t0Window);
+    Console.WriteLine($"t=0 window keep: n={t0Window.Count} t0={t0Window.Time![0]:F3}");
+    if (t0Window.Count != 40 || t0Window.Time[0] != 0.0)
+    {
+        Console.WriteLine("FAIL: a scan window that starts at t=0 must keep the first stamp");
+        return 107;
+    }
 
     Console.WriteLine("DESKEW_STAMP_TESTS_OK");
     return 0;

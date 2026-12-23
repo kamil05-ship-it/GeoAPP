@@ -3720,12 +3720,22 @@ public static class ContinuousScanAssembler
             return;
         }
         int n = cloud.Count;
+        double tMinNz = double.PositiveInfinity;
+        for (int i = 0; i < n; i++)
+        {
+            double t = cloud.Time[i];
+            if (!double.IsFinite(t) || t == 0.0) continue;
+            if (t < tMinNz) tMinNz = t;
+        }
+        // gps_time==0 is a missing-stamp sentinel when the live clock sits away from 0.
+        // A window that actually starts at t=0 (synthetic / boot) keeps that first stamp.
+        bool zeroIsMissing = double.IsFinite(tMinNz) && tMinNz > 0.05;
         var keep = new bool[n];
         int kept = 0;
         for (int i = 0; i < n; i++)
         {
             double t = cloud.Time[i];
-            bool ok = double.IsFinite(t) && t != 0.0;
+            bool ok = double.IsFinite(t) && (t != 0.0 || !zeroIsMissing);
             keep[i] = ok;
             if (ok) kept++;
         }
