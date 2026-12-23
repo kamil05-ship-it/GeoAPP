@@ -1,3 +1,11 @@
+Nowości w wersji 0.8.74:
+• GEO-246: remesh primaries cut by lidar point time so each window covers [t_MRP[i], t_MRP[i+1]), not half a file
+• Fuse only primaries that already share the same MRP node; halves from different pose intervals stay separate
+• Pose times from trajectory_lio CSV when they overlap lidar stamps; else uniform over the session span
+• Stamp units / epoch / uniform timestamps / intensity filter / spray unchanged; PreferRawMrpRemesh ON
+• Synthetic CI tests (no scan data); gate 0193-first — this is not 0193 PASS
+• Wersja 0.8.74
+
 Nowości w wersji 0.8.73:
 • GEO-246: IMU-dense deskew — hard |Δt|≤0.01 last-pose assign, drop unmatched, no neighbor lerp
 • Madgwick 6DoF AHRS (gyro xyz, accel in g); MRP start anchor, end check vs next MRP, no 0.15–4 scale

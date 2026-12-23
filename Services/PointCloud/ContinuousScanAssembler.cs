@@ -1450,7 +1450,9 @@ public static class ContinuousScanAssembler
         });
 
         // 0.8.65: lock deskew polarity from real A/B vs HDM scan_lio — no blind ×motion.
-        var deskewLock = LockDeskewFromScanLioSession(folder, frames, mrpPoses, Note, ct, imuPerFrame);
+        var poseTimes = ResolveMrpPoseTimesSeconds(mrpPath, frames, mrpPoses.Count);
+        var deskewLock = LockDeskewFromScanLioSession(
+            folder, frames, mrpPoses, Note, ct, imuPerFrame, poseTimes);
         Note($"RAW×MRP deskew lock: {deskewLock.Describe()}");
 
         var mrpOnly = new PointCloudIcp.RigidTransform[mrpPoses.Count];
@@ -1460,7 +1462,7 @@ public static class ContinuousScanAssembler
         var result = RemeshRawFramesOntoMrpPoses(
             frames, mrpOnly, options, log, Note, ct,
             Path.GetFileName(folder.TrimEnd('\\', '/')) + "_raw_mrp",
-            imuDeltas, deskewLock, imuPerFrame);
+            imuDeltas, deskewLock, imuPerFrame, poseTimes);
         TryCompareToHdMapping(folder, result.Trajectory.ToList(), out double? refLen, out double? poseRmse, log);
         PointCloudProgress.Report(progress, result.Summary, 1, "assemble", 0);
 
@@ -1489,14 +1491,16 @@ public static class ContinuousScanAssembler
         IReadOnlyList<PointCloudIcp.RigidTransform> mrpPoses,
         AssembleOptions? options = null,
         IProgress<string>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IReadOnlyList<double>? mrpPoseTimesSeconds = null)
     {
         options ??= new AssembleOptions();
         var log = new List<string>();
         void Msg(string m) { log.Add(m); progress?.Report(m); }
         var r = RemeshRawFramesOntoMrpPoses(
             frames, mrpPoses, options, log, Msg, ct, "frames_raw_mrp",
-            imuDeltas: null, deskewLock: DeskewLock.HdmSafeDefault);
+            imuDeltas: null, deskewLock: DeskewLock.HdmSafeDefault,
+            imuPerFrame: null, mrpPoseTimesSeconds: mrpPoseTimesSeconds);
         return new AssembleResult
         {
             Cloud = r.Cloud,
@@ -1520,6 +1524,268 @@ public static class ContinuousScanAssembler
         return (int)Math.Round(primaryIdx * (double)(mrpCount - 1) / (primaryCount - 1));
     }
 
+    /// <summary>
+    /// Cut remesh primaries by lidar point time so window <c>i</c> covers
+    /// <c>[t_MRP[i], t_MRP[i+1])</c> (last window to the session end). Public for CI.
+    /// </summary>
+    public static List<(PointCloudBuffer Cloud, int MrpIndex, int SourceFrame)> CutRemeshPrimariesByMrpPoseTimePublic(
+        IReadOnlyList<PointCloudBuffer> frames,
+        IReadOnlyList<double> mrpPoseTimesSeconds)
+    {
+        int nMrp = mrpPoseTimesSeconds?.Count ?? 0;
+        if (!TryCutPrimariesByMrpPoseTime(
+                frames, mrpPoseTimesSeconds, nMrp, CancellationToken.None,
+                out var windows, out var src, out var mrp, out _))
+            return new();
+        var list = new List<(PointCloudBuffer, int, int)>(windows.Count);
+        for (int i = 0; i < windows.Count; i++)
+            list.Add((windows[i], mrp[i], src[i]));
+        return list;
+    }
+
+    /// <summary>Read HDM <c>trajectory_lio_N.csv</c> first-pose times next to the MRP (seconds).</summary>
+    public static bool TryLoadMrpPoseTimesFromTrajectoryLioPublic(
+        string mrpPath, int expectedCount, out double[] timesSeconds)
+        => TryLoadMrpPoseTimesFromTrajectoryLio(mrpPath, expectedCount, out timesSeconds);
+
+    /// <summary>
+    /// Resolve MRP pose times: explicit list, else trajectory_lio CSV, else uniform over lidar span.
+    /// Does not change lidar/IMU stamp units or epoch.
+    /// </summary>
+    private static double[]? ResolveMrpPoseTimesSeconds(
+        string? mrpPath,
+        IReadOnlyList<PointCloudBuffer> frames,
+        int nMrp,
+        IReadOnlyList<double>? provided = null)
+    {
+        if (nMrp < 2) return null;
+        if (IsUsablePoseTimeList(provided, nMrp) && PoseTimesOverlapLidar(provided!, frames))
+            return provided as double[] ?? provided!.ToArray();
+
+        if (!string.IsNullOrWhiteSpace(mrpPath)
+            && TryLoadMrpPoseTimesFromTrajectoryLio(mrpPath, nMrp, out var fromTraj)
+            && PoseTimesOverlapLidar(fromTraj, frames))
+            return fromTraj;
+
+        return InferUniformMrpPoseTimes(frames, nMrp);
+    }
+
+    private static bool IsUsablePoseTimeList(IReadOnlyList<double>? times, int nMrp)
+    {
+        if (times is null || times.Count != nMrp) return false;
+        for (int i = 0; i < times.Count; i++)
+        {
+            if (!double.IsFinite(times[i])) return false;
+            if (i > 0 && !(times[i] > times[i - 1])) return false;
+        }
+        return true;
+    }
+
+    private static bool PoseTimesOverlapLidar(
+        IReadOnlyList<double> poseTimes, IReadOnlyList<PointCloudBuffer> frames)
+    {
+        if (!TrySessionLidarTimeSpan(frames, out double tMin, out double tMax))
+            return false;
+        double p0 = poseTimes[0];
+        double p1 = poseTimes[^1];
+        const double slack = 1.0;
+        return p1 >= tMin - slack && p0 <= tMax + slack;
+    }
+
+    private static double[]? InferUniformMrpPoseTimes(IReadOnlyList<PointCloudBuffer> frames, int nMrp)
+    {
+        if (nMrp < 2 || !TrySessionLidarTimeSpan(frames, out double tMin, out double tMax))
+            return null;
+        double span = tMax - tMin;
+        if (span < 1e-4) return null;
+        var times = new double[nMrp];
+        for (int i = 0; i < nMrp; i++)
+            times[i] = tMin + span * i / (nMrp - 1);
+        return times;
+    }
+
+    private static bool TrySessionLidarTimeSpan(
+        IReadOnlyList<PointCloudBuffer> frames, out double tMin, out double tMax)
+    {
+        tMin = double.PositiveInfinity;
+        tMax = double.NegativeInfinity;
+        bool any = false;
+        for (int f = 0; f < frames.Count; f++)
+        {
+            var cloud = frames[f];
+            if (cloud is null || !cloud.HasTime || cloud.Time is null || cloud.Count < 1)
+                continue;
+            for (int i = 0; i < cloud.Count; i++)
+            {
+                double t = cloud.Time[i];
+                if (!double.IsFinite(t)) continue;
+                if (t < tMin) tMin = t;
+                if (t > tMax) tMax = t;
+                any = true;
+            }
+        }
+        return any && tMax > tMin;
+    }
+
+    private static bool TryLoadMrpPoseTimesFromTrajectoryLio(
+        string mrpPath, int expectedCount, out double[] timesSeconds)
+    {
+        timesSeconds = Array.Empty<double>();
+        if (string.IsNullOrWhiteSpace(mrpPath) || expectedCount < 2) return false;
+        string? dir = Path.GetDirectoryName(mrpPath);
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return false;
+        var times = new double[expectedCount];
+        for (int i = 0; i < expectedCount; i++)
+        {
+            string csv = Path.Combine(dir, $"trajectory_lio_{i}.csv");
+            if (!File.Exists(csv)) return false;
+            if (!TryReadFirstTrajectoryTimestampSeconds(csv, out times[i]))
+                return false;
+            if (i > 0 && !(times[i] > times[i - 1]))
+                return false;
+        }
+        timesSeconds = times;
+        return true;
+    }
+
+    private static bool TryReadFirstTrajectoryTimestampSeconds(string csvPath, out double tSec)
+    {
+        tSec = 0;
+        foreach (var line in File.ReadLines(csvPath))
+        {
+            string trim = line.Trim();
+            if (trim.Length == 0) continue;
+            if (trim.StartsWith("timestamp", StringComparison.OrdinalIgnoreCase)) continue;
+            var parts = trim.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0) continue;
+            if (!double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double raw))
+                continue;
+            // HDM trajectory_lio stores LiDAR-clock nanoseconds (wiki), including boot |t|<10 s.
+            tSec = raw * 1e-9;
+            return true;
+        }
+        return false;
+    }
+
+    private static bool TryCutPrimariesByMrpPoseTime(
+        IReadOnlyList<PointCloudBuffer> frames,
+        IReadOnlyList<double>? poseTimes,
+        int nMrp,
+        CancellationToken ct,
+        out List<PointCloudBuffer> windows,
+        out List<int> sourceFrames,
+        out List<int> mrpIndex,
+        out List<List<int>> contributingFrames)
+    {
+        windows = new List<PointCloudBuffer>();
+        sourceFrames = new List<int>();
+        mrpIndex = new List<int>();
+        contributingFrames = new List<List<int>>();
+        if (nMrp < 2 || !IsUsablePoseTimeList(poseTimes, nMrp))
+            return false;
+        if (!TrySessionLidarTimeSpan(frames, out _, out _))
+            return false;
+
+        var buckets = new List<(PointCloudBuffer Cloud, int[] SrcCount, List<int> Frames)>(nMrp);
+        for (int i = 0; i < nMrp; i++)
+        {
+            buckets.Add((
+                new PointCloudBuffer { Name = $"mrp_t{i}", ScannerKind = ScannerKind.Mls },
+                new int[Math.Max(1, frames.Count)],
+                new List<int>()));
+        }
+
+        bool originSet = false;
+        for (int f = 0; f < frames.Count; f++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var fr = frames[f];
+            if (fr is null || fr.Count == 0 || !fr.HasTime || fr.Time is null) continue;
+            if (!originSet)
+            {
+                for (int b = 0; b < buckets.Count; b++)
+                    buckets[b].Cloud.SetOrigin(fr.OriginX, fr.OriginY, fr.OriginZ);
+                originSet = true;
+            }
+            for (int p = 0; p < fr.Count; p++)
+            {
+                double t = fr.Time[p];
+                int node = PoseNodeIndexForTime(t, poseTimes!);
+                var bucket = buckets[node];
+                bucket.Cloud.AddLocalPoint(
+                    fr.X[p], fr.Y[p], fr.Z[p],
+                    fr.HasIntensity ? fr.Intensity[p] : 0f,
+                    fr.R[p], fr.G[p], fr.B[p],
+                    t);
+                if (f < bucket.SrcCount.Length)
+                    bucket.SrcCount[f]++;
+                if (!bucket.Frames.Contains(f))
+                    bucket.Frames.Add(f);
+            }
+        }
+
+        for (int i = 0; i < nMrp; i++)
+        {
+            var cloud = buckets[i].Cloud;
+            if (cloud.Count == 0) continue;
+            cloud.Trim();
+            EnsureRemeshTimeChannel(cloud);
+            int majority = 0, bestN = -1;
+            for (int f = 0; f < buckets[i].SrcCount.Length; f++)
+            {
+                if (buckets[i].SrcCount[f] > bestN)
+                {
+                    bestN = buckets[i].SrcCount[f];
+                    majority = f;
+                }
+            }
+            windows.Add(cloud);
+            sourceFrames.Add(majority);
+            mrpIndex.Add(i);
+            contributingFrames.Add(buckets[i].Frames);
+        }
+
+        return windows.Count > 0;
+    }
+
+    /// <summary>Last MRP pose whose time is not after the point (HDM node starts at first pose).</summary>
+    private static int PoseNodeIndexForTime(double t, IReadOnlyList<double> poseTimes)
+    {
+        int node = 0;
+        for (int i = 1; i < poseTimes.Count; i++)
+        {
+            if (poseTimes[i] <= t) node = i;
+            else break;
+        }
+        return node;
+    }
+
+    private static List<List<ImuSample>?>? MergeImuForTimeCutPrimaries(
+        IReadOnlyList<List<ImuSample>?>? imuPerFrame,
+        List<List<int>> contributingFrames)
+    {
+        if (imuPerFrame is null) return null;
+        var list = new List<List<ImuSample>?>(contributingFrames.Count);
+        for (int p = 0; p < contributingFrames.Count; p++)
+            list.Add(MergeImuLists(contributingFrames[p].Select(f =>
+                f >= 0 && f < imuPerFrame.Count ? imuPerFrame[f] : null)));
+        return list;
+    }
+
+    private static List<ImuSample>? MergeImuLists(IEnumerable<List<ImuSample>?> parts)
+    {
+        List<ImuSample>? merged = null;
+        foreach (var part in parts)
+        {
+            if (part is null || part.Count == 0) continue;
+            merged ??= new List<ImuSample>();
+            merged.AddRange(part);
+        }
+        if (merged is null || merged.Count == 0) return null;
+        merged.Sort((a, b) => a.T.CompareTo(b.T));
+        return merged;
+    }
+
     private sealed class RemeshCoreResult
     {
         public required PointCloudBuffer Cloud { get; init; }
@@ -1540,7 +1806,8 @@ public static class ContinuousScanAssembler
         string cloudName,
         IReadOnlyList<PointCloudIcp.RigidTransform>? imuDeltas = null,
         DeskewLock? deskewLock = null,
-        IReadOnlyList<List<ImuSample>?>? imuPerFrame = null)
+        IReadOnlyList<List<ImuSample>?>? imuPerFrame = null,
+        IReadOnlyList<double>? mrpPoseTimesSeconds = null)
     {
         var lockParams = deskewLock ?? DeskewLock.HdmSafeDefault;
         if (frames.Count == 0)
@@ -1551,81 +1818,124 @@ public static class ContinuousScanAssembler
         var profile = LioOdometryProfile.For(options.Lio);
         int targetPts = Math.Max(8_000, profile.TargetChunkPoints);
         int nMrpTarget = mrpPoses.Count;
-        // 0.8.62: HDM cadence ≈ 2 scan_lio / lidar file — clamp parts/file to 2 (was ≤4).
+        // Fallback only when stamps cannot support MRP-interval cuts: old half-file cadence.
         int partsPerFile = Math.Max(1, (int)Math.Ceiling(nMrpTarget / (double)Math.Max(1, frames.Count)));
         partsPerFile = Math.Clamp(partsPerFile, 1, 2);
 
-        var primaryWindows = new List<PointCloudBuffer>();
-        var primarySourceFrame = new List<int>();
         for (int i = 0; i < frames.Count; i++)
         {
-            ct.ThrowIfCancellationRequested();
-            var fr = frames[i];
-            if (fr is null || fr.Count == 0) continue;
-            List<PointCloudBuffer> parts;
-            if (options.SkipWindowSplit)
-                parts = [fr];
-            else
+            if (frames[i] is { Count: > 1 } frNorm)
+                NormalizeLidarStampTime(frNorm, frameIndexHint: i);
+        }
+
+        mrpPoseTimesSeconds = ResolveMrpPoseTimesSeconds(
+            mrpPath: null, frames, mrpPoses.Count, mrpPoseTimesSeconds);
+
+        var primaryWindows = new List<PointCloudBuffer>();
+        var primarySourceFrame = new List<int>();
+        var primaryMrpIndex = new List<int>();
+        List<List<ImuSample>?>? imuPerPrimary = null;
+        bool timeCut = false;
+        int nMrp = mrpPoses.Count;
+
+        if (!options.SkipWindowSplit
+            && TryCutPrimariesByMrpPoseTime(
+                frames, mrpPoseTimesSeconds, nMrp, ct,
+                out var cutWindows, out var cutSrc, out var cutMrp, out var cutFrames))
+        {
+            timeCut = true;
+            primaryWindows.AddRange(cutWindows);
+            primarySourceFrame.AddRange(cutSrc);
+            primaryMrpIndex.AddRange(cutMrp);
+            imuPerPrimary = MergeImuForTimeCutPrimaries(imuPerFrame, cutFrames);
+            msg(
+                $"RAW×MRP time-cut: primary={primaryWindows.Count} z {frames.Count} lidar " +
+                $"po czasie punktów vs przedziały poz MRP ({nMrp}); nie pół-pliku.");
+        }
+        else
+        {
+            for (int i = 0; i < frames.Count; i++)
             {
-                // Prefer time N-way matched to MRP density — avoid SplitStations explosion.
-                if (fr.Count >= partsPerFile * 40 && partsPerFile >= 2)
-                    parts = LioSlamPipeline.SplitChunkIntoNPublic(fr, partsPerFile);
+                ct.ThrowIfCancellationRequested();
+                var fr = frames[i];
+                if (fr is null || fr.Count == 0) continue;
+                List<PointCloudBuffer> parts;
+                if (options.SkipWindowSplit)
+                    parts = [fr];
                 else
-                    parts = PointCloudProcessingPipeline.SplitStationsPublic(fr, preferTime: true, targetPts);
-                if (parts.Count == 0) parts.Add(fr);
-                if (parts.Count > partsPerFile)
-                    parts = CoalesceCloudParts(parts, partsPerFile);
-                else if (parts.Count < partsPerFile && fr.Count >= partsPerFile * 40)
                 {
-                    var nWay = LioSlamPipeline.SplitChunkIntoNPublic(fr, partsPerFile);
-                    if (nWay.Count >= parts.Count)
-                        parts = nWay;
+                    // Prefer time N-way matched to MRP density — avoid SplitStations explosion.
+                    if (fr.Count >= partsPerFile * 40 && partsPerFile >= 2)
+                        parts = LioSlamPipeline.SplitChunkIntoNPublic(fr, partsPerFile);
+                    else
+                        parts = PointCloudProcessingPipeline.SplitStationsPublic(fr, preferTime: true, targetPts);
+                    if (parts.Count == 0) parts.Add(fr);
+                    if (parts.Count > partsPerFile)
+                        parts = CoalesceCloudParts(parts, partsPerFile);
+                    else if (parts.Count < partsPerFile && fr.Count >= partsPerFile * 40)
+                    {
+                        var nWay = LioSlamPipeline.SplitChunkIntoNPublic(fr, partsPerFile);
+                        if (nWay.Count >= parts.Count)
+                            parts = nWay;
+                    }
+                }
+                for (int p = 0; p < parts.Count; p++)
+                {
+                    EnsureRemeshTimeChannel(parts[p]);
+                    primaryWindows.Add(parts[p]);
+                    primarySourceFrame.Add(i);
                 }
             }
-            for (int p = 0; p < parts.Count; p++)
+
+            if (primaryWindows.Count == 0)
+                throw new InvalidOperationException("Remesh RAW×MRP: puste okna po split.");
+
+            if (primaryWindows.Count > nMrp)
             {
-                EnsureRemeshTimeChannel(parts[p]);
-                primaryWindows.Add(parts[p]);
-                primarySourceFrame.Add(i);
+                int beforeCoalesce = primaryWindows.Count;
+                CoalescePrimariesToCount(primaryWindows, primarySourceFrame, nMrp);
+                msg($"RAW×MRP coalesce: primary {beforeCoalesce}→{primaryWindows.Count} (1:1 MRP; bez shared mid).");
+            }
+            else if (primaryWindows.Count < nMrp && primaryWindows.Count >= 2)
+            {
+                // Under-split (0194): densify by re-splitting largest windows until ≈nMrp.
+                int before = primaryWindows.Count;
+                DensifyPrimariesTowardCount(primaryWindows, primarySourceFrame, nMrp, ct);
+                if (primaryWindows.Count != before)
+                    msg($"RAW×MRP densify: primary {before}→{primaryWindows.Count} (→1:1 MRP).");
+                if (primaryWindows.Count > nMrp)
+                    CoalescePrimariesToCount(primaryWindows, primarySourceFrame, nMrp);
             }
         }
 
         if (primaryWindows.Count == 0)
             throw new InvalidOperationException("Remesh RAW×MRP: puste okna po split.");
 
-        int nMrp = mrpPoses.Count;
-        if (primaryWindows.Count > nMrp)
-        {
-            int beforeCoalesce = primaryWindows.Count;
-            CoalescePrimariesToCount(primaryWindows, primarySourceFrame, nMrp);
-            msg($"RAW×MRP coalesce: primary {beforeCoalesce}→{primaryWindows.Count} (1:1 MRP; bez shared mid).");
-        }
-        else if (primaryWindows.Count < nMrp && primaryWindows.Count >= 2)
-        {
-            // Under-split (0194): densify by re-splitting largest windows until ≈nMrp.
-            int before = primaryWindows.Count;
-            DensifyPrimariesTowardCount(primaryWindows, primarySourceFrame, nMrp, ct);
-            if (primaryWindows.Count != before)
-                msg($"RAW×MRP densify: primary {before}→{primaryWindows.Count} (→1:1 MRP).");
-            if (primaryWindows.Count > nMrp)
-                CoalescePrimariesToCount(primaryWindows, primarySourceFrame, nMrp);
-        }
-
         int nPri = primaryWindows.Count;
         var windowPoses = new List<PointCloudIcp.RigidTransform>(nPri);
         for (int p = 0; p < nPri; p++)
         {
-            int mi = MapPrimaryIndexToMrp(p, nPri, nMrp);
+            int mi = timeCut && p < primaryMrpIndex.Count
+                ? Math.Clamp(primaryMrpIndex[p], 0, nMrp - 1)
+                : MapPrimaryIndexToMrp(p, nPri, nMrp);
             windowPoses.Add(mrpPoses[mi]);
         }
 
         msg(
-            $"RAW×MRP okna: primary={nPri} z {frames.Count} lidar → mapowane na {nMrp} poz MRP " +
-            $"(parts/file≈{partsPerFile}; 1:1 dense-CT locked {lockParams.Describe()} + mid-fuse + radial-collapse; global sharpness).");
+            timeCut
+                ? $"RAW×MRP okna: primary={nPri} z {frames.Count} lidar → przedziały poz MRP {nMrp} " +
+                  $"(time-cut; 1:1 dense-CT locked {lockParams.Describe()} + radial-collapse; global sharpness)."
+                : $"RAW×MRP okna: primary={nPri} z {frames.Count} lidar → mapowane na {nMrp} poz MRP " +
+                  $"(parts/file≈{partsPerFile}; 1:1 dense-CT locked {lockParams.Describe()} + mid-fuse + radial-collapse; global sharpness).");
 
-        // 0.8.63: collapse multi-pass ghosts that share the same MRP mid before place.
+        // Time-cut already assigns one window per MRP interval. Fuse halves from different
+        // times only when they share the same MRP node; index-fraction mid-fuse is for fallback.
         int beforeFuse = primaryWindows.Count;
-        FusePrimariesSharingMid(primaryWindows, primarySourceFrame, windowPoses, mrpPoses);
+        if (timeCut)
+            FusePrimariesSharingMrpIndex(
+                primaryWindows, primarySourceFrame, primaryMrpIndex, windowPoses, mrpPoses, imuPerPrimary);
+        else
+            FusePrimariesSharingMid(primaryWindows, primarySourceFrame, windowPoses, mrpPoses);
         if (primaryWindows.Count != beforeFuse)
         {
             msg($"RAW×MRP mid-fuse: primary {beforeFuse}→{primaryWindows.Count} (one cloud / mid; collapse multi-pass ghosts).");
@@ -1635,7 +1945,7 @@ public static class ContinuousScanAssembler
         // Deskew HDM IMU-dense |Δt|≤0.01s (0.8.70); spray after; rigid First/MRP place.
         var merge = MergeWorldByRemeshHybrid(
             primaryWindows, primarySourceFrame, windowPoses, mrpPoses,
-            cloudName, log, msg, ct, imuDeltas, lockParams, imuPerFrame);
+            cloudName, log, msg, ct, imuDeltas, lockParams, imuPerFrame, imuPerPrimary);
         NoteCloudTrajBound(merge.Poses, log, msg);
 
         var cleaned = CleanRemeshUnifiedCloud(merge.Cloud, merge.Poses, msg, lockParams);
@@ -1680,7 +1990,8 @@ public static class ContinuousScanAssembler
         CancellationToken ct,
         IReadOnlyList<PointCloudIcp.RigidTransform>? imuDeltas = null,
         DeskewLock? deskewLock = null,
-        IReadOnlyList<List<ImuSample>?>? imuPerFrame = null)
+        IReadOnlyList<List<ImuSample>?>? imuPerFrame = null,
+        IReadOnlyList<List<ImuSample>?>? imuPerPrimary = null)
     {
         var lockParams = deskewLock ?? DeskewLock.HdmSafeDefault;
         var world = new PointCloudBuffer { Name = name, ScannerKind = ScannerKind.Mls };
@@ -1712,7 +2023,9 @@ public static class ContinuousScanAssembler
 
             int src = p < primarySourceFrame.Count ? primarySourceFrame[p] : p;
             IReadOnlyList<ImuSample>? imu = null;
-            if (imuPerFrame is not null && src >= 0 && src < imuPerFrame.Count)
+            if (imuPerPrimary is not null && p < imuPerPrimary.Count)
+                imu = imuPerPrimary[p];
+            else if (imuPerFrame is not null && src >= 0 && src < imuPerFrame.Count)
                 imu = imuPerFrame[src];
 
             var mode = DeskewPrimaryWithLockedParams(cloud, mrpPoses, midIdx, lockParams, imu);
@@ -1862,6 +2175,83 @@ public static class ContinuousScanAssembler
         sourceFrames.AddRange(newS);
         windowPoses.Clear();
         windowPoses.AddRange(newP);
+    }
+
+    /// <summary>
+    /// After time-cut, fuse only primaries that already belong to the same MRP node.
+    /// Halves whose times sit in different pose intervals stay separate.
+    /// </summary>
+    private static void FusePrimariesSharingMrpIndex(
+        List<PointCloudBuffer> windows,
+        List<int> sourceFrames,
+        List<int> mrpIndex,
+        List<PointCloudIcp.RigidTransform> windowPoses,
+        IReadOnlyList<PointCloudIcp.RigidTransform> mrpPoses,
+        List<List<ImuSample>?>? imuPerPrimary)
+    {
+        int n = windows.Count;
+        if (n <= 1) return;
+        var buckets = new Dictionary<int, List<int>>();
+        for (int p = 0; p < n; p++)
+        {
+            int mid = p < mrpIndex.Count ? mrpIndex[p] : p;
+            if (!buckets.TryGetValue(mid, out var list))
+            {
+                list = new List<int>(2);
+                buckets[mid] = list;
+            }
+            list.Add(p);
+        }
+        bool anyMulti = buckets.Values.Any(v => v.Count > 1);
+        if (!anyMulti) return;
+
+        var newW = new List<PointCloudBuffer>(n);
+        var newS = new List<int>(n);
+        var newM = new List<int>(n);
+        var newP = new List<PointCloudIcp.RigidTransform>(n);
+        var newI = imuPerPrimary is null ? null : new List<List<ImuSample>?>(n);
+        foreach (int mid in buckets.Keys.OrderBy(k => k))
+        {
+            var idxs = buckets[mid];
+            idxs.Sort();
+            if (idxs.Count == 1)
+            {
+                int i0 = idxs[0];
+                newW.Add(windows[i0]);
+                newS.Add(sourceFrames[i0]);
+                newM.Add(mid);
+                newP.Add(mrpPoses[Math.Clamp(mid, 0, mrpPoses.Count - 1)]);
+                newI?.Add(imuPerPrimary is not null && i0 < imuPerPrimary.Count ? imuPerPrimary[i0] : null);
+            }
+            else
+            {
+                var parts = new List<PointCloudBuffer>(idxs.Count);
+                foreach (int i in idxs)
+                    parts.Add(windows[i]);
+                var fused = ConcatCloudParts(parts, 0, parts.Count);
+                fused.Name = $"mrp{mid}_fuse{idxs.Count}";
+                EnsureRemeshTimeChannel(fused, rewriteDegenerateOnly: true);
+                newW.Add(fused);
+                newS.Add(sourceFrames[idxs[0]]);
+                newM.Add(mid);
+                newP.Add(mrpPoses[Math.Clamp(mid, 0, mrpPoses.Count - 1)]);
+                if (newI is not null && imuPerPrimary is not null)
+                    newI.Add(MergeImuLists(idxs.Select(i => i < imuPerPrimary.Count ? imuPerPrimary[i] : null)));
+            }
+        }
+        windows.Clear();
+        windows.AddRange(newW);
+        sourceFrames.Clear();
+        sourceFrames.AddRange(newS);
+        mrpIndex.Clear();
+        mrpIndex.AddRange(newM);
+        windowPoses.Clear();
+        windowPoses.AddRange(newP);
+        if (imuPerPrimary is not null && newI is not null)
+        {
+            imuPerPrimary.Clear();
+            imuPerPrimary.AddRange(newI);
+        }
     }
 
     private static int FindNearestMrpIndex(
@@ -2107,7 +2497,8 @@ public static class ContinuousScanAssembler
         IReadOnlyList<(string File, PointCloudIcp.RigidTransform T)> mrpPoses,
         Action<string> msg,
         CancellationToken ct,
-        IReadOnlyList<List<ImuSample>?>? imuPerFrame = null)
+        IReadOnlyList<List<ImuSample>?>? imuPerFrame = null,
+        IReadOnlyList<double>? mrpPoseTimesSeconds = null)
     {
         if (!TryResolveHdMappingPoseBundle(folder, out _, out string lazDir))
         {
@@ -2178,7 +2569,8 @@ public static class ContinuousScanAssembler
             if (scanLio.Count < 20)
                 continue;
 
-            var rawPrimary = MatchRawPrimaryToScanLio(frames, midIdx, nMrp, scanLio, out int srcFrame);
+            var rawPrimary = MatchRawPrimaryToScanLio(
+                frames, midIdx, nMrp, scanLio, out int srcFrame, mrpPoseTimesSeconds);
             if (rawPrimary is null || rawPrimary.Count < 20)
                 continue;
             IReadOnlyList<ImuSample>? imuAb = null;
@@ -2366,11 +2758,24 @@ public static class ContinuousScanAssembler
 
     private static PointCloudBuffer? MatchRawPrimaryToScanLio(
         IReadOnlyList<PointCloudBuffer> frames, int midIdx, int nMrp, PointCloudBuffer scanLio,
-        out int sourceFrame)
+        out int sourceFrame,
+        IReadOnlyList<double>? mrpPoseTimesSeconds = null)
     {
         sourceFrame = -1;
         if (frames.Count == 0 || nMrp < 1) return null;
         midIdx = Math.Clamp(midIdx, 0, nMrp - 1);
+
+        if (TryCutPrimariesByMrpPoseTime(
+                frames, mrpPoseTimesSeconds, nMrp, CancellationToken.None,
+                out var cutWindows, out var cutSrc, out var cutMrp, out _))
+        {
+            for (int i = 0; i < cutWindows.Count; i++)
+            {
+                if (cutMrp[i] != midIdx || cutWindows[i].Count < 20) continue;
+                sourceFrame = cutSrc[i];
+                return cutWindows[i];
+            }
+        }
 
         int partsPer = frames.Count >= nMrp
             ? 1

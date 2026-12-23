@@ -506,6 +506,131 @@ static int RunDeskewStampTests()
     }
     Console.WriteLine($"Inverse+IMU stayed IMU-dense hit={invStats.Hit} drop={invStats.Drop}");
 
+    // 11) Time-cut: one lidar file, uneven point rate, MRP pose times 0/1/2 s.
+    // Half-file / equal-count split would pack the dense first 0.5 s into its own primary.
+    var uneven = new PointCloudBuffer { Name = "uneven_file", ScannerKind = ScannerKind.Mls };
+    uneven.EnableTimeChannel();
+    for (int k = 0; k < 200; k++)
+    {
+        uneven.AddLocalPoint(1f, (float)k, 0f, 40f, 120, 120, 120, null);
+        uneven.Time![uneven.Count - 1] = 0.5 * k / 199.0; // 200 pts in [0, 0.5]
+    }
+    for (int k = 0; k < 20; k++)
+    {
+        uneven.AddLocalPoint(2f, (float)k, 0f, 40f, 120, 120, 120, null);
+        uneven.Time![uneven.Count - 1] = 0.5 + 1.5 * (k + 1) / 20.0; // 20 pts in (0.5, 2.0]
+    }
+    uneven.Trim();
+    var poseTimes3 = new[] { 0.0, 1.0, 2.0 };
+    var cut = ContinuousScanAssembler.CutRemeshPrimariesByMrpPoseTimePublic([uneven], poseTimes3);
+    Console.WriteLine($"time-cut uneven: windows={cut.Count} " +
+        string.Join(" ", cut.Select(c => $"mrp{c.MrpIndex}:n={c.Cloud.Count}")));
+    if (cut.Count != 3)
+    {
+        Console.WriteLine($"FAIL: time-cut must yield one primary per MRP interval, got {cut.Count}");
+        return 82;
+    }
+    var halfFile = LioSlamPipeline.SplitChunkIntoNPublic(uneven, 2);
+    bool halfMixesIntervals = false;
+    if (halfFile.Count >= 1 && halfFile[0].HasTime && halfFile[0].Time is { } halfT)
+    {
+        bool anyLo = false, anyHi = false;
+        for (int i = 0; i < halfFile[0].Count; i++)
+        {
+            if (halfT[i] < 1.0) anyLo = true;
+            else anyHi = true;
+        }
+        halfMixesIntervals = anyLo && anyHi;
+    }
+    Console.WriteLine($"half-file first part mixes t<1 and t>=1: {halfMixesIntervals} n0={halfFile[0].Count}");
+    for (int w = 0; w < cut.Count; w++)
+    {
+        var cloud = cut[w].Cloud;
+        double tLo = poseTimes3[cut[w].MrpIndex];
+        double tHi = cut[w].MrpIndex + 1 < poseTimes3.Length
+            ? poseTimes3[cut[w].MrpIndex + 1]
+            : double.PositiveInfinity;
+        if (!cloud.HasTime || cloud.Time is null)
+        {
+            Console.WriteLine("FAIL: time-cut primary lost the time channel");
+            return 83;
+        }
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            double t = cloud.Time[i];
+            bool inLast = cut[w].MrpIndex == poseTimes3.Length - 1;
+            bool ok = inLast ? t + 1e-12 >= tLo : t + 1e-12 >= tLo && t < tHi - 1e-15;
+            if (!ok)
+            {
+                Console.WriteLine($"FAIL: primary mrp{cut[w].MrpIndex} has t={t} outside [{tLo},{tHi})");
+                return 84;
+            }
+        }
+    }
+    if (cut[0].Cloud.Count <= cut[1].Cloud.Count)
+    {
+        Console.WriteLine("FAIL: uneven rate must keep the dense [0,1) interval larger than [1,2), not equal-count halves");
+        return 85;
+    }
+
+    // 12) Two halves from different MRP intervals must not fuse into one pose.
+    var early = cut[0].Cloud;
+    var late = cut[1].Cloud;
+    var remeshSplit = ContinuousScanAssembler.RemeshRawFramesOntoMrpPosesPublic(
+        [uneven],
+        [
+            PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 0, 0, 0),
+            PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 2, 0, 0),
+            PointCloudIcp.RigidTransform.FromYawPitchRoll(0, 0, 0, 4, 0, 0)
+        ],
+        new ContinuousScanAssembler.AssembleOptions { SkipWindowSplit = false, EveryNthPoint = 1, MaxPointsPerFrame = 0 },
+        mrpPoseTimesSeconds: poseTimes3);
+    bool sawTimeCut = remeshSplit.Log.Any(l => l.Contains("time-cut", StringComparison.OrdinalIgnoreCase));
+    Console.WriteLine($"time-cut remesh traj={remeshSplit.Trajectory.Count} logTimeCut={sawTimeCut} pts={remeshSplit.Cloud.Count}");
+    if (!sawTimeCut || remeshSplit.Trajectory.Count < 3)
+    {
+        Console.WriteLine("FAIL: remesh must cut primaries by MRP pose time, not half a file");
+        return 86;
+    }
+    for (int i = 0; i < 3; i++)
+    {
+        var tp = remeshSplit.Trajectory[i];
+        double expectX = i * 2.0;
+        if (Math.Abs(tp.X - expectX) > 1e-6)
+        {
+            Console.WriteLine($"FAIL: time-cut primary {i} must place on MRP[{i}] x={expectX}, got {tp.X}");
+            return 87;
+        }
+    }
+    _ = early;
+    _ = late;
+
+    // 13) trajectory_lio first-pose times (synthetic CSV, no scan LAZ).
+    string trajDir = Path.Combine(Path.GetTempPath(), "geoapp-timecut-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(trajDir);
+    try
+    {
+        string mrpPath = Path.Combine(trajDir, "session_poses.mrp");
+        File.WriteAllText(mrpPath, "2\nscan_lio_0.laz\n1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\nscan_lio_1.laz\n1 0 0 1\n0 1 0 0\n0 0 1 0\n0 0 0 1\n");
+        File.WriteAllText(Path.Combine(trajDir, "trajectory_lio_0.csv"),
+            "timestamp_nanoseconds pose00\n2500000000.0 1\n");
+        File.WriteAllText(Path.Combine(trajDir, "trajectory_lio_1.csv"),
+            "timestamp_nanoseconds pose00\n3500000000.5 1\n");
+        if (!ContinuousScanAssembler.TryLoadMrpPoseTimesFromTrajectoryLioPublic(mrpPath, 2, out var loaded)
+            || loaded.Length != 2
+            || Math.Abs(loaded[0] - 2.5) > 1e-9
+            || Math.Abs(loaded[1] - 3.5000000005) > 1e-6)
+        {
+            Console.WriteLine($"FAIL: trajectory_lio times must parse ns→s, got {(loaded is null ? "null" : string.Join(",", loaded))}");
+            return 88;
+        }
+        Console.WriteLine($"trajectory_lio pose times s={loaded[0]:F3},{loaded[1]:F6}");
+    }
+    finally
+    {
+        try { Directory.Delete(trajDir, recursive: true); } catch { /* ignore */ }
+    }
+
     Console.WriteLine("DESKEW_STAMP_TESTS_OK");
     return 0;
 }
