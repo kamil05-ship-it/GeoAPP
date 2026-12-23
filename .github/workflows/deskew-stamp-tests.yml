@@ -32,5 +32,8 @@ jobs:
       - name: Run synthetic deskew stamp tests
         run: dotnet run --project tools/Phase1Cycles/Phase1Cycles.csproj -c Release --no-build -- --deskew-stamp-tests
 
+      - name: Run PC measure hooks (synthetic, no F:)
+        run: dotnet run --project tools/Phase1Cycles/Phase1Cycles.csproj -c Release --no-build -- --pc-measure-hooks-tests
+
       - name: Run closed-loop pin + First→Next deskew smoke
         run: dotnet run --project tools/Phase1Cycles/Phase1Cycles.csproj -c Release --no-build -- --closed-loop-pin

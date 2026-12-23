@@ -2323,6 +2323,64 @@ public static class ContinuousScanAssembler
             samples, out bool usedImu) && usedImu;
     }
 
+    /// <summary>
+    /// PC measurement only: native vs uniform <c>|Δt|≤0.01 s</c> hit/drop on one primary.
+    /// Does not change the remesh formula, intensity filter, or spray.
+    /// </summary>
+    public static DeskewAssignStats MeasureImuIndexPosePublic(
+        PointCloudBuffer rawPrimary,
+        IReadOnlyList<PointCloudIcp.RigidTransform> mrpPoses,
+        int midIdx,
+        IReadOnlyList<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)> imu,
+        bool uniformTimestamps)
+    {
+        var fail = new DeskewAssignStats(0, 0, 0, false, true, HdmIndexPoseMaxDtSeconds, "measure-fail");
+        if (rawPrimary is null || rawPrimary.Count < 20 || mrpPoses.Count < 2)
+            return fail;
+        var samples = MapPublicImu(imu);
+        if (samples is null) return fail;
+
+        var cloud = CloneLocalExact(rawPrimary, rawPrimary.Name + (uniformTimestamps ? "_unif" : "_native"));
+        NormalizeLidarStampTime(cloud, frameIndexHint: midIdx);
+        if (!cloud.HasTime || cloud.Time is null) return fail;
+        if (!TryTimeSpan(cloud, out double tMin, out double span) || span < 1e-12) return fail;
+        midIdx = Math.Clamp(midIdx, 0, mrpPoses.Count - 1);
+        if (!TryResolveChunkSpan(mrpPoses, midIdx, spanSteps: 1, out _, out int iNext, out var poseRef))
+            return fail;
+
+        double tMax = tMin + span;
+        if (!TryBuildImuAnchoredIntermediateTraj(
+                samples, poseRef, mrpPoses[iNext], tMin, tMax,
+                out var imuPoses, out var imuTimes))
+            return fail;
+
+        if (uniformTimestamps)
+            ApplyUniformPointTimestampsHdm(cloud, tMin, tMax);
+
+        TryAssignIndexPoseDeskew(
+            cloud, poseRef, imuPoses, imuTimes, inversePolarity: false,
+            hardIndexPose: true, dropUnmatched: true);
+        var stats = LastDeskewAssignStats;
+        return stats with { Mode = uniformTimestamps ? "measure-uniform" : "measure-native" };
+    }
+
+    /// <summary>Load one <c>imu*.csv</c> as remesh tuples (native timestamp units).</summary>
+    public static List<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>
+        LoadImuSamplesPublic(string path)
+    {
+        var order = DetectImuCsvColumnOrder(path);
+        var list = new List<(long, double, double, double, double, double, double)>();
+        foreach (var line in File.ReadLines(path).Take(100_000))
+        {
+            if (!TryParseImuRow(line, out long t, out double c1, out double c2, out double c3,
+                    out double c4, out double c5, out double c6))
+                continue;
+            var s = MapImuSample(t, c1, c2, c3, c4, c5, c6, order);
+            list.Add((s.T, s.Ax, s.Ay, s.Az, s.Gx, s.Gy, s.Gz));
+        }
+        return list;
+    }
+
     /// <summary>Smoke: convert lidar stamps to HDM seconds (raw LAZ = s; scan_lio = ns).</summary>
     public static void NormalizeLidarStampsToHdmSecondsPublic(PointCloudBuffer cloud) =>
         NormalizeLidarStampTime(cloud);

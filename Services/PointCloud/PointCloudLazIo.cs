@@ -24,6 +24,93 @@ public static class PointCloudLazIo
         return await Task.Run(() => LoadSync(path, progress, ct, onChunk, everyNth, maxPoints), ct).ConfigureAwait(false);
     }
 
+    /// <summary>Stream <c>gps_time</c> without building a full XYZ cloud. Public for PC stamp extract.</summary>
+    public sealed class GpsTimeStats
+    {
+        public long PointCount { get; init; }
+        public long NonZeroCount { get; init; }
+        public double Min { get; init; }
+        public double Max { get; init; }
+        public double MedianPositiveDt { get; init; }
+        public IReadOnlyList<double> SampleStamps { get; init; } = Array.Empty<double>();
+    }
+
+    /// <summary>
+    /// Read raw <c>gps_time</c> min/max/median Δt. Does not convert units — the caller reports
+    /// seconds vs nanoseconds from the measured median.
+    /// </summary>
+    public static GpsTimeStats ReadGpsTimeStats(string path, int maxDeltaSamples = 4000)
+    {
+        maxDeltaSamples = Math.Clamp(maxDeltaSamples, 16, 50_000);
+        var zip = laszip.create();
+        int err = zip.open_reader(path, out _);
+        if (err != 0)
+            throw new InvalidDataException($"LAZ/LAS open failed: {zip.get_error()}");
+        try
+        {
+            var header = zip.get_header_pointer();
+            zip.get_number_of_point(out long npoints);
+            if (npoints <= 0)
+                npoints = header.number_of_point_records;
+            if (header.extended_number_of_point_records > 0)
+                npoints = (long)header.extended_number_of_point_records;
+            bool readUntilEof = npoints <= 1;
+
+            long count = 0, nonZero = 0;
+            double min = double.PositiveInfinity, max = double.NegativeInfinity;
+            double prev = double.NaN;
+            var dts = new List<double>(Math.Min(maxDeltaSamples, 4096));
+            var sample = new List<double>(Math.Min(maxDeltaSamples, 4096));
+            long i = 0;
+            while (readUntilEof || i < npoints)
+            {
+                err = zip.read_point();
+                if (err != 0) break;
+                var pt = zip.get_point_pointer();
+                double t = pt.gps_time;
+                count++;
+                if (t != 0)
+                {
+                    nonZero++;
+                    if (t < min) min = t;
+                    if (t > max) max = t;
+                    if (sample.Count < maxDeltaSamples)
+                        sample.Add(t);
+                    if (!double.IsNaN(prev))
+                    {
+                        double d = t - prev;
+                        if (d > 0 && dts.Count < maxDeltaSamples)
+                            dts.Add(d);
+                    }
+                    prev = t;
+                }
+                i++;
+                if (i > 500_000_000) break;
+            }
+
+            double medDt = 0;
+            if (dts.Count > 0)
+            {
+                dts.Sort();
+                medDt = dts[dts.Count / 2];
+            }
+
+            return new GpsTimeStats
+            {
+                PointCount = count,
+                NonZeroCount = nonZero,
+                Min = nonZero > 0 ? min : 0,
+                Max = nonZero > 0 ? max : 0,
+                MedianPositiveDt = medDt,
+                SampleStamps = sample
+            };
+        }
+        finally
+        {
+            zip.close_reader();
+        }
+    }
+
     /// <summary>Header point count for remesh stride sampling (full-file time coverage).</summary>
     public static long PeekPointCount(string path)
     {

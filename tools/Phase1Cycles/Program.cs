@@ -155,6 +155,113 @@ if (Has(args, "--deskew-stamp-tests"))
     return rc;
 }
 
+if (Has(args, "--pc-measure-hooks-tests"))
+{
+    int rc = RunPcMeasureHooksTests();
+    return rc;
+}
+
+if (Has(args, "--extract-stamps"))
+{
+    string stampFolder = Arg(args, "--folder", PcScanMeasure.Default0193Folder);
+    string stampOutPath = Arg(args, "--out", Path.Combine(Path.GetTempPath(), "geoapp-stamps-0193.txt"));
+    var stampReport = PcScanMeasure.ExtractStamps(stampFolder);
+    Console.Write(stampReport.Text);
+    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(stampOutPath))!);
+    File.WriteAllText(stampOutPath, stampReport.Text);
+    Console.WriteLine("WROTE " + stampOutPath);
+    if (!stampReport.FolderExists)
+    {
+        Console.WriteLine("MISSING: stamps need the PC folder. Formula unchanged. Not 0193 PASS.");
+        return 2;
+    }
+    Console.WriteLine("EXTRACT_STAMPS_OK (measurement only; not 0193 PASS)");
+    return 0;
+}
+
+if (Has(args, "--measure-0193-primary"))
+{
+    string primaryFolder = Arg(args, "--folder", PcScanMeasure.Default0193Folder);
+    string primaryText = PcScanMeasure.MeasureOnePrimary(primaryFolder);
+    Console.Write(primaryText);
+    string primaryOutPath = Arg(args, "--out", Path.Combine(Path.GetTempPath(), "geoapp-primary-0193.txt"));
+    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(primaryOutPath))!);
+    File.WriteAllText(primaryOutPath, primaryText);
+    if (primaryText.Contains("MISSING", StringComparison.Ordinal))
+        return 2;
+    Console.WriteLine("MEASURE_0193_PRIMARY_OK (not 0193 PASS)");
+    return 0;
+}
+
+if (Has(args, "--pc-scan-inventory"))
+{
+    string inventoryRoot = Arg(args, "--root", "");
+    string inventoryText = PcScanMeasure.InventoryPcDatasets(string.IsNullOrWhiteSpace(inventoryRoot) ? null : inventoryRoot);
+    Console.Write(inventoryText);
+    return 0;
+}
+
+if (Has(args, "--gate-0193-remesh") || Has(args, "--compare-0193-algos"))
+{
+    bool compareAlgos = Has(args, "--compare-0193-algos");
+    string gateFolder = Arg(args, "--folder", PcScanMeasure.Default0193Folder);
+    string verdictIn = Arg(args, "--0193-verdict", "");
+    string gateOutDir = Arg(args, "--out", Path.Combine(Path.GetTempPath(), compareAlgos ? "geoapp-compare-0193" : "geoapp-gate-0193"));
+    Directory.CreateDirectory(gateOutDir);
+    if (!PcScanMeasure.AllowFollowupScan(gateFolder, string.IsNullOrWhiteSpace(verdictIn) ? null : verdictIn, out string gateReason))
+    {
+        Console.WriteLine("BLOCKED: " + gateReason);
+        return 3;
+    }
+    Console.WriteLine(gateReason);
+    if (!Directory.Exists(gateFolder))
+    {
+        Console.WriteLine("MISSING folder " + gateFolder + " — PC off. Not 0193 PASS.");
+        return 2;
+    }
+
+    Console.WriteLine("RAW×MRP remesh, PreferRawMrpRemesh ON, before any global refine. Visual bar vs HDM scan_lio.");
+    var remesh = ContinuousScanAssembler.AssembleSync(gateFolder, new ContinuousScanAssembler.AssembleOptions
+    {
+        PreferRawMrpRemesh = true,
+        AssembleFromHdMappingPoses = false,
+        MaxFrames = 0,
+        EveryNthPoint = 1,
+        MaxPointsPerFrame = 0,
+        UseImuPrior = true
+    }, new Progress<string>(m => Console.WriteLine(m)), default);
+    string merge = remesh.Log.LastOrDefault(l => l.Contains("Cloud merge hybrid", StringComparison.Ordinal)) ?? "";
+    Console.WriteLine(remesh.Summary);
+    Console.WriteLine(merge);
+
+    if (compareAlgos)
+    {
+        Console.WriteLine("Second algorithm on the same raw folder: Hybrid LIO (PreferRawMrpRemesh OFF). Sharpness and trajectory error stay separate.");
+        var hybrid = ContinuousScanAssembler.AssembleSync(gateFolder, new ContinuousScanAssembler.AssembleOptions
+        {
+            PreferRawMrpRemesh = false,
+            AssembleFromHdMappingPoses = false,
+            MaxFrames = 0,
+            EveryNthPoint = 1,
+            MaxPointsPerFrame = 0,
+            UseImuPrior = true,
+            Lio = LioMethodId.GeoAppHybrid,
+            Slam = SlamMethodId.None
+        }, new Progress<string>(m => Console.WriteLine("hybrid: " + m)), default);
+        File.WriteAllText(Path.Combine(gateOutDir, "compare.txt"),
+            $"raw_mrp L={remesh.TrajectoryLengthMeters:F2} gap={remesh.FirstLastGapMeters:F3} pts={remesh.Cloud.Count}\n" +
+            $"hybrid L={hybrid.TrajectoryLengthMeters:F2} gap={hybrid.FirstLastGapMeters:F3} pts={hybrid.Cloud.Count}\n" +
+            "Judge wall sharpness separately from trajectory error. Not 0193 PASS.\n");
+        Console.WriteLine("COMPARE_0193_ALGOS_DONE (not 0193 PASS)");
+    }
+
+    string gateVerdictPath = Path.Combine(gateOutDir, "verdict-0193.txt");
+    string gateVerdict = PcScanMeasure.WritePendingVisualVerdict(gateVerdictPath, gateFolder, remesh.Summary, merge);
+    Console.Write(gateVerdict);
+    Console.WriteLine("GATE_0193_REMESH_PENDING_VISUAL " + gateVerdictPath);
+    return 0;
+}
+
 static int RunDeskewStampTests()
 {
     Console.WriteLine("Deskew stamp tests — synthetic poses + timestamps (no scan data)");
@@ -632,6 +739,161 @@ static int RunDeskewStampTests()
     }
 
     Console.WriteLine("DESKEW_STAMP_TESTS_OK");
+    return 0;
+}
+
+static int RunPcMeasureHooksTests()
+{
+    Console.WriteLine("PC measure hooks — synthetic stamps + 0193 gate wiring (no F:, not 0193 PASS)");
+
+    if (PcScanMeasure.ClassifyContinuousScanId(@"C:\data\continousScanning_0193") != 193)
+    {
+        Console.WriteLine("FAIL: classify 0193");
+        return 90;
+    }
+    if (PcScanMeasure.AllowFollowupScan(@"D:\continousScanning_0194", null, out string blocked)
+        || !blocked.Contains("blocked", StringComparison.OrdinalIgnoreCase))
+    {
+        Console.WriteLine("FAIL: 0194 must stay blocked without a 0193 PASS verdict file");
+        return 91;
+    }
+    string pending = Path.Combine(Path.GetTempPath(), "geoapp-verdict-pending-" + Guid.NewGuid().ToString("N") + ".txt");
+    File.WriteAllText(pending, "status=PENDING_VISUAL\nclaim=NOT_PASS\n");
+    if (PcScanMeasure.AllowFollowupScan(@"D:\continousScanning_0195", pending, out _))
+    {
+        Console.WriteLine("FAIL: PENDING_VISUAL must not unlock 0195");
+        return 92;
+    }
+    File.WriteAllText(pending, "status=PASS\n");
+    if (!PcScanMeasure.AllowFollowupScan(@"D:\continousScanning_0194", pending, out _))
+    {
+        Console.WriteLine("FAIL: explicit status=PASS verdict file is the only unlock for 0194");
+        return 93;
+    }
+    try { File.Delete(pending); } catch { /* ignore */ }
+
+    var missing = PcScanMeasure.ExtractStamps(Path.Combine(Path.GetTempPath(), "geoapp-no-such-scan"));
+    if (missing.FolderExists)
+    {
+        Console.WriteLine("FAIL: missing folder must not look extracted");
+        return 94;
+    }
+
+    string dir = Path.Combine(Path.GetTempPath(), "continousScanning_0193_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(dir);
+    try
+    {
+        var lidar = new PointCloudBuffer { Name = "lidar0000", ScannerKind = ScannerKind.Mls };
+        lidar.EnableTimeChannel();
+        for (int i = 0; i < 80; i++)
+        {
+            double t = 2.50 + i * 0.0125; // ~1 s window, seconds
+            lidar.AddLocalPoint(10f, (float)(-2 + 4.0 * i / 79.0), 1f, 80f, 120, 120, 120, t);
+        }
+        lidar.Trim();
+        lidar.RecalculateBounds();
+        PointCloudLazIo.SaveLazSync(lidar, Path.Combine(dir, "lidar0000.laz"));
+
+        var gold = new PointCloudBuffer { Name = "scan_lio_0", ScannerKind = ScannerKind.Mls };
+        gold.EnableTimeChannel();
+        for (int i = 0; i < 80; i++)
+        {
+            double tNs = (2.50 + i * 0.0125) * 1e9;
+            gold.AddLocalPoint(8f, (float)(-2 + 4.0 * i / 79.0), 1f, 80f, 120, 120, 120, tNs);
+        }
+        gold.Trim();
+        gold.RecalculateBounds();
+        string lio = Path.Combine(dir, "lio_result_synth");
+        Directory.CreateDirectory(lio);
+        PointCloudLazIo.SaveLazSync(gold, Path.Combine(lio, "scan_lio_0.laz"));
+        File.WriteAllText(Path.Combine(lio, "session_poses.mrp"),
+            "2\nscan_lio_0.laz\n1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\nscan_lio_1.laz\n1 0 0 2\n0 1 0 0\n0 0 1 0\n0 0 0 1\n");
+        File.WriteAllText(Path.Combine(lio, "trajectory_lio_0.csv"),
+            "timestamp_nanoseconds pose00\n2500000000 1\n");
+        File.WriteAllText(Path.Combine(lio, "trajectory_lio_1.csv"),
+            "timestamp_nanoseconds pose00\n3500000000 1\n");
+        File.WriteAllText(Path.Combine(lio, "HDMapping_params_synth.toml"),
+            "version = \"synth\"\nuse_uniform_point_timestamps = true\n");
+
+        var imu = new StringBuilder();
+        imu.AppendLine("timestamp ax ay az gx gy gz timestampUnix");
+        for (int i = 0; i < 200; i++)
+        {
+            double t = 2.45 + i * 0.005;
+            long ns = (long)Math.Round(t * 1e9);
+            imu.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                $"{ns} 0 0 1 0 0 0 {(long)(1_700_000_000_000_000_000L + ns)}"));
+        }
+        File.WriteAllText(Path.Combine(dir, "imu0000.csv"), imu.ToString());
+
+        var extracted = PcScanMeasure.ExtractStamps(dir, maxPairs: 2);
+        Console.Write(extracted.Text);
+        if (!extracted.FolderExists || extracted.Pairs.Count < 1)
+        {
+            Console.WriteLine("FAIL: synthetic extract must measure at least one lidar+imu pair");
+            return 95;
+        }
+        var pair = extracted.Pairs[0];
+        if (pair.LidarUnit != "seconds" || pair.ImuUnit != "nanoseconds" || !pair.Overlap)
+        {
+            Console.WriteLine($"FAIL: expected lidar seconds + IMU ns overlap, got {pair.LidarUnit}/{pair.ImuUnit} overlap={pair.Overlap}");
+            return 96;
+        }
+        if (pair.RawLidarLooksLikeNanoseconds)
+        {
+            Console.WriteLine("FAIL: synthetic raw lidar seconds must not look like nanoseconds");
+            return 97;
+        }
+        if (!extracted.GoldVersionNote.Contains("HDMapping_params", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine("FAIL: gold HDM params file must be listed");
+            return 98;
+        }
+
+        var native = ContinuousScanAssembler.MeasureImuIndexPosePublic(
+            lidar,
+            ContinuousScanAssembler.LoadPosesReg(Path.Combine(lio, "session_poses.mrp")).Select(p => p.T).ToList(),
+            0,
+            ContinuousScanAssembler.LoadImuSamplesPublic(Path.Combine(dir, "imu0000.csv")),
+            uniformTimestamps: false);
+        Console.WriteLine($"native measure hit={native.Hit} drop={native.Drop} mode={native.Mode}");
+        if (!native.Mode.Contains("measure-native", StringComparison.Ordinal))
+        {
+            Console.WriteLine("FAIL: native measure mode label");
+            return 99;
+        }
+
+        string primaryReport = PcScanMeasure.MeasureOnePrimary(dir, everyNth: 1, maxPoints: 0);
+        Console.Write(primaryReport);
+        if (!primaryReport.Contains("native hit=", StringComparison.Ordinal)
+            || !primaryReport.Contains("not 0193 PASS", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine("FAIL: primary measure report");
+            return 100;
+        }
+
+        string verdictPath = Path.Combine(dir, "verdict-0193.txt");
+        string verdict = PcScanMeasure.WritePendingVisualVerdict(verdictPath, dir, "synth remesh", "deskew=1/1");
+        if (PcScanMeasure.VerdictFileClaimsPass(verdict) || !verdict.Contains("PENDING_VISUAL", StringComparison.Ordinal))
+        {
+            Console.WriteLine("FAIL: remesh wiring must write PENDING_VISUAL, never PASS");
+            return 101;
+        }
+    }
+    finally
+    {
+        try { Directory.Delete(dir, recursive: true); } catch { /* ignore */ }
+    }
+
+    string inventory = PcScanMeasure.InventoryPcDatasets();
+    if (!inventory.Contains("NEED_PC_OR_DATA", StringComparison.Ordinal)
+        || !inventory.Contains("not 0193 PASS", StringComparison.OrdinalIgnoreCase))
+    {
+        Console.WriteLine("FAIL: inventory must list remaining PC datasets without claiming PASS");
+        return 102;
+    }
+
+    Console.WriteLine("PC_MEASURE_HOOKS_TESTS_OK");
     return 0;
 }
 

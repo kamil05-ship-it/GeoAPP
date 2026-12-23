@@ -1,3 +1,11 @@
+Nowości w wersji 0.8.75:
+• GEO-254: PC measurement hooks — extract 0193 lidar/IMU stamps, gold HDM version, one-primary native |Δt| vs uniform A/B
+• 0193-first gate wiring: remesh RAW×MRP before global refine; 0194/0195 blocked until a human status=PASS verdict file
+• Inventory of remaining [PC / prawdziwy skan] datasets; missing F: is not a PASS
+• Deskew formula, stamp units, intensity filter, and spray unchanged until Monday measurement
+• Synthetic CI (no F:); docs/monday-pc-remesh-gate.md; this is not 0193 PASS
+• Wersja 0.8.75
+
 Nowości w wersji 0.8.74:
 • GEO-246: remesh primaries cut by lidar point time so each window covers [t_MRP[i], t_MRP[i+1]), not half a file
 • Fuse only primaries that already share the same MRP node; halves from different pose intervals stay separate
