@@ -281,6 +281,7 @@ public static class ContinuousScanAssembler
         var imuByIndex = LoadImuIndex(folder, out var imuLayout);
         var frames = new PointCloudBuffer[take];
         var imuDeltas = new PointCloudIcp.RigidTransform[take];
+        var imuPerFrame = new List<ImuSample>?[take];
         var loadLog = new ConcurrentQueue<string>();
         if (imuLayout is ImuCsvColumnOrder layout)
         {
@@ -320,7 +321,10 @@ public static class ContinuousScanAssembler
             if (options.UseImuPrior)
             {
                 if (frameIdx >= 0 && imuByIndex.TryGetValue(frameIdx, out var imu))
+                {
                     prior = EstimateImuDelta(imu);
+                    imuPerFrame[i] = imu;
+                }
                 else if (i == 0 || i + 1 == take || i % Math.Max(1, take / 6) == 0)
                     loadLog.Enqueue(
                         $"IMU↔klatka: brak imu_*{frameIdx}*.csv dla {Path.GetFileName(path)} (idx={frameIdx}) — Identity seed.");
@@ -342,6 +346,11 @@ public static class ContinuousScanAssembler
         Msg($"LIO GeoAPP ({PipelineMethodCatalog.FindLio(options.Lio).ShortLabel} + IMU prior + okna)…");
         var profile = LioOdometryProfile.For(options.Lio);
         double imuBlend = options.UseImuPrior ? Math.Clamp(profile.ImuBlend, 0, 1) : 0;
+        var imuFrameAtt = options.UseImuPrior
+            ? BuildRelativeImuAttitude(imuPerFrame, Msg)
+            : null;
+        if (imuFrameAtt is not null)
+            ApplyImuAttitudeDeltas(imuDeltas, imuFrameAtt);
 
         // Primary okna = partycja lidar*.laz (~TargetChunkPoints, ≈ HDM scan_lio ~2/plik).
         // Densify (½) tylko do odometrii — merge/CSV = 1 primary × 1 mid-poza (bez duplikatu LAZ).
@@ -398,13 +407,15 @@ public static class ContinuousScanAssembler
                 frameToWindow[f] = w;
         }
 
+        var imuWindowAtt = ExpandImuAttitudeToWindows(imuFrameAtt, windowSourceFrame);
+
         Msg($"Okna odometrii: {windows.Count} (primary={primaryCount} z {frames.Length} plików lidar); IMU blend={imuBlend:F2}, damping={profile.MotionDamping:F2}.");
         PointCloudProgress.Report(progress,
             $"Okna odometrii: {windows.Count}…",
             0.14, "assemble",
             JobEtaManual.Assemble.EstimateTotalSeconds(0, windows.Count, options.Slam));
 
-        var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, progress, ct, log, frameToWindow, folder);
+        var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, progress, ct, log, frameToWindow, folder, imuWindowAtt);
 
         // Joins NA surowej odometrii (zanim ★ close) — kontakty/adjacent widzą prawdziwy overlap sekcji.
         int contactHits = RefinePrimaryContacts(
@@ -420,6 +431,7 @@ public static class ContinuousScanAssembler
         // Survey close: ★ gap → soft-scale → mild HDM shape (pose-lock densy 0.8.45 OFF — zgniatał XY).
         // Gdy MRP był dostępny, AssembleSync idzie RAW×MRP remesh (ten Hybrid path = brak MRP).
         TrySurveyCloseBeforeMerge(folder, odom.Poses, odom.Trajectory, options.ClosedLoop, log, Msg);
+        SnapPosesToImuAttitude(odom.Poses, odom.Trajectory, imuWindowAtt, log);
 
         // Deskew każde primary do własnego mid (HDM undistort lokalny) — NIE full-frame + first/last
         // (0.8.38 double-motion: deskew-to-mid AND place at first/last = smear).
@@ -477,7 +489,20 @@ public static class ContinuousScanAssembler
         IReadOnlyList<PointCloudIcp.RigidTransform> imuSeeds,
         AssembleOptions? options = null,
         IProgress<string>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        AssembleFromFrames(frames, imuSeeds, options, progress, ct, imuSamplesPerFrame: null);
+
+    /// <summary>
+    /// In-memory assemble with per-frame IMU samples. Hybrid uses accel pitch/roll indoors
+    /// and outdoors so ICP cannot accumulate attitude. Hillclimb keeps the seed-only overload.
+    /// </summary>
+    public static AssembleResult AssembleFromFrames(
+        IReadOnlyList<PointCloudBuffer> frames,
+        IReadOnlyList<PointCloudIcp.RigidTransform> imuSeeds,
+        AssembleOptions? options,
+        IProgress<string>? progress,
+        CancellationToken ct,
+        IReadOnlyList<IReadOnlyList<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>?>? imuSamplesPerFrame)
     {
         options ??= new AssembleOptions { SkipWindowSplit = true, Slam = SlamMethodId.None };
         options.SkipWindowSplit = true;
@@ -487,15 +512,28 @@ public static class ContinuousScanAssembler
             throw new ArgumentException("Brak klatek do AssembleFromFrames.");
         if (imuSeeds.Count != frames.Count)
             throw new ArgumentException("imuSeeds musi mieć tyle samo elementów co frames.");
+        if (imuSamplesPerFrame is not null && imuSamplesPerFrame.Count != frames.Count)
+            throw new ArgumentException("imuSamplesPerFrame musi mieć tyle samo elementów co frames.");
 
         var profile = LioOdometryProfile.For(options.Lio);
         double imuBlend = options.UseImuPrior ? Math.Clamp(profile.ImuBlend, 0, 1) : 0;
+        var seeds = imuSeeds.ToArray();
+        ImuWindowAttitude[]? imuFrameAtt = null;
+        if (options.UseImuPrior && imuSamplesPerFrame is not null)
+        {
+            var imuPerFrame = new List<ImuSample>?[frames.Count];
+            for (int i = 0; i < frames.Count; i++)
+                imuPerFrame[i] = ToImuSampleList(imuSamplesPerFrame[i]);
+            imuFrameAtt = BuildRelativeImuAttitude(imuPerFrame, Msg);
+            if (imuFrameAtt is not null)
+                ApplyImuAttitudeDeltas(seeds, imuFrameAtt);
+        }
         var windows = frames.ToList();
         var windowSeeds = new List<PointCloudIcp.RigidTransform>(frames.Count);
         var windowSourceFrame = new List<int>(frames.Count);
         for (int i = 0; i < frames.Count; i++)
         {
-            var seed = SanitizeImuSeed(imuSeeds[i]);
+            var seed = SanitizeImuSeed(seeds[i]);
             double f = imuBlend;
             if (!IsImuSeedTrustworthy(seed))
                 f *= 0.25;
@@ -519,11 +557,13 @@ public static class ContinuousScanAssembler
             if ((uint)f < (uint)frameToWindow.Length && frameToWindow[f] < 0)
                 frameToWindow[f] = w;
         }
+        var imuWindowAtt = ExpandImuAttitudeToWindows(imuFrameAtt, windowSourceFrame);
         Msg($"AssembleFromFrames: {windows.Count} klatek, blend={imuBlend:F2}, msIcp={options.MultiScaleIcp}, denser={options.RejectBadIcp}, trim={options.TrimmedIcp}, huber={options.HuberIcp}, imuFb={options.FallBackImuOnBadIcp}");
         var jobProgress = PointCloudProgress.FromString(progress);
-        var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, jobProgress, ct, log, frameToWindow);
+        var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, jobProgress, ct, log, frameToWindow, sessionFolder: null, imuWindowAtt);
         // Bez folderu HDM: ★ gap na pozach przed merge (bez cross-track).
         TrySurveyCloseBeforeMerge(null, odom.Poses, odom.Trajectory, options.ClosedLoop, log, Msg);
+        SnapPosesToImuAttitude(odom.Poses, odom.Trajectory, imuWindowAtt, log);
         var merge = MergeWorldByPrimaryWindows(
             primaryWindows, primarySourceFrame, windowPrimary, odom.Poses, "frames_assembled", log, Msg);
         var world = merge.Cloud;
@@ -747,7 +787,8 @@ public static class ContinuousScanAssembler
         CancellationToken ct,
         List<string> log,
         IReadOnlyList<int>? frameToWindow = null,
-        string? sessionFolder = null)
+        string? sessionFolder = null,
+        IReadOnlyList<ImuWindowAttitude>? imuWindowAtt = null)
     {
         var trajectory = new List<TrajectoryPose>(windows.Count);
         var poseList = new List<PointCloudIcp.RigidTransform>(windows.Count);
@@ -779,9 +820,13 @@ public static class ContinuousScanAssembler
             if (i == 0)
             {
                 delta = PointCloudIcp.RigidTransform.Identity;
+                if (TryImuAttitude(imuWindowAtt, 0, out double p0, out double r0))
+                    abs = WithPitchRoll(abs, p0, r0);
             }
             else
             {
+                if (TryImuAttitude(imuWindowAtt, i - 1, out double pPrev, out double rPrev))
+                    abs = WithPitchRoll(abs, pPrev, rPrev);
                 var imuSeedRaw = SanitizeImuSeed(windowSeeds[i]);
                 var seed = imuSeedRaw;
                 bool seedOk = IsImuSeedTrustworthy(seed);
@@ -958,6 +1003,23 @@ public static class ContinuousScanAssembler
                     log.Add($"IMU gate skip @ okno {i}: brak yaw/T prior — ICP prowadzi.");
                 }
 
+                // Hybrid stays 6-DOF for indoor stairs and outdoor slopes. ICP pitch/roll
+                // must agree with IMU attitude — not a flat-floor / PlanarMotionIcp assumption.
+                // Per-step 20° still accumulated to tens of degrees on calibration-room trial-2.
+                if (!reject
+                    && TryImuAttitude(imuWindowAtt, i, out _, out _)
+                    && TryImuAttitude(imuWindowAtt, i - 1, out _, out _))
+                {
+                    const double imuPitchRollGateDeg = 10.0;
+                    double prDeg = Math.Max(Math.Abs(NormalizeAngle(refine.Pitch)), Math.Abs(NormalizeAngle(refine.Roll)))
+                                   * 180.0 / Math.PI;
+                    if (prDeg > imuPitchRollGateDeg)
+                    {
+                        reject = true;
+                        rejectReason = $"pitch/roll ICP vs IMU {prDeg:F1}° > {imuPitchRollGateDeg:F0}°";
+                    }
+                }
+
                 if (reject)
                 {
                     imuFallback++;
@@ -1075,6 +1137,14 @@ public static class ContinuousScanAssembler
                 }
 
                 delta = PointCloudProcessingPipeline.ComposePublic(seed, refine);
+                if (TryImuAttitude(imuWindowAtt, i, out double pI, out double rI)
+                    && TryImuAttitude(imuWindowAtt, i - 1, out double pIm1, out double rIm1))
+                {
+                    delta = WithPitchRoll(
+                        delta,
+                        NormalizeAngle(pI - pIm1),
+                        NormalizeAngle(rI - rIm1));
+                }
                 // Twardy limit kroku — jeden zły ICP/IMU nie wystrzeliwa trajektorii w nieskończoność.
                 double yawCap = options.ImuMaxCorrectionAngleDeg > 0
                     ? options.ImuMaxCorrectionAngleDeg * Math.PI / 180.0
@@ -1107,6 +1177,8 @@ public static class ContinuousScanAssembler
             }
 
             abs = PointCloudProcessingPipeline.ComposePublic(abs, delta);
+            if (TryImuAttitude(imuWindowAtt, i, out double pAbs, out double rAbs))
+                abs = WithPitchRoll(abs, pAbs, rAbs);
             if (options.PlanarMotionIcp)
             {
                 abs = new PointCloudIcp.RigidTransform
@@ -1162,6 +1234,8 @@ public static class ContinuousScanAssembler
                             Rmse = abs.Rmse, Iterations = abs.Iterations
                         };
                     }
+                    if (TryImuAttitude(imuWindowAtt, i, out double pLc, out double rLc))
+                        abs = WithPitchRoll(abs, pLc, rLc);
                     poseList[^1] = abs;
                     trajectory[i] = abs.ToPose(trajectory[i].Time, trajectory[i].Label);
                 }
@@ -1225,6 +1299,8 @@ public static class ContinuousScanAssembler
             LioSlamPipeline.ApplyClosedLoopPublic(
                 windows, poseList, trajectory, log, options.ClosedLoop, "PostAlign");
         }
+
+        SnapPosesToImuAttitude(poseList, trajectory, imuWindowAtt, log);
 
         for (int i = 0; i < poseList.Count; i++)
             trajectory[i] = poseList[i].ToPose(trajectory[i].Time, trajectory[i].Label);
@@ -6249,6 +6325,33 @@ public static class ContinuousScanAssembler
         return true;
     }
 
+    /// <summary>Relative IMU pitch/roll for one odometry window (start frame = 0).</summary>
+    public readonly record struct ImuWindowAttitude(double Pitch, double Roll, bool Valid);
+
+    /// <summary>
+    /// Pitch/roll from mean accelerometer gravity. <paramref name="gravityNegativeZ"/> selects
+    /// Mandeye-like −Z vs deskew +Z. Yaw is unobservable from gravity alone.
+    /// </summary>
+    public static bool TryEstimateImuPitchRollPublic(
+        IReadOnlyList<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)> samples,
+        bool gravityNegativeZ,
+        out double pitch,
+        out double roll)
+    {
+        pitch = 0;
+        roll = 0;
+        var list = ToImuSampleList(samples);
+        return list is not null && TryEstimateImuPitchRoll(list, gravityNegativeZ, out pitch, out roll);
+    }
+
+    /// <summary>True when the first usable IMU window has mean Az &lt; 0 (Mandeye / −Z gravity).</summary>
+    public static bool DetectImuGravityNegativeZPublic(
+        IReadOnlyList<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)> samples)
+    {
+        var list = ToImuSampleList(samples);
+        return list is not null && TryMeanAccel(list, out _, out _, out double az) && az < 0;
+    }
+
     /// <summary>
     /// Seed IMU (publiczny dla smoke). Gyro→yaw (bias), accel→T po odjęciu g z prefixu.
     /// Gdy |T| clampowane — yaw też (asymetria scale/yaw → spiral).
@@ -6441,6 +6544,206 @@ public static class ContinuousScanAssembler
         var raw = PointCloudIcp.RigidTransform.FromYawPitchRoll(
             yawScaled, 0, 0, x * scaleT, y * scaleT, Math.Clamp(z * scaleT, -0.5, 0.5));
         return SanitizeImuSeed(raw);
+    }
+
+    private static List<ImuSample>? ToImuSampleList(
+        IReadOnlyList<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>? samples)
+    {
+        if (samples is null || samples.Count == 0) return null;
+        var list = new List<ImuSample>(samples.Count);
+        foreach (var s in samples)
+            list.Add(new ImuSample(s.T, s.Ax, s.Ay, s.Az, s.Gx, s.Gy, s.Gz));
+        return list;
+    }
+
+    private static bool TryMeanAccel(List<ImuSample> samples, out double ax, out double ay, out double az)
+    {
+        ax = ay = az = 0;
+        if (samples.Count < 2) return false;
+        int used = 0;
+        double sx = 0, sy = 0, sz = 0;
+        // Prefer near-|g| samples so walking linear accel does not tilt the mean.
+        for (int i = 0; i < samples.Count; i++)
+        {
+            double x = samples[i].Ax, y = samples[i].Ay, z = samples[i].Az;
+            double m = Math.Sqrt(x * x + y * y + z * z);
+            if (m < 0.2) continue;
+            sx += x; sy += y; sz += z;
+            used++;
+        }
+        if (used < 2) return false;
+        ax = sx / used; ay = sy / used; az = sz / used;
+        double mag = Math.Sqrt(ax * ax + ay * ay + az * az);
+        if (mag < 0.2) return false;
+        double target = mag < 3.0 ? 1.0 : 9.81;
+        // Keep direction; unit length is enough for pitch/roll.
+        ax /= mag; ay /= mag; az /= mag;
+        _ = target;
+        return true;
+    }
+
+    private static bool TryEstimateImuPitchRoll(
+        List<ImuSample> samples, bool gravityNegativeZ, out double pitch, out double roll)
+    {
+        pitch = 0;
+        roll = 0;
+        if (!TryMeanAccel(samples, out double ax, out double ay, out double az))
+            return false;
+        if (gravityNegativeZ)
+        {
+            // Mandeye: rest accel ≈ (sin tilt, 0, −cos tilt). R20=−sin(pitch) ⇒ pitch=asin(ax).
+            pitch = Math.Asin(Math.Clamp(ax, -1.0, 1.0));
+            roll = Math.Atan2(-ay, -az);
+        }
+        else
+        {
+            // Deskew convention: gravity in sensor = R^T [0,0,1] = (R20, R21, R22).
+            pitch = Math.Asin(Math.Clamp(-ax, -1.0, 1.0));
+            roll = Math.Atan2(ay, az);
+        }
+        return double.IsFinite(pitch) && double.IsFinite(roll);
+    }
+
+    private static ImuWindowAttitude[]? BuildRelativeImuAttitude(
+        IReadOnlyList<List<ImuSample>?> imuPerFrame,
+        Action<string>? msg)
+    {
+        if (imuPerFrame.Count == 0) return null;
+        int first = -1;
+        bool negZ = false;
+        for (int i = 0; i < imuPerFrame.Count; i++)
+        {
+            var samples = imuPerFrame[i];
+            if (samples is null || !TryMeanAccel(samples, out _, out _, out double az0))
+                continue;
+            first = i;
+            negZ = az0 < 0;
+            break;
+        }
+        if (first < 0) return null;
+
+        var absP = new double[imuPerFrame.Count];
+        var absR = new double[imuPerFrame.Count];
+        var valid = new bool[imuPerFrame.Count];
+        int nValid = 0;
+        for (int i = 0; i < imuPerFrame.Count; i++)
+        {
+            var samples = imuPerFrame[i];
+            if (samples is null || !TryEstimateImuPitchRoll(samples, negZ, out absP[i], out absR[i]))
+                continue;
+            valid[i] = true;
+            nValid++;
+        }
+        if (nValid == 0 || !valid[first]) return null;
+
+        double p0 = absP[first], r0 = absR[first];
+        var rel = new ImuWindowAttitude[imuPerFrame.Count];
+        for (int i = 0; i < imuPerFrame.Count; i++)
+        {
+            if (!valid[i])
+            {
+                rel[i] = new ImuWindowAttitude(0, 0, false);
+                continue;
+            }
+            rel[i] = new ImuWindowAttitude(
+                NormalizeAngle(absP[i] - p0),
+                NormalizeAngle(absR[i] - r0),
+                true);
+        }
+        // Fill gaps from the previous valid window so a missing csv does not drop the constraint.
+        ImuWindowAttitude last = rel[first];
+        for (int i = 0; i < rel.Length; i++)
+        {
+            if (rel[i].Valid) last = rel[i];
+            else rel[i] = last;
+        }
+        last = rel[first];
+        for (int i = first - 1; i >= 0; i--)
+        {
+            if (imuPerFrame[i] is not null && valid[i]) last = rel[i];
+            else if (!valid[i]) rel[i] = last;
+        }
+
+        msg?.Invoke(
+            $"IMU attitude: gravity {(negZ ? "−Z" : "+Z")}, pitch/roll z accel " +
+            $"(start tilt≈{Math.Sqrt(p0 * p0 + r0 * r0) * 180.0 / Math.PI:F1}°, Hybrid LIO).");
+        return rel;
+    }
+
+    private static void ApplyImuAttitudeDeltas(
+        IList<PointCloudIcp.RigidTransform> seeds,
+        IReadOnlyList<ImuWindowAttitude> att)
+    {
+        int n = Math.Min(seeds.Count, att.Count);
+        for (int i = 1; i < n; i++)
+        {
+            if (!att[i].Valid || !att[i - 1].Valid) continue;
+            var s = seeds[i];
+            seeds[i] = PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                s.Yaw,
+                NormalizeAngle(att[i].Pitch - att[i - 1].Pitch),
+                NormalizeAngle(att[i].Roll - att[i - 1].Roll),
+                s.Tx, s.Ty, s.Tz);
+        }
+    }
+
+    private static ImuWindowAttitude[]? ExpandImuAttitudeToWindows(
+        IReadOnlyList<ImuWindowAttitude>? frameAtt,
+        IReadOnlyList<int> windowSourceFrame)
+    {
+        if (frameAtt is null || frameAtt.Count == 0) return null;
+        var win = new ImuWindowAttitude[windowSourceFrame.Count];
+        for (int w = 0; w < windowSourceFrame.Count; w++)
+        {
+            int f = windowSourceFrame[w];
+            win[w] = (uint)f < (uint)frameAtt.Count ? frameAtt[f] : new ImuWindowAttitude(0, 0, false);
+        }
+        return win;
+    }
+
+    private static bool TryImuAttitude(
+        IReadOnlyList<ImuWindowAttitude>? att, int index, out double pitch, out double roll)
+    {
+        pitch = 0;
+        roll = 0;
+        if (att is null || (uint)index >= (uint)att.Count || !att[index].Valid)
+            return false;
+        pitch = att[index].Pitch;
+        roll = att[index].Roll;
+        return true;
+    }
+
+    private static PointCloudIcp.RigidTransform WithPitchRoll(
+        PointCloudIcp.RigidTransform t, double pitch, double roll) =>
+        PointCloudIcp.RigidTransform.FromYawPitchRoll(t.Yaw, pitch, roll, t.Tx, t.Ty, t.Tz) with
+        {
+            Rmse = t.Rmse,
+            Iterations = t.Iterations
+        };
+
+    private static void SnapPosesToImuAttitude(
+        List<PointCloudIcp.RigidTransform> poses,
+        List<TrajectoryPose> trajectory,
+        IReadOnlyList<ImuWindowAttitude>? att,
+        List<string> log)
+    {
+        if (att is null || poses.Count == 0) return;
+        int snapped = 0;
+        int n = Math.Min(poses.Count, att.Count);
+        for (int i = 0; i < n; i++)
+        {
+            if (!att[i].Valid) continue;
+            var p = poses[i];
+            if (Math.Abs(NormalizeAngle(p.Pitch - att[i].Pitch)) < 1e-9
+                && Math.Abs(NormalizeAngle(p.Roll - att[i].Roll)) < 1e-9)
+                continue;
+            poses[i] = WithPitchRoll(p, att[i].Pitch, att[i].Roll);
+            if (i < trajectory.Count)
+                trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label);
+            snapped++;
+        }
+        if (snapped > 0)
+            log.Add($"IMU pitch/roll: przypięto {snapped}/{n} póz do attitude accel (odrzut ICP).");
     }
 
     /// <summary>

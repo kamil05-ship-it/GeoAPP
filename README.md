@@ -105,6 +105,8 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
 
+### 0.8.79
+- Hybrid LIO: IMU accel pitch/roll indoor and outdoor (not a flat-floor / PlanarMotionIcp freeze); reject ICP attitude that disagrees with IMU; deskew stamps unchanged; not 0193 PASS
 ### 0.8.78
 - Hybrid ICP: fix 6-DOF point-to-plane pitch Jacobian; reject refine that reverses the IMU step; HillclimbSmoke B3 poseRMSE below B2h; not 0193 PASS
 ### 0.8.77

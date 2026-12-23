@@ -1024,6 +1024,276 @@ static int RunDeskewStampTests()
         return 107;
     }
 
+    // 18) Hybrid LIO: IMU pitch/roll for indoor and outdoor walks.
+    // Not a flat-floor / PlanarMotionIcp freeze. Deskew stamp formula unchanged.
+    var imuMandeye = new List<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>();
+    long imuStamp0 = 1_700_000_000_000_000_000L;
+    for (int i = 0; i < 80; i++)
+        imuMandeye.Add((imuStamp0 + i * 10_000_000L, 0.302, 0.003, -0.953, 0, 0, 0.01));
+    if (!ContinuousScanAssembler.DetectImuGravityNegativeZPublic(imuMandeye)
+        || !ContinuousScanAssembler.TryEstimateImuPitchRollPublic(
+            imuMandeye, gravityNegativeZ: true, out double imuPitch, out double imuRoll))
+    {
+        Console.WriteLine("FAIL: Mandeye-like accel must estimate pitch/roll");
+        return 108;
+    }
+    double imuTiltDeg = Math.Sqrt(imuPitch * imuPitch + imuRoll * imuRoll) * 180.0 / Math.PI;
+    Console.WriteLine($"IMU pitch/roll Mandeye tilt={imuTiltDeg:F2}° pitch={imuPitch * 180 / Math.PI:F2}°");
+    if (Math.Abs(imuTiltDeg - 17.6) > 1.0)
+    {
+        Console.WriteLine($"FAIL: Mandeye gravity tilt must stay ~17.6°, got {imuTiltDeg:F2}°");
+        return 109;
+    }
+    var imuPlusZ = new List<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>();
+    for (int i = 0; i < 40; i++)
+        imuPlusZ.Add((imuStamp0 + i * 10_000_000L, 0.0, 0.0, 1.0, 0, 0, 0));
+    if (ContinuousScanAssembler.DetectImuGravityNegativeZPublic(imuPlusZ)
+        || !ContinuousScanAssembler.TryEstimateImuPitchRollPublic(
+            imuPlusZ, gravityNegativeZ: false, out double pzPitch, out double pzRoll)
+        || Math.Abs(pzPitch) > 0.02 || Math.Abs(pzRoll) > 0.02)
+    {
+        Console.WriteLine("FAIL: +Z gravity must give near-zero pitch/roll");
+        return 110;
+    }
+
+    var walkRng = new Random(7);
+    var walkFrames = new List<PointCloudBuffer>();
+    var walkSeeds = new List<PointCloudIcp.RigidTransform>();
+    var walkImu = new List<IReadOnlyList<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>?>();
+    var walkPath = new List<(double X, double Y, double Yaw)>();
+    void WalkLine(double x0, double y0, double x1, double y1, int n)
+    {
+        double yaw = Math.Atan2(y1 - y0, x1 - x0);
+        for (int i = 0; i < n; i++)
+        {
+            double u = i / (double)n;
+            walkPath.Add((x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, yaw));
+        }
+    }
+    WalkLine(3, 3, 21, 3, 12);
+    WalkLine(21, 3, 21, 15, 8);
+    WalkLine(21, 15, 3, 15, 12);
+    WalkLine(3, 15, 3, 3, 8);
+
+    PointCloudIcp.RigidTransform walkPrev = default;
+    for (int f = 0; f < walkPath.Count; f++)
+    {
+        var pose = PointCloudIcp.RigidTransform.FromYawPitchRoll(walkPath[f].Yaw, 0, 0, walkPath[f].X, walkPath[f].Y, 1.4);
+        var cloud = new PointCloudBuffer { Name = "walk" + f, ScannerKind = ScannerKind.Mls };
+        cloud.EnableTimeChannel();
+        for (int k = 0; k < 900; k++)
+        {
+            double wx, wy, wz;
+            int face = k % 5;
+            if (face == 0) { wx = walkRng.NextDouble() * 24; wy = walkRng.NextDouble() * 18; wz = 3.2 - 0.05 * walkRng.NextDouble(); }
+            else if (face == 1) { wx = 0.05 * walkRng.NextDouble(); wy = walkRng.NextDouble() * 18; wz = walkRng.NextDouble() * 3.2; }
+            else if (face == 2) { wx = 24 - 0.05 * walkRng.NextDouble(); wy = walkRng.NextDouble() * 18; wz = walkRng.NextDouble() * 3.2; }
+            else if (face == 3) { wx = walkRng.NextDouble() * 24; wy = 0.05 * walkRng.NextDouble(); wz = walkRng.NextDouble() * 3.2; }
+            else { wx = walkRng.NextDouble() * 24; wy = 18 - 0.05 * walkRng.NextDouble(); wz = walkRng.NextDouble() * 3.2; }
+            if (walkRng.NextDouble() < 0.12)
+            {
+                wx += (walkRng.NextDouble() - 0.5) * 2.0;
+                wy += (walkRng.NextDouble() - 0.5) * 2.0;
+                wz = walkRng.NextDouble() * 1.6;
+            }
+            double dx = wx - pose.Tx, dy = wy - pose.Ty, dz = wz - pose.Tz;
+            double cy = Math.Cos(pose.Yaw), sy = Math.Sin(pose.Yaw);
+            double lx = cy * dx + sy * dy;
+            double ly = -sy * dx + cy * dy;
+            double rxy = Math.Sqrt(lx * lx + ly * ly);
+            if (rxy < 0.3 || rxy > 70) continue;
+            cloud.AddLocalPoint((float)lx, (float)ly, (float)dz, 80f, time: k / 900.0);
+        }
+        cloud.Trim();
+        walkFrames.Add(cloud);
+        var imuF = new List<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>(80);
+        long tBase = imuStamp0 + f * 1_000_000_000L;
+        for (int s = 0; s < 80; s++)
+            imuF.Add((tBase + s * 10_000_000L, 0.302, 0.003, -0.953, 0, 0, 0.01));
+        walkImu.Add(imuF);
+        if (f == 0)
+        {
+            walkSeeds.Add(PointCloudIcp.RigidTransform.Identity);
+        }
+        else
+        {
+            double sx = pose.Tx - walkPrev.Tx, sy = pose.Ty - walkPrev.Ty;
+            double cy = Math.Cos(walkPrev.Yaw), syw = Math.Sin(walkPrev.Yaw);
+            double dyaw = pose.Yaw - walkPrev.Yaw;
+            while (dyaw > Math.PI) dyaw -= 2 * Math.PI;
+            while (dyaw < -Math.PI) dyaw += 2 * Math.PI;
+            walkSeeds.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                dyaw, 0, 0, cy * sx + syw * sy, -syw * sx + cy * sy, 0));
+        }
+        walkPrev = pose;
+    }
+
+    var walkOpts = new ContinuousScanAssembler.AssembleOptions
+    {
+        Lio = LioMethodId.GeoAppHybrid,
+        Slam = SlamMethodId.None,
+        UseImuPrior = true,
+        SkipWindowSplit = true,
+        MultiScaleIcp = true,
+        RejectBadIcp = true,
+        TrimmedIcp = true,
+        HuberIcp = true,
+        FallBackImuOnBadIcp = true,
+        SoftImuFallback = true,
+        ConstantVelocitySeed = true,
+        NormalConsistencyIcp = true,
+        PlanarMotionIcp = false,
+        PlatformMotion = "Walk",
+        AcquisitionProfile = "City",
+        ClosedLoop = ClosedLoopPolicy.Off,
+        PreferRawMrpRemesh = false
+    };
+    var walk = ContinuousScanAssembler.AssembleFromFrames(
+        walkFrames, walkSeeds, walkOpts, progress: null, ct: default, imuSamplesPerFrame: walkImu);
+    double maxWalkP = 0, maxWalkR = 0, zMin = 1e9, zMax = -1e9;
+    foreach (var p in walk.Trajectory)
+    {
+        maxWalkP = Math.Max(maxWalkP, Math.Abs(p.Pitch));
+        maxWalkR = Math.Max(maxWalkR, Math.Abs(p.Roll));
+        zMin = Math.Min(zMin, p.Z);
+        zMax = Math.Max(zMax, p.Z);
+    }
+    double zBox = zMax - zMin;
+    Console.WriteLine(
+        $"Hybrid near-level walk: n={walk.Trajectory.Count} max|pitch|={maxWalkP * 180 / Math.PI:F1}° " +
+        $"max|roll|={maxWalkR * 180 / Math.PI:F1}° Zbbox={zBox:F2} m L={walk.TrajectoryLengthMeters:F1} m");
+    if (maxWalkP > 8.0 * Math.PI / 180.0 || maxWalkR > 8.0 * Math.PI / 180.0)
+    {
+        Console.WriteLine("FAIL: near-level handheld walk must not accumulate pitch/roll into tens of degrees");
+        return 111;
+    }
+    if (zBox > 8.0)
+    {
+        Console.WriteLine($"FAIL: near-level walk Z bbox must stay small, got {zBox:F2} m");
+        return 112;
+    }
+
+    // 19) Outdoor slope: IMU pitch changes on the ramp — LIO must follow, not freeze to 0.
+    static void InversePose(PointCloudIcp.RigidTransform pose, double wx, double wy, double wz,
+        out double lx, out double ly, out double lz)
+    {
+        double dx = wx - pose.Tx, dy = wy - pose.Ty, dz = wz - pose.Tz;
+        lx = pose.R00 * dx + pose.R10 * dy + pose.R20 * dz;
+        ly = pose.R01 * dx + pose.R11 * dy + pose.R21 * dz;
+        lz = pose.R02 * dx + pose.R12 * dy + pose.R22 * dz;
+    }
+
+    var slopeRng = new Random(11);
+    const double slope = 0.18;
+    double rampPitch = Math.Atan(slope);
+    const double mountPitch = 17.6 * Math.PI / 180.0;
+    const int nFlat = 8, nRamp = 20;
+    int nSlope = nFlat + nRamp;
+    var slopeFrames = new List<PointCloudBuffer>();
+    var slopeSeeds = new List<PointCloudIcp.RigidTransform>();
+    var slopeImu = new List<IReadOnlyList<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>?>();
+    PointCloudIcp.RigidTransform slopePrev = default;
+    for (int f = 0; f < nSlope; f++)
+    {
+        bool ramp = f >= nFlat;
+        double x = 2.0 + f * 1.15;
+        double z = ramp ? 1.4 + slope * (x - (2.0 + nFlat * 1.15)) : 1.4;
+        double pitch = ramp ? rampPitch : 0;
+        var pose = PointCloudIcp.RigidTransform.FromYawPitchRoll(0, pitch, 0, x, 0, z);
+        var cloud = new PointCloudBuffer { Name = "slope" + f, ScannerKind = ScannerKind.Mls };
+        cloud.EnableTimeChannel();
+        double rampX0 = 2.0 + nFlat * 1.15;
+        for (int k = 0; k < 1400; k++)
+        {
+            double wx, wy, wz;
+            if (k % 3 != 0)
+            {
+                wx = x + (slopeRng.NextDouble() - 0.5) * 16;
+                wy = (slopeRng.NextDouble() - 0.5) * 14;
+                wz = wx < rampX0 ? 0.02 * slopeRng.NextDouble() : slope * (wx - rampX0);
+            }
+            else
+            {
+                wx = x + (slopeRng.NextDouble() - 0.5) * 18;
+                wy = (slopeRng.NextDouble() < 0.5 ? -1 : 1) * (3.5 + slopeRng.NextDouble() * 4);
+                double ground = wx < rampX0 ? 0 : slope * (wx - rampX0);
+                wz = ground + slopeRng.NextDouble() * 4.5;
+            }
+            InversePose(pose, wx, wy, wz, out double lx, out double ly, out double lz);
+            double rxy = Math.Sqrt(lx * lx + ly * ly);
+            if (rxy < 0.3 || rxy > 70) continue;
+            cloud.AddLocalPoint((float)lx, (float)ly, (float)lz, 70f, time: k / 1400.0);
+        }
+        cloud.Trim();
+        slopeFrames.Add(cloud);
+        var att = PointCloudIcp.RigidTransform.FromYawPitchRoll(0, pitch + mountPitch, 0, 0, 0, 0);
+        var imuF = new List<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>(60);
+        long tBase = imuStamp0 + 100_000_000_000L + f * 1_000_000_000L;
+        for (int s = 0; s < 60; s++)
+            imuF.Add((tBase + s * 10_000_000L, -att.R20, -att.R21, -att.R22, 0, 0, 0));
+        slopeImu.Add(imuF);
+        if (f == 0)
+        {
+            slopeSeeds.Add(PointCloudIcp.RigidTransform.Identity);
+        }
+        else
+        {
+            slopeSeeds.Add(PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                0, 0, 0, pose.Tx - slopePrev.Tx, pose.Ty - slopePrev.Ty, pose.Tz - slopePrev.Tz));
+        }
+        slopePrev = pose;
+    }
+
+    var slopeOpts = new ContinuousScanAssembler.AssembleOptions
+    {
+        Lio = LioMethodId.GeoAppHybrid,
+        Slam = SlamMethodId.None,
+        UseImuPrior = true,
+        SkipWindowSplit = true,
+        MultiScaleIcp = true,
+        RejectBadIcp = true,
+        TrimmedIcp = true,
+        HuberIcp = true,
+        FallBackImuOnBadIcp = true,
+        SoftImuFallback = true,
+        ConstantVelocitySeed = true,
+        NormalConsistencyIcp = true,
+        PlanarMotionIcp = false,
+        PlatformMotion = "Walk",
+        AcquisitionProfile = "City",
+        ClosedLoop = ClosedLoopPolicy.Off,
+        PreferRawMrpRemesh = false
+    };
+    var sloped = ContinuousScanAssembler.AssembleFromFrames(
+        slopeFrames, slopeSeeds, slopeOpts, progress: null, ct: default, imuSamplesPerFrame: slopeImu);
+    double maxSlopeP = 0, maxSlopeR = 0;
+    foreach (var p in sloped.Trajectory)
+    {
+        maxSlopeP = Math.Max(maxSlopeP, Math.Abs(p.Pitch));
+        maxSlopeR = Math.Max(maxSlopeR, Math.Abs(p.Roll));
+    }
+    double lastSlopeP = sloped.Trajectory[^1].Pitch;
+    double earlySlopeP = sloped.Trajectory[Math.Min(3, sloped.Trajectory.Count - 1)].Pitch;
+    Console.WriteLine(
+        $"Hybrid outdoor slope: n={sloped.Trajectory.Count} earlyPitch={earlySlopeP * 180 / Math.PI:F1}° " +
+        $"lastPitch={lastSlopeP * 180 / Math.PI:F1}° max|pitch|={maxSlopeP * 180 / Math.PI:F1}° " +
+        $"max|roll|={maxSlopeR * 180 / Math.PI:F1}° rampGT={rampPitch * 180 / Math.PI:F1}°");
+    if (Math.Abs(earlySlopeP) > 6.0 * Math.PI / 180.0)
+    {
+        Console.WriteLine("FAIL: outdoor flat approach must keep pitch near IMU (~0 relative)");
+        return 113;
+    }
+    if (Math.Abs(lastSlopeP - rampPitch) > 6.0 * Math.PI / 180.0)
+    {
+        Console.WriteLine("FAIL: outdoor slope pitch must follow IMU, not freeze to a flat-floor assumption");
+        return 114;
+    }
+    if (maxSlopeP > 25.0 * Math.PI / 180.0 || maxSlopeR > 8.0 * Math.PI / 180.0)
+    {
+        Console.WriteLine("FAIL: outdoor slope must not accumulate pitch/roll into tens of degrees");
+        return 115;
+    }
+
     Console.WriteLine("DESKEW_STAMP_TESTS_OK");
     return 0;
 }
