@@ -105,6 +105,8 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
 
+### 0.8.75
+- PC measurement hooks: `--extract-stamps`, `--measure-0193-primary`, `--gate-0193-remesh` (PENDING_VISUAL, never auto PASS); PreferRawMrpRemesh ON
 ### 0.8.74
 - RAW×MRP remesh: cut primaries by point time onto consecutive MRP pose intervals (not half a file); PreferRawMrpRemesh ON
 ### 0.8.73
@@ -470,7 +472,7 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 - SLAM Pose-graph + GNSS-aware: soft-pull do żywego śladu GPS (NMEA/GPX/CSV z 0.7.17) — ENU → Umeyama → LIO
 - Wiring: Skanery „Przetwórz” + continuous assemble przekazują ślad gdy wybrano PG+GNSS* (≥3 próbki)
 - Fallback etykiet gps/gnss/rtk bez zmian; inspiracja hd_mapper (MapsHD/HDMapping)
-- Smoke: Phase1Cycles --deskew-stamp-tests (syntetyczne pozy + znaczniki czasu, bez F:); --lio-slam-catalog sprawdza konsumpcję syntetycznego GPS
+- Smoke: Phase1Cycles --deskew-stamp-tests (syntetyczne pozy + znaczniki czasu, bez F:); --pc-measure-hooks-tests (syntetyczne stemple + bramka 0193, bez F:); --lio-slam-catalog sprawdza konsumpcję syntetycznego GPS
 
 ### 0.7.76 → 0.7.26 — overnight Analizy + Modelowanie CAD/MS
 
