@@ -1,3 +1,14 @@
+Nowości w wersji 0.8.85:
+• Składanie raw Mandeye bez MRP: ciągłe LIO — poza na próbce IMU 200 Hz, deskew i merge każdego punktu po czasie lidaru, krótki krok do mapy
+• LoadSync przy limicie punktów zwiększa stride na cały plik; nie ucina początku LAZ i nie bierze limitu z 200 000 pkt/s
+• Krok IMU w metrach, accel obrócony bieżącą orientacją; yaw z pełnego żyroskopu; seed pliku nie jest dzielony przez liczbę okien
+• Filtr XY 0,3–70 m od sensora (Origin+local); przy małej liczbie punktów nie zostawia chmury bez filtra
+• Czas pozy i CSV to czas lidaru, nie indeks; brak czasu jest odrzucany, bez wymyślania i+p/count
+• Pierwsza poza zachowuje pitch/roll względem grawitacji; znak pitch bez zmian. Ciągłe LIO zostawia pitch/roll z całki IMU. Fallback Hybrid trzyma pitch/roll przy attitude IMU okna
+• LooksFolded liczy zwinięcie względem rozpiętości przy danej długości — pętla trial-2 (~33 m przy L~136 m) nie jest traktowana jako zwinięta
+• To nie jest PASS trial-2, outdoor-urk ani 0193 — pomiar na skanach czeka na PC
+• Wersja 0.8.85
+
 Nowości w wersji 0.8.84:
 • Livox Mid-360 / Mandeye: jeden profil czujnika — 200 000 pkt/s, ramka 10 Hz, IMU ICM40609 200 Hz (Δt 5 ms), FOV 360° × (−7°…+52°), zasięg 0,1 / 40 / 70 m, 905 nm
 • Składanie continuous i syntetyczne IMU Mandeye biorą krok 5 ms (200 Hz); fallback Δt IMU też 5 ms, nie 10 ms

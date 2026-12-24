@@ -14,7 +14,7 @@ namespace GeoAPP.Services.PointCloud;
 /// Składanie chmury z continuousScanning (lidar*.laz + imu*.csv) — wzorowane na HDMapping LIO,
 /// ale własne: IMU prior → scan-to-map ICP → soft loop → porównanie z poses.reg / lio_result_1.
 /// </summary>
-public static class ContinuousScanAssembler
+public static partial class ContinuousScanAssembler
 {
     public sealed class AssembleOptions
     {
@@ -319,12 +319,8 @@ public static class ContinuousScanAssembler
             // HDM filter_threshold_xy 0.3–70 od sensora (wiki / params.toml) — XY, nie 3D centroid.
             cloud = FilterRangeXyFromSensor(cloud, options.MinRangeMeters, options.MaxRangeMeters);
             cloud.ScannerKind = ScannerKind.Mls;
-            if (!cloud.HasTime)
-            {
-                cloud.EnableTimeChannel();
-                for (int p = 0; p < cloud.Count; p++)
-                    cloud.Time![p] = i + p / (double)Math.Max(1, cloud.Count);
-            }
+            DropRemeshPointsWithoutGpsTime(cloud);
+            NormalizeLidarStampTime(cloud, frameIndexHint: i, inventFromIndex: false);
             frames[i] = cloud;
 
             // Parowanie wyłącznie po indeksie z nazwy (lidar_N ↔ imu_N). NIE używaj
@@ -357,8 +353,12 @@ public static class ContinuousScanAssembler
         foreach (var line in loadLog.OrderBy(s => s, StringComparer.Ordinal))
             Msg(line);
 
-        Msg($"LIO GeoAPP ({PipelineMethodCatalog.FindLio(options.Lio).ShortLabel} + IMU prior + okna)…");
         var profile = LioOdometryProfile.For(options.Lio);
+        if (TryAssembleContinuousRaw(
+                frames, imuPerFrame, options, profile, Msg, progress, ct, log, folder, out var continuous)
+            && continuous is not null)
+            return continuous;
+
         double imuBlend = options.UseImuPrior ? Math.Clamp(profile.ImuBlend, 0, 1) : 0;
         var imuFrameAtt = options.UseImuPrior
             ? BuildRelativeImuAttitude(imuPerFrame, Msg)
@@ -389,7 +389,10 @@ public static class ContinuousScanAssembler
                 windows.Add(parts[p]);
                 windowSourceFrame.Add(i);
                 windowPrimary.Add(primaryId);
-                double f = (parts.Count <= 1 ? 1.0 : 1.0 / parts.Count) * imuBlend;
+                // File IMU |T| is already the step of this lidar file. Do not divide it
+                // by part count (or by ½ at densify) and then replace a short |T| with
+                // the previous window step.
+                double f = imuBlend;
                 double fAtt = f;
                 double fT = f;
                 if (!IsImuSeedTrustworthy(seed))
@@ -456,16 +459,13 @@ public static class ContinuousScanAssembler
 
         // Deskew każde primary do własnego mid (HDM undistort lokalny) — NIE full-frame + first/last
         // (0.8.38 double-motion: deskew-to-mid AND place at first/last = smear).
-        DeskewPrimaryWindowsToMid(primaryWindows, windowPrimary, odom.Poses, imuDeltas, primarySourceFrame, Msg);
-
         PointCloudProgress.Report(progress,
             "MLS: składanie chmury (CPU Parallel)…",
             0.92, "assemble",
             primaryCount * JobEtaManual.Assemble.MergePerWindowSec);
 
-        // 1 primary chunk × 1 mid-poza densify — bez over-merge / bez remap full LAZ na obce poza.
-        var merge = MergeWorldByPrimaryWindows(
-            primaryWindows, primarySourceFrame, windowPrimary, odom.Poses,
+        var merge = MergeWorldByPointTimes(
+            primaryWindows, primarySourceFrame, windowPrimary, odom.Poses, odom.Trajectory,
             Path.GetFileName(folder.TrimEnd('\\', '/')) + "_assembled",
             log, Msg);
         NoteCloudTrajBound(merge.Poses, log, Msg);
@@ -590,8 +590,9 @@ public static class ContinuousScanAssembler
         // Bez folderu HDM: ★ gap na pozach przed merge (bez cross-track).
         TrySurveyCloseBeforeMerge(null, odom.Poses, odom.Trajectory, options.ClosedLoop, log, Msg);
         SnapPosesToImuAttitude(odom.Poses, odom.Trajectory, imuWindowAtt, log);
-        var merge = MergeWorldByPrimaryWindows(
-            primaryWindows, primarySourceFrame, windowPrimary, odom.Poses, "frames_assembled", log, Msg);
+        var merge = MergeWorldByPointTimes(
+            primaryWindows, primarySourceFrame, windowPrimary, odom.Poses, odom.Trajectory,
+            "frames_assembled", log, Msg);
         var world = merge.Cloud;
         NoteCloudTrajBound(merge.Poses, log, Msg);
         double pathLen = TrajectoryLength(merge.Trajectory);
@@ -964,6 +965,21 @@ public static class ContinuousScanAssembler
                     {
                         // DLIO: T = T_corr * T_prior. Keep the world pose from the map.
                         abs = PointCloudProcessingPipeline.ComposePublic(AsMatrix(corr), predictedAbs);
+                        // Straight gyro yaw, including a measured 0, is a heading prior.
+                        // A sparse pitched half-scan can otherwise take a corridor alias
+                        // of ~110° that the later relative yaw gate never sees.
+                        if (poseList.Count > 0)
+                        {
+                            var matchedStep = RelativeRigid(poseList[^1], abs);
+                            double seedYaw = SanitizeImuSeed(windowSeeds[i]).Yaw;
+                            double yawErr = Math.Abs(NormalizeAngle(matchedStep.Yaw - seedYaw));
+                            if (Math.Abs(NormalizeAngle(seedYaw)) < 15.0 * Math.PI / 180.0
+                                && yawErr > 12.0 * Math.PI / 180.0)
+                            {
+                                abs = predictedAbs;
+                                log.Add($"World-map yaw vs gyro {yawErr * 180.0 / Math.PI:F1}° @ okno {i} — zostaje predykcja.");
+                            }
+                        }
                         // Point-to-plane on two side walls does not observe along-track motion
                         // once the start wall leaves the scan. The match can slide backward
                         // with a fine RMSE. Keep the prediction on that unobserved axis:
@@ -1568,7 +1584,19 @@ public static class ContinuousScanAssembler
                 };
             }
             poseList.Add(abs);
-            trajectory.Add(abs.ToPose(i, $"cs_{i}_{PipelineMethodCatalog.FindLio(options.Lio).ShortLabel}"));
+            double poseTime = CloudMidTimeSeconds(chunk, fallback: i);
+            if (trajectory.Count > 0 && poseTime <= trajectory[^1].Time)
+            {
+                // Synthetic frames restart the stamp at 0. A real lidar clock already
+                // increases across files; only then keep the raw stamp.
+                double span = 1e-3;
+                if (TryTimeSpan(chunk, out _, out double chunkSpan) && chunkSpan > 1e-6)
+                    span = chunkSpan;
+                poseTime = trajectory[^1].Time + span;
+            }
+            trajectory.Add(abs.ToPose(
+                poseTime,
+                $"cs_{i}_{PipelineMethodCatalog.FindLio(options.Lio).ShortLabel}"));
 
             if (profile.ScanToMap || localMap is null)
                 localMap = PointCloudProcessingPipeline.MergeLocalMapPublic(localMap, chunk, abs, profile.LocalMapMaxPoints, profile.LocalMapVoxel);
@@ -6861,15 +6889,10 @@ public static class ContinuousScanAssembler
         gAx /= biasN; gAy /= biasN; gAz /= biasN;
         bGx /= biasN; bGy /= biasN; bGz /= biasN;
         double gMag = Math.Sqrt(gAx * gAx + gAy * gAy + gAz * gAz);
-        if (gMag > 0.2)
-        {
-            double targetG = gMag < 3.0 ? 1.0 : 9.81;
-            double s = targetG / gMag;
-            gAx *= s; gAy *= s; gAz *= s;
-        }
+        double accelToG = gMag > 3.0 ? 1.0 / 9.80665 : 1.0;
+        bool negZ = gAz < 0;
+        TryEstimateImuPitchRoll(samples, negZ, out double pitch0, out double roll0);
 
-        // Drgania skanera w ruchu (HDM-style): odrzuć próbki z |ω| ≫ mediany (spike),
-        // żeby wibracje nie pompowały yaw / prędkości na początku klatki.
         double[] gyroAbs = new double[n];
         for (int i = 0; i < n; i++)
         {
@@ -6879,43 +6902,60 @@ public static class ContinuousScanAssembler
         var gyroSorted = (double[])gyroAbs.Clone();
         Array.Sort(gyroSorted);
         double gyroMed = gyroSorted[n / 2];
-        double gyroCap = Math.Max(gyroMed * 4.5, 0.35); // rad/s-ish; poniżej → wszystko OK
+        double gyroCap = Math.Max(gyroMed * 4.5, 0.35);
 
         double timeScale = DetectImuTimeScaleToSeconds(samples);
-        double yaw = 0;
-        double vx = 0, vy = 0;
+        const double gMs2 = 9.80665;
+        var pose = PointCloudIcp.RigidTransform.FromYawPitchRoll(0, pitch0, roll0, 0, 0, 0);
+        double gWx = (pose.R00 * gAx + pose.R01 * gAy + pose.R02 * gAz) * accelToG * gMs2;
+        double gWy = (pose.R10 * gAx + pose.R11 * gAy + pose.R12 * gAz) * accelToG * gMs2;
+        double gWz = (pose.R20 * gAx + pose.R21 * gAy + pose.R22 * gAz) * accelToG * gMs2;
+        double vx = 0, vy = 0, vz = 0;
         double x = 0, y = 0, z = 0;
         const double velLeak = 0.992;
         for (int i = 1; i < n; i++)
         {
             double dt = (samples[i].T - samples[i - 1].T) * timeScale;
-            // Gap / duplicate stamp: Mid-360 IMU 200 Hz (5 ms), not the old 100 Hz guess.
             if (dt <= 0 || dt > 0.05) dt = ScannerSensorProfiles.ActiveContinuous.ImuDtSeconds;
             bool spike = gyroAbs[i] > gyroCap;
-            double gzUse = spike ? 0 : (samples[i].Gz - bGz);
-            yaw += gzUse * dt;
-            double ax = samples[i].Ax - gAx;
-            double ay = samples[i].Ay - gAy;
-            double az = samples[i].Az - gAz;
+            double gx = spike ? 0 : samples[i].Gx - bGx;
+            double gy = spike ? 0 : samples[i].Gy - bGy;
+            double gz = spike ? 0 : samples[i].Gz - bGz;
+            // Full gyro: yaw from the vertical component of ω in the current attitude,
+            // not gz alone. Pitch sign stays asin(ax) for −Z gravity.
+            double yawRate = pose.R20 * gx + pose.R21 * gy + pose.R22 * gz;
+            double yaw = pose.Yaw + yawRate * dt;
+            double pitch = pose.Pitch + (pose.R10 * gx + pose.R11 * gy + pose.R12 * gz) * dt * 0.15;
+            double roll = pose.Roll + (pose.R00 * gx + pose.R01 * gy + pose.R02 * gz) * dt * 0.15;
+            pose = PointCloudIcp.RigidTransform.FromYawPitchRoll(yaw, pitch, roll, x, y, z);
+
+            double ax = samples[i].Ax * accelToG;
+            double ay = samples[i].Ay * accelToG;
+            double az = samples[i].Az * accelToG;
             if (spike) { ax *= 0.15; ay *= 0.15; az *= 0.15; }
-            vx = vx * velLeak + ax * dt;
-            vy = vy * velLeak + ay * dt;
+            double awx = (pose.R00 * ax + pose.R01 * ay + pose.R02 * az) * gMs2;
+            double awy = (pose.R10 * ax + pose.R11 * ay + pose.R12 * az) * gMs2;
+            double awz = (pose.R20 * ax + pose.R21 * ay + pose.R22 * az) * gMs2;
+            vx = vx * velLeak + (awx - gWx) * dt;
+            vy = vy * velLeak + (awy - gWy) * dt;
+            vz = vz * velLeak + (awz - gWz) * dt;
             x += vx * dt;
             y += vy * dt;
-            z += az * dt * dt * 0.5;
+            z += vz * dt;
+            pose = PointCloudIcp.RigidTransform.FromYawPitchRoll(pose.Yaw, pose.Pitch, pose.Roll, x, y, z);
         }
 
         double len = Math.Sqrt(x * x + y * y);
-        // 0193 ~12 m/plik przy pełnej trasie; stary maxT=5 ucinał seed i zostawiał ICP+LC.
         const double maxT = 12.0;
         double scaleT = len > maxT && len > 1e-9 ? maxT / len : 1.0;
-        double yawScaled = yaw * scaleT;
+        double yawScaled = pose.Yaw * scaleT;
         const double maxYaw = 35.0 * Math.PI / 180.0;
         double yawAbs = Math.Abs(yawScaled);
         if (yawAbs > maxYaw && yawAbs > 1e-9)
             yawScaled *= maxYaw / yawAbs;
         var raw = PointCloudIcp.RigidTransform.FromYawPitchRoll(
-            yawScaled, 0, 0, x * scaleT, y * scaleT, Math.Clamp(z * scaleT, -0.5, 0.5));
+            yawScaled, pose.Pitch - pitch0, pose.Roll - roll0,
+            x * scaleT, y * scaleT, Math.Clamp(z * scaleT, -0.5, 0.5));
         return SanitizeImuSeed(raw);
     }
 
@@ -7018,10 +7058,9 @@ public static class ContinuousScanAssembler
                 rel[i] = new ImuWindowAttitude(0, 0, false);
                 continue;
             }
-            rel[i] = new ImuWindowAttitude(
-                NormalizeAngle(absP[i] - p0),
-                NormalizeAngle(absR[i] - r0),
-                true);
+            // Keep gravity pitch/roll in the first-sensor frame. Do not subtract the
+            // first file to zero, and do not flip pitch = asin(ax) for −Z gravity.
+            rel[i] = new ImuWindowAttitude(absP[i], absR[i], true);
         }
         // Fill gaps from the previous valid window so a missing csv does not drop the constraint.
         ImuWindowAttitude last = rel[first];
@@ -7317,13 +7356,15 @@ public static class ContinuousScanAssembler
         if (cloud.Count == 0) return cloud;
         int n = cloud.Count;
         double min2 = minR * minR, max2 = maxR * maxR;
-        // HDM filter_threshold_xy = dystans od SENSORA. W PointCloudBuffer lokalne X/Y/Z są
-        // względem Origin ≈ pozycja sensora w pliku — NIE mierz od world (0,0) (Origin+local),
-        // bo przy LAS offset UTM filtr „fail-open” (kept≤100) zostawiał far-noise halo.
+        // HDM filter_threshold_xy = dystans od SENSORA. AddWorldPoint ustawia Origin na
+        // pierwszy zachowany punkt, więc lokalne X/Y nie są od zera pliku. Mierz Origin+local
+        // (współrzędne z pliku). Mandeye zapisuje układ sensora; 0,3–70 m zostaje filtrem HDM.
         var keep = new bool[n];
         void Eval(int i)
         {
-            double x = cloud.X[i], y = cloud.Y[i], z = cloud.Z[i];
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
             double r2 = xyOnly ? x * x + y * y : x * x + y * y + z * z;
             if (r2 >= min2 && r2 <= max2) keep[i] = true;
         }
@@ -7334,7 +7375,7 @@ public static class ContinuousScanAssembler
 
         int kept = 0;
         for (int i = 0; i < n; i++) if (keep[i]) kept++;
-        if (kept <= 100) return cloud;
+        // Do not fail-open: a short keep list is still the filtered cloud.
 
         var filtered = new PointCloudBuffer
         {
