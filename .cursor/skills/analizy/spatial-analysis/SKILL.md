@@ -30,13 +30,13 @@ Inspect → same CRS → topology → clip early → buffer → dissolve overlap
 | DEM, slope, aspect, hillshade, contours, zonal | `DemHeightService`, `SurfaceVolumeService`, `ContourService`, `ZonalStatisticsService`, `ZonalAdvancedService`, `DemRasterIo` |
 | Heatmap, network path | `HeatmapService`, `NetworkPathService` |
 
-Write results with `AnalysisResultStore` onto the drawing, and tables with `AnalysisTableExporter`. Verify with `tools/AnalysisSmoke`.
+Write results with `AnalysisResultStore` onto the drawing, and tables with `AnalysisTableExporter`. Reopen the result layer and check count, CRS and geometry kind. Verify with `tools/AnalysisSmoke`.
 
 ## Check after each step
 
 - Feature count did not drop to zero without a reason.
 - Extent stays in the project CRS (not near 0,0 and not in degrees).
-- A 100 m point buffer has area near 31 416 m². Dissolve before quoting covered area.
+- A 100 m point buffer has area near 31 416 m². An area near 31 400 on a geographic CRS is square degrees: reproject, then buffer again. Dissolve before quoting covered area.
 - Zonal: raster and polygons share a CRS; polygons much smaller than a DEM cell need a warning.
 - Report counts, CRS and one cross-check number.
 

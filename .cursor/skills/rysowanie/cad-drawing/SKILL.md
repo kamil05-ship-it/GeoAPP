@@ -21,9 +21,9 @@ Agree, then record:
 
 ## Inspect
 
-1. Open the file and call `DrawingDxfExchange.Inspect(stream, isDwg)` for source layers and hatch count. `CadToGmlOsrodekService.InspectCad` does the same from a path.
-2. Import with `DrawingDxfExchange.Import` (optional mappings, hatches on by default). Coordinates are copied as-is. Import does not convert `INSUNITS`. Unsupported CAD entities are skipped (`ConvertEntity` returns null).
-3. Check entity count, layer names, one known length against metres, and one known coordinate. A 1000× size mismatch is a unit error.
+1. Inspect before describing the drawing. Open the file and call `DrawingDxfExchange.Inspect(stream, isDwg)` for source layers and hatch count. `CadToGmlOsrodekService.InspectCad` does the same from a path.
+2. Import with `DrawingDxfExchange.Import` (optional mappings, hatches on by default). Coordinates are copied as-is. Import does not convert `INSUNITS`. Unsupported CAD entities are skipped (`ConvertEntity` returns null). Name the skipped types.
+3. Check entity count, layer names, one known length against metres, and one known coordinate. Measure from entity coordinates. A plot PNG or PDF is not a measurement. A 1000× size mismatch is a unit error.
 4. Never overwrite the source file. Write a new path.
 
 ## Convert and plot

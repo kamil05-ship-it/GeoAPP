@@ -36,7 +36,7 @@ The cloud stays the survey reference. Model a straight wall only when deviation 
 
 ## Check before handoff
 
-- CRS, survey point and one known coordinate match the project.
+- CRS, survey point and one known survey control point match the project. Agreement among models alone does not prove the ground position.
 - TIN, section and volume numbers are in metres and m³.
 - Export reopens; loss report lists skipped IFC/LandXML content.
 - BIM-lite is not a full Revit or IFC4 model.
