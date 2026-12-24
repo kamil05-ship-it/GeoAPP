@@ -29,6 +29,9 @@ jobs:
           dotnet build GeoAPP.csproj -c Release -p:GeoAppGpuDx12=false
           dotnet build tools/Phase1Cycles/Phase1Cycles.csproj -c Release -p:GeoAppGpuDx12=false
 
+      - name: Run Mid-360 / Mandeye profile check
+        run: dotnet run --project tools/Phase1Cycles/Phase1Cycles.csproj -c Release --no-build -- --mid360-profile
+
       - name: Run synthetic deskew stamp tests
         run: dotnet run --project tools/Phase1Cycles/Phase1Cycles.csproj -c Release --no-build -- --deskew-stamp-tests
 

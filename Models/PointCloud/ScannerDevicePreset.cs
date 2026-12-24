@@ -16,6 +16,8 @@ public sealed class ScannerDevicePreset
     public LioMethodId RecommendedLio { get; init; } = LioMethodId.GeoAppHybrid;
     public SlamMethodId RecommendedSlam { get; init; } = SlamMethodId.PoseGraphBatch;
     public string Notes { get; init; } = "";
+    /// <summary>Numeric FOV / range / rates when a confirmed profile exists. Other heads later.</summary>
+    public ScannerSensorProfile? Sensor { get; init; }
 }
 
 /// <summary>Wynik detekcji skanera 3D (urządzenie + pewność + źródło).</summary>

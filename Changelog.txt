@@ -1,3 +1,10 @@
+Nowości w wersji 0.8.84:
+• Livox Mid-360 / Mandeye: jeden profil czujnika — 200 000 pkt/s, ramka 10 Hz, IMU ICM40609 200 Hz (Δt 5 ms), FOV 360° × (−7°…+52°), zasięg 0,1 / 40 / 70 m, 905 nm
+• Składanie continuous i syntetyczne IMU Mandeye biorą krok 5 ms (200 Hz); fallback Δt IMU też 5 ms, nie 10 ms
+• Filtr XY 0,3–70 m zostaje wyborem obróbki HDM, nie ślepą strefą 0,1 m; offset IMU z podręcznika jest w profilu, bez nowego toru extrinsic
+• Inne głowice Livox (Avia/Horizon/HAP) bez zgadywanych liczb — profil do dopisania później; to nie jest PASS Mandeye ani 0193
+• Wersja 0.8.84
+
 Nowości w wersji 0.8.83:
 • Hybrid LIO: druga połowa densify zostaje na pozie tej samej klatki; nowa klatka dostaje pełny krok poprzedniej klatki jako seed, bez ściskania 0,92
 • Gdy point-to-plane nie widzi ruchu wzdłuż korytarza (przesunięcie skanu nie zmienia pokrycia mapy), zostaje predykcja; dopasowanie nadal poprawia pozę, gdy przesunięcie zmienia pokrycie
