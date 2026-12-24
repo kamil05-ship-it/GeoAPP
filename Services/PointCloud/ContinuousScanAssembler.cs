@@ -22,9 +22,15 @@ public static class ContinuousScanAssembler
         public int MaxFrames { get; set; }
         public int EveryNthPoint { get; set; } = 20;
         public int MaxPointsPerFrame { get; set; } = 40_000;
-        /// <summary>HDM <c>filter_threshold_xy_outer</c> (m) — XY od sensora.</summary>
+        /// <summary>
+        /// HDM <c>filter_threshold_xy_outer</c> (m) — processing filter, not Mid-360 max range.
+        /// Mid-360: 40 m @ 10% / 70 m @ 80% (<see cref="ScannerSensorProfiles.LivoxMid360"/>).
+        /// </summary>
         public double MaxRangeMeters { get; set; } = 70;
-        /// <summary>HDM <c>filter_threshold_xy_inner</c> (m) — XY od sensora (domyślnie 0.3).</summary>
+        /// <summary>
+        /// HDM <c>filter_threshold_xy_inner</c> (m). Processing choice (0.3), not the
+        /// Mid-360 blind zone (0.1 m). Do not replace with the datasheet blind zone.
+        /// </summary>
         public double MinRangeMeters { get; set; } = 0.3;
         public LioMethodId Lio { get; set; } = LioMethodId.GeoAppHybrid;
         public SlamMethodId Slam { get; set; } = SlamMethodId.PoseGraphBatch;
@@ -267,6 +273,13 @@ public static class ContinuousScanAssembler
         Msg($"ContinuousScan: {lidarFiles.Count} plików, biorę {take}" +
             (options.MaxFrames <= 0 ? " (wszystkie)" : $" (MaxFrames={options.MaxFrames})") +
             $" (co {options.EveryNthPoint}-ty pkt, max {options.MaxPointsPerFrame}/klatkę).");
+        {
+            var sensor = ScannerSensorProfiles.ActiveContinuous;
+            Msg($"Sensor: {sensor.Model} — {sensor.PointRateHz} pkt/s, ramka {sensor.FrameRateHz:0} Hz, " +
+                $"IMU {sensor.ImuChip} {sensor.ImuRateHz} Hz (Δt {sensor.ImuDtMilliseconds:0} ms). " +
+                $"Filtr XY {options.MinRangeMeters:0.##}–{options.MaxRangeMeters:0.##} m (HDM), " +
+                $"ślepa strefa {sensor.BlindZoneMeters:0.##} m. Inne głowice: później.");
+        }
         if (take < lidarFiles.Count)
         {
             Msg($"UWAGA: MaxFrames={options.MaxFrames} ucina trasę ({take}/{lidarFiles.Count}) — " +
@@ -2883,7 +2896,7 @@ public static class ContinuousScanAssembler
         }
         dts.Sort();
         double med = dts[dts.Count / 2];
-        // Livox/Hesai kHz: seconds Δt ≪ 0.01; µs Δt ~ 5–200; ns Δt ~ 5e3–2e5.
+        // Mid-360 first return: 5 µs (200 000 pkt/s). Seconds Δt ≪ 0.01; µs Δt ~ 5–200; ns Δt ~ 5e3–2e5.
         if (med > 1e4) return 1e-9;
         if (med > 1.0) return 1e-6;
         if (med > 0.05) return 1e-3;
@@ -3801,7 +3814,8 @@ public static class ContinuousScanAssembler
         for (int i = 1; i < window.Count; i++)
         {
             double dt = windowT[i] - windowT[i - 1];
-            if (dt <= 0 || dt > 0.05) dt = 0.01;
+            // Gap / duplicate stamp: fall back to the active Mid-360 IMU period (5 ms @ 200 Hz).
+            if (dt <= 0 || dt > 0.05) dt = ScannerSensorProfiles.ActiveContinuous.ImuDtSeconds;
             double gx = window[i].Gx - bGx;
             double gy = window[i].Gy - bGy;
             double gz = window[i].Gz - bGz;
@@ -5410,7 +5424,8 @@ public static class ContinuousScanAssembler
 
     /// <summary>
     /// Auto-detect: median |Δt| raw → skala do sekund (ns / µs / ms / s).
-    /// HDM Mandeye: timestamp w ns (Δ≈1e7 @100 Hz → *1e-9).
+    /// HDM Mandeye Mid-360: timestamp w ns (Δ=5e6 @200 Hz → *1e-9).
+    /// Scale detect still accepts 50–200 Hz so a later scanner profile can differ.
     /// </summary>
     private static double DetectImuTimeScaleToSeconds(IReadOnlyList<ImuSample> samples)
     {
@@ -5433,7 +5448,7 @@ public static class ContinuousScanAssembler
         if (dts.Count == 0) return 1e-9;
         dts.Sort();
         double med = dts[dts.Count / 2];
-        // Typowy IMU 50–200 Hz: ns≈5e6–2e7, µs≈5e3–2e4, ms≈5–20, s≈0.005–0.02
+        // Mid-360 default 200 Hz → ns Δt=5e6. Band 50–200 Hz: ns≈5e6–2e7, µs≈5e3–2e4, ms≈5–20, s≈0.005–0.02
         if (med > 1e5) return 1e-9;   // nanoseconds
         if (med > 200) return 1e-6;   // microseconds
         if (med > 0.2) return 1e-3;   // milliseconds
@@ -6598,7 +6613,7 @@ public static class ContinuousScanAssembler
             folderOrder ??= DetectImuCsvColumnOrder(path);
             var order = folderOrder.Value;
             var list = new List<ImuSample>();
-            // Pełny plik (cap 100k ≈ 16 min @100 Hz) — Take(2000) ucinało Δ IMU na długich klatkach.
+            // Pełny plik (cap 100k ≈ 8 min @ Mid-360 200 Hz) — Take(2000) ucinało Δ IMU na długich klatkach.
             foreach (var line in File.ReadLines(path).Take(100_000))
             {
                 if (!TryParseImuRow(line, out long t, out double c1, out double c2, out double c3, out double c4, out double c5, out double c6))
@@ -6874,7 +6889,8 @@ public static class ContinuousScanAssembler
         for (int i = 1; i < n; i++)
         {
             double dt = (samples[i].T - samples[i - 1].T) * timeScale;
-            if (dt <= 0 || dt > 0.05) dt = 0.01;
+            // Gap / duplicate stamp: Mid-360 IMU 200 Hz (5 ms), not the old 100 Hz guess.
+            if (dt <= 0 || dt > 0.05) dt = ScannerSensorProfiles.ActiveContinuous.ImuDtSeconds;
             bool spike = gyroAbs[i] > gyroCap;
             double gzUse = spike ? 0 : (samples[i].Gz - bGz);
             yaw += gzUse * dt;

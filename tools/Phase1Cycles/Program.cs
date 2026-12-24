@@ -149,6 +149,12 @@ if (Has(args, "--eta-manual"))
     return 0;
 }
 
+if (Has(args, "--mid360-profile"))
+{
+    int rc = RunMid360ProfileCheck();
+    return rc;
+}
+
 if (Has(args, "--deskew-stamp-tests"))
 {
     int rc = RunDeskewStampTests();
@@ -259,6 +265,85 @@ if (Has(args, "--gate-0193-remesh") || Has(args, "--compare-0193-algos"))
     string gateVerdict = PcScanMeasure.WritePendingVisualVerdict(gateVerdictPath, gateFolder, remesh.Summary, merge);
     Console.Write(gateVerdict);
     Console.WriteLine("GATE_0193_REMESH_PENDING_VISUAL " + gateVerdictPath);
+    return 0;
+}
+
+static int RunMid360ProfileCheck()
+{
+    Console.WriteLine($"Mid-360 / Mandeye profile check — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    var p = ScannerSensorProfiles.LivoxMid360;
+    var preset = ScannerDeviceCatalog.FindById("livox-mid360");
+    var avia = ScannerDeviceCatalog.FindById("livox-avia");
+
+    static int Fail(string msg)
+    {
+        Console.WriteLine("FAIL: " + msg);
+        return 2;
+    }
+
+    if (p.Model != "Livox Mid-360") return Fail($"model={p.Model}");
+    if (p.PointRateHz != 200_000) return Fail($"point rate={p.PointRateHz}");
+    if (Math.Abs(p.PointIntervalMicroseconds - 5) > 1e-12) return Fail($"point interval={p.PointIntervalMicroseconds}");
+    if (Math.Abs(p.FrameRateHz - 10) > 1e-12) return Fail($"frame rate={p.FrameRateHz}");
+    if (p.PointsPerTypicalFrame != 20_000) return Fail($"points/frame={p.PointsPerTypicalFrame}");
+    if (p.ImuChip != "ICM40609") return Fail($"imu chip={p.ImuChip}");
+    if (p.ImuRateHz != 200) return Fail($"imu rate={p.ImuRateHz}");
+    if (p.ImuDtNanoseconds != 5_000_000) return Fail($"imu dt ns={p.ImuDtNanoseconds}");
+    if (Math.Abs(p.ImuDtSeconds - 0.005) > 1e-15) return Fail($"imu dt s={p.ImuDtSeconds}");
+    if (Math.Abs(p.FovHorizontalDeg - 360) > 1e-12) return Fail($"fov h={p.FovHorizontalDeg}");
+    if (Math.Abs(p.FovVerticalMinDeg - (-7)) > 1e-12 || Math.Abs(p.FovVerticalMaxDeg - 52) > 1e-12)
+        return Fail($"fov v={p.FovVerticalMinDeg}..{p.FovVerticalMaxDeg}");
+    if (Math.Abs(p.BlindZoneMeters - 0.1) > 1e-12) return Fail($"blind={p.BlindZoneMeters}");
+    if (Math.Abs(p.RangeAt10PercentReflectivityMeters - 40) > 1e-12) return Fail("range 10%");
+    if (Math.Abs(p.RangeAt80PercentReflectivityMeters - 70) > 1e-12) return Fail("range 80%");
+    if (Math.Abs(p.RangePrecisionMetersAt10m - 0.02) > 1e-12) return Fail("range precision");
+    if (Math.Abs(p.AngularPrecisionDeg - 0.15) > 1e-12) return Fail("angular precision");
+    if (!p.NonRepetitiveScan) return Fail("scan must be non-repetitive");
+    if (p.WavelengthNm != 905) return Fail($"wavelength={p.WavelengthNm}");
+    if (Math.Abs(p.ImuOffsetXMm - 11.0) > 1e-12 || Math.Abs(p.ImuOffsetYMm - 23.29) > 1e-12
+        || Math.Abs(p.ImuOffsetZMm - (-44.12)) > 1e-12)
+        return Fail("IMU offset mm");
+    if (p.GyroUnit != "rad/s" || p.AccelUnit != "g") return Fail("IMU wire units");
+    if (Math.Abs(p.MandeyeChunkSeconds - 10) > 1e-12) return Fail("Mandeye chunk s");
+    if (ScannerSensorProfiles.ActiveContinuous.Id != p.Id) return Fail("active continuous profile");
+    if (ScannerSensorProfiles.FindById("livox-avia") is not null)
+        return Fail("Avia/Horizon must not get a guessed numeric profile yet");
+
+    if (preset is null || preset.Sensor is null || preset.Sensor.Id != p.Id)
+        return Fail("livox-mid360 catalog preset must carry the Mid-360 sensor profile");
+    if (avia is not null && avia.Sensor is not null)
+        return Fail("livox-avia must stay without numeric sensor constants");
+
+    var opts = new ContinuousScanAssembler.AssembleOptions();
+    if (Math.Abs(opts.MinRangeMeters - 0.3) > 1e-12)
+        return Fail($"HDM XY inner filter must stay 0.3 m, got {opts.MinRangeMeters}");
+    if (Math.Abs(opts.MaxRangeMeters - 70) > 1e-12)
+        return Fail($"HDM XY outer filter must stay 70 m, got {opts.MaxRangeMeters}");
+
+    // Synthetic Mandeye IMU fixture: same step as deskew / LIO walks.
+    long t0 = 1_700_000_000_000_000_000L;
+    var stamps = new List<long>(80);
+    for (int i = 0; i < 80; i++)
+        stamps.Add(t0 + i * p.ImuDtNanoseconds);
+    long medDt = stamps[1] - stamps[0];
+    for (int i = 2; i < stamps.Count; i++)
+    {
+        long d = stamps[i] - stamps[i - 1];
+        if (d != medDt) return Fail($"synthetic IMU step not constant: {d} vs {medDt}");
+    }
+    double hz = 1e9 / medDt;
+    Console.WriteLine(
+        $"constants: {p.Model} {p.PointRateHz} pkt/s Δt_pt={p.PointIntervalMicroseconds} µs " +
+        $"frame={p.FrameRateHz} Hz IMU={p.ImuRateHz} Hz dt={p.ImuDtNanoseconds} ns ({p.ImuDtSeconds * 1000:0} ms)");
+    Console.WriteLine($"synthetic Mandeye IMU: n={stamps.Count} median Δt={medDt} ns → {hz:0} Hz");
+    if (medDt != 5_000_000 || Math.Abs(hz - 200) > 1e-9)
+        return Fail($"synthetic IMU must be 200 Hz / 5 ms, got Δt={medDt} ns ({hz:0.###} Hz)");
+
+    double scale = ContinuousScanAssembler.DetectImuTimeScaleToSeconds(stamps);
+    if (Math.Abs(scale - 1e-9) > 1e-15)
+        return Fail($"Mid-360 ns timestamps must scale by 1e-9, got {scale:g}");
+
+    Console.WriteLine("MID360_PROFILE_OK");
     return 0;
 }
 
@@ -1029,7 +1114,7 @@ static int RunDeskewStampTests()
     var imuMandeye = new List<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>();
     long imuStamp0 = 1_700_000_000_000_000_000L;
     for (int i = 0; i < 80; i++)
-        imuMandeye.Add((imuStamp0 + i * 10_000_000L, 0.302, 0.003, -0.953, 0, 0, 0.01));
+        imuMandeye.Add((imuStamp0 + i * ScannerSensorProfiles.LivoxMid360.ImuDtNanoseconds, 0.302, 0.003, -0.953, 0, 0, 0.01));
     if (!ContinuousScanAssembler.DetectImuGravityNegativeZPublic(imuMandeye)
         || !ContinuousScanAssembler.TryEstimateImuPitchRollPublic(
             imuMandeye, gravityNegativeZ: true, out double imuPitch, out double imuRoll))
@@ -1106,10 +1191,11 @@ static int RunDeskewStampTests()
         }
         cloud.Trim();
         walkFrames.Add(cloud);
-        var imuF = new List<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>(80);
+        var imuF = new List<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>(160);
         long tBase = imuStamp0 + f * 1_000_000_000L;
-        for (int s = 0; s < 80; s++)
-            imuF.Add((tBase + s * 10_000_000L, 0.302, 0.003, -0.953, 0, 0, 0.01));
+        long imuDtNs = ScannerSensorProfiles.LivoxMid360.ImuDtNanoseconds;
+        for (int s = 0; s < 160; s++)
+            imuF.Add((tBase + s * imuDtNs, 0.302, 0.003, -0.953, 0, 0, 0.01));
         walkImu.Add(imuF);
         if (f == 0)
         {
@@ -1244,11 +1330,12 @@ static int RunDeskewStampTests()
         }
         cloud.Trim();
         denseFrames.Add(cloud);
-        var imuRow = new List<(long, double, double, double, double, double, double)>(40);
+        var imuRow = new List<(long, double, double, double, double, double, double)>(160);
         double gz = f == 0 ? 0 : densePath[f].Yaw - densePath[f - 1].Yaw;
         long tBase = imuStamp0 + 200_000_000_000L + f * 1_000_000_000L;
-        for (int s = 0; s < 40; s++)
-            imuRow.Add((tBase + s * 20_000_000L, -pose.R20, -pose.R21, -pose.R22, 0, 0, gz));
+        long imuDtNs = ScannerSensorProfiles.LivoxMid360.ImuDtNanoseconds;
+        for (int s = 0; s < 160; s++)
+            imuRow.Add((tBase + s * imuDtNs, -pose.R20, -pose.R21, -pose.R22, 0, 0, gz));
         denseImu.Add(imuRow);
         if (f == 0) denseSeeds.Add(PointCloudIcp.RigidTransform.Identity);
         else
@@ -1352,10 +1439,11 @@ static int RunDeskewStampTests()
         cloud.Trim();
         slopeFrames.Add(cloud);
         var att = PointCloudIcp.RigidTransform.FromYawPitchRoll(0, pitch + mountPitch, 0, 0, 0, 0);
-        var imuF = new List<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>(60);
+        var imuF = new List<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>(120);
         long tBase = imuStamp0 + 100_000_000_000L + f * 1_000_000_000L;
-        for (int s = 0; s < 60; s++)
-            imuF.Add((tBase + s * 10_000_000L, -att.R20, -att.R21, -att.R22, 0, 0, 0));
+        long imuDtNs = ScannerSensorProfiles.LivoxMid360.ImuDtNanoseconds;
+        for (int s = 0; s < 120; s++)
+            imuF.Add((tBase + s * imuDtNs, -att.R20, -att.R21, -att.R22, 0, 0, 0));
         slopeImu.Add(imuF);
         if (f == 0)
         {
@@ -1518,13 +1606,14 @@ static (List<PointCloudBuffer> Frames, List<PointCloudIcp.RigidTransform> Seeds,
         if (everyNth > 1 || maxPts > 0)
             cloud = DecimateEveryNth(cloud, Math.Max(1, everyNth), maxPts > 0 ? maxPts : int.MaxValue);
         frames.Add(cloud);
-        var imuRow = new List<(long, double, double, double, double, double, double)>(40);
+        var imuRow = new List<(long, double, double, double, double, double, double)>(160);
         double gz = f == 0 ? 0 : path[f].Yaw - path[f - 1].Yaw;
         while (gz > Math.PI) gz -= 2 * Math.PI;
         while (gz < -Math.PI) gz += 2 * Math.PI;
         long tBase = imuStamp0 + f * 1_000_000_000L;
-        for (int s = 0; s < 40; s++)
-            imuRow.Add((tBase + s * 20_000_000L, -pose.R20, -pose.R21, -pose.R22, 0, 0, gz));
+        long imuDtNs = ScannerSensorProfiles.LivoxMid360.ImuDtNanoseconds;
+        for (int s = 0; s < 160; s++)
+            imuRow.Add((tBase + s * imuDtNs, -pose.R20, -pose.R21, -pose.R22, 0, 0, gz));
         imu.Add(imuRow);
         if (f == 0) seeds.Add(PointCloudIcp.RigidTransform.Identity);
         else
@@ -2383,10 +2472,11 @@ if (Has(args, "--imu-layout"))
         var sbC = new StringBuilder();
         var sbH = new StringBuilder();
         long t0 = 1_700_000_000_000_000_000L;
+        long imuDtNs = ScannerSensorProfiles.LivoxMid360.ImuDtNanoseconds; // Mid-360 200 Hz / 5 ms
         const double gzTrue = 0.002; // rad/s — mały yaw
         for (int i = 0; i < 120; i++)
         {
-            long t = t0 + i * 10_000_000L; // 10 ms
+            long t = t0 + i * imuDtNs;
             // lekki szum; grawitacja na Z w jednostkach g
             double ax = 0.01 * Math.Sin(i * 0.07);
             double ay = 0.01 * Math.Cos(i * 0.05);
@@ -2425,8 +2515,8 @@ if (Has(args, "--imu-layout"))
             return 4;
         }
 
-        // Przy poprawnym mapowaniu yaw ≈ gz*dt* n ≈ 0.002 * 0.01 * 119 ≈ 0.0024 rad (~0.14°)
-        // Przy złym (col6=1g jako gz) yaw ≈ 1 * 0.01 * 119 ≈ 1.19 rad (~68°)
+        // Przy poprawnym mapowaniu yaw ≈ gz*dt* n ≈ 0.002 * 0.005 * 119 ≈ 0.0012 rad (~0.07°)
+        // Przy złym (col6=1g jako gz) yaw ≈ 1 * 0.005 * 119 ≈ 0.60 rad (~34°)
         double yawC = Math.Abs(priorC.Yaw);
         double yawH = Math.Abs(priorH.Yaw);
         Console.WriteLine($"prior yaw classic={yawC:F4} rad  hdm={yawH:F4} rad");
@@ -2446,7 +2536,7 @@ if (Has(args, "--imu-layout"))
         var sbMs = new StringBuilder();
         for (int i = 0; i < 80; i++)
         {
-            long t = t0 + i * 10_000_000L;
+            long t = t0 + i * imuDtNs;
             sbMs.AppendLine(string.Create(CultureInfo.InvariantCulture,
                 $"{t} 0.001 0.001 {gzTrue:F6} 0.05 -0.04 9.81"));
         }
@@ -2460,11 +2550,10 @@ if (Has(args, "--imu-layout"))
         }
 
         // Time-scale auto-detect from median Δt (bias kills constant-gz yaw — assert scale itself)
-        var tsNs = Enumerable.Range(0, 60).Select(i => t0 + i * 10_000_000L).ToList();
-        var tsUs = Enumerable.Range(0, 60).Select(i => 1_700_000_000_000L + i * 10_000L).ToList();
-        var tsMs = Enumerable.Range(0, 60).Select(i => 1_700_000_000L + i * 10L).ToList(); // Δt=10 ms units
-        // Already-seconds stored as fixed-point ×1000 (Δt=10 → 0.01 s after /1000) — use raw Δt=0 via double path:
-        // long can't hold 0.01; smoke seconds via parse→ns instead (median Δt_ns≈1e7 → 1e-9).
+        var tsNs = Enumerable.Range(0, 60).Select(i => t0 + i * imuDtNs).ToList();
+        var tsUs = Enumerable.Range(0, 60).Select(i => 1_700_000_000_000L + i * 5_000L).ToList();
+        var tsMs = Enumerable.Range(0, 60).Select(i => 1_700_000_000L + i * 5L).ToList(); // Δt=5 ms units
+        // Mid-360 IMU 200 Hz: median Δt_ns=5e6 → 1e-9.
         double sNs = ContinuousScanAssembler.DetectImuTimeScaleToSeconds(tsNs);
         double sUs = ContinuousScanAssembler.DetectImuTimeScaleToSeconds(tsUs);
         double sMs = ContinuousScanAssembler.DetectImuTimeScaleToSeconds(tsMs);

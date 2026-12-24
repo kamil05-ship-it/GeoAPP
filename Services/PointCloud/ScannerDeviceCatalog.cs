@@ -107,10 +107,13 @@ public static class ScannerDeviceCatalog
             LioMethodId.FastLioStyle, SlamMethodId.PoseGraphBatch),
 
         // —— Livox (handheld / ground — nie UAS payload) ——
+        // Confirmed Mandeye head is Mid-360. Avia/Horizon stay a detect-only preset
+        // until a later profile fills guessed FOV/range/rates.
         P("livox-mid360", "Livox Mid-360 (naziemny)", "Livox", ScannerKind.Mls,
             ["livox mid-360", "livox mid360", "mid-360", "mid360"],
             LioMethodId.FasterLioVoxelMapStyle, SlamMethodId.SoftProximityLoops,
-            "Solid-state FOV — Faster-LIO/VoxelMap. Payload UAS → moduł Drony."),
+            "Solid-state Mid-360: 360° × (−7°…+52°), 200 000 pkt/s, ramka 10 Hz, IMU ICM40609 200 Hz. Payload UAS → moduł Drony.",
+            ScannerSensorProfiles.LivoxMid360),
         P("livox-avia", "Livox Avia / Horizon (naziemny)", "Livox", ScannerKind.Mls,
             ["livox avia", "livox horizon", "avia", "horizon livox"],
             LioMethodId.DlioStyle, SlamMethodId.PoseGraphBatch),
@@ -147,7 +150,8 @@ public static class ScannerDeviceCatalog
 
     private static ScannerDevicePreset P(
         string id, string name, string vendor, ScannerKind kind,
-        string[] tokens, LioMethodId lio, SlamMethodId slam, string notes = "") =>
+        string[] tokens, LioMethodId lio, SlamMethodId slam, string notes = "",
+        ScannerSensorProfile? sensor = null) =>
         new()
         {
             Id = id,
@@ -157,6 +161,7 @@ public static class ScannerDeviceCatalog
             MatchTokens = tokens,
             RecommendedLio = lio,
             RecommendedSlam = slam,
-            Notes = notes
+            Notes = notes,
+            Sensor = sensor
         };
 }

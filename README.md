@@ -105,6 +105,8 @@ Poniżej historia od pierwszego publicznego wydania GitHub **v0.0.11** do bież�
 
 **★ Release** = osobny tag i paczki na GitHub Releases. Wersje bez artefaktu też są opisane (z Changelogu). Seria overnight Analizy/CAD `0.7.26`–`0.7.76` oraz polish overnight `0.8.3`–`0.8.6` są skondensowane — szczegóły fal w Changelogu.
 
+### 0.8.84
+- Livox Mid-360 / Mandeye sensor profile: 200 000 pts/s, 10 Hz frames, IMU 200 Hz (5 ms); synthetic Mandeye IMU uses that step; HDM XY 0.3–70 m filter unchanged; other Livox heads later; not Mandeye PASS
 ### 0.8.83
 - Hybrid LIO: densify halves keep the same-frame pose; a new frame is seeded with the previous frame step; when a corridor slide does not change map overlap, the prediction stays; dense room ★+PoseGraphBatch stays near 36 m; deskew stamps unchanged; not Mandeye PASS
 ### 0.8.82
