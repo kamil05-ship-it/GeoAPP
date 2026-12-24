@@ -531,8 +531,11 @@ public static class LioSlamPipeline
         double ratio = extentXyMeters / pathLenMeters;
         // 0.18: łapie smeared blob (L≈275, XY≪L) bez false-positive na HDM (~306/1198≈0.26).
         if (ratio < 0.18) return true;
-        // Kompaktowy kleks: dużo L w małym bbox (zygzak w miejscu).
-        if (pathLenMeters >= 100 && extentXyMeters < 55) return true;
+        // Compact wander in the same pose frame as Tx/Ty. Expected span grows with L.
+        // trial-2 GT in the first-pose frame is extent ≈ 33.35 m at L ≈ 136.36 m (ratio ≈ 0.245).
+        // The old absolute extent < 55 m treated that loop as folded and disabled SLAM/pin.
+        if (pathLenMeters >= 100 && extentXyMeters < 0.22 * pathLenMeters)
+            return true;
         return false;
     }
 

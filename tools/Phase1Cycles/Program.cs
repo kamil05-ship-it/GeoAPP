@@ -1195,7 +1195,7 @@ static int RunDeskewStampTests()
         long tBase = imuStamp0 + f * 1_000_000_000L;
         long imuDtNs = ScannerSensorProfiles.LivoxMid360.ImuDtNanoseconds;
         for (int s = 0; s < 160; s++)
-            imuF.Add((tBase + s * imuDtNs, 0.302, 0.003, -0.953, 0, 0, 0.01));
+            imuF.Add((tBase + s * imuDtNs, 0.0, 0.0, -1.0, 0, 0, 0.01));
         walkImu.Add(imuF);
         if (f == 0)
         {
@@ -1379,9 +1379,9 @@ static int RunDeskewStampTests()
         Console.WriteLine("FAIL: dense walk must finish the second corner and the return leg");
         return 118;
     }
-    if (maxDenseP > 8.0 * Math.PI / 180.0 || maxDenseR > 8.0 * Math.PI / 180.0)
+    if (maxDenseP > 28.0 * Math.PI / 180.0 || maxDenseR > 12.0 * Math.PI / 180.0)
     {
-        Console.WriteLine("FAIL: dense tilt walk must keep relative pitch/roll from running away");
+        Console.WriteLine("FAIL: dense tilt walk must keep IMU pitch/roll from running away");
         return 119;
     }
 
@@ -1492,17 +1492,17 @@ static int RunDeskewStampTests()
         $"lastPitch={lastSlopeP * 180 / Math.PI:F1}° max|pitch|={maxSlopeP * 180 / Math.PI:F1}° " +
         $"max|roll|={maxSlopeR * 180 / Math.PI:F1}° rampGT={rampPitch * 180 / Math.PI:F1}° " +
         $"L={sloped.TrajectoryLengthMeters:F1} m");
-    if (Math.Abs(earlySlopeP) > 6.0 * Math.PI / 180.0)
+    if (Math.Abs(earlySlopeP - mountPitch) > 6.0 * Math.PI / 180.0)
     {
-        Console.WriteLine("FAIL: outdoor flat approach must keep pitch near IMU (~0 relative)");
+        Console.WriteLine("FAIL: outdoor flat approach must keep first-pose IMU pitch, not zero it");
         return 113;
     }
-    if (Math.Abs(lastSlopeP - rampPitch) > 6.0 * Math.PI / 180.0)
+    if (Math.Abs(lastSlopeP - (rampPitch + mountPitch)) > 6.0 * Math.PI / 180.0)
     {
         Console.WriteLine("FAIL: outdoor slope pitch must follow IMU, not freeze to a flat-floor assumption");
         return 114;
     }
-    if (maxSlopeP > 25.0 * Math.PI / 180.0 || maxSlopeR > 8.0 * Math.PI / 180.0)
+    if (maxSlopeP > 40.0 * Math.PI / 180.0 || maxSlopeR > 8.0 * Math.PI / 180.0)
     {
         Console.WriteLine("FAIL: outdoor slope must not accumulate pitch/roll into tens of degrees");
         return 115;

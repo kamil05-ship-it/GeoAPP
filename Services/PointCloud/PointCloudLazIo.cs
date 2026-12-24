@@ -160,6 +160,20 @@ public static class PointCloudLazIo
             // Nagłówek bywa uszkodzony (npr=1 przy pełnym pliku z bugiem update_inventory) — czytaj do EOF.
             bool readUntilEof = npoints <= 1;
 
+            // maxPoints > 0 is a budget across the whole file, not a first-N truncate.
+            // Raise everyNth so the stride covers the LAZ. Zero stays unlimited.
+            // Do not size the cap from the 200 000 pts/s emission rate.
+            if (!readUntilEof && maxPoints > 0 && npoints > 0)
+            {
+                long keptIfNth = (npoints + everyNth - 1) / everyNth;
+                if (keptIfNth > maxPoints)
+                {
+                    long stride = (npoints + maxPoints - 1) / maxPoints;
+                    if (stride > everyNth)
+                        everyNth = (int)Math.Min(int.MaxValue, stride);
+                }
+            }
+
             long expected = readUntilEof ? 1024 : npoints / everyNth;
             if (maxPoints > 0) expected = Math.Min(expected, maxPoints);
 
