@@ -1569,7 +1569,9 @@ public static partial class ContinuousScanAssembler
 
             if (!appliedWorldPose)
                 abs = PointCloudProcessingPipeline.ComposePublic(abs, delta);
-            if (TryImuAttitude(imuWindowAtt, i, out double pAbs, out double rAbs))
+            // After a successful map match keep the ICP attitude. IMU pitch/roll stay
+            // the prediction, not a lock that overwrites the aligned pose.
+            if (!appliedWorldPose && TryImuAttitude(imuWindowAtt, i, out double pAbs, out double rAbs))
                 abs = WithPitchRoll(abs, pAbs, rAbs);
             if (options.PlanarMotionIcp)
             {

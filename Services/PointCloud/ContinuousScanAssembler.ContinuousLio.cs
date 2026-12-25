@@ -8,21 +8,93 @@ namespace GeoAPP.Services.PointCloud;
 
 public static partial class ContinuousScanAssembler
 {
-    private const double ContinuousMatchStepSeconds = 0.10;
+    private const double ContinuousMatchStepSeconds = 0.20;
     private const double GravityMs2 = 9.80665;
+    private const double ContinuousIcpRmseMax = 0.40;
+    private const double ContinuousIcpJumpMaxM = 1.25;
+    private const double ContinuousIcpRotMaxDeg = 20.0;
+    private const int ContinuousIcpMaxSamples = 40_000;
+
+    /// <summary>
+    /// Scan-to-map target for the whole walk. VoxelDownsample stops at its point limit and
+    /// keeps the oldest voxels, so a capped map matched every later scan to the start area.
+    /// This map has no cap; ICP gets only the part around the current scan.
+    /// </summary>
+    private sealed class LioVoxelMap(double voxel)
+    {
+        private const double BlockM = 2.0;
+        private readonly HashSet<(int, int, int)> _voxels = new();
+        private readonly Dictionary<(int, int, int), List<(double X, double Y, double Z)>> _blocks = new();
+
+        public int Count => _voxels.Count;
+
+        public void Add(PointCloudBuffer world)
+        {
+            for (int i = 0; i < world.Count; i++)
+            {
+                double x = world.OriginX + world.X[i], y = world.OriginY + world.Y[i], z = world.OriginZ + world.Z[i];
+                if (!_voxels.Add(Key(x, y, z, voxel))) continue;
+                var block = Key(x, y, z, BlockM);
+                if (!_blocks.TryGetValue(block, out var list))
+                    _blocks[block] = list = new List<(double, double, double)>(16);
+                list.Add((x, y, z));
+            }
+        }
+
+        public PointCloudBuffer Around(PointCloudBuffer world)
+        {
+            var dst = new PointCloudBuffer { Name = "local_map", ScannerKind = world.ScannerKind };
+            var seen = new HashSet<(int, int, int)>();
+            for (int i = 0; i < world.Count; i++)
+            {
+                var (bx, by, bz) = Key(
+                    world.OriginX + world.X[i], world.OriginY + world.Y[i], world.OriginZ + world.Z[i], BlockM);
+                for (int dx = -1; dx <= 1; dx++)
+                for (int dy = -1; dy <= 1; dy++)
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    var block = (bx + dx, by + dy, bz + dz);
+                    if (!seen.Add(block) || !_blocks.TryGetValue(block, out var list)) continue;
+                    foreach (var p in list) dst.AddWorldPoint(p.X, p.Y, p.Z, 0);
+                }
+            }
+            dst.Trim();
+            return dst;
+        }
+
+        private static (int, int, int) Key(double x, double y, double z, double size) =>
+            ((int)Math.Floor(x / size), (int)Math.Floor(y / size), (int)Math.Floor(z / size));
+    }
 
     private sealed class ImuPoseTrack
     {
-        public required double[] Time { get; init; }
-        public required PointCloudIcp.RigidTransform[] Pose { get; init; }
-        public required double[] Vx { get; init; }
-        public required double[] Vy { get; init; }
-        public required double[] Vz { get; init; }
+        public List<double> Time { get; } = new();
+        public List<PointCloudIcp.RigidTransform> Pose { get; } = new();
+        public List<double> Vx { get; } = new();
+        public List<double> Vy { get; } = new();
+        public List<double> Vz { get; } = new();
+    }
+
+    private sealed class LiveImuState
+    {
+        public DeskewAhrs.Quat Q;
+        public double X, Y, Z, Vx, Vy, Vz;
+        public double PrevT;
+        public double BGx, BGy, BGz;
+        public double AccelToG;
+        public double GWx, GWy, GWz;
+        public double BAx, BAy, BAz;
+        public bool NegZ;
+        public int StillCount;
+        public double LastLidarStepM;
+        public bool Seeded;
+        public List<ImuSample> Recent { get; } = new();
     }
 
     /// <summary>
     /// Raw Mandeye path: IMU-rate poses, per-point deskew/merge by lidar time,
-    /// short scan-to-map steps. Returns false when IMU or lidar time cannot run.
+    /// short scan-to-map steps. IMU is integrated only up to the current step so
+    /// the map can correct pose and velocity before the next lidar step.
     /// </summary>
     private static bool TryAssembleContinuousRaw(
         PointCloudBuffer[] frames,
@@ -55,8 +127,12 @@ public static partial class ContinuousScanAssembler
         msg($"Continuous LIO: poza na próbce IMU ({ScannerSensorProfiles.ActiveContinuous.ImuRateHz} Hz), " +
             $"deskew/merge po czasie punktu, krok mapy {ContinuousMatchStepSeconds:0.00} s.");
 
-        var track = IntegrateImuTrack(imu, imuScale, lidarMin, lidarMax, msg);
-        if (track.Time.Length < 8) return false;
+        if (!TryInitLiveImu(imu, imuScale, msg, out var live) || live is null)
+            return false;
+
+        var track = new ImuPoseTrack();
+        int imuIndex = 0;
+        IntegrateLiveImuUntil(imu, imuScale, lidarMin - 0.25, live, track, ref imuIndex, lidarMin, lidarMax);
 
         var steps = BuildTimedSteps(frames, ContinuousMatchStepSeconds);
         if (steps.Count == 0) return false;
@@ -65,51 +141,89 @@ public static partial class ContinuousScanAssembler
         var stepPoses = new List<PointCloudIcp.RigidTransform>(steps.Count);
         var stepTraj = new List<TrajectoryPose>(steps.Count);
         var stepTimes = new List<double>(steps.Count);
-        PointCloudBuffer? localMap = null;
+        var localMap = new LioVoxelMap(profile.LocalMapVoxel);
         double rmseSum = 0;
         int rmseN = 0;
         int imuFallback = 0;
+        int rejectInf = 0;
+        int rejectGate = 0;
+        var lastAccepted = PointCloudIcp.RigidTransform.Identity;
+        bool haveAccepted = false;
+        bool mergeSlice = true;
 
         for (int s = 0; s < steps.Count; s++)
         {
             ct.ThrowIfCancellationRequested();
             var (cloud, t0, t1) = steps[s];
+            IntegrateLiveImuUntil(imu, imuScale, t1 + 0.01, live, track, ref imuIndex, lidarMin, lidarMax);
+            if (track.Time.Count < 2) return false;
+
             double tMid = 0.5 * (t0 + t1);
             var predicted = InterpolateTrack(track, tMid);
             var placed = PlaceCloudByTrack(cloud, track);
 
             PointCloudIcp.RigidTransform accepted = predicted;
-            if (s == 0 || localMap is null || placed.Count < 40)
+            mergeSlice = true;
+            if (s == 0 || localMap.Count == 0 || placed.Count < 20)
             {
                 accepted = predicted;
             }
             else
             {
+                // No distance trim: the points it drops can be the only ones that hold the
+                // scan along the walk, and the pose then slides. Huber handles the outliers.
+                // No normal check or coarse pass: a 0.20 s slice has ~400 points, too few for
+                // its own normals, and the coarse voxel can lock onto a slid match.
                 var corr = AlignWorldCentered(
-                    placed, localMap, predicted,
-                    profile.MaxIterations, profile.VoxelSize, profile.PointToPlane, profile.MaxSamples,
-                    options.MultiScaleIcp, options.TrimmedIcp, options.HuberIcp,
-                    options.NormalConsistencyIcp, options.PlanarMotionIcp);
-                if (double.IsFinite(corr.Rmse))
+                    placed, localMap.Around(placed), predicted,
+                    profile.MaxIterations, profile.VoxelSize, profile.PointToPlane, ContinuousIcpMaxSamples,
+                    multiScale: false, trimmed: false, options.HuberIcp,
+                    normalConsistency: false, options.PlanarMotionIcp);
+                bool finite = double.IsFinite(corr.Rmse) && corr.Rmse <= ContinuousIcpRmseMax;
+                var candidate = finite
+                    ? PointCloudProcessingPipeline.ComposePublic(AsMatrix(corr), predicted)
+                    : predicted;
+                double jump = PoseJump(predicted, candidate);
+                double rotDeg = DeskewAhrs.RotationAngleRad(predicted, candidate) * 180.0 / Math.PI;
+                // IMU can look still during a smooth walk (|a|≈1 g, gyro≈0). Lidar must
+                // still be allowed to move the pose; other LIO stacks do the same.
+                // A 0.55 m gate dropped valid walk corrections (~0.6–0.8 m) and the IMU then ran away.
+                if (finite && jump <= ContinuousIcpJumpMaxM && rotDeg <= ContinuousIcpRotMaxDeg)
                 {
-                    accepted = PointCloudProcessingPipeline.ComposePublic(AsMatrix(corr), predicted);
+                    accepted = candidate;
                     rmseSum += corr.Rmse;
                     rmseN++;
-                    ApplyWorldCorrectionToTrack(track, t0, t1, predicted, accepted);
+                    ApplyWorldCorrectionToTrack(track, t0, t1, live, predicted, accepted);
+                    accepted = InterpolateTrack(track, tMid);
+                    placed = PlaceCloudByTrack(cloud, track);
+                    ClampLiveSpeed(live, 1.2, 0.4);
                 }
                 else
                 {
                     imuFallback++;
+                    if (!finite) rejectInf++;
+                    else rejectGate++;
                     accepted = predicted;
+                    mergeSlice = false;
+                    live.Vx *= 0.70;
+                    live.Vy *= 0.70;
+                    live.Vz *= 0.70;
+                    ClampLiveSpeed(live, 1.2, 0.4);
                 }
             }
+
+            live.LastLidarStepM = haveAccepted ? PoseJump(lastAccepted, accepted) : 0;
+            lastAccepted = accepted;
+            haveAccepted = true;
 
             stepChunks.Add(cloud);
             stepPoses.Add(accepted);
             stepTimes.Add(tMid);
             stepTraj.Add(accepted.ToPose(tMid, $"clio_{s}"));
-            localMap = PointCloudProcessingPipeline.MergeLocalMapPublic(
-                localMap, cloud, accepted, profile.LocalMapMaxPoints, profile.LocalMapVoxel);
+            if (mergeSlice)
+            {
+                localMap.Add(placed);
+            }
 
             if ((s % 8) == 0 || s + 1 == steps.Count)
             {
@@ -123,15 +237,27 @@ public static partial class ContinuousScanAssembler
             }
         }
 
+        IntegrateLiveImuUntil(imu, imuScale, lidarMax + 0.25, live, track, ref imuIndex, lidarMin, lidarMax);
+
         if (imuFallback > 0)
-            msg($"Continuous LIO: mapa bez ruchu, zostaje predykcja IMU na {imuFallback}/{Math.Max(1, steps.Count - 1)} krokach.");
+            msg($"Continuous LIO: mapa zostawiła predykcję IMU na {imuFallback}/{Math.Max(1, steps.Count - 1)} krokach " +
+                $"(RMSE niefinitywne {rejectInf}, bramka skoku {rejectGate}).");
 
         var odomStepPoses = stepPoses.Select(p => p).ToList();
+        // Every step is already matched to the map of the whole walk. Pose-graph batch then
+        // re-aligns single 0.20 s slices to each other, which overlap too little and bend the path.
+        var slam = options.Slam;
+        if (slam == SlamMethodId.PoseGraphBatch)
+        {
+            slam = SlamMethodId.None;
+            msg("Continuous LIO: pose-graph batch pominięty — kroki są już dopasowane do mapy całej trasy.");
+        }
         LioSlamPipeline.ApplySlamPublic(
-            options.Slam, stepChunks, stepPoses, stepTraj, log, progress, ct, options.GpsTrack,
+            slam, stepChunks, stepPoses, stepTraj, log, progress, ct, options.GpsTrack,
             options.ClosedLoop);
         TrySurveyCloseBeforeMerge(folder, stepPoses, stepTraj, options.ClosedLoop, log, msg);
         WarpTrackByStepCorrections(track, stepTimes, odomStepPoses, stepPoses);
+        SmoothTrackPositions(track, xyHalfWindowSeconds: 0.10, zHalfWindowSeconds: 0.10);
 
         var traj = TrackToTrajectory(track, lidarMin, lidarMax);
         var merged = MergeFramesByTrack(frames, track, "continuous_assembled");
@@ -201,14 +327,11 @@ public static partial class ContinuousScanAssembler
         return any && tMax > tMin;
     }
 
-    private static ImuPoseTrack IntegrateImuTrack(
-        List<ImuSample> imu,
-        double imuScale,
-        double lidarMin,
-        double lidarMax,
-        Action<string> msg)
+    private static bool TryInitLiveImu(
+        List<ImuSample> imu, double imuScale, Action<string> msg, out LiveImuState? live)
     {
-        int biasN = Math.Clamp(imu.Count / 20, 4, 40);
+        live = null;
+        int biasN = Math.Clamp(imu.Count / 20, 8, 80);
         double bGx = 0, bGy = 0, bGz = 0, gAx = 0, gAy = 0, gAz = 0;
         for (int i = 0; i < biasN; i++)
         {
@@ -232,73 +355,129 @@ public static partial class ContinuousScanAssembler
 
         var q = DeskewAhrs.FromRigid(PointCloudIcp.RigidTransform.FromYawPitchRoll(0, pitch0, roll0, 0, 0, 0));
         var pose0 = DeskewAhrs.ToRigid(q, 0, 0, 0);
-        double gWx = (pose0.R00 * gAx + pose0.R01 * gAy + pose0.R02 * gAz) * accelToG * GravityMs2;
-        double gWy = (pose0.R10 * gAx + pose0.R11 * gAy + pose0.R12 * gAz) * accelToG * GravityMs2;
-        double gWz = (pose0.R20 * gAx + pose0.R21 * gAy + pose0.R22 * gAz) * accelToG * GravityMs2;
-
-        var times = new List<double>(imu.Count);
-        var poses = new List<PointCloudIcp.RigidTransform>(imu.Count);
-        var vxL = new List<double>(imu.Count);
-        var vyL = new List<double>(imu.Count);
-        var vzL = new List<double>(imu.Count);
-        double vx = 0, vy = 0, vz = 0, x = 0, y = 0, z = 0;
-        double prevT = imu[0].T * imuScale;
-        double dtDefault = ScannerSensorProfiles.ActiveContinuous.ImuDtSeconds;
-
-        for (int i = 0; i < imu.Count; i++)
+        live = new LiveImuState
         {
-            double t = imu[i].T * imuScale;
-            if (i > 0)
-            {
-                double dt = t - prevT;
-                if (dt <= 0 || dt > 0.05) dt = dtDefault;
-                double gx = imu[i].Gx - bGx;
-                double gy = imu[i].Gy - bGy;
-                double gz = imu[i].Gz - bGz;
-                q = DeskewAhrs.MadgwickUpdate(q, gx, gy, gz, 0, 0, 0, dt, 0);
-                var gyroPose = DeskewAhrs.ToRigid(q, x, y, z);
-                var sample = new List<ImuSample> { imu[i] };
-                if (TryEstimateImuPitchRoll(sample, negZ, out double pA, out double rA)
-                    || TryEstimateImuPitchRoll(biasWindow, negZ, out pA, out rA))
-                {
-                    double pitch = 0.98 * gyroPose.Pitch + 0.02 * pA;
-                    double roll = 0.98 * gyroPose.Roll + 0.02 * rA;
-                    gyroPose = PointCloudIcp.RigidTransform.FromYawPitchRoll(
-                        gyroPose.Yaw, pitch, roll, x, y, z);
-                    q = DeskewAhrs.FromRigid(gyroPose);
-                }
-
-                double ax = imu[i].Ax * accelToG;
-                double ay = imu[i].Ay * accelToG;
-                double az = imu[i].Az * accelToG;
-                double awx = (gyroPose.R00 * ax + gyroPose.R01 * ay + gyroPose.R02 * az) * GravityMs2;
-                double awy = (gyroPose.R10 * ax + gyroPose.R11 * ay + gyroPose.R12 * az) * GravityMs2;
-                double awz = (gyroPose.R20 * ax + gyroPose.R21 * ay + gyroPose.R22 * az) * GravityMs2;
-                vx += (awx - gWx) * dt;
-                vy += (awy - gWy) * dt;
-                vz += (awz - gWz) * dt;
-                x += vx * dt;
-                y += vy * dt;
-                z += vz * dt;
-            }
-            prevT = t;
-            if (t < lidarMin - 0.25 || t > lidarMax + 0.25) continue;
-            var pose = DeskewAhrs.ToRigid(q, x, y, z);
-            times.Add(t);
-            poses.Add(pose);
-            vxL.Add(vx);
-            vyL.Add(vy);
-            vzL.Add(vz);
-        }
-
-        return new ImuPoseTrack
-        {
-            Time = times.ToArray(),
-            Pose = poses.ToArray(),
-            Vx = vxL.ToArray(),
-            Vy = vyL.ToArray(),
-            Vz = vzL.ToArray()
+            Q = q,
+            PrevT = imu[0].T * imuScale,
+            BGx = bGx,
+            BGy = bGy,
+            BGz = bGz,
+            AccelToG = accelToG,
+            NegZ = negZ,
+            GWx = (pose0.R00 * gAx + pose0.R01 * gAy + pose0.R02 * gAz) * accelToG * GravityMs2,
+            GWy = (pose0.R10 * gAx + pose0.R11 * gAy + pose0.R12 * gAz) * accelToG * GravityMs2,
+            GWz = (pose0.R20 * gAx + pose0.R21 * gAy + pose0.R22 * gAz) * accelToG * GravityMs2
         };
+        return true;
+    }
+
+    private static void IntegrateLiveImuUntil(
+        List<ImuSample> imu,
+        double imuScale,
+        double tEnd,
+        LiveImuState live,
+        ImuPoseTrack track,
+        ref int imuIndex,
+        double lidarMin,
+        double lidarMax)
+    {
+        double dtDefault = ScannerSensorProfiles.ActiveContinuous.ImuDtSeconds;
+        while (imuIndex < imu.Count)
+        {
+            double t = imu[imuIndex].T * imuScale;
+            if (live.Seeded && t > tEnd) break;
+
+            if (!live.Seeded)
+            {
+                live.PrevT = t;
+                live.Seeded = true;
+                AppendTrackSample(track, t, live, lidarMin, lidarMax);
+                live.Recent.Add(imu[imuIndex]);
+                imuIndex++;
+                continue;
+            }
+
+            double dt = t - live.PrevT;
+            if (dt <= 0 || dt > 0.05) dt = dtDefault;
+            var sample = imu[imuIndex];
+            double gx = sample.Gx - live.BGx;
+            double gy = sample.Gy - live.BGy;
+            double gz = sample.Gz - live.BGz;
+            // Gyro only. Livox gravity is −Z; Madgwick accel assumes +Z up in world.
+            live.Q = DeskewAhrs.MadgwickUpdate(live.Q, gx, gy, gz, 0, 0, 0, dt, 0);
+
+            live.Recent.Add(sample);
+            if (live.Recent.Count > 40) live.Recent.RemoveAt(0);
+
+            double axG = sample.Ax * live.AccelToG;
+            double ayG = sample.Ay * live.AccelToG;
+            double azG = sample.Az * live.AccelToG;
+            double aMag = Math.Sqrt(axG * axG + ayG * ayG + azG * azG);
+            double gyroMag = Math.Sqrt(gx * gx + gy * gy + gz * gz);
+            bool nearGravity = Math.Abs(aMag - 1.0) < 0.12;
+            bool still = nearGravity && gyroMag < 0.08;
+            live.StillCount = still ? live.StillCount + 1 : 0;
+
+            // Slow blend (~12 s walking, ~3 s still at 200 Hz). A 0.25 s one read step
+            // acceleration as tilt and overwrote the gyro and lidar attitude.
+            // Continuous AHRS: gyro every sample, accel pitch/roll whenever |a|≈1 g.
+            // Other LIO stacks (HDMapping Fusion/Madgwick/VQF, FAST-LIO) do the same;
+            // they do not wait for a full stop before using the accelerometer.
+            if (nearGravity && gyroMag < 0.80
+                && TryEstimateImuPitchRoll(live.Recent, live.NegZ, out double pA, out double rA))
+            {
+                var gyroPose = DeskewAhrs.ToRigid(live.Q, live.X, live.Y, live.Z);
+                double blend = live.StillCount >= 20 ? 0.0016 : 0.0004;
+                double pitch = (1.0 - blend) * gyroPose.Pitch + blend * pA;
+                double roll = (1.0 - blend) * gyroPose.Roll + blend * rA;
+                live.Q = DeskewAhrs.FromRigid(PointCloudIcp.RigidTransform.FromYawPitchRoll(
+                    gyroPose.Yaw, pitch, roll, live.X, live.Y, live.Z));
+            }
+            // ZUPT only when IMU looks stopped AND the last lidar step was tiny.
+            // A smooth walk keeps |a|≈1 g and low gyro, same as standing.
+            bool zupt = live.StillCount >= 12 && live.LastLidarStepM < 0.025;
+            if (zupt)
+            {
+                live.Vx = 0;
+                live.Vy = 0;
+                live.Vz = 0;
+            }
+
+            var pose = DeskewAhrs.ToRigid(live.Q, live.X, live.Y, live.Z);
+            double awx = (pose.R00 * axG + pose.R01 * ayG + pose.R02 * azG) * GravityMs2;
+            double awy = (pose.R10 * axG + pose.R11 * ayG + pose.R12 * azG) * GravityMs2;
+            double awz = (pose.R20 * axG + pose.R21 * ayG + pose.R22 * azG) * GravityMs2;
+            if (zupt)
+            {
+                // Keep the gravity vector; estimate residual accel bias while stopped.
+                live.BAx = 0.98 * live.BAx + 0.02 * (awx - live.GWx);
+                live.BAy = 0.98 * live.BAy + 0.02 * (awy - live.GWy);
+                live.BAz = 0.98 * live.BAz + 0.02 * (awz - live.GWz);
+            }
+            else
+            {
+                // 200 Hz pose: gyro/AHRS every sample, translation with the last lidar
+                // velocity. Lidar resets that velocity on the next map step.
+                live.X += live.Vx * dt;
+                live.Y += live.Vy * dt;
+                live.Z += live.Vz * dt;
+            }
+
+            live.PrevT = t;
+            AppendTrackSample(track, t, live, lidarMin, lidarMax);
+            imuIndex++;
+        }
+    }
+
+    private static void AppendTrackSample(
+        ImuPoseTrack track, double t, LiveImuState live, double lidarMin, double lidarMax)
+    {
+        if (t < lidarMin - 0.25 || t > lidarMax + 0.25) return;
+        track.Time.Add(t);
+        track.Pose.Add(DeskewAhrs.ToRigid(live.Q, live.X, live.Y, live.Z));
+        track.Vx.Add(live.Vx);
+        track.Vy.Add(live.Vy);
+        track.Vz.Add(live.Vz);
     }
 
     private static List<(PointCloudBuffer Cloud, double T0, double T1)> BuildTimedSteps(
@@ -315,10 +494,14 @@ public static partial class ContinuousScanAssembler
                 continue;
             }
             double tMax = tMin + span;
-            for (double t0 = tMin; t0 < tMax - 1e-9; t0 += stepSeconds)
+            // Equal steps per file. A raw file lasts ~10.01 s; a fixed step left a ~10 ms
+            // remainder whose few points gave ICP a badly constrained match.
+            int count = Math.Max(1, (int)Math.Round(span / stepSeconds));
+            for (int k = 0; k < count; k++)
             {
-                double t1 = Math.Min(tMax, t0 + stepSeconds);
-                var slice = SliceCloudByTime(frame, t0, t1, last: t1 >= tMax - 1e-9);
+                double t0 = tMin + span * k / count;
+                double t1 = k == count - 1 ? tMax : tMin + span * (k + 1) / count;
+                var slice = SliceCloudByTime(frame, t0, t1, last: k == count - 1);
                 if (slice.Count >= 20)
                     steps.Add((slice, t0, t1));
             }
@@ -346,7 +529,7 @@ public static partial class ContinuousScanAssembler
 
     private static PointCloudIcp.RigidTransform InterpolateTrack(ImuPoseTrack track, double t)
     {
-        int n = track.Time.Length;
+        int n = track.Time.Count;
         if (n == 0) return PointCloudIcp.RigidTransform.Identity;
         if (t <= track.Time[0]) return track.Pose[0];
         if (t >= track.Time[n - 1]) return track.Pose[n - 1];
@@ -379,20 +562,125 @@ public static partial class ContinuousScanAssembler
         return dst;
     }
 
+
     private static void ApplyWorldCorrectionToTrack(
         ImuPoseTrack track,
         double t0,
         double t1,
+        LiveImuState live,
         PointCloudIcp.RigidTransform predicted,
         PointCloudIcp.RigidTransform accepted)
     {
         var corr = PointCloudProcessingPipeline.ComposePublic(AsMatrix(accepted), InverseRigid(predicted));
-        for (int i = 0; i < track.Time.Length; i++)
+        var identity = PointCloudIcp.RigidTransform.Identity;
+        double span = Math.Max(1e-6, t1 - t0);
+        for (int i = 0; i < track.Time.Count; i++)
         {
-            if (track.Time[i] + 1e-9 < t0) continue;
-            track.Pose[i] = PointCloudProcessingPipeline.ComposePublic(corr, track.Pose[i]);
+            // ICP measured one correction for the whole slice, so all of it moves. The blend
+            // that keeps the IMU-rate polyline continuous runs over the step before t0.
+            double u = Math.Clamp(1.0 - (t0 - track.Time[i]) / span, 0, 1);
+            if (u <= 0) continue;
+            var c = DeskewAhrs.SlerpRigid(identity, corr, u);
+            track.Pose[i] = PointCloudProcessingPipeline.ComposePublic(c, track.Pose[i]);
+            RotateVelocity(c, track.Vx[i], track.Vy[i], track.Vz[i],
+                out double rvx, out double rvy, out double rvz);
+            track.Vx[i] = rvx;
+            track.Vy[i] = rvy;
+            track.Vz[i] = rvz;
         }
-        _ = t1;
+
+        var livePose = DeskewAhrs.ToRigid(live.Q, live.X, live.Y, live.Z);
+        var corrected = PointCloudProcessingPipeline.ComposePublic(corr, livePose);
+        live.Q = DeskewAhrs.FromRigid(corrected);
+        live.X = corrected.Tx;
+        live.Y = corrected.Ty;
+        live.Z = corrected.Tz;
+        RotateVelocity(corr, live.Vx, live.Vy, live.Vz, out live.Vx, out live.Vy, out live.Vz);
+
+        // Re-anchor speed over ~1 s so 0.20 s ICP jitter does not become a 1 m/s reverse.
+        if (track.Time.Count >= 2)
+        {
+            int i1 = track.Time.Count - 1;
+            int i0 = i1;
+            while (i0 > 0 && track.Time[i1] - track.Time[i0] < 1.00)
+                i0--;
+            double dt = track.Time[i1] - track.Time[i0];
+            if (dt > 1e-3)
+            {
+                double vx = (track.Pose[i1].Tx - track.Pose[i0].Tx) / dt;
+                double vy = (track.Pose[i1].Ty - track.Pose[i0].Ty) / dt;
+                double vz = (track.Pose[i1].Tz - track.Pose[i0].Tz) / dt;
+                live.Vx = 0.65 * live.Vx + 0.35 * vx;
+                live.Vy = 0.65 * live.Vy + 0.35 * vy;
+                live.Vz = 0.65 * live.Vz + 0.35 * vz;
+            }
+        }
+        _ = predicted;
+    }
+
+
+    private static void ClampLiveSpeed(LiveImuState live, double maxXy, double maxZ)
+    {
+        double vxy = Math.Sqrt(live.Vx * live.Vx + live.Vy * live.Vy);
+        if (vxy > maxXy && vxy > 1e-9)
+        {
+            double s = maxXy / vxy;
+            live.Vx *= s;
+            live.Vy *= s;
+        }
+        if (live.Vz > maxZ) live.Vz = maxZ;
+        if (live.Vz < -maxZ) live.Vz = -maxZ;
+    }
+
+    private static void SmoothTrackPositions(ImuPoseTrack track, double xyHalfWindowSeconds, double zHalfWindowSeconds)
+    {
+        int n = track.Time.Count;
+        if (n < 3) return;
+        var xs = new double[n];
+        var ys = new double[n];
+        var zs = new double[n];
+        int j0 = 0, j1 = 0, k0 = 0, k1 = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double t = track.Time[i];
+            while (j0 < n && track.Time[j0] < t - xyHalfWindowSeconds) j0++;
+            while (j1 < n && track.Time[j1] <= t + xyHalfWindowSeconds) j1++;
+            while (k0 < n && track.Time[k0] < t - zHalfWindowSeconds) k0++;
+            while (k1 < n && track.Time[k1] <= t + zHalfWindowSeconds) k1++;
+            double sx = 0, sy = 0, sz = 0;
+            int nx = Math.Max(1, j1 - j0);
+            int nz = Math.Max(1, k1 - k0);
+            for (int j = j0; j < j1; j++)
+            {
+                sx += track.Pose[j].Tx;
+                sy += track.Pose[j].Ty;
+            }
+            for (int k = k0; k < k1; k++)
+                sz += track.Pose[k].Tz;
+            xs[i] = sx / nx;
+            ys[i] = sy / nx;
+            zs[i] = sz / nz;
+        }
+        for (int i = 0; i < n; i++)
+        {
+            var p = track.Pose[i];
+            track.Pose[i] = p.HasMatrix
+                ? PointCloudIcp.RigidTransform.FromMatrixRows(
+                    new[] { p.R00, p.R01, p.R02, xs[i] },
+                    new[] { p.R10, p.R11, p.R12, ys[i] },
+                    new[] { p.R20, p.R21, p.R22, zs[i] })
+                : PointCloudIcp.RigidTransform.FromYawPitchRoll(p.Yaw, p.Pitch, p.Roll, xs[i], ys[i], zs[i]);
+        }
+    }
+
+    private static void RotateVelocity(
+        PointCloudIcp.RigidTransform corr, double vx, double vy, double vz,
+        out double ox, out double oy, out double oz)
+    {
+        var m = AsMatrix(corr);
+        ox = m.R00 * vx + m.R01 * vy + m.R02 * vz;
+        oy = m.R10 * vx + m.R11 * vy + m.R12 * vz;
+        oz = m.R20 * vx + m.R21 * vy + m.R22 * vz;
     }
 
     private static void WarpTrackByStepCorrections(
@@ -407,7 +695,7 @@ public static partial class ContinuousScanAssembler
         for (int i = 0; i < n; i++)
             corr[i] = PointCloudProcessingPipeline.ComposePublic(AsMatrix(slamPoses[i]), InverseRigid(odomPoses[i]));
 
-        for (int k = 0; k < track.Time.Length; k++)
+        for (int k = 0; k < track.Time.Count; k++)
         {
             double t = track.Time[k];
             int i1 = 0;
@@ -427,8 +715,8 @@ public static partial class ContinuousScanAssembler
 
     private static List<TrajectoryPose> TrackToTrajectory(ImuPoseTrack track, double lidarMin, double lidarMax)
     {
-        var traj = new List<TrajectoryPose>(track.Time.Length);
-        for (int i = 0; i < track.Time.Length; i++)
+        var traj = new List<TrajectoryPose>(track.Time.Count);
+        for (int i = 0; i < track.Time.Count; i++)
         {
             if (track.Time[i] < lidarMin - 1e-6 || track.Time[i] > lidarMax + 1e-6)
                 continue;
@@ -441,11 +729,9 @@ public static partial class ContinuousScanAssembler
         IReadOnlyList<PointCloudBuffer> frames, ImuPoseTrack track, string name)
     {
         var world = new PointCloudBuffer { Name = name, ScannerKind = ScannerKind.Mls };
-        long expected = 0;
         foreach (var cloud in frames)
         {
             if (cloud is null || cloud.Count == 0) continue;
-            expected += cloud.Count;
             for (int i = 0; i < cloud.Count; i++)
             {
                 double t = cloud.HasTime && cloud.Time is not null ? cloud.Time[i] : track.Time[0];
@@ -459,10 +745,6 @@ public static partial class ContinuousScanAssembler
         }
         world.Trim();
         world.RecalculateBounds();
-        if (world.Count != expected)
-        {
-            // Keep going; count mismatch is logged by the caller summary.
-        }
         return world;
     }
 
