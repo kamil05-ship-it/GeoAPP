@@ -1,3 +1,16 @@
+Nowości w wersji 0.8.86:
+• Ciągłe LIO raw Mandeye: IMU 200 Hz (żyro + AHRS) do bieżącego kroku mapy 0,20 s; lidar poprawia pozę i prędkość, a translacja między krokami idzie z prędkości lidaru
+• Mapa całej trasy bez limitu punktów; ICP dostaje jej część wokół bieżącego skanu. Limit zostawiał najstarsze woksele, więc skan był ściągany z powrotem na start
+• ICP ciągłego LIO bez odrzucania 20% najdalszych par, bez kontroli normalnych i bez zgrubnego przebiegu — przy ~400 punktach na krok poza ślizgała się wzdłuż marszu
+• Accel poprawia pitch/roll powoli (~12 s w marszu, ~3 s w postoju); wcześniej 0,25 s brało przyspieszenie kroku za przechył. Znak pitch bez zmian
+• Korekta lidaru przesuwa cały wycinek; wygładzenie trajektorii wchodzi na poprzedni krok
+• Równe kroki w pliku lidar — bez resztki ~10 ms z kilkoma punktami
+• Pose-graph batch jest pomijany w ciągłym LIO: kroki są już dopasowane do mapy całej trasy, a parowanie wycinków 0,20 s wyginało trasę
+• Wygładzanie pozycji ±0,10 s zamiast ±0,50 s (XY) i ±2 s (Z)
+• Wycinek bez udanego dopasowania nie wchodzi do mapy; predykcja IMU zostaje, prędkość maleje
+• Fallback Hybrid nie nadpisuje pitch/roll po udanym dopasowaniu do mapy
+• Pełne skany względem gęstego GT (Horn bez skali): trial-2 RMSE 0,046 m, outdoor-urk 0,070 m; długość przy 200 Hz krótsza niż GT (117,5/136,4 m i 204,0/221,2 m). 0193 nie był mierzony
+• Wersja 0.8.86
 Nowości w wersji 0.8.85:
 • Składanie raw Mandeye bez MRP: ciągłe LIO — poza na próbce IMU 200 Hz, deskew i merge każdego punktu po czasie lidaru, krótki krok do mapy
 • LoadSync przy limicie punktów zwiększa stride na cały plik; nie ucina początku LAZ i nie bierze limitu z 200 000 pkt/s
