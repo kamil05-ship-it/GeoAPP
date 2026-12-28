@@ -3954,9 +3954,9 @@ if (Has(args, "--closed-loop-pin"))
         Console.WriteLine("FAIL: remesh must skip soft-stitch (keeps exact MRP mids)");
         return 33;
     }
-    if (sawFacadeOnly || !sawClean)
+    if (sawFacadeOnly || sawClean)
     {
-        Console.WriteLine("FAIL: clean must be global sharpness (not facade-only wall-thin)");
+        Console.WriteLine("FAIL: assemble must leave the cloud uncleaned; remesh clean is manual");
         return 34;
     }
     if (Math.Abs(remeshX - mrpX) > 5.0 || Math.Abs(remeshY - mrpY) > 5.0)

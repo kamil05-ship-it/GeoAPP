@@ -488,15 +488,35 @@ public partial class SkaneryViewModel : ViewModelBase
                     StatusText = p.Message;
                 }));
 
-                PointCloudBuffer cloud = await PointCloudIo.LoadAsync(path, loadProgress, ct, onChunk: partial =>
+                PointCloudBuffer cloud;
+                string ext = Path.GetExtension(path).ToLowerInvariant();
+                long peeked = 0;
+                if (ext is ".laz" or ".las")
                 {
-                    // progressive: pokaż częściową chmurę bez pełnego oktree (szybki podgląd)
-                    Dispatcher.UIThread.Post(() =>
+                    try { peeked = PointCloudLazIo.PeekPointCount(path); }
+                    catch { peeked = 0; }
+                }
+                if (peeked > 0 && CloudRamBudget.CloudExceedsRam(peeked))
+                {
+                    AppendLog("Import RAM: " + CloudRamBudget.Describe(peeked, assemble: false) +
+                              " — przed otwarciem zapisuję tymczasowe LAZ.");
+                    var split = await Task.Run(() => CloudLazSpill.SplitForOpen(path, peeked, ct), ct)
+                        .ConfigureAwait(true);
+                    cloud = split.Preview;
+                    AppendLog($"Import: pełna chmura w {split.TileCount} tymczasowych LAZ ({split.TileDir}); podgląd {cloud.Count:N0} pkt.");
+                }
+                else
+                {
+                    cloud = await PointCloudIo.LoadAsync(path, loadProgress, ct, onChunk: partial =>
                     {
-                        if (merged is null)
-                            PreviewWithoutOctree(partial);
-                    });
-                }).ConfigureAwait(true);
+                        // progressive: pokaż częściową chmurę bez pełnego oktree (szybki podgląd)
+                        Dispatcher.UIThread.Post(() =>
+                        {
+                            if (merged is null)
+                                PreviewWithoutOctree(partial);
+                        });
+                    }).ConfigureAwait(true);
+                }
 
                 cloud.ScannerKind = SelectedScannerKind == ScannerKind.Auto
                     ? PointCloudProcessingPipeline.DetectKind(cloud)
