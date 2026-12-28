@@ -2538,6 +2538,14 @@ public static partial class ContinuousScanAssembler
         int partsPerFile = Math.Max(1, (int)Math.Ceiling(nMrpTarget / (double)Math.Max(1, frames.Count)));
         partsPerFile = Math.Clamp(partsPerFile, 1, 2);
 
+        bool haveCoverage = TryDenseTrajectoryCoverage(denseLocal, out double coverMin, out double coverMax);
+        if (haveCoverage)
+        {
+            msg(
+                $"RAW×MRP pokrycie trajektorii: t=[{coverMin:F6},{coverMax:F6}] s — " +
+                "punkty poza tym zakresem nie mają pozy i są pomijane.");
+        }
+
         for (int i = 0; i < frames.Count; i++)
         {
             var loaded = EnsureRemeshFrame(frames, i);
@@ -2545,6 +2553,8 @@ public static partial class ContinuousScanAssembler
             {
                 DropRemeshPointsWithoutGpsTime(frNorm);
                 NormalizeLidarStampTime(frNorm, frameIndexHint: i, inventFromIndex: false);
+                if (haveCoverage)
+                    DropPointsOutsideTimeCoverage(frNorm, coverMin, coverMax);
             }
             if (CloudLazSpill.Current is { } normSpill && loaded is { Count: > 0 })
             {
@@ -2771,6 +2781,8 @@ public static partial class ContinuousScanAssembler
             var poseRefPlace = mrpPoses[Math.Clamp(midIdx, 0, nMrp - 1)];
             DropRemeshPointsWithoutGpsTime(cloud);
             NormalizeLidarStampTime(cloud, frameIndexHint: p, inventFromIndex: false);
+            if (TryDenseTrajectoryCoverage(denseLocal, out double mergeCoverMin, out double mergeCoverMax))
+                DropPointsOutsideTimeCoverage(cloud, mergeCoverMin, mergeCoverMax);
 
             int src = p < primarySourceFrame.Count ? primarySourceFrame[p] : p;
             IReadOnlyList<ImuSample>? imu = null;
@@ -4466,6 +4478,52 @@ public static partial class ContinuousScanAssembler
     /// <summary>CI: remesh path drops gps_time==0 / missing stamps instead of inventing index time.</summary>
     public static void DropRemeshPointsWithoutGpsTimePublic(PointCloudBuffer cloud) =>
         DropRemeshPointsWithoutGpsTime(cloud);
+
+    /// <summary>
+    /// Drop returns whose stamp is outside the dense trajectory span.
+    /// A moving scanner cannot deskew a point that has no pose.
+    /// </summary>
+    private static void DropPointsOutsideTimeCoverage(PointCloudBuffer cloud, double tMin, double tMax)
+    {
+        if (cloud is null || cloud.Count == 0 || !cloud.HasTime || cloud.Time is null)
+            return;
+        if (!(tMax >= tMin) || !double.IsFinite(tMin) || !double.IsFinite(tMax))
+            return;
+        int n = cloud.Count;
+        var keep = new bool[n];
+        int kept = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double t = cloud.Time[i];
+            bool ok = double.IsFinite(t) && t >= tMin && t <= tMax;
+            keep[i] = ok;
+            if (ok) kept++;
+        }
+        if (kept != n)
+            cloud.KeepByMask(keep);
+    }
+
+    /// <summary>CI: remesh keeps only stamps covered by the dense trajectory.</summary>
+    public static void DropPointsOutsideTimeCoveragePublic(PointCloudBuffer cloud, double tMin, double tMax) =>
+        DropPointsOutsideTimeCoverage(cloud, tMin, tMax);
+
+    private static bool TryDenseTrajectoryCoverage(
+        IReadOnlyList<DenseLocalTrajectory?>? denseLocal,
+        out double tMin,
+        out double tMax)
+    {
+        tMin = double.PositiveInfinity;
+        tMax = double.NegativeInfinity;
+        if (denseLocal is null) return false;
+        for (int i = 0; i < denseLocal.Count; i++)
+        {
+            var traj = denseLocal[i];
+            if (traj is null || traj.Times.Length < 1) continue;
+            if (traj.Times[0] < tMin) tMin = traj.Times[0];
+            if (traj.Times[^1] > tMax) tMax = traj.Times[^1];
+        }
+        return double.IsFinite(tMin) && double.IsFinite(tMax) && tMax >= tMin;
+    }
 
     private static bool TryTimeSpan(PointCloudBuffer cloud, out double tMin, out double span)
     {

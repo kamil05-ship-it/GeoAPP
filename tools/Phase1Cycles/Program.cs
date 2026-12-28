@@ -1109,6 +1109,22 @@ static int RunDeskewStampTests()
         return 107;
     }
 
+    // Points before/after the dense trajectory have no pose and must not be parked on the first/last pose.
+    var cover = new PointCloudBuffer { Name = "traj_cover", ScannerKind = ScannerKind.Mls };
+    cover.EnableTimeChannel();
+    cover.AddLocalPoint(1f, 0f, 0f, 40f, 120, 120, 120, 1.0);
+    cover.AddLocalPoint(1f, 1f, 0f, 40f, 120, 120, 120, 2.0);
+    cover.AddLocalPoint(1f, 2f, 0f, 40f, 120, 120, 120, 3.0);
+    cover.AddLocalPoint(1f, 3f, 0f, 40f, 120, 120, 120, 4.0);
+    cover.Trim();
+    ContinuousScanAssembler.DropPointsOutsideTimeCoveragePublic(cover, 2.0, 3.0);
+    Console.WriteLine($"traj coverage drop: n={cover.Count} t0={cover.Time![0]:F1} t1={cover.Time[cover.Count - 1]:F1}");
+    if (cover.Count != 2 || cover.Time[0] != 2.0 || cover.Time[1] != 3.0)
+    {
+        Console.WriteLine("FAIL: remesh must drop points outside dense trajectory coverage");
+        return 180;
+    }
+
     // 18) Hybrid LIO: IMU pitch/roll for indoor and outdoor walks.
     // Not a flat-floor / PlanarMotionIcp freeze. Deskew stamp formula unchanged.
     var imuMandeye = new List<(long T, double Ax, double Ay, double Az, double Gx, double Gy, double Gz)>();
