@@ -11,7 +11,7 @@ using GeoAPP.Models.Drone;
 namespace GeoAPP.Services.Drone;
 
 /// <summary>
-/// Raport residuali GCP (wzorzec Metashape marker accuracy table) — RMSE XYZ, CE90/LE90-lite, histogram.
+/// Raport residuali GCP (wzorzec fotogrametria marker accuracy table) — RMSE XYZ, CE90/LE90-lite, histogram.
 /// </summary>
 public static class DroneGcpResidualReporter
 {
@@ -69,7 +69,7 @@ public static class DroneGcpResidualReporter
         var hist = BuildHistogram(residuals.Select(r => r.Delta3D).ToList());
 
         var sb = new StringBuilder();
-        sb.AppendLine("=== Raport residuali GCP (Metashape-inspired) ===");
+        sb.AppendLine("=== Raport residuali GCP (własny) ===");
         sb.AppendLine($"Data: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}");
         sb.AppendLine($"CTRL={ctrl.Count} · CHECK={check.Count} · łącznie={residuals.Count}");
         sb.AppendLine();

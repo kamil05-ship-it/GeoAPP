@@ -191,7 +191,7 @@ public static class DxfModelBridge
     {
         sb.AppendLine("0"); sb.AppendLine("SECTION");
         sb.AppendLine("2"); sb.AppendLine("HEADER");
-        sb.AppendLine("9"); sb.AppendLine("$ACADVER");
+        sb.AppendLine("9"); sb.AppendLine("$CADVER");
         sb.AppendLine("1"); sb.AppendLine("AC1015");
         sb.AppendLine("0"); sb.AppendLine("ENDSEC");
         sb.AppendLine("0"); sb.AppendLine("SECTION");

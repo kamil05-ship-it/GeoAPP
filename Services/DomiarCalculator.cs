@@ -186,7 +186,7 @@ public static class DomiarCalculator
     }
 
     /// <summary>
-    /// Łańcuch przyrostowy (jak WinKalk „po bokach”): każda odcięta Δl jest dodawana do poprzedniej
+    /// Łańcuch przyrostowy (jak obliczenia „po bokach”): każda odcięta Δl jest dodawana do poprzedniej
     /// pozycji wzdłuż A→B (pierwsza odcięta = od A).
     /// </summary>
     public static Result[] OrthogonalChainIncremental(

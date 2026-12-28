@@ -42,7 +42,7 @@ MatchCollection sci = Regex.Matches(
 Assert(sci.Count == 0,
     $"Analizy AXAML bez notacji naukowej w NumericUpDown (było: {sci.Count})");
 Assert(axaml.Contains("MaxHeight=\"148\""), "ribbon MaxHeight=148 (map must keep space)");
-Assert(axaml.Contains("Overnight QGIS (scroll)"), "overnight params capped ScrollViewer");
+Assert(axaml.Contains("Overnight analizy (scroll)"), "overnight params capped ScrollViewer");
 Assert(!axaml.Contains("RowDefinitions=\"*,Auto\""), "ribbon groups Auto,Auto (no star-in-Auto)");
 
 string prj = Path.Combine(Path.GetTempPath(), "analizy-ui-smoke-" + Guid.NewGuid().ToString("N") + ".prj");

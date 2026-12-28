@@ -205,7 +205,7 @@
                                     </StackPanel>
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="ExportDxf_Click"
-                                        ToolTip.Tip="Eksport DXF/DWG (wersja AutoCAD w panelu bocznym)">
+                                        ToolTip.Tip="Eksport DXF/DWG (wersja w panelu bocznym)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="DXF↑" FontSize="14" HorizontalAlignment="Center" Foreground="White"/>
                                         <TextBlock Text="DXF/DWG" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
@@ -342,18 +342,18 @@
                                         <TextBlock Text="As-built" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ImportTurboMap_Click"
-                                        ToolTip.Tip="Import TurboMAP (.tmx / pikiety TXT; detekcja .kcd)">
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ImportTmx_Click"
+                                        ToolTip.Tip="Import TMX (.tmx / pikiety TXT; detekcja .kcd)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="TM↓" FontSize="13" HorizontalAlignment="Center" Foreground="#81C784"/>
-                                        <TextBlock Text="TurboMAP" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="TMX" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
-                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ExportTurboMap_Click"
-                                        ToolTip.Tip="Eksport TurboMAP (.tmx + pikiety TXT)">
+                                <Button Width="64" Height="64" Background="Transparent" BorderThickness="0" Click="ExportTmx_Click"
+                                        ToolTip.Tip="Eksport TMX (.tmx + pikiety TXT)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="TM↑" FontSize="13" HorizontalAlignment="Center" Foreground="#81C784"/>
-                                        <TextBlock Text="TurboMAP" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="TMX" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
@@ -653,9 +653,9 @@
                             <Button Content="Project Base" Click="SetProjectBaseFromOrigin_Click" ToolTip.Tip="Project Base z centroidu działek/encji"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="4">
-                            <Button Content="Import TurboMAP" Click="ImportTurboMap_Click"
-                                    ToolTip.Tip="Import .tmx / pikiety TXT (TurboMAP)"/>
-                            <Button Content="Eksport TurboMAP" Click="ExportTurboMap_Click"
+                            <Button Content="Import TMX" Click="ImportTmx_Click"
+                                    ToolTip.Tip="Import .tmx / pikiety TXT"/>
+                            <Button Content="Eksport TMX" Click="ExportTmx_Click"
                                     ToolTip.Tip="Eksport .tmx + pikiety TXT"/>
                         </StackPanel>
                         <Separator/>
@@ -724,11 +724,11 @@
                                 ToolTip.Tip="Oficjalna przeglądarka e-KW — stan zupełny"/>
 
                         <Separator/>
-                        <TextBlock Text="Wersja AutoCAD (eksport / konwersja)" FontWeight="Bold" Foreground="White"/>
+                        <TextBlock Text="Wersja DXF/DWG (eksport / konwersja)" FontWeight="Bold" Foreground="White"/>
                         <ComboBox ItemsSource="{Binding CadExportVersionOptions}"
                                   SelectedItem="{Binding SelectedCadExportVersion, Mode=TwoWay}"/>
                         <TextBlock TextWrapping="Wrap" Foreground="Gray" FontSize="11"
-                                   Text="2015 = AC1027; 2018/2020 = AC1032. DWG 2007 (AC1021) tylko jako DXF. Biblioteka ACadSharp — bez zewnętrznego AutoCAD."/>
+                                   Text="2015 = AC1027; 2018/2020 = AC1032. DWG 2007 (AC1021) tylko jako DXF. Biblioteka ACadSharp — bez zewnętrznego CAD."/>
 
                         <Separator/>
                         <TextBlock Text="Mapowanie warstw (import)" FontWeight="Bold" Foreground="White"/>

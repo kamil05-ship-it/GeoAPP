@@ -4,7 +4,7 @@ namespace GeoAPP.Models.Drone;
 
 /// <summary>
 /// Fala narzędzi Drony (fotogrametria) — poza Etapami A–K checklisty.
-/// Własna C#; wzorce Metashape / ODM / Pix4D, nie port 1:1.
+/// Własna C#; wzorce fotogrametria / fotogrametria / fotogrametria, nie port 1:1.
 /// </summary>
 public enum DroneToolId
 {
@@ -16,8 +16,8 @@ public enum DroneToolId
     GnssQualitySummary = 6,
     DisableOutsideAabb = 7,
     CameraModelGroupReport = 8,
-    ExportCamerasBundler = 9,
-    ExportCamerasOdm = 10,
+    ExportCamerasBundle = 9,
+    ExportCamerasJson = 10,
     ScaleBarFromTwoGcps = 11,
     MarkerProjectionTable = 12,
     OptimizeCamerasGcpWeights = 13,
@@ -48,8 +48,8 @@ public static class DroneToolkitCatalog
         new(DroneToolId.GnssQualitySummary, "GNSS QA", "Pokrycie GNSS / braki EXIF"),
         new(DroneToolId.DisableOutsideAabb, "Disable AABB", "Odrzuć zdjęcia poza AABB sparse"),
         new(DroneToolId.CameraModelGroupReport, "Cam groups", "Grupowanie modeli kamer"),
-        new(DroneToolId.ExportCamerasBundler, "Bundler out", "Eksport kamer Bundler (.out lite)"),
-        new(DroneToolId.ExportCamerasOdm, "ODM cams", "Eksport kamer OpenDroneMap JSON"),
+        new(DroneToolId.ExportCamerasBundle, "eksport kamer out", "Eksport kamer eksport kamer (.out lite)"),
+        new(DroneToolId.ExportCamerasJson, "fotogrametria cams", "Eksport kamer fotogrametria JSON"),
         new(DroneToolId.ScaleBarFromTwoGcps, "Scale bar 2GCP", "Scale bar z dystansu 2 GCP"),
         new(DroneToolId.MarkerProjectionTable, "Marker table", "Tabela projekcji markerów GCP"),
         new(DroneToolId.OptimizeCamerasGcpWeights, "GCP weights", "Wagi GCP → refine kamer (lite)"),

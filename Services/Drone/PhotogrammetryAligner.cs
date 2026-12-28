@@ -13,7 +13,7 @@ namespace GeoAPP.Services.Drone;
 
 /// <summary>
 /// Wyrównanie zdjęć nalotu (SfM lite / Hybrid GNSS+features).
-/// Inspiracja workflow OpenSfM/COLMAP/ODM — implementacja własna C#, nie port 1:1.
+/// Wyrównanie własne C#.
 /// ★ Hybrid: kamery z GNSS ENU + yaw z trajektorii + nadir; sparse z triangulacji matchy.
 /// Fallback Relative: łańcuch relative orientation bez GNSS (skala względna).
 /// </summary>

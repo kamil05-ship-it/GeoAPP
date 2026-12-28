@@ -687,7 +687,7 @@ public partial class ObliczeniaViewModel
         OnPropertyChanged(nameof(TrfSource));
         OnPropertyChanged(nameof(TrfTarget));
         TrfStatus = LocalizationService.Translate(
-            "Transformacja między układami (EPSG) — jak w C-Geo / Geonet, poza Helmertem lokalnym.");
+            "Transformacja między układami (EPSG) — jak w układy współrzędnych, poza Helmertem lokalnym.");
     }
 
     public void PreviewTransformacjeCrs()

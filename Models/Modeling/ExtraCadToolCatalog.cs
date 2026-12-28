@@ -3,7 +3,7 @@ using System.Collections.Generic;
 namespace GeoAPP.Models.Modeling;
 
 /// <summary>
-/// Krok 10 — dodatkowe ~30 narzędzi CAD/Revit as-built poza pulą fazy 5
+/// Krok 10 — dodatkowe ~30 narzędzi CAD/BIM as-built poza pulą fazy 5
 /// (<c>AsBuiltToolId</c> / <c>phase5-asbuilt-tool-list.md</c>). Własna implementacja C#.
 /// </summary>
 public enum ExtraCadToolId
@@ -59,36 +59,36 @@ public static class ExtraCadToolCatalog
 
     public static IReadOnlyList<Entry> All { get; } =
     [
-        new(ExtraCadToolId.SnapEndpoint, "Snap END", "AutoCAD", "endpoint osnap"),
-        new(ExtraCadToolId.SnapMidpoint, "Snap MID", "AutoCAD", "midpoint osnap"),
-        new(ExtraCadToolId.SnapIntersection, "Snap INT", "AutoCAD", "intersection osnap"),
-        new(ExtraCadToolId.SnapPerpendicular, "Snap PERP", "AutoCAD", "perpendicular osnap"),
-        new(ExtraCadToolId.SnapCenter, "Snap CEN", "AutoCAD", "center circle/arc"),
-        new(ExtraCadToolId.SnapNearestEntity, "Snap NEA entity", "AutoCAD", "nearest on entity"),
-        new(ExtraCadToolId.AlignedDimension, "Wymiar ALIGNED", "AutoCAD", "wymiar ukośny"),
-        new(ExtraCadToolId.LinearDimension, "Wymiar LINEAR", "AutoCAD", "wymiar H/V"),
-        new(ExtraCadToolId.AngularDimension, "Wymiar ANGULAR", "AutoCAD", "kąt między odcinkami"),
-        new(ExtraCadToolId.OrdinateDimension, "Wymiar ORDINATE", "AutoCAD/Revit", "rzędne N/E"),
-        new(ExtraCadToolId.ContinuousDimension, "DIMCONTINUE", "AutoCAD", "łańcuch wymiarów"),
-        new(ExtraCadToolId.DimensionStyleLite, "DIMSTYLE lite", "AutoCAD", "styl wymiarów"),
-        new(ExtraCadToolId.RevolveSolidLite, "REVOLVE lite", "AutoCAD/Revit", "bryła przez obrót"),
-        new(ExtraCadToolId.SweepSolidLite, "SWEEP lite", "AutoCAD/Revit", "wyciągnięcie po ścieżce"),
-        new(ExtraCadToolId.BooleanUnionLite, "UNION lite", "AutoCAD", "suma brył"),
-        new(ExtraCadToolId.BooleanSubtractLite, "SUBTRACT lite", "AutoCAD", "różnica brył"),
-        new(ExtraCadToolId.SliceSolidByPlane, "SLICE lite", "AutoCAD", "cięcie płaszczyzną"),
-        new(ExtraCadToolId.OffsetPolylineCad, "OFFSET polilinii", "AutoCAD", "równoległa"),
-        new(ExtraCadToolId.ScaleUniform, "SCALE jednolity", "AutoCAD", "skalowanie XY"),
-        new(ExtraCadToolId.HatchFillLite, "HATCH lite", "AutoCAD", "wypełnienie room/działka"),
-        new(ExtraCadToolId.LayerStateSaveRestore, "LAYERSTATE", "AutoCAD", "zapis/odtwórz warstwy"),
-        new(ExtraCadToolId.LayerMatchProps, "MATCHPROP warstw", "AutoCAD", "kopiuj właściwości"),
-        new(ExtraCadToolId.LayerOffByAttribute, "Warstwa OFF wg atrybutu", "AutoCAD", "filtr ObjectCode"),
-        new(ExtraCadToolId.BlockRedefine, "BLOCK redefine", "AutoCAD", "przedefiniuj blok"),
-        new(ExtraCadToolId.BlockAttributeEdit, "ATTEDIT lite", "AutoCAD/Revit", "edycja atrybutów"),
-        new(ExtraCadToolId.BlockCountSchedule, "BCOUNT / schedule", "AutoCAD/Revit", "zestawienie wstawek"),
-        new(ExtraCadToolId.SharedCoordsPublish, "Shared coords publish", "Revit", "kotwa CRS publikacja"),
-        new(ExtraCadToolId.FloorPlanFromLevel, "Floor plan lite", "Revit", "rzut z poziomu Z"),
-        new(ExtraCadToolId.ElevationViewLite, "Elevation view lite", "Revit", "elewacja z osi"),
-        new(ExtraCadToolId.QuantityTakeoffLite, "Quantity takeoff lite", "Revit", "zestawienie brył/pól")
+        new(ExtraCadToolId.SnapEndpoint, "Snap END", "CAD", "endpoint osnap"),
+        new(ExtraCadToolId.SnapMidpoint, "Snap MID", "CAD", "midpoint osnap"),
+        new(ExtraCadToolId.SnapIntersection, "Snap INT", "CAD", "intersection osnap"),
+        new(ExtraCadToolId.SnapPerpendicular, "Snap PERP", "CAD", "perpendicular osnap"),
+        new(ExtraCadToolId.SnapCenter, "Snap CEN", "CAD", "center circle/arc"),
+        new(ExtraCadToolId.SnapNearestEntity, "Snap NEA entity", "CAD", "nearest on entity"),
+        new(ExtraCadToolId.AlignedDimension, "Wymiar ALIGNED", "CAD", "wymiar ukośny"),
+        new(ExtraCadToolId.LinearDimension, "Wymiar LINEAR", "CAD", "wymiar H/V"),
+        new(ExtraCadToolId.AngularDimension, "Wymiar ANGULAR", "CAD", "kąt między odcinkami"),
+        new(ExtraCadToolId.OrdinateDimension, "Wymiar ORDINATE", "CAD", "rzędne N/E"),
+        new(ExtraCadToolId.ContinuousDimension, "DIMCONTINUE", "CAD", "łańcuch wymiarów"),
+        new(ExtraCadToolId.DimensionStyleLite, "DIMSTYLE lite", "CAD", "styl wymiarów"),
+        new(ExtraCadToolId.RevolveSolidLite, "REVOLVE lite", "CAD", "bryła przez obrót"),
+        new(ExtraCadToolId.SweepSolidLite, "SWEEP lite", "CAD", "wyciągnięcie po ścieżce"),
+        new(ExtraCadToolId.BooleanUnionLite, "UNION lite", "CAD", "suma brył"),
+        new(ExtraCadToolId.BooleanSubtractLite, "SUBTRACT lite", "CAD", "różnica brył"),
+        new(ExtraCadToolId.SliceSolidByPlane, "SLICE lite", "CAD", "cięcie płaszczyzną"),
+        new(ExtraCadToolId.OffsetPolylineCad, "OFFSET polilinii", "CAD", "równoległa"),
+        new(ExtraCadToolId.ScaleUniform, "SCALE jednolity", "CAD", "skalowanie XY"),
+        new(ExtraCadToolId.HatchFillLite, "HATCH lite", "CAD", "wypełnienie room/działka"),
+        new(ExtraCadToolId.LayerStateSaveRestore, "LAYERSTATE", "CAD", "zapis/odtwórz warstwy"),
+        new(ExtraCadToolId.LayerMatchProps, "MATCHPROP warstw", "CAD", "kopiuj właściwości"),
+        new(ExtraCadToolId.LayerOffByAttribute, "Warstwa OFF wg atrybutu", "CAD", "filtr ObjectCode"),
+        new(ExtraCadToolId.BlockRedefine, "BLOCK redefine", "CAD", "przedefiniuj blok"),
+        new(ExtraCadToolId.BlockAttributeEdit, "ATTEDIT lite", "CAD", "edycja atrybutów"),
+        new(ExtraCadToolId.BlockCountSchedule, "BCOUNT / schedule", "CAD", "zestawienie wstawek"),
+        new(ExtraCadToolId.SharedCoordsPublish, "Shared coords publish", "BIM", "kotwa CRS publikacja"),
+        new(ExtraCadToolId.FloorPlanFromLevel, "Floor plan lite", "BIM", "rzut z poziomu Z"),
+        new(ExtraCadToolId.ElevationViewLite, "Elevation view lite", "BIM", "elewacja z osi"),
+        new(ExtraCadToolId.QuantityTakeoffLite, "Quantity takeoff lite", "BIM", "zestawienie brył/pól")
     ];
 
     public static int Count => All.Count;

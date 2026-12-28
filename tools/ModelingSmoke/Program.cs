@@ -153,27 +153,27 @@ if (AiModelingProposer.ToSolid(first) is { } aiSolid)
     BimLiteStore.Save(prj, bim);
 }
 
-// 9) CAD/MS overnight catalog (224 = B20 + C–BA ×4)
+// 9) CAD overnight catalog (224 = B20 + C–BA ×4)
 if (CadMsToolCatalog.Count != 224)
-    throw new Exception($"Expected 224 CAD/MS tools, got {CadMsToolCatalog.Count}");
+    throw new Exception($"Expected 224 CAD tools, got {CadMsToolCatalog.Count}");
 var cadMs = new CadMsModel { Name = "smoke-cad-ms" };
 var drawingMs = DrawingDocument.CreateDefault();
 var msResults = CadMsToolkit.RunCatalogSmoke(cadMs, drawingMs, loaded, points);
 int okMs = msResults.Count(r => r.Ok);
-Log($"CAD/MS tools: {okMs}/{msResults.Count}");
+Log($"CAD tools: {okMs}/{msResults.Count}");
 foreach (var fail in msResults.Where(r => !r.Ok))
     Log($"  FAIL {(int)fail.Id} {fail.Id}: {fail.Message}");
 if (okMs < 222)
-    throw new Exception($"Too many CAD/MS tool failures: {okMs}/224");
+    throw new Exception($"Too many CAD tool failures: {okMs}/224");
 CadMsStore.Save(prj, cadMs);
 var msReload = CadMsStore.Read(prj);
 if (msReload.Solids.Count == 0 && msReload.Stations.Count == 0)
-    throw new Exception("CAD/MS archive empty");
-Log($"CAD/MS archive: solids={msReload.Solids.Count} stations={msReload.Stations.Count} XS={msReload.CrossSections.Count} UCS={msReload.SavedUcs.Count} xref={msReload.References.Count} filter={msReload.LevelFilterActive.Count} fences={msReload.NamedFences.Count} levels={msReload.LevelElevations.Count}");
+    throw new Exception("CAD archive empty");
+Log($"CAD archive: solids={msReload.Solids.Count} stations={msReload.Stations.Count} XS={msReload.CrossSections.Count} UCS={msReload.SavedUcs.Count} xref={msReload.References.Count} filter={msReload.LevelFilterActive.Count} fences={msReload.NamedFences.Count} levels={msReload.LevelElevations.Count}");
 
-Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30 + AI + as-built 30 + CAD/MS 224)");
+Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30 + AI + as-built 30 + CAD 224)");
 
-// 10) Extrude solid (Revit-lite P0)
+// 10) Extrude solid (BIM-lite P0)
 var footprint = new List<MapVertex> { new(0, 0), new(10, 0), new(10, 8), new(0, 8) };
 var solid = SolidExtrudeService.ExtrudePolygon(footprint, baseZ: 0, heightMeters: 3, name: "Bryła smoke");
 Log(solid.Summary);
@@ -277,4 +277,4 @@ if (!steelLib.Solids.Any(s => s.Category == ObjectLibCategory.SteelPlatform))
     throw new Exception("AutoModelSteelPlatforms produced no platform solids");
 Log($"Synth automodel solids: track/steel/platform OK (Σ{steelLib.Solids.Count})");
 
-Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30 + CAD/MS 224 + Extrude + ObjectLib 76 + synth track/steel/platform)");
+Log("Modelowanie smoke PASSED (pipeline + Extra CAD 30 + CAD 224 + Extrude + ObjectLib 76 + synth track/steel/platform)");

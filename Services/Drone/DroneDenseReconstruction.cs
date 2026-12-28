@@ -15,7 +15,7 @@ namespace GeoAPP.Services.Drone;
 
 /// <summary>
 /// Produkty gęste z nalotu: dense MVS-lite → DSM / DTM / ortofoto.
-/// Inspiracja ODM/OpenMVS — własna implementacja C# (siatka + multi-view kolor).
+/// Inspiracja dense reconstruction — własna implementacja C# (siatka + multi-view kolor).
 /// </summary>
 public static class DroneDenseReconstruction
 {

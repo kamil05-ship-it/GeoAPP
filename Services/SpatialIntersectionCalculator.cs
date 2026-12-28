@@ -8,7 +8,7 @@ namespace GeoAPP.Services;
 
 /// <summary>
 /// Wcięcie przestrzenne (3D): punkt nieznany z obserwacji kierunek + zenit ± odległość skośna
-/// do/z punktów znanych; wariant stanowiska 3D (wolne stanowisko z H) jak w WinKalk/C-Geo/Geonet.
+/// do/z punktów znanych; wariant stanowiska 3D (wolne stanowisko z H) jak w obliczenia geodezyjne.
 /// </summary>
 public static class SpatialIntersectionCalculator
 {

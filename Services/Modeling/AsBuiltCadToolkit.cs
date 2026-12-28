@@ -14,7 +14,7 @@ using GeoAPP.Services.Exchange;
 namespace GeoAPP.Services.Modeling;
 
 /// <summary>
-/// ~30 narzędzi Revit/AutoCAD-wzorcowych pod geodezję / as-built (własna implementacja).
+/// ~30 narzędzi BIM/CAD-wzorcowych pod geodezję / as-built (własna implementacja).
 /// </summary>
 public static class AsBuiltCadToolkit
 {
@@ -86,7 +86,7 @@ public static class AsBuiltCadToolkit
         return results;
     }
 
-    // ── Revit-inspired ─────────────────────────────────────────────────────
+    // ── BIM-inspired ─────────────────────────────────────────────────────
 
     private static ToolResult Levels(BimLiteModel bim)
     {
@@ -413,7 +413,7 @@ public static class AsBuiltCadToolkit
             $"IFC-lite: {path} · storeys={bim.Levels.Count} solids={bim.Solids.Count} importEntities={imported.Entities.Count}");
     }
 
-    // ── AutoCAD-inspired ───────────────────────────────────────────────────
+    // ── CAD-inspired ───────────────────────────────────────────────────
 
     private static ToolResult SnapNearestOnTin(SurfaceModel? surface, IReadOnlyList<SurveyPoint>? points)
     {

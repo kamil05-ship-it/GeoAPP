@@ -10,13 +10,13 @@ namespace GeoAPP.ViewModels;
 
 public partial class RysowanieViewModel
 {
-    public void ImportTurboMap(string path)
+    public void ImportTmx(string path)
     {
-        var imported = TurboMapExchange.Import(path);
+        var imported = TmxExchange.Import(path);
 
-        if (imported.Kind == TurboMapExchange.DetectedKind.NativeKcdUnsupported)
+        if (imported.Kind == TmxExchange.DetectedKind.NativeKcdUnsupported)
         {
-            StatusMessage = "TurboMAP: " + string.Join("; ", imported.Loss.Skipped);
+            StatusMessage = "TMX: " + string.Join("; ", imported.Loss.Skipped);
             return;
         }
 
@@ -64,17 +64,17 @@ public partial class RysowanieViewModel
 
         MapInvalidated?.Invoke(this, EventArgs.Empty);
         string note = string.IsNullOrWhiteSpace(imported.FormatNote) ? "" : " · " + imported.FormatNote;
-        StatusMessage = "TurboMAP: " + imported.Loss.Summary + note;
+        StatusMessage = "TMX: " + imported.Loss.Summary + note;
     }
 
-    public void ExportTurboMap(string path)
+    public void ExportTmx(string path)
     {
-        TurboMapExchange.Export(path, ProjectPoints.ToList(), Document, alsoWriteCompanionPikiety: true);
+        TmxExchange.Export(path, ProjectPoints.ToList(), Document, alsoWriteCompanionPikiety: true);
         string companion = Path.ChangeExtension(path, ".txt");
         bool wroteTxt = !string.Equals(Path.GetExtension(path), ".txt", StringComparison.OrdinalIgnoreCase)
                         && File.Exists(companion);
         StatusMessage = wroteTxt
-            ? $"TurboMAP eksport: {path} + pikiety {Path.GetFileName(companion)}"
-            : $"TurboMAP eksport: {path}";
+            ? $"TMX eksport: {path} + pikiety {Path.GetFileName(companion)}"
+            : $"TMX eksport: {path}";
     }
 }

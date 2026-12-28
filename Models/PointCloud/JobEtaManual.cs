@@ -19,7 +19,7 @@ public static class JobEtaManual
         public const double SlamLoopPerPoseSec = 0.035;
         /// <summary>Global ICP refine jednej pozy względem mapy.</summary>
         public const double GlobalRefinePerPoseSec = 0.52;
-        /// <summary>Hierarchia / REGISTER pairwise na jedną pozy.</summary>
+        /// <summary>Hierarchia / Survey pairwise na jedną pozy.</summary>
         public const double PairwisePerPoseSec = 0.28;
         /// <summary>BatchSmooth + return-pin.</summary>
         public const double SlamFinishSec = 1.4;
@@ -46,11 +46,11 @@ public static class JobEtaManual
                 SlamMethodId.SoftProximityLoops => poses * SlamLoopPerPoseSec * 2.2 + SlamFinishSec,
                 SlamMethodId.GlobalIcpRefine => poses * GlobalRefinePerPoseSec + SlamFinishSec,
                 SlamMethodId.HierarchicalMultiView => poses * PairwisePerPoseSec * 1.4 + SlamFinishSec,
-                SlamMethodId.SessionHdMappingStyle =>
+                SlamMethodId.SessionRefineStyle =>
                     poses * (SlamLoopPerPoseSec + GlobalRefinePerPoseSec * 0.7) + SlamFinishSec,
-                SlamMethodId.MultiSessionHdmStyle =>
+                SlamMethodId.MultiSessionStyle =>
                     poses * (SlamLoopPerPoseSec + PairwisePerPoseSec + GlobalRefinePerPoseSec * 0.7) + SlamFinishSec,
-                SlamMethodId.LeicaRegisterStyle =>
+                SlamMethodId.SurveyPairwiseStyle =>
                     poses * (PairwisePerPoseSec + GlobalRefinePerPoseSec) + SlamFinishSec,
                 SlamMethodId.PoseGraphGnssAware =>
                     poses * (SlamLoopPerPoseSec * 1.2 + GlobalRefinePerPoseSec) + SlamFinishSec * 1.2,

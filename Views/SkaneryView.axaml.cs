@@ -247,22 +247,22 @@ public partial class SkaneryView : UserControl
         });
         string? path = folders.FirstOrDefault()?.TryGetLocalPath();
         if (!string.IsNullOrWhiteSpace(path))
-            await Vm.AssembleContinuousFolderAsync(path, fromHdMappingPoses: false);
+            await Vm.AssembleContinuousFolderAsync(path, fromSessionPoses: false);
     }
 
-    private async void AssembleHdMapping_Click(object? sender, RoutedEventArgs e)
+    private async void AssembleSessionPoses_Click(object? sender, RoutedEventArgs e)
     {
         if (Vm is null) return;
         var top = TopLevel.GetTopLevel(this);
         if (top is null) return;
         var folders = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Folder HDM: poses.reg / session_poses.mrp + scan_lio_*.laz (lio_result_*)",
+            Title = "Folder sesja: poses.reg / session_poses.mrp + scan_lio_*.laz (lio_result_*)",
             AllowMultiple = false
         });
         string? path = folders.FirstOrDefault()?.TryGetLocalPath();
         if (!string.IsNullOrWhiteSpace(path))
-            await Vm.AssembleContinuousFolderAsync(path, fromHdMappingPoses: true);
+            await Vm.AssembleContinuousFolderAsync(path, fromSessionPoses: true);
     }
 
     private static FilePickerFileType ImageryType { get; } = new("Obrazy / orto")

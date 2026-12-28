@@ -199,7 +199,7 @@ public static class ScannerDeviceDetector
         var hit = MatchText(folder) ?? MatchText(name);
         if (hit is null && bonus >= 14)
         {
-            var hdm = ScannerDeviceCatalog.FindById("hdmapping-continuous")!;
+            var hdm = ScannerDeviceCatalog.FindById("continuous-scan-session")!;
             return new ScannerDeviceHit
             {
                 Preset = hdm,

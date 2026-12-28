@@ -11,11 +11,11 @@ using GeoAPP.Models.Drawing;
 namespace GeoAPP.Services.Exchange;
 
 /// <summary>
-/// Wymiana TurboMAP-compatible: pikiety TXT/CSV (jak wczytanie pikiet w TurboMAP),
+/// Wymiana TMX-compatible: pikiety TXT/CSV (jak wczytanie pikiet w TMX),
 /// paczka <c>.tmx</c> (współrzędne + warstwy + obiekty/działki) oraz detekcja natywnego <c>.kcd</c>
 /// (bez parsowania — format zamknięty).
 /// </summary>
-public static class TurboMapExchange
+public static class TmxExchange
 {
     public const string FormatVersion = "1.0";
     public const string RootElementName = "TurboMapExchange";
@@ -23,7 +23,7 @@ public static class TurboMapExchange
     public enum DetectedKind
     {
         Unknown,
-        TurboMapXml,
+        TmxXml,
         PikietyText,
         NativeKcdUnsupported
     }
@@ -40,7 +40,7 @@ public static class TurboMapExchange
         public string FormatNote { get; set; } = "";
     }
 
-    /// <summary>Rozpoznaje rodzaj pliku wymiany TurboMAP po rozszerzeniu i treści.</summary>
+    /// <summary>Rozpoznaje rodzaj pliku wymiany TMX po rozszerzeniu i treści.</summary>
     public static DetectedKind Detect(string filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
@@ -50,16 +50,16 @@ public static class TurboMapExchange
         if (ext.Equals(".kcd", StringComparison.OrdinalIgnoreCase))
             return DetectedKind.NativeKcdUnsupported;
         if (ext.Equals(".tmx", StringComparison.OrdinalIgnoreCase))
-            return DetectedKind.TurboMapXml;
+            return DetectedKind.TmxXml;
 
         string head = ReadHead(filePath, 4096);
         if (head.Contains("<" + RootElementName, StringComparison.OrdinalIgnoreCase))
-            return DetectedKind.TurboMapXml;
+            return DetectedKind.TmxXml;
 
         string trimmed = head.TrimStart();
         if (trimmed.StartsWith("<?xml", StringComparison.OrdinalIgnoreCase) &&
             trimmed.Contains(RootElementName, StringComparison.OrdinalIgnoreCase))
-            return DetectedKind.TurboMapXml;
+            return DetectedKind.TmxXml;
 
         if (LooksLikePikietyText(head))
             return DetectedKind.PikietyText;
@@ -84,12 +84,12 @@ public static class TurboMapExchange
         {
             case DetectedKind.NativeKcdUnsupported:
                 loss.AddSkipped(
-                    "Natywny plik TurboMAP (.kcd) nie jest obsługiwany (format zamknięty). " +
-                    "Wyeksportuj z TurboMAP pikiety TXT, DXF lub paczkę .tmx / GML.");
+                    "Natywny plik TMX (.kcd) nie jest obsługiwany (format zamknięty). " +
+                    "Wyeksportuj z TMX pikiety TXT, DXF lub paczkę .tmx / GML.");
                 result.FormatNote = "KCD — tylko detekcja";
                 return result;
 
-            case DetectedKind.TurboMapXml:
+            case DetectedKind.TmxXml:
                 return ImportTmx(filePath, result);
 
             case DetectedKind.PikietyText:
@@ -102,7 +102,7 @@ public static class TurboMapExchange
                     if (File.ReadAllText(filePath, Encoding.UTF8)
                             .Contains("<" + RootElementName, StringComparison.OrdinalIgnoreCase))
                     {
-                        result.Kind = DetectedKind.TurboMapXml;
+                        result.Kind = DetectedKind.TmxXml;
                         return ImportTmx(filePath, result);
                     }
                 }
@@ -114,7 +114,7 @@ public static class TurboMapExchange
                     return pikietyTry;
 
                 result.Kind = DetectedKind.Unknown;
-                loss.AddSkipped("Nie rozpoznano formatu TurboMAP (oczekiwano .tmx / pikiety TXT / .kcd).");
+                loss.AddSkipped("Nie rozpoznano formatu TMX (oczekiwano .tmx / pikiety TXT / .kcd).");
                 return result;
         }
     }
@@ -146,7 +146,7 @@ public static class TurboMapExchange
     }
 
     /// <summary>
-    /// Eksport pikiet w układzie typowym dla TurboMAP: Nr X Y H Kod (spacja, kropka dziesiętna;
+    /// Eksport pikiet w układzie typowym dla TMX: Nr X Y H Kod (spacja, kropka dziesiętna;
     /// opcjonalnie przecinek PL).
     /// </summary>
     public static void ExportPikiety(
@@ -156,7 +156,7 @@ public static class TurboMapExchange
         char separator = ' ')
     {
         using var w = new StreamWriter(filePath, false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        w.WriteLine("# TurboMAP pikiety (GeoAPP) — Nr X Y H Kod");
+        w.WriteLine("# TMX pikiety (GeoAPP) — Nr X Y H Kod");
         w.WriteLine($"# Data: {DateTime.Now:yyyy-MM-dd HH:mm}");
         foreach (SurveyPoint p in points)
         {
@@ -240,10 +240,10 @@ public static class TurboMapExchange
                 new XAttribute("version", FormatVersion),
                 new XAttribute("generator", "GeoAPP"),
                 new XAttribute("crs", string.IsNullOrWhiteSpace(drawing.CrsCode) ? "EPSG:2180" : drawing.CrsCode),
-                new XComment("Wymiana TurboMAP-compatible: współrzędne / warstwy / obiekty / działki"),
+                new XComment("Wymiana TMX-compatible: współrzędne / warstwy / obiekty / działki"),
                 new XElement("Meta",
                     new XElement("ExportedAt", DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss")),
-                    new XElement("Note", "Importuj w GeoAPP jako TurboMAP; pikiety TXT towarzyszące → TurboMAP Dane/pikiety")),
+                    new XElement("Note", "Importuj w GeoAPP jako TMX; pikiety TXT towarzyszące → TMX Dane/pikiety")),
                 layersEl,
                 pointsEl,
                 objectsEl,
@@ -261,7 +261,7 @@ public static class TurboMapExchange
             XElement? root = doc.Root;
             if (root is null || !root.Name.LocalName.Equals(RootElementName, StringComparison.OrdinalIgnoreCase))
             {
-                loss.AddSkipped("Brak korzenia TurboMapExchange w pliku .tmx");
+                loss.AddSkipped("Brak korzenia paczki TMX w pliku .tmx");
                 return seed;
             }
 
@@ -365,7 +365,7 @@ public static class TurboMapExchange
     private static ImportResult ImportPikiety(string filePath, ImportResult seed)
     {
         var loss = seed.Loss;
-        seed.FormatNote = "Pikiety TXT/CSV (TurboMAP)";
+        seed.FormatNote = "Pikiety TXT/CSV (TMX)";
         string[] lines;
         try
         {
@@ -610,7 +610,7 @@ public static class TurboMapExchange
                 return new UTF8Encoding(true);
         }
         catch { /* fall through */ }
-        // TurboMAP / Windows PL często CP1250 — próbuj UTF-8 bez BOM jako domyślny;
+        // TMX / Windows PL często CP1250 — próbuj UTF-8 bez BOM jako domyślny;
         // wiersze z błędnymi znakami i tak przejdą przez parser liczb.
         return new UTF8Encoding(false);
     }

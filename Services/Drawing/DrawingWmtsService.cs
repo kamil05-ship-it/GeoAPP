@@ -27,7 +27,7 @@ public sealed class WmtsLayerCaps
 }
 
 /// <summary>
-/// Klient WMTS GetTile (wzór ewMAPA / Geoportal) — własne URL + cache, nie port QGIS.
+/// Klient WMTS GetTile (wzór mapa / Geoportal) — własne URL + cache, nie port GIS.
 /// </summary>
 public static class DrawingWmtsService
 {

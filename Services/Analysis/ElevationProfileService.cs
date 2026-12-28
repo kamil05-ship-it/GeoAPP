@@ -8,7 +8,7 @@ using GeoAPP.Services.Drawing;
 
 namespace GeoAPP.Services.Analysis;
 
-/// <summary>Profil podłużny H wzdłuż linii / polilinii — sampling DEM jak Profile Tool QGIS (MVP).</summary>
+/// <summary>Profil podłużny H wzdłuż linii / polilinii — sampling DEM jak Profile Tool GIS (MVP).</summary>
 public static class ElevationProfileService
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;

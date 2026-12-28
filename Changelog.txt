@@ -1,6 +1,10 @@
+Nazwy innych programów w repozytorium:
+• README, UI, komentarze i Changelog bez porównań do innych programów
+• Źródła FOSS z linkami GitHub: [HDMapping](https://github.com/MapsHD/HDMapping), [QGIS](https://github.com/qgis/QGIS), [ACadSharp](https://github.com/DomCR/ACadSharp) i pozostałe biblioteki w README
+
 Nowości w wersji 0.8.87:
 • Składanie RAW×MRP zostawia pełną chmurę bez automatycznego czyszczenia. Filtr remeshu jest w zakładce Czyszczenie i rusza dopiero na żądanie
-• Deskew RAW×MRP bierze gęstą trajectory_lio: p' = T(t)·p, potem poza MRP. Na pełnej 0193 mediana względem HDMapping jest około 1 cm w obie strony
+• Deskew RAW×MRP bierze gęstą trajectory_lio: p' = T(t)·p, potem poza MRP. Na pełnej 0193 mediana względem chmury referencyjnej jest około 1 cm w obie strony
 • Przed wczytaniem program liczy punkty względem dostępnego RAM. Gdy chmura jest za duża, zapisuje tymczasowe LAZ i składa albo otwiera z tych plików
 • Składanie RAW×MRP czyta wszystkie punkty pliku, bez limitu 250 tys. na plik
 • Wersja 0.8.87
@@ -31,7 +35,7 @@ Nowości w wersji 0.8.85:
 Nowości w wersji 0.8.84:
 • Livox Mid-360 / Mandeye: jeden profil czujnika — 200 000 pkt/s, ramka 10 Hz, IMU ICM40609 200 Hz (Δt 5 ms), FOV 360° × (−7°…+52°), zasięg 0,1 / 40 / 70 m, 905 nm
 • Składanie continuous i syntetyczne IMU Mandeye biorą krok 5 ms (200 Hz); fallback Δt IMU też 5 ms, nie 10 ms
-• Filtr XY 0,3–70 m zostaje wyborem obróbki HDM, nie ślepą strefą 0,1 m; offset IMU z podręcznika jest w profilu, bez nowego toru extrinsic
+• Filtr XY 0,3–70 m zostaje wyborem obróbki sesja, nie ślepą strefą 0,1 m; offset IMU z podręcznika jest w profilu, bez nowego toru extrinsic
 • Inne głowice Livox (Avia/Horizon/HAP) bez zgadywanych liczb — profil do dopisania później; to nie jest PASS Mandeye ani 0193
 • Wersja 0.8.84
 
@@ -43,14 +47,14 @@ Nowości w wersji 0.8.83:
 
 Nowości w wersji 0.8.82:
 • Hybrid LIO: IMU/AHRS przewiduje pozę świata; punkty idą do mapy tą pozą; korespondencja w mapie, punkt bez pary wypada; okno nie dostaje RMSE=∞ za mniej niż 12 par
-• Dopasowanie aktualizuje pozę świata (DLIO T = T_corr × T_prior); gdy mapa nie daje ruchu, zostaje predykcja IMU albo ruch poprzedniego okna jako seed, następne okno i tak idzie
+• Dopasowanie aktualizuje pozę świata (T = T_corr × T_prior); gdy mapa nie daje ruchu, zostaje predykcja IMU albo ruch poprzedniego okna jako seed, następne okno i tak idzie
 • Zdjęte z chodu Hybrid z IMU: drabinka ICP→CV / soft-fallback, slide clamp, Clamp kroku 4 m, online LC w odometrii. Loop close zostaje po odometrii, ★ tylko przy LooksLikeRealReturn
 • Lock pitch/roll IMU z 0.8.79, wzór deskew, jednostki stempla i epoka bez zmian; Hillclimb bez IMU zostaje na względnym align mapy
 • Testy syntetyczne: every-nth 25 + ★ + PoseGraphBatch, weakT=0.08, inject no-corr, gęsty pokój ~36 m, close bez powrotu; Z na gęstym chodzie jest osobnym paskiem; to nie jest PASS 0193
 • Wersja 0.8.82
 
 Nowości w wersji 0.8.81:
-• Hybrid LIO: predykcja, ICP i mapa w jednej ramce świata; poprawka ICP jest lewym mnożnikiem pozy (jak DLIO T = T_corr × T_prior), liczona wokół pozy przewidzianej
+• Hybrid LIO: predykcja, ICP i mapa w jednej ramce świata; poprawka ICP jest lewym mnożnikiem pozy (T = T_corr × T_prior), liczona wokół pozy przewidzianej
 • Przy słabym |T| translacja seeda nie jest ścinana do zera; CV nie kopiuje już skróconego ani cofniętego kroku; translacja kroku wychodzi z dopasowania do mapy, yaw może zostać z gyro
 • Fallback nie podmienia kroku na poprzednią deltę, gdy ta delta jest już krótka; powód fallbacku jest w logu
 • ★ close i neighbor polish tylko przy prawdziwym powrocie, który nie jest LooksFolded; otwarta albo zwinięta trasa nie jest pinowana
@@ -96,7 +100,7 @@ Nowości w wersji 0.8.76:
 • Wersja 0.8.76
 
 Nowości w wersji 0.8.75:
-• GEO-254: PC measurement hooks — extract 0193 lidar/IMU stamps, gold HDM version, one-primary native |Δt| vs uniform A/B
+• GEO-254: PC measurement hooks — extract 0193 lidar/IMU stamps, gold sesja version, one-primary native |Δt| vs uniform A/B
 • 0193-first gate wiring: remesh RAW×MRP before global refine; 0194/0195 blocked until a human status=PASS verdict file
 • Inventory of remaining [PC / prawdziwy skan] datasets; missing F: is not a PASS
 • Deskew formula, stamp units, intensity filter, and spray unchanged until Monday measurement
@@ -121,36 +125,36 @@ Nowości w wersji 0.8.73:
 • Wersja 0.8.73
 
 Nowości w wersji 0.8.72:
-• GEO-246: HDM stamp sync — lidar gps_time seconds + IMU ns/1e9 on the LiDAR clock; clip IMU to the primary window
+• GEO-246: stempel sesji sync — lidar gps_time seconds + IMU ns/1e9 on the LiDAR clock; clip IMU to the primary window
 • Keep native point stamps; uniform timestamps only if |Δt|≤0.01 misses; count IMU-dense as deskew
 • Synthetic CI tests (poses + timestamps, no scan data); PreferRawMrpRemesh ON; gate 0193-first
 • Wersja 0.8.72
 
 Nowości w wersji 0.8.71:
-• GEO-246: fix HDM time sync — remap IMU onto cloud window + uniform point timestamps (default HDM)
+• GEO-246: fix czas sesji sync — remap IMU onto cloud window + uniform point timestamps (default sesja)
 • |Δt|≤0.01 assign actually fires (PC 0.8.70 imuDense but deskew 0); soft SE(3) lerp if miss
 • PreferRawMrpRemesh ON; gate 0193-first; Wersja 0.8.71
 
 Nowości w wersji 0.8.70:
-• GEO-246: HDM/Będkowski IMU-dense intermediate traj + point→pose |Δt|≤0.01s (rigid submap)
+• GEO-246: sesja/Będkowski IMU-dense intermediate traj + point→pose |Δt|≤0.01s (rigid submap)
 • Fallback First→Next timed chain with same index_pose gate; PreferRawMrpRemesh ON
 • Gate 0193-first; smoke |Δt| assign + First→Next wall
 • Wersja 0.8.70
 
 Nowości w wersji 0.8.69:
-• GEO-246: HDM First→Next dense-CT (T_ref⁻¹·T(u)·p, full chunk span) — drop mid±½ halfScale
+• GEO-246: First→Next dense-CT (T_ref⁻¹·T(u)·p, full chunk span) — drop mid±½ halfScale
 • A/B locks polarity only at ×1.0 (no motionScale grid; PC 0.8.68 ×0.75 warped 0193)
-• PreferRawMrpRemesh ON; gate 0193-first; smoke HDM First→Next wall
+• PreferRawMrpRemesh ON; gate 0193-first; smoke First→Next wall
 • Wersja 0.8.69
 
 Nowości w wersji 0.8.68:
 • GEO-246: force valid forward dense-CT over rigid on A/B (PC 0.8.67 rigidThin → deskew 0/0193)
-• Never lock rigidThin when CT scored; HDM scan_lio is deskewed — NN understates smear
+• Never lock rigidThin when CT scored; scan_lio is deskewed — NN understates smear
 • PreferRawMrpRemesh ON; gate 0193-first; smoke forbids rigidThin with scan_lio
 • Wersja 0.8.68
 
 Nowości w wersji 0.8.67:
-• GEO-246: A/B prefer dense-CT within 10% of rigid (HDM deskew bias; PC 0.8.66 rigid lock)
+• GEO-246: A/B prefer dense-CT within 10% of rigid (sesja deskew bias; PC 0.8.66 rigid lock)
 • Per-trial XY-shift + score CT without arc-guard; remesh soft-applies locked CT
 • Rigid fallback → tighter radial/dedupe thin; PreferRawMrpRemesh ON
 • Wersja 0.8.67
@@ -158,11 +162,11 @@ Nowości w wersji 0.8.67:
 Nowości w wersji 0.8.66:
 • GEO-246: fix A/B vs scan_lio — world-frame (Origin+local) overlap NN + XY-shift + hit-rate gate
 • Invalid/high RMSE → default forward×1.0 (not garbage inverse/rigid); hard-reject inverse without evidence
-• Match raw primary by overlap search (HDM 2-parts/file); PreferRawMrpRemesh ON
+• Match raw primary by overlap search (sesja 2-parts/file); PreferRawMrpRemesh ON
 • Smoke LockDeskew overlap-valid; Wersja 0.8.66
 
 Nowości w wersji 0.8.65:
-• GEO-246: deskew lock via real A/B one-primary vs HDM scan_lio (time/SE(3)/scale)
+• GEO-246: deskew lock via real A/B one-primary vs referencja scan_lio (time/SE(3)/scale)
 • Stop blind ×motion knobs — remesh uses locked params; default forward×1.0 without scan_lio
 • PreferRawMrpRemesh ON; mid-fuse + spray-after; smoke LockDeskewAgainstScanLioPublic
 • Wersja 0.8.65
@@ -182,7 +186,7 @@ Nowości w wersji 0.8.63:
 
 Nowości w wersji 0.8.62:
 • GEO-246 batch: dense MRP CT deskew + polarity A/B + rigid/IMU fallback (PC 0.8.61 arcs)
-• Lidar stamp time + full-file LAZ stride (not first-N); HDM cadence parts/file≤2
+• Lidar stamp time + full-file LAZ stride (not first-N); sesja cadence parts/file≤2
 • Intra-scan deskew→mid then spray-after + gateable SOR/dedupe/sparseXY/radiusOR
 • Public AbCompareDeskewToScanLioPublic for PC A/B vs scan_lio local
 • PreferRawMrpRemesh ON; smoke --closed-loop-pin: batch deskew fallback
@@ -190,7 +194,7 @@ Nowości w wersji 0.8.62:
 
 Nowości w wersji 0.8.61:
 • GEO-246: mid-centered half-step deskew (PC 0.8.60 arcs — uncentered mid→next / 2× motion)
-• Polarity Mid^{-1}·T(u)·p (=HDM scan_lio undistort); unit-test synthetic wall vs inverse
+• Polarity Mid^{-1}·T(u)·p (=scan_lio undistort); unit-test synthetic wall vs inverse
 • PreferRawMrpRemesh ON; 1:1 MRP; SE(3) lerp; spray+sparseXY
 • Smoke --closed-loop-pin: deskew polarity + mid-centered half-step
 • Wersja 0.8.61
@@ -215,7 +219,7 @@ Nowości w wersji 0.8.58:
 • Wersja 0.8.58
 
 Nowości w wersji 0.8.57:
-• GEO-246: same raw×MRP as HDM → rigid-first exact mid stack (PC 0.8.56 CT-first ghosted walls) + sparse-XY crisp
+• GEO-246: same raw×MRP as sesja → rigid-first exact mid stack (PC 0.8.56 CT-first ghosted walls) + sparse-XY crisp
 • Dense-rigid when nPri≈nMrp; CT only long own-arcs; no mid±1 / no approx deskew; MaxPts 200k / N-split ≤4
 • PreferRawMrpRemesh ON; gate new assembles + independent 0194/0195 (not re-tweak 0193 product)
 • Traj=MRP; bez compose scan_lio; bez 107M radiusOR hang
@@ -230,7 +234,7 @@ Nowości w wersji 0.8.56:
 • Wersja 0.8.56
 
 Nowości w wersji 0.8.55:
-• GEO-246: CT-first remesh — proper pose-lerp along own MRP arc; drop approx yaw deskew (smear vs HDM)
+• GEO-246: CT-first remesh — proper pose-lerp along own MRP arc; drop approx yaw deskew (smear vs referencja)
 • Keep PC-gateable caps (MaxPts 120k, N-split ≤6, fast clean); PreferRawMrpRemesh ON
 • Whole-cloud sharpness (walls/cars/ground/veg); traj=MRP; bez compose scan_lio
 • Smoke --closed-loop-pin: CT-first|rigid + gateable clean
@@ -244,14 +248,14 @@ Nowości w wersji 0.8.54:
 • Wersja 0.8.54
 
 Nowości w wersji 0.8.53:
-• GEO-246: per-primary remesh — short MRP arcs → deskew+rigid (HDM-like); long → CT own-arc
+• GEO-246: per-primary remesh — short MRP arcs → deskew+rigid (korytarz); long → CT own-arc
 • N-split ceil(nMrp/nFrames) 2..32; global clean (cała chmura); PreferRawMrpRemesh ON
 • Traj=MRP; bez compose scan_lio; nie facade-only morph
 • Smoke --closed-loop-pin: hybrid rigid+deskew|CT + global clean
 • Wersja 0.8.53
 
 Nowości w wersji 0.8.52:
-• GEO-246: gdy nPri≈nMrp — dense-rigid + local deskew→mid (HDM-like, bez CT smear); inaczej CT own-arc
+• GEO-246: gdy nPri≈nMrp — dense-rigid + local deskew→mid (korytarz, bez CT smear); inaczej CT own-arc
 • N-split parts/file 2..32; global clean SOR/OR + dedupe 3 cm (cała chmura: ściany/auta/grunt/veg)
 • PreferRawMrpRemesh default ON; traj=MRP; bez compose scan_lio; nie facade-only morph
 • Smoke --closed-loop-pin: dense-rigid|CT + global clean + no soft-stitch
@@ -259,21 +263,21 @@ Nowości w wersji 0.8.52:
 
 Nowości w wersji 0.8.51:
 • GEO-246: RAW×MRP sharpness for the whole cloud (walls/cars/ground/veg) — not facade-only morph
-• Denser MRP-matched N-split (parts/file 2..16) + short-arc rigid mid (HDM-like); MaxPts→∞
+• Denser MRP-matched N-split (parts/file 2..16) + short-arc rigid mid (korytarz); MaxPts→∞
 • Global clean: tighter SOR/OR + mild 4 cm seam dedupe; no building-only wall collapse
 • PreferRawMrpRemesh default ON; traj=MRP; continuous fill; bez compose scan_lio
 • Smoke --closed-loop-pin: global clean + no soft-stitch + denser N-split
 • Wersja 0.8.51
 
 Nowości w wersji 0.8.50:
-• GEO-246 cont.: RAW×MRP — MRP-matched N-split (parts/file 2..8) → krótsze CT-łuki ≈ 1 poza HDM
+• GEO-246 cont.: RAW×MRP — MRP-matched N-split (parts/file 2..8) → krótsze CT-łuki ≈ 1 poza sesja
 • MaxPts→∞ / EveryNth→1; bez soft-stitch na remesh (exact MRP mids); wall-band thin + tighter SOR/OR
 • Traj=MRP + continuous fill; PreferRawMrpRemesh default ON; bez compose scan_lio
 • Smoke --closed-loop-pin: SplitChunkIntoN + no soft-stitch + wall-thin clean
 • Wersja 0.8.50
 
 Nowości w wersji 0.8.49:
-• GEO-246: RAW×MRP remesh — ostrzejsze fasady/ściany (bliżej HDM scan_lio): CT own-arc MRP (piecewise) zamiast smear p−1→p+1
+• GEO-246: RAW×MRP remesh — ostrzejsze fasady/ściany (bliżej scan_lio): CT own-arc MRP (piecewise) zamiast smear p−1→p+1
 • Denser remesh EveryNth→1 / MaxPts≥200k; clean intensity 3.5% + tighter SOR / radiusOR 0.42 m
 • Traj nadal = MRP footprint + continuous fill; PreferRawMrpRemesh default ON; bez compose scan_lio
 • Smoke --closed-loop-pin: RemeshPrimaryMrpArc half-neighbour + CT-unified own-arc
@@ -282,41 +286,41 @@ Nowości w wersji 0.8.49:
 Nowości w wersji 0.8.48:
 • GEO-244: RAW×MRP remesh → jedna ciągła chmura (CT world sweep + overlap sąsiadów), nie wyspy mid-pose
 • Soft stitch adjacent + intensity/SOR (lub radiusOR); denser EveryNth≤5 / MaxPts≥80k (bez compose scan_lio)
-• Traj nadal = MRP footprint; Hybrid / HDM compose bez zmian
+• Traj nadal = MRP footprint; Hybrid / compose sesji bez zmian
 • Smoke --closed-loop-pin: CT-unified + cloudXY≈MRP corridor
 • Wersja 0.8.48
 
 Nowości w wersji 0.8.47:
-• GEO-241: Składaj — LIO/SLAM z katalogu na toolbarze (combobox + ★/◎/HDM); PreferRawMrpRemesh ★ ON = 0.8.46 RAW×MRP
-• PreferRawMrpRemesh OFF / preset Leica·HDM / Probe→best → wybrany LIO+SLAM nawet gdy MRP na dysku
+• GEO-241: Składaj — LIO/SLAM z katalogu na toolbarze (combobox + ★/◎/sesja); PreferRawMrpRemesh ★ ON = 0.8.46 RAW×MRP
+• PreferRawMrpRemesh OFF / preset survey·sesja / Probe→best → wybrany LIO+SLAM nawet gdy MRP na dysku
 • Bez zmian remesh cleanliness (CT deskew / merge) — zostawione na 0.8.48+ (parallel clean-remesh)
 • Smoke --lio-slam-catalog: gate PreferRawMrpRemesh; CLI assemble --lio/--slam/--no-raw-mrp
 • Wersja 0.8.47
 
 Nowości w wersji 0.8.46:
 • GEO-240: gdy session_poses.mrp istnieje — remesh RAW lidar*.laz na pozy MRP (CT deskew); traj=MRP, chmura z raw
-• Distinct od compose scan_lio×MRP (przycisk HDM); Hybrid LIO gdy MRP nieobecny
+• Distinct od compose scan_lio×MRP (przycisk sesja); Hybrid LIO gdy MRP nieobecny
 • Dense mid-route pose-lock 0.8.45 OFF na Hybrid fallback (PC: zgniatał site XY bez skrzydeł)
 • Smoke --closed-loop-pin: mild shape + RAW×MRP remesh extents≈MRP
 • Wersja 0.8.46
 
 Nowości w wersji 0.8.45:
-• GEO-240: denser mid-route HDM pose-lock (per-frame MRP warp) zamiast kolejnego soft w-bump — skrzydła/bloki bliżej HDM
+• GEO-240: denser mid-route sesja pose-lock (per-frame MRP warp) zamiast kolejnego soft w-bump — skrzydła/bloki bliżej sesja
 • Po locku: AI traj contact-snap na near-miss/crossing; L undershoot recover + overshoot clamp (0194)
 • Nadal raw lidar remesh (cloud↔traj bound); bez scan_lio×MRP compose / arc-pull w=0.85 / cross-track ghosts
 • Smoke --closed-loop-pin: pose-lock log, major +≥80 m, wing |X|≳200, maxΔ≳20 m, gap≤1 m
 • Wersja 0.8.45
 
 Nowości w wersji 0.8.44:
-• Silniejszy bounded HDM shape morph (GEO-240): aniso prefer grow (shrink≥0.92), pull w=0.50 cap=55 m + 2. pass + mid-route boost; mild L recover
-• Cel: footprint/skrzydła parkingu bliżej HDM (0.8.43 maxΔ≈7 m za słabo); nadal bez arc-pull w=0.85 / cross-track ghost walls
+• Silniejszy bounded MRP shape morph (GEO-240): aniso prefer grow (shrink≥0.92), pull w=0.50 cap=55 m + 2. pass + mid-route boost; mild L recover
+• Cel: footprint/skrzydła parkingu bliżej sesja (0.8.43 maxΔ≈7 m za słabo); nadal bez arc-pull w=0.85 / cross-track ghost walls
 • Cloud↔traj bound bez zmian — morph na pozach przed merge/remesh
 • Smoke --closed-loop-pin: major +≥40 m, maxΔ≳12 m, gap≤1 m
 • Wersja 0.8.44
 
 Nowości w wersji 0.8.43:
-• Survey shape: po ★ + soft-scale — bounded HDM morph (frame-align start+heading, soft aniso XY, residual pull w=0.32 + cap 22 m)
-• Cel: korytarz/obiekt ~HDM lio_result z raw (nie pixel 1:1); bez arc-pull w=0.85 i bez cross-track shrink (ghost walls)
+• Survey shape: po ★ + soft-scale — bounded sesja morph (frame-align start+heading, soft aniso XY, residual pull w=0.32 + cap 22 m)
+• Cel: korytarz/obiekt ~sesja lio_result z raw (nie pixel 1:1); bez arc-pull w=0.85 i bez cross-track shrink (ghost walls)
 • Cloud↔traj bound: morph na pozach przed merge/remesh; yaw z LIO
 • Smoke --closed-loop-pin: square→corridor aspect + gap≤1 m
 • Wersja 0.8.43
@@ -334,7 +338,7 @@ Nowości w wersji 0.8.41:
 • Wersja 0.8.41
 
 Nowości w wersji 0.8.40:
-• SHP/GeoJSON → szafury: heurystyki EWMAPA/EWS (Szrafury, Szafurami, SZAFUR*/SZRAF*, hatch/kreskow…) → poligony z atrybutami szafur
+• SHP/GeoJSON → szafury: heurystyki szafury (Szrafury, Szafurami, SZAFUR*/SZRAF*, hatch/kreskow…) → poligony z atrybutami szafur
 • SHP↑ zapisuje pola szafur / szafur_id (DBF); GeoJSON↓ też odtwarza szafur Pattern
 • SHP→DXF↑: szafury jako prawdziwy HATCH (bez zmiany działek Parcel)
 • DrawingSmoke: round-trip SHP↔szafur→DXF HATCH + heurystyki nazw
@@ -345,64 +349,64 @@ Nowości w wersji 0.8.39:
 • Usunięty double-motion 0.8.38: deskew full-frame + first/last → deskew primary→mid + merge mid-poza
 • SplitChunkInHalf po czasie (nie indeksie pierścieni); filtr XY 0.3–70 od sensora (local, nie world 0,0)
 • Silniejsze AI joins: kontakty na primary + adjacent primary ICP; densify tylko odometria
-• Bez non-rigid HDM arc-pull przed merge (źle przypisywał poza); Umeyama rigid tylko przy RMSE≤40 m
+• Bez non-rigid sesja arc-pull przed merge (źle przypisywał poza); Umeyama rigid tylko przy RMSE≤40 m
 • ContinuousTimeSplit włączony w Składaj RunOdometry (Hybrid★ — wcześniej martwy flag)
 • Wersja 0.8.39
 
 Nowości w wersji 0.8.38:
-• Raw Składaj: merge ≈ HDM — 2 chunki czasowe / lidar*.laz × poza first/last okna (nie 1 poza/plik = smear, nie wszystkie densify-okna = streak)
+• Raw Składaj: merge ≈ sesja — 2 chunki czasowe / lidar*.laz × poza first/last okna (nie 1 poza/plik = smear, nie wszystkie densify-okna = streak)
 • Deskew mid-frame; AI kontakt propaguje Δ na wszystkie okna źródła
-• PC verify 0193/0194/0195: cel top ≈ produkt HDM z raw (nie compose MRP×scan_lio)
+• PC verify 0193/0194/0195: cel top ≈ produkt sesja z raw (nie compose MRP×scan_lio)
 • Wersja 0.8.38
 
 Nowości w wersji 0.8.37:
 • Składaj RAW: parent continuousScanning (lidar*.laz+IMU) = Hybrid LIO — bez auto compose scan_lio×MRP
-• Compose HDM tylko przyciskiem / AssembleFromHdMappingPoses (lio_result = referencja shape, nie shortcut)
-• Hybrid★: ContinuousTimeSplit + gęstsze okna (~HDM 5 s); filtr XY 0.3–70 od sensora
+• Compose sesja tylko przyciskiem / AssembleFromSessionPoses (lio_result = referencja shape, nie shortcut)
+• Hybrid★: ContinuousTimeSplit + gęstsze okna (~sesja 5 s); filtr XY 0.3–70 od sensora
 • Deskew mid-frame przed merge; AI traj-contacts soft ICP też na raw path
-• Smoke: Hybrid CT + TrajContactDetector; bundle resolve = explicit HDM only
+• Smoke: Hybrid CT + TrajContactDetector; bundle resolve = explicit session only
 • Wersja 0.8.37
 
 Nowości w wersji 0.8.36:
-• HDM assemble: exact R|t z MRP (bez utraty w Euler); GPU Euler skip gdy HasMatrix
-• Bez ponownego filtra XY na scan_lio (już po HDM 0.3–70); Compose zachowuje macierz
-• AI traj-contacts / near-miss (np. 15↔115): soft ICP przy HDM + UI „AI kontakt” / „AI wszystko”
+• sesja assemble: exact R|t z MRP (bez utraty w Euler); GPU Euler skip gdy HasMatrix
+• Bez ponownego filtra XY na scan_lio (już po sesja 0.3–70); Compose zachowuje macierz
+• AI traj-contacts / near-miss (np. 15↔115): soft ICP przy sesja + UI „AI kontakt” / „AI wszystko”
 • Parallel LAZ load (laszip I/O); Rust LAZ ≠ win — geoapp_kernels = voxel/normals/NN
 • Wersja 0.8.36
 
 Nowości w wersji 0.8.35:
-• Składaj: gdy jest HDM lio_result_*/session_poses.mrp + scan_lio_* — złóż pozami HDM (bez ponownego LIO)
-• HDM fidelity: nie thinnuj ponownie (EveryNth→1, MaxPts→∞); filtr XY 0.3–70 m od sensora (nie centroid)
+• Składaj: gdy jest sesja lio_result_*/session_poses.mrp + scan_lio_* — złóż pozami sesja (bez ponownego LIO)
+• sesja fidelity: nie thinnuj ponownie (EveryNth→1, MaxPts→∞); filtr XY 0.3–70 m od sensora (nie centroid)
 • Parallel load scan_lio (bottleneck=laszip I/O; Rust rewrite LAZ nie wygrywa vs LASzip.Net)
 • Naprawia rozrzut/ghost: scan_lio lokalny; MRP = pełne 4×4; auto-detect lio_result_*
 • Intensywność: szarość→biały; Widok „Bud+auta”
 • Wersja 0.8.35
 
 Nowości w wersji 0.8.34:
-• Survey close PRZED merge: HDM arc-pull + ★ gap na pozach, potem remesh LAZ tymi pozami (zamknięta traj + cloud na niej)
+• Survey close PRZED merge: sesja arc-pull + ★ gap na pozach, potem remesh LAZ tymi pozami (zamknięta traj + cloud na niej)
 • Nie traj-only po locku LAZ (0.8.32 desync) i nie zostawianie otwartej luki ~292 m jako produktu
 • Cross-track morph OFF (bez ghost walls); soft-scale L→refLen OK
 • Smoke: --closed-loop-pin: pre-merge survey + Cloud↔traj bound
 • Wersja 0.8.34
 
 Nowości w wersji 0.8.33:
-• Cloud↔traj: po merge LAZ eksportowana traj = te same pozy co składanie (bez traj-only HDM pull/★ po locku)
+• Cloud↔traj: po merge LAZ eksportowana traj = te same pozy co składanie (bez traj-only MRP pull/★ po locku)
 • FindSessionPosesMrp: preferuj exact session_poses.mrp nad 1/2/3session_poses (0193: yawΔ≈163° z numbered MRP)
-• Cross-track morph nadal OFF; gap/Y = geometria rigid HDM użyta przy LAZ (spójny podgląd/eksport)
+• Cross-track morph nadal OFF; gap/Y = geometria rigid sesja użyta przy LAZ (spójny podgląd/eksport)
 • Smoke: --imu-layout preferuje session_poses; --closed-loop-pin sprawdza Cloud↔traj bound
 • Wersja 0.8.33
 
 Nowości w wersji 0.8.32:
-• Traj gap/Y po rigid HDM: survey close TYLKO po merge LAZ (cloud locked, 1 poza/klatka)
+• Traj gap/Y po rigid sesja: survey close TYLKO po merge LAZ (cloud locked, 1 poza/klatka)
 • Pre-merge ★ pin nadal maxGap≤120 (bez morph chmury); traj-only maxGap~0.32·L na residual ~200–300 m
-• Traj-only: arc-length soft-pull XY→HDM (w=0.85) + soft-scale + gap distribute/pin — LAZ bez zmian
+• Traj-only: arc-length soft-pull XY→sesja (w=0.85) + soft-scale + gap distribute/pin — LAZ bez zmian
 • Bez MRP: traj-only cross-track aspect~0.30 (nadal nie wraca do merge)
 • Smoke: --closed-loop-pin large-gap (pre-merge nie łyka ~300 m; traj-only pinuje)
 • Wersja 0.8.32
 
 Nowości w wersji 0.8.31:
 • Składaj: chmura = 1 poza / plik lidar (mid okno) — densify tylko do odometrii; koniec ghost/streak z multi-pose merge
-• HDM soft-align cloud-safe: jeden rigid Umeyama LIO→HDM (+ uniform scale); cross-track morph OFF
+• MRP soft-align cloud-safe: jeden rigid Umeyama LIO→sesja (+ uniform scale); cross-track morph OFF
 • Pre-SLAM soft-align bez rigid (w<0.5); final = pełny rigid — bez per-pose pull, który rozjeżdżał rejestrację
 • Traj smooth pominięty (ruszałby punkty); gęsta traj z okien bez osobnego polish geometrii chmury
 • Smoke: --anti-fold + frame-merge mid-window indices
@@ -417,8 +421,8 @@ Nowości w wersji 0.8.30:
 • MLS ground: PlanarMotion 4-DOF; clamp Tz/Ty; flatten |ΔZ|±2.5; pin gate na XY; maxGap↑ gdy extent duży
 • Lateral: cofnięcie Ty×0.22 / oversized maxGap (PC regresja Y/close); soft-align do session_poses.mrp + PCA cross-track
 • IMU Δt: auto-detect ns/µs/ms/s (vs LAZ clock); ★ close maxGap z powrotem ≤120 przy zdrowym extent
-• HDM soft-align fix: progress msg (nie tylko log); final pass po SLAM/polish; recursive MRP; soft-scale L→refLen
-• HDM polish: scale→cross-track (nie odwrotnie); ★ PostAlign po soft-align (gap~58); final pull w=0.70
+• MRP soft-align fix: progress msg (nie tylko log); final pass po SLAM/polish; recursive MRP; soft-scale L→refLen
+• sesja polish: scale→cross-track (nie odwrotnie); ★ PostAlign po soft-align (gap~58); final pull w=0.70
 • Progress crash fix: SyncProgress + lock log (PC cbfc577 Destination too short); SLAM tick co 16
 • Smoke: Phase1Cycles --anti-fold / --imu-layout (MRP + time-scale)
 • Wersja 0.8.30
@@ -459,7 +463,7 @@ Nowości w wersji 0.8.26:
 
 Nowości w wersji 0.8.25:
 • IMU CSV continuousScanning: auto-detect układu kolumn (triada z |mean|≈g = accel)
-• Naprawia HDM/Livox t,gx,gy,gz,ax,ay,az — wcześniej col6≈1g czytane jako gz → fałszywy yaw → zwijanie trajektorii
+• Naprawia sesja/Livox t,gx,gy,gz,ax,ay,az — wcześniej col6≈1g czytane jako gz → fałszywy yaw → zwijanie trajektorii
 • Bez hardcodu skanów; działa też przy g w m/s² (~9.81)
 • Smoke: Phase1Cycles --imu-layout
 • Wersja 0.8.25
@@ -480,7 +484,7 @@ Nowości w wersji 0.8.23:
 • Wersja 0.8.23
 
 Nowości w wersji 0.8.22:
-• Skanery „Przetwórz” po Składaj: nie MLS refine na chmurze world (bez IMU → Inf ICP → FAIL→Składaj dla Hybrid/Leica/HDM i Probe→best)
+• Skanery „Przetwórz” po Składaj: nie MLS refine na chmurze world (bez IMU → Inf ICP → FAIL→Składaj dla Hybrid/survey/LI0 i Probe→best)
 • Zamiast tego Ponów składanie z LastAssembleFolder (lidar+IMU); Probe→best używa ProbeContinuousAsync na klatkach
 • Brak folderu continuous → zostaw Składaj bez etykiety FAIL
 • MLS Closed-loop: Off / Auto / ★ CharacteristicPoint (domyślnie ON) — zalecane zamknięcie na pkt charakterystycznym / osnowie; pin pozycji, yaw słaby
@@ -489,9 +493,9 @@ Nowości w wersji 0.8.22:
 • Wersja 0.8.22
 
 Nowości w wersji 0.8.21:
-• Skanery „Przetwórz” MLS (Hybrid★ / HDM LI0* / Leica*): ICP RMSE Inf/NaN nie wchodzi do średniej ani do UI jako ∞
+• Skanery „Przetwórz” MLS (Hybrid★ / LI0* / Survey*): ICP RMSE Inf/NaN nie wchodzi do średniej ani do UI jako ∞
 • Przy ≥1/3 FAIL odometrii — pomijany SLAM (LC / global refine / hierarchia / Laplace); bez warp mapy na zepsutym refine
-• ContinuousTimeSplit (HDM*): nie Compose(Inf, finite); Identity przy non-finite RMSE
+• ContinuousTimeSplit (LI0*): nie Compose(Inf, finite); Identity przy non-finite RMSE
 • Po Składaj: gdy refine FAIL — zostaw chmurę+trajektorię assemble
 • Smoke: Phase1Cycles --rmse-inf-guard
 • Wersja 0.8.21
@@ -505,7 +509,7 @@ Nowości w wersji 0.8.20:
 Nowości w wersji 0.8.19:
 • Export LAZ: po udanym zapisie usuń artefakty tymczasowe przetwarzania (geoapp_assemble/, *_trajectory.csv) — brak = no-op
 • ICP: brak korespondencji → RMSE=Inf (nie 0) — kończy fałszywe loop closure / Global refine z RMSE=0,000
-• continuousScanning auto: rekomendacja ★ Hybrid+Pose-graph zamiast HDM LI0* (LI0* na MLS dawał L≈4 km / rozjechane klastry)
+• continuousScanning auto: rekomendacja ★ Hybrid+Pose-graph zamiast LI0* (LI0* na MLS dawał L≈4 km / rozjechane klastry)
 • SLAM: bez return-pin first↔last (MLS zwykle trajektoria otwarta); LC nie spina końca z początkiem; filtr dużego ΔZ
 • ContinuousScan: clamp kroku odometrii (|T|≤4 m) + odrzut LC ze skokiem >6 m (anty-spike trajektorii)
 • IMU angle gate: auto ON przy składaniu, domyślnie 20° — odrzut ICP gdy |kąt| vs seed IMU > N; UI + guzik „Ponów”
@@ -547,7 +551,7 @@ Nowości w wersji 0.8.15:
 
 Nowości w wersji 0.8.14:
 • Klasyfikacja: metoda „Tylko pojazdy” (ASPRS 19) — specjalista + maska HAG/zwartość; reszta → nieklasyfikowane
-• Trening lokalny: FDriveSmoke --vehicle-only-train na CAR_* (TerraScan 0/19) — precision/recall + bg→car vs Hybrid
+• Trening lokalny: FDriveSmoke --vehicle-only-train na CAR_* (referencja klas 0/19) — precision/recall + bg→car vs Hybrid
 • Model vehicles-only-v1 → %LocalAppData%\GeoAPP\UserClassificationModels\
 • Wersja 0.8.14
 
@@ -578,7 +582,7 @@ Nowości w wersji 0.8.11:
 • Wersja 0.8.11
 
 Nowości w wersji 0.8.10:
-• Analizy przestrzenne: crash przy otwarciu modułu / projektu — Avalonia FormatException na notacji naukowej (1e6) w NumericUpDown
+• Analizy przestrzenne: crash przy otwarciu modułu / projektu — [Avalonia](https://github.com/AvaloniaUI/Avalonia) FormatException na notacji naukowej (1e6) w NumericUpDown
 • Naprawa: Minimum/Maximum/Increment w AnalizyPrzestrzenneView.axaml jako zwykłe liczby dziesiętne (63 atrybuty)
 • Smoke: AnalysisSmoke regresja AXAML + tools/AnalizyUiSmoke (headless InitializeComponent)
 • Wersja 0.8.10
@@ -723,10 +727,10 @@ Nowości w wersji 0.8.0:
 • Pierwsza linia polish/platforma (tor 0.8): natywne Windows ARM64 (Snapdragon X Elite / Plus i pokrewne) obok win-x64 i linux-x64
 • Wydanie GitHub: paczka `GeoAPP-win-arm64.zip` razem z win-x64 oraz linux-x64 (cross-publish z runners Windows)
 • GPU: tryb Natywny (OpenCL) preferuje Adreno / Qualcomm na Snapdragon; Emulacja DX12/WARP bez zmiany układu ustawień
-• Viewport 2D/3D: Avalonia ANGLE/EGL na iGPU Adreno; przy braku sterownika — soft-fallback z czytelnym komunikatem
-• GDAL na win-arm64: soft-fallback (native MaxRev jest win-x64); GIS ciężki na Prism / x64 — opis w About i Ustawieniach
+• Viewport 2D/3D: [Avalonia](https://github.com/AvaloniaUI/Avalonia) ANGLE/EGL na iGPU Adreno; przy braku sterownika — soft-fallback z czytelnym komunikatem
+• [GDAL](https://github.com/OSGeo/gdal) na win-arm64: soft-fallback (native MaxRev jest win-x64); GIS ciężki na Prism / x64 — opis w About i Ustawieniach
 • About / Ustawienia: opis platformy Snapdragon ARM64 + iGPU; `PlatformCapabilities` + `GdalRuntime`
-• Dla użytkownika: instalacja na laptopach ARM64 bez emulacji x64; ten sam workflow mapy/chmury z limitem GDAL native
+• Dla użytkownika: instalacja na laptopach ARM64 bez emulacji x64; ten sam workflow mapy/chmury z limitem [GDAL](https://github.com/OSGeo/gdal) native
 
 Nowości w wersji 0.7.95:
 • Obliczenia → Niwelacja: pełny zestaw metod z realnymi kalkulacjami (nie tylko opisy / placeholdery)
@@ -772,7 +776,7 @@ Nowości w wersji 0.7.90:
 • Obliczenia: autowykrycie CRS / strefy PL-2000 (PUWG) z X/Y; ostrzeżenie przy złej strefie + „Zastosuj sugerowaną strefę”
 • UI: zmiana strefy/układu z przeliczeniem X/Y (istniejący dialog CRS dopracowany) + przeliczanie wysokości H (EVRF2007 ↔ KRON86 ↔ elipsoidalna)
 • Import punktów: Wykryj układ, źródłowy/docelowy układ wysokości, checkbox „Przelicz H”; podpowiedzi strefy 2000
-• Serwisy: CrsAutoDetectService, HeightSystemConversionService (PROJ gdy dostępny, inaczej aproksymacja PL); CalcSmoke 6b
+• Serwisy: CrsAutoDetectService, HeightSystemConversionService ([PROJ](https://github.com/OSGeo/PROJ) gdy dostępny, inaczej aproksymacja PL); CalcSmoke 6b
 
 Nowości w wersji 0.7.89:
 • ObjectLib: przeuczenie/ulepszenie autowykrywania (PCA płaszczyzn, residual RMS, linearity) + detekcja/automodel **torów** (gauge ~1435 mm / ASPRS Rail), **elementów stalowych** (belki/profile + intensywność) i **podestów estradowych** (deck + nogi)
@@ -782,9 +786,9 @@ Nowości w wersji 0.7.89:
 
 Nowości w wersji 0.7.88:
 • Skanery: toolkit chmury 26 narzędzi — SOR/radius/voxel/crop, RANSAC grunt+fasada, normals→RGB, pose-graph lite, IMU LIO lite, raporty gęstości/PCA
-• Drony: toolkit fotogrametrii 24 narzędzi — GSD/photo, hull footprintów, scale-bar 2×GCP, Bundler/ODM, ΔDSM 2 naloty, cutlines, MS batch, wykresy kalibracji
+• Drony: toolkit fotogrametrii 24 narzędzi — GSD/photo, hull footprintów, scale-bar 2×GCP, eksport kamer, ΔDSM 2 naloty, cutlines, MS batch, wykresy kalibracji
 • UI PL: Combo + ▶ Toolkit / Smoke w Skanery i Drony; checklisty Etap L (scan) oraz Etap L (drony)
-• Domknięcie kandydatów: globalny pose-graph lite + IMU prior LIO lite (nie pełny g2o / HDMapping_LI0)
+• Domknięcie kandydatów: globalny pose-graph lite + IMU prior LIO lite (nie pełny pose-graph / LI0)
 • Dla użytkownika: jeden katalog narzędzi „na co dzień” w chmurze i nalocie; wydanie GitHub v0.7.88
 
 Nowości w wersji 0.7.87:
@@ -815,9 +819,9 @@ Nowości w wersji 0.7.83:
 • UI PL w stylu Operaty/Usługi; GeoportalSmoke; indeks modułu projektu 0–7
 
 Nowości w wersji 0.7.82:
-• Wymiana branżowa: Import / Eksport TurboMAP — paczka `.tmx` (punkty, warstwy, obiekty, działki) + pikiety TXT/CSV (Nr X Y H Kod; przecinek PL)
-• Detekcja natywnego `.kcd` (bez parsowania — format zamknięty) z komunikatem o eksporcie TXT/DXF/TMX z TurboMAP
-• UI: przyciski TurboMAP na wstążce Wymiana branżowa + panel boczny; smoke tools/ExchangeSmoke
+• Wymiana branżowa: Import / Eksport TMX — paczka `.tmx` (punkty, warstwy, obiekty, działki) + pikiety TXT/CSV (Nr X Y H Kod; przecinek PL)
+• Detekcja natywnego `.kcd` (bez parsowania — format zamknięty) z komunikatem o eksporcie TXT/DXF/TMX z TMX
+• UI: przyciski TMX na wstążce Wymiana branżowa + panel boczny; smoke tools/ExchangeSmoke
 
 Nowości w wersji 0.7.81:
 • Rysowanie: GML różnicowe (BDOT/GESUT/EGiB) — import scalający nowe/zmienione/usunięte/konflikty oraz eksport I/U/D
@@ -838,7 +842,7 @@ Nowości w wersji 0.7.79:
 
 Nowości w wersji 0.7.78:
 • Klasyfikacja: RF z głębokimi drzewami (MaxDepth, domyślnie 6) zamiast samych stumpów — wyższa accuracy
-• Auto keepCreated: CAR TerraScan (klasa 0 tło + 19 pojazd) nie traci tła przy „Pomiń 0/1”
+• Auto keepCreated: CAR referencja klas (klasa 0 tło + 19 pojazd) nie traci tła przy „Pomiń 0/1”
 • Trening multi-chmura + metryki F1 per klasa; ASPRS Vehicle(19) w palecie
 • FDriveSmoke --overnight-train na F: Politechnika → biblioteka %LocalAppData%/GeoAPP/UserClassificationModels
 • UI Skanery: suwak Głęb. drzew; zapis modeli użytkownika z depth w podsumowaniu
@@ -846,362 +850,362 @@ Nowości w wersji 0.7.78:
 Nowości w wersji 0.7.77:
 • SLAM Pose-graph + GNSS-aware: soft-pull do żywego śladu GPS (NMEA/GPX/CSV z 0.7.17) — ENU → Umeyama → LIO
 • Wiring: Skanery „Przetwórz” + continuous assemble przekazują ślad gdy wybrano PG+GNSS* (≥3 próbki)
-• Fallback etykiet gps/gnss/rtk bez zmian; inspiracja hd_mapper (MapsHD/HDMapping)
+• Fallback etykiet gps/gnss/rtk bez zmian; inspiracja hd_mapper (źródło FOSS)
 • Smoke: Phase1Cycles --lio-slam-catalog sprawdza konsumpcję syntetycznego GPS
 
 Nowości w wersji 0.7.76:
 • Analizy overnight Fala BA: BBox inset ring, Filter text equals, Contract to max corner, Last-char labels
-• Modelowanie CAD/MS Fala BA (+4 → 224): Clinic room, Therapy room, Scale height ×, Median FP aspect note
+• Modelowanie CAD Fala BA (+4 → 224): Clinic room, Therapy room, Scale height ×, Median FP aspect note
 • UI Analizy: BbIns · EqT · CtrMax · LChar + BbIns/EqT/CtrMax; Smoke MS 224
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…BA; ModelingSmoke CAD/MS 224/224
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…BA; ModelingSmoke CAD 224/224
 
 Nowości w wersji 0.7.75:
 • Analizy overnight Fala AZ: BBox diagonal mids, Filter text ends with, Expand from min corner, First-char labels
-• Modelowanie CAD/MS Fala AZ (+4 → 220): Broadcast suite, Pharmacy, Shear FP XY, Mean FP aspect note
+• Modelowanie CAD Fala AZ (+4 → 220): Broadcast suite, Pharmacy, Shear FP XY, Mean FP aspect note
 • UI Analizy: BbDM · EndsT · ExpMin · FChar + EndsT/ExpMin; Smoke MS 220
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AZ; ModelingSmoke CAD/MS 220/220
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AZ; ModelingSmoke CAD 220/220
 
 Nowości w wersji 0.7.74:
 • Analizy overnight Fala AY: BBox max corner, Filter text starts with, Scale XY @centroid, Attribute key count labels
-• Modelowanie CAD/MS Fala AY (+4 → 216): Meeting room, Nurse station, Rotate FP −15°, Min FP peri note
+• Modelowanie CAD Fala AY (+4 → 216): Meeting room, Nurse station, Rotate FP −15°, Min FP peri note
 • UI Analizy: BbMax · StartsT · ScXY · AttrN + StartsT/ScXY; Smoke MS 216
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AY; ModelingSmoke CAD/MS 216/216
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AY; ModelingSmoke CAD 216/216
 
 Nowości w wersji 0.7.73:
 • Analizy overnight Fala AX: BBox min corner, Filter even text length, Translate ×extent, Code/kind labels
-• Modelowanie CAD/MS Fala AX (+4 → 212): Laundry room, Control booth, Rotate FP 15°, Max FP peri note
+• Modelowanie CAD Fala AX (+4 → 212): Laundry room, Control booth, Rotate FP 15°, Max FP peri note
 • UI Analizy: BbMin · EvenT · TrExt · CodeK + TrExt; Smoke MS 212
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AX; ModelingSmoke CAD/MS 212/212
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AX; ModelingSmoke CAD 212/212
 
 Nowości w wersji 0.7.72:
 • Analizy overnight Fala AW: BBox W×H cross, Filter odd text length, Shear Y @centroid, Kind+text labels
-• Modelowanie CAD/MS Fala AW (+4 → 208): Training room, VIP lounge, Scale FP uniform, Σ FP area note
+• Modelowanie CAD Fala AW (+4 → 208): Training room, VIP lounge, Scale FP uniform, Σ FP area note
 • UI Analizy: BbWH · OddT · ShY · KindT + ShY; Smoke MS 208
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AW; ModelingSmoke CAD/MS 208/208
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AW; ModelingSmoke CAD 208/208
 
 Nowości w wersji 0.7.71:
 • Analizy overnight Fala AV: BBox mid-edges, Filter exact text length, Rotate 90° CCW @centroid, Entity id labels
-• Modelowanie CAD/MS Fala AV (+4 → 204): Weight room, Camera tower, Offset FP XY, Median FP peri note
+• Modelowanie CAD Fala AV (+4 → 204): Weight room, Camera tower, Offset FP XY, Median FP peri note
 • UI Analizy: BbMid · ExactT · R90↺ · IdL + ExactT; Smoke MS 204
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AV; ModelingSmoke CAD/MS 204/204
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AV; ModelingSmoke CAD 204/204
 
 Nowości w wersji 0.7.70:
 • Analizy overnight Fala AU: BBox center, Filter min text length, Rotate 90° CW @centroid, BBox diagonal labels
-• Modelowanie CAD/MS Fala AU (+4 → 200): First-aid station, Fan shop, Center FP @0, Median FP area note
+• Modelowanie CAD Fala AU (+4 → 200): First-aid station, Fan shop, Center FP @0, Median FP area note
 • UI Analizy: BbCtr · MinT · R90 · BbDiag + MinT; Smoke MS 200
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AU; ModelingSmoke CAD/MS 200/200
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AU; ModelingSmoke CAD 200/200
 
 Nowości w wersji 0.7.69:
 • Analizy overnight Fala AT: BBox edges, Filter max text length, Scale X @centroid, Entity kind labels
-• Modelowanie CAD/MS Fala AT (+4 → 196): Media booth, Storage cage, Flip FP Y, Mean FP peri note
+• Modelowanie CAD Fala AT (+4 → 196): Media booth, Storage cage, Flip FP Y, Mean FP peri note
 • UI Analizy: BbEdg · MaxT · ScX · KindL + MaxT/ScX; Smoke MS 196
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AT; ModelingSmoke CAD/MS 196/196
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AT; ModelingSmoke CAD 196/196
 
 Nowości w wersji 0.7.68:
 • Analizy overnight Fala AS: Last vertex markers, Filter non-empty text, Scale Y @centroid, Text length labels
-• Modelowanie CAD/MS Fala AS (+4 → 192): Bullpen, Warmup track, Flip FP X, Min FP area note
+• Modelowanie CAD Fala AS (+4 → 192): Bullpen, Warmup track, Flip FP X, Min FP area note
 • UI Analizy: VtxN · HasT · ScY · TxtL + ScY; Smoke MS 192
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AS; ModelingSmoke CAD/MS 192/192
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AS; ModelingSmoke CAD 192/192
 
 Nowości w wersji 0.7.67:
 • Analizy overnight Fala AR: First vertex markers, Filter min seg length, Rotate 180° @centroid, Object code labels
-• Modelowanie CAD/MS Fala AR (+4 → 188): Scoreboard, Dugout, Rotate FP 180°, Max FP area note
+• Modelowanie CAD Fala AR (+4 → 188): Scoreboard, Dugout, Rotate FP 180°, Max FP area note
 • UI Analizy: Vtx0 · MinSL · R180 · CodeL + MinSL; Smoke MS 188
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AR; ModelingSmoke CAD/MS 188/188
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AR; ModelingSmoke CAD 188/188
 
 Nowości w wersji 0.7.66:
 • Analizy overnight Fala AQ: Vertex index markers, Filter max seg length, Deflate @centroid, Centroid XY labels
-• Modelowanie CAD/MS Fala AQ (+4 → 184): Press box, Equipment shed, Deflate FP, Σ FP perimeter note
+• Modelowanie CAD Fala AQ (+4 → 184): Press box, Equipment shed, Deflate FP, Σ FP perimeter note
 • UI Analizy: VtxI · MaxSL · Defl · Cxy + MaxSL/Defl; Smoke MS 184
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AQ; ModelingSmoke CAD/MS 184/184
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AQ; ModelingSmoke CAD 184/184
 
 Nowości w wersji 0.7.65:
 • Analizy overnight Fala AP: BBox diagonal ×, Filter min height, Inflate @centroid, Extent perimeter labels
-• Modelowanie CAD/MS Fala AP (+4 → 180): Grandstand, Locker room, Inflate FP, FP vertex count note
+• Modelowanie CAD Fala AP (+4 → 180): Grandstand, Locker room, Inflate FP, FP vertex count note
 • UI Analizy: BbX · MinH · Infl · ExtP + MinH/Infl; Smoke MS 180
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AP; ModelingSmoke CAD/MS 180/180
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AP; ModelingSmoke CAD 180/180
 
 Nowości w wersji 0.7.64:
 • Analizy overnight Fala AO: Centroid crosshair, Filter min width, Mirror —centroid, Extent area labels
-• Modelowanie CAD/MS Fala AO (+4 → 176): Amphitheater, Restroom block, Scale FP Y, Median height note
+• Modelowanie CAD Fala AO (+4 → 176): Amphitheater, Restroom block, Scale FP Y, Median height note
 • UI Analizy: Cross · MinW · MirH · ExtA + +½/MinW; Smoke MS 176
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AO; ModelingSmoke CAD/MS 176/176
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AO; ModelingSmoke CAD 176/176
 
 Nowości w wersji 0.7.63:
 • Analizy overnight Fala AN: BBox corners, Filter max height, Mirror |centroid, Mean segment labels
-• Modelowanie CAD/MS Fala AN (+4 → 172): Outdoor stage, Concession stand, Scale FP X, Height range note
+• Modelowanie CAD Fala AN (+4 → 172): Outdoor stage, Concession stand, Scale FP X, Height range note
 • UI Analizy: BbCrn · MaxH · MirV · MeanS + MaxH; Smoke MS 172
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AN; ModelingSmoke CAD/MS 172/172
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AN; ModelingSmoke CAD 172/172
 
 Nowości w wersji 0.7.62:
 • Analizy overnight Fala AM: First–last chord, Filter max width, Rotate @centroid, Vertex count labels
-• Modelowanie CAD/MS Fala AM (+4 → 168): Ticket booth, Playground pad, Shear FP Y, Min height note
+• Modelowanie CAD Fala AM (+4 → 168): Ticket booth, Playground pad, Shear FP Y, Min height note
 • UI Analizy: FLC · MaxW · RotOwn · VtxN + MaxW/Rot°; Smoke MS 168
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AM; ModelingSmoke CAD/MS 168/168
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AM; ModelingSmoke CAD 168/168
 
 Nowości w wersji 0.7.61:
 • Analizy overnight Fala AL: Spokes to last, Filter exact segments, Shear X @centroid, Distance from origin
-• Modelowanie CAD/MS Fala AL (+4 → 164): Bandstand, Skate ramp, Rotate FP 90° CCW, Max height note
+• Modelowanie CAD Fala AL (+4 → 164): Bandstand, Skate ramp, Rotate FP 90° CCW, Max height note
 • UI Analizy: SpkN · ExS · ShOwn · D0 + S=/ShOwn; Smoke MS 164
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AL; ModelingSmoke CAD/MS 164/164
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AL; ModelingSmoke CAD 164/164
 
 Nowości w wersji 0.7.60:
 • Analizy overnight Fala AK: Spokes from first, Filter max segments, Scale @centroid, Bearing from origin
-• Modelowanie CAD/MS Fala AK (+4 → 160): Bleacher, Hot tub pad, Rotate FP 90° CW, Unique kinds note
+• Modelowanie CAD Fala AK (+4 → 160): Bleacher, Hot tub pad, Rotate FP 90° CW, Unique kinds note
 • UI Analizy: Spk0 · MaxS · ScOwn · Brg0 + MaxS/ScOwn; Smoke MS 160
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AK; ModelingSmoke CAD/MS 160/160
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AK; ModelingSmoke CAD 160/160
 
 Nowości w wersji 0.7.59:
 • Analizy overnight Fala AJ: Start/end squares, Filter exact verts, Translate Δ, BBox perimeter labels
-• Modelowanie CAD/MS Fala AJ (+4 → 156): Fountain basin, Trellis, Clamp max H, Footprint CSV note
+• Modelowanie CAD Fala AJ (+4 → 156): Fountain basin, Trellis, Clamp max H, Footprint CSV note
 • UI Analizy: SESq · ExactV · TrΔ · BbP + SE½/V=; Smoke MS 156
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AJ; ModelingSmoke CAD/MS 156/156
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AJ; ModelingSmoke CAD 156/156
 
 Nowości w wersji 0.7.58:
 • Analizy overnight Fala AI: Hash marks, Filter min segments, Invert @0, Feature index labels
-• Modelowanie CAD/MS Fala AI (+4 → 152): Food truck pad, Shade sail, Scale height, Mean volume note
+• Modelowanie CAD Fala AI (+4 → 152): Food truck pad, Shade sail, Scale height, Mean volume note
 • UI Analizy: Hash · MinS · Inv0 · IdxL + Hash/H½/MinS; Smoke MS 152
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AI; ModelingSmoke CAD/MS 152/152
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AI; ModelingSmoke CAD 152/152
 
 Nowości w wersji 0.7.57:
 • Analizy overnight Fala AH: Dual offsets, Filter open rings, Normalize by diagonal, Layer mean centroid
-• Modelowanie CAD/MS Fala AH (+4 → 148): Gazebo, Pergola, Mirror about X, Sum height note
+• Modelowanie CAD Fala AH (+4 → 148): Gazebo, Pergola, Mirror about X, Sum height note
 • UI Analizy: Dual · Open · NDiag · MeanC + Dual/OpTol; Smoke MS 148
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AH; ModelingSmoke CAD/MS 148/148
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AH; ModelingSmoke CAD 148/148
 
 Nowości w wersji 0.7.56:
 • Analizy overnight Fala AG: Fillet chords, Filter even vertices, Reflect y=x, BBox area labels
-• Modelowanie CAD/MS Fala AG (+4 → 144): Bike shelter, Smoking shelter, Shear FP X, Solids count note
+• Modelowanie CAD Fala AG (+4 → 144): Bike shelter, Smoking shelter, Shear FP X, Solids count note
 • UI Analizy: FilC · EvenV · Y=X · BbA + FilC; Smoke MS 144
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AG; ModelingSmoke CAD/MS 144/144
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AG; ModelingSmoke CAD 144/144
 
 Nowości w wersji 0.7.55:
 • Analizy overnight Fala AF: Mid-segment arrows, Filter odd vertices, Scale @0, Centroid distance labels
-• Modelowanie CAD/MS Fala AF (+4 → 140): Solar canopy, Bus stop pad, Rotate FP 45°, Min volume note
+• Modelowanie CAD Fala AF (+4 → 140): Solar canopy, Bus stop pad, Rotate FP 45°, Min volume note
 • UI Analizy: MidA · OddV · Sc0u · CDist + MidA/Sc0u; Smoke MS 140
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AF; ModelingSmoke CAD/MS 140/140
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AF; ModelingSmoke CAD 140/140
 
 Nowości w wersji 0.7.54:
 • Analizy overnight Fala AE: Vertex dots, Filter closed rings, Centroid→origin, Extent height labels
-• Modelowanie CAD/MS Fala AE (+4 → 136): EV charging pad, Parcel locker, Swap FP XY, Max volume note
+• Modelowanie CAD Fala AE (+4 → 136): EV charging pad, Parcel locker, Swap FP XY, Max volume note
 • UI Analizy: VDot · Closed · To0 · HeiL + VDot/ClTol; Smoke MS 136
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AE; ModelingSmoke CAD/MS 136/136
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AE; ModelingSmoke CAD 136/136
 
 Nowości w wersji 0.7.53:
 • Analizy overnight Fala AD: Segment ticks, Filter max bbox, Rotate 90° CCW, Extent width labels
-• Modelowanie CAD/MS Fala AD (+4 → 132): Dock platform, Dumpster enclosure, Nudge Z, Mean footprint note
+• Modelowanie CAD Fala AD (+4 → 132): Dock platform, Dumpster enclosure, Nudge Z, Mean footprint note
 • UI Analizy: Tick · MaxBb · R90← · WidL + Tick/MaxBb; Smoke MS 132
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AD; ModelingSmoke CAD/MS 132/132
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AD; ModelingSmoke CAD 132/132
 
 Nowości w wersji 0.7.52:
 • Analizy overnight Fala AC: Interior angle labels, Filter min bbox, Rotate 90° CW, Diagonal labels
-• Modelowanie CAD/MS Fala AC (+4 → 128): Carport, Bike locker, Scale XY, Total volume note
+• Modelowanie CAD Fala AC (+4 → 128): Carport, Bike locker, Scale XY, Total volume note
 • UI Analizy: Ang · MinBb · R90 · DiagL + MinBb; Smoke MS 128
-• Smoke: AnalysisSmoke OVERNIGHT A–Z…AC; ModelingSmoke CAD/MS 128/128
+• Smoke: AnalysisSmoke OVERNIGHT A–Z…AC; ModelingSmoke CAD 128/128
 
 Nowości w wersji 0.7.51:
 • Analizy overnight Fala AB: Bisector rays, Filter max area, Flip X, Aspect ratio labels
-• Modelowanie CAD/MS Fala AB (+4 → 124): Awning, Barrier gate, Mirror about Y, Kind count note
+• Modelowanie CAD Fala AB (+4 → 124): Awning, Barrier gate, Mirror about Y, Kind count note
 • UI Analizy: Bis · MaxA · FlipX · Asp + Bis/MaxA; Smoke MS 124
-• Smoke: AnalysisSmoke OVERNIGHT A–Z+AA+AB; ModelingSmoke CAD/MS 124/124
+• Smoke: AnalysisSmoke OVERNIGHT A–Z+AA+AB; ModelingSmoke CAD 124/124
 
 Nowości w wersji 0.7.50:
 • Analizy overnight Fala AA: Arrow heads, Filter ObjectCode, Flip Y, Bounding circles
-• Modelowanie CAD/MS Fala AA (+4 → 120): Access ramp, Guard booth, Nudge XY, Volume hist note
+• Modelowanie CAD Fala AA (+4 → 120): Access ramp, Guard booth, Nudge XY, Volume hist note
 • UI Analizy: Arr · Code · FlipY · BCirc + Arr/Code; Smoke MS 120
-• Smoke: AnalysisSmoke OVERNIGHT A–Z+AA; ModelingSmoke CAD/MS 120/120
+• Smoke: AnalysisSmoke OVERNIGHT A–Z+AA; ModelingSmoke CAD 120/120
 
 Nowości w wersji 0.7.49:
 • Analizy overnight Fala Z (A–Z): Zig-zag offset, Filter non-zero length, Normalize unit box, Perimeter labels
-• Modelowanie CAD/MS Fala Z (+4 → 116): Zebra crossing, Manhole, Zero base Z, Names CSV note
+• Modelowanie CAD Fala Z (+4 → 116): Zebra crossing, Manhole, Zero base Z, Names CSV note
 • UI Analizy: Zig · Non0 · Unit · PeriL + Zig/L≥; Smoke MS 116
-• Smoke: AnalysisSmoke OVERNIGHT A–Z; ModelingSmoke CAD/MS 116/116
+• Smoke: AnalysisSmoke OVERNIGHT A–Z; ModelingSmoke CAD 116/116
 
 Nowości w wersji 0.7.48:
 • Analizy overnight Fala Y: Cross markers, Filter max vertices, Shear XY, Area labels
-• Modelowanie CAD/MS Fala Y (+4 → 112): Waste container, Speed bump, Lower top, Clone offset grid
+• Modelowanie CAD Fala Y (+4 → 112): Waste container, Speed bump, Lower top, Clone offset grid
 • UI Analizy: XMark · MaxV · Shear · Area + X½/MaxV/Shear; Smoke MS 112
-• Smoke: AnalysisSmoke OVERNIGHT A–Y; ModelingSmoke CAD/MS 112/112
+• Smoke: AnalysisSmoke OVERNIGHT A–Y; ModelingSmoke CAD 112/112
 
 Nowości w wersji 0.7.47:
 • Analizy overnight Fala X: Triangle markers, Filter text contains, Scale from origin, Segment count labels
-• Modelowanie CAD/MS Fala X (+4 → 108): Mailbox, Fence panel, Raise bottom, Purge by kind
+• Modelowanie CAD Fala X (+4 → 108): Mailbox, Fence panel, Raise bottom, Purge by kind
 • UI Analizy: Tri · Txt · Sc0 · SegN + Tri½/×0/Txt; Smoke MS 108
-• Smoke: AnalysisSmoke OVERNIGHT A–X; ModelingSmoke CAD/MS 108/108
+• Smoke: AnalysisSmoke OVERNIGHT A–X; ModelingSmoke CAD 108/108
 
 Nowości w wersji 0.7.46:
 • Analizy overnight Fala W: Circle buffers, Clamp coords, BBox diagonals, Exclude by kind
-• Modelowanie CAD/MS Fala W (+4 → 104): Planter ring, Flag pole, Inset footprint, Rename prefix
+• Modelowanie CAD Fala W (+4 → 104): Planter ring, Flag pole, Inset footprint, Rename prefix
 • UI Analizy: Circ · Clamp · Diag · ExK + Circ r; Smoke MS 104
-• Smoke: AnalysisSmoke OVERNIGHT A–W; ModelingSmoke CAD/MS 104/104
+• Smoke: AnalysisSmoke OVERNIGHT A–W; ModelingSmoke CAD 104/104
 
 Nowości w wersji 0.7.45:
 • Analizy overnight Fala V: Square buffers, Swap XY, Layer extent, Feature count label
-• Modelowanie CAD/MS Fala V (+4 → 100): Drinking fountain, Sign post, ARRAY 2×2, Min/Max Z
+• Modelowanie CAD Fala V (+4 → 100): Drinking fountain, Sign post, ARRAY 2×2, Min/Max Z
 • UI Analizy: SqBuf · Swap · LExt · FeatN + Sq½; Smoke MS 100
-• Smoke: AnalysisSmoke OVERNIGHT A–V; ModelingSmoke CAD/MS 100/100
+• Smoke: AnalysisSmoke OVERNIGHT A–V; ModelingSmoke CAD 100/100
 
 Nowości w wersji 0.7.44:
 • Analizy overnight Fala U: AABB, Filter max perimeter, Drop degenerate, Centroid path
-• Modelowanie CAD/MS Fala U (+4 → 96): Info kiosk, Tree pit, SET height, Sort by volume
+• Modelowanie CAD Fala U (+4 → 96): Info kiosk, Tree pit, SET height, Sort by volume
 • UI Analizy: AABB · MaxP · NoDeg · CPath + MaxP/DegTol; Smoke MS 96
-• Smoke: AnalysisSmoke OVERNIGHT A–U; ModelingSmoke CAD/MS 96/96
+• Smoke: AnalysisSmoke OVERNIGHT A–U; ModelingSmoke CAD 96/96
 
 Nowości w wersji 0.7.43:
 • Analizy overnight Fala T: Chord lines, Filter min perimeter, Keep every Nth vertex, Vertex index labels
-• Modelowanie CAD/MS Fala T (+4 → 92): Bus shelter, Fire hydrant, Center @ origin, Max extent XY
+• Modelowanie CAD Fala T (+4 → 92): Bus shelter, Fire hydrant, Center @ origin, Max extent XY
 • UI Analizy: Chord · Peri · Nth · VIdx + Peri/Nth; Smoke MS 92
-• Smoke: AnalysisSmoke OVERNIGHT A–T; ModelingSmoke CAD/MS 92/92
+• Smoke: AnalysisSmoke OVERNIGHT A–T; ModelingSmoke CAD 92/92
 
 Nowości w wersji 0.7.42:
 • Analizy overnight Fala S: Segment midpoints, Filter bbox diagonal, Close rings, Bearing labels
-• Modelowanie CAD/MS Fala S (+4 → 88): Picnic table, Lamp post, FLIP Z solid, Mean height
+• Modelowanie CAD Fala S (+4 → 88): Picnic table, Lamp post, FLIP Z solid, Mean height
 • UI Analizy: SMid · BDiag · Close · Az + BDiag m; Smoke MS 88
-• Smoke: AnalysisSmoke OVERNIGHT A–S; ModelingSmoke CAD/MS 88/88
+• Smoke: AnalysisSmoke OVERNIGHT A–S; ModelingSmoke CAD 88/88
 
 Nowości w wersji 0.7.41:
 • Analizy overnight Fala R: Star spokes, Filter by kind, Unique vertices, Reverse vertices
-• Modelowanie CAD/MS Fala R (+4 → 84): Bench, Trash bin, SHEAR XY solid, Footprint ΣA
+• Modelowanie CAD Fala R (+4 → 84): Bench, Trash bin, SHEAR XY solid, Footprint ΣA
 • UI Analizy: Star · Kind · UVtx · RevV + Kind filter; Smoke MS 84
-• Smoke: AnalysisSmoke OVERNIGHT A–R; ModelingSmoke CAD/MS 84/84
+• Smoke: AnalysisSmoke OVERNIGHT A–R; ModelingSmoke CAD 84/84
 
 Nowości w wersji 0.7.40:
 • Analizy overnight Fala Q: Filter empty, Edge length labels, Translate vertices along, Pairwise distances
-• Modelowanie CAD/MS Fala Q (+4 → 80): Bollard row, Planter box, ROTATE Z solid, Solids AABB
+• Modelowanie CAD Fala Q (+4 → 80): Bollard row, Planter box, ROTATE Z solid, Solids AABB
 • UI Analizy: Empty · ELen · Along · PairD + Along m; Smoke MS 80
-• Smoke: AnalysisSmoke OVERNIGHT A–Q; ModelingSmoke CAD/MS 80/80
+• Smoke: AnalysisSmoke OVERNIGHT A–Q; ModelingSmoke CAD 80/80
 
 Nowości w wersji 0.7.39:
 • Analizy overnight Fala P: Filter by vertex count, Segment length stats, Concentric buffers, Extract by centroid extent
-• Modelowanie CAD/MS Fala P (+4 → 76): Handrail, Bike rack, Clone solid offset, Purge zero-V solids
+• Modelowanie CAD Fala P (+4 → 76): Handrail, Bike rack, Clone solid offset, Purge zero-V solids
 • UI Analizy: VtxF · SegL · CBuf · CExt + Vt/CBuf params; Smoke MS 76
-• Smoke: AnalysisSmoke OVERNIGHT A–P; ModelingSmoke CAD/MS 76/76
+• Smoke: AnalysisSmoke OVERNIGHT A–P; ModelingSmoke CAD 76/76
 
 Nowości w wersji 0.7.38:
 • Analizy overnight Fala O: Sort by length, Nearest neighbor, Random points in polygons, Centroids convex hull
-• Modelowanie CAD/MS Fala O (+4 → 72): Guard rail, Loading dock, MOVE solid Δ, Count by kind
+• Modelowanie CAD Fala O (+4 → 72): Guard rail, Loading dock, MOVE solid Δ, Count by kind
 • UI Analizy: SortL · NN · RndP · CHull + RndN; Smoke MS 72
-• Smoke: AnalysisSmoke OVERNIGHT A–O; ModelingSmoke CAD/MS 72/72
+• Smoke: AnalysisSmoke OVERNIGHT A–O; ModelingSmoke CAD 72/72
 
 Nowości w wersji 0.7.37:
 • Analizy overnight Fala N: Split by max length, Mean coordinates, Rect grid, Filter by aspect ratio
-• Modelowanie CAD/MS Fala N (+4 → 68): Elevator shaft, Parking stall grid, SCALE solid, Recall named fence
+• Modelowanie CAD Fala N (+4 → 68): Elevator shaft, Parking stall grid, SCALE solid, Recall named fence
 • UI Analizy: SplL · Mean · RGrid · Asp + SplL/GW/GH/Asp; Smoke MS 68
-• Smoke: AnalysisSmoke OVERNIGHT A–N; ModelingSmoke CAD/MS 68/68
+• Smoke: AnalysisSmoke OVERNIGHT A–N; ModelingSmoke CAD 68/68
 
 Nowości w wersji 0.7.36:
 • Analizy overnight Fala M: Offset lines, Delete duplicates, Sequential IDs, Simplify by vertex budget
-• Modelowanie CAD/MS Fala M (+4 → 64): CHIMNEY, CANOPY, ARRAY polar brył, Levels from solids
+• Modelowanie CAD Fala M (+4 → 64): CHIMNEY, CANOPY, ARRAY polar brył, Levels from solids
 • UI Analizy: OffL · NoDup · Seq · Simpl + OffL/DupT/SimN; Smoke MS 64
-• Smoke: AnalysisSmoke OVERNIGHT A–M; ModelingSmoke CAD/MS 64/64
+• Smoke: AnalysisSmoke OVERNIGHT A–M; ModelingSmoke CAD 64/64
 
 Nowości w wersji 0.7.35:
 • Analizy overnight Fala L: Explode→segments, Snap vertices, Filter by min length, Points along lines
-• Modelowanie CAD/MS Fala L (+4 → 60): ROOF gable, Retaining wall, Boolean UNION solids, Solids CSV report
+• Modelowanie CAD Fala L (+4 → 60): ROOF gable, Retaining wall, Boolean UNION solids, Solids CSV report
 • UI Analizy: Expl · Snap · MinL · Pts+ + Snap/MinL/Pts+; Smoke MS 60
-• Smoke: AnalysisSmoke OVERNIGHT A–L; ModelingSmoke CAD/MS 60/60
+• Smoke: AnalysisSmoke OVERNIGHT A–L; ModelingSmoke CAD 60/60
 
 Nowości w wersji 0.7.34:
 • Analizy overnight Fala K: Polygons→centroids, Angle between lines, Oriented BBOX, Polyline→BBOX
-• Modelowanie CAD/MS Fala K (+4 → 56): ROOF hip, Curtain wall grid, Section cut solid, Align solids→surf
+• Modelowanie CAD Fala K (+4 → 56): ROOF hip, Curtain wall grid, Section cut solid, Align solids→surf
 • UI Analizy: Cent · AngL · OBB · LBbx + Ang°/OBB+; Smoke MS 56
-• Smoke: AnalysisSmoke OVERNIGHT A–K; ModelingSmoke CAD/MS 56/56
+• Smoke: AnalysisSmoke OVERNIGHT A–K; ModelingSmoke CAD 56/56
 
 Nowości w wersji 0.7.33:
 • Analizy overnight Fala J: Random subset, Spatial join count, Line bearing stats, Close rings
-• Modelowanie CAD/MS Fala J (+4 → 52): PARAPET, FOUNDATION pad, Rename solids, Clear empty levels
+• Modelowanie CAD Fala J (+4 → 52): PARAPET, FOUNDATION pad, Rename solids, Clear empty levels
 • UI Analizy: Rand · JCnt · Bear · Close + RandN/JCnt m; Smoke MS 52
-• Smoke: AnalysisSmoke OVERNIGHT A–J; ModelingSmoke CAD/MS 52/52
+• Smoke: AnalysisSmoke OVERNIGHT A–J; ModelingSmoke CAD 52/52
 
 Nowości w wersji 0.7.32:
 • Analizy overnight Fala I: Extract midpoints/endpoints, Duplicate with offset, Count vertices
-• Modelowanie CAD/MS Fala I (+4 → 48): BALCONY, SLAB opening, Solid faces, Level elevations
+• Modelowanie CAD Fala I (+4 → 48): BALCONY, SLAB opening, Solid faces, Level elevations
 • UI Analizy: Mid · Ends · Dup+ · VtxN + DupΔX/ΔY; Smoke MS 48
-• Smoke: AnalysisSmoke OVERNIGHT A–I; ModelingSmoke CAD/MS 48/48
+• Smoke: AnalysisSmoke OVERNIGHT A–I; ModelingSmoke CAD 48/48
 
 Nowości w wersji 0.7.31:
 • Analizy overnight Fala H: Clip to extent, Add geometry attributes, Sort by area, Fixed width buffer
-• Modelowanie CAD/MS Fala H (+4 → 44): RAMP, COLUMN grid, Solid color tag, Fence from solids
+• Modelowanie CAD Fala H (+4 → 44): RAMP, COLUMN grid, Solid color tag, Fence from solids
 • UI Analizy: ClipE · GAttr · SortA · FBuf + FBuf m; Smoke MS 44
-• Smoke: AnalysisSmoke OVERNIGHT A–H; ModelingSmoke CAD/MS 44/44
+• Smoke: AnalysisSmoke OVERNIGHT A–H; ModelingSmoke CAD 44/44
 
 Nowości w wersji 0.7.30:
 • Analizy overnight Fala G: Mirror H/V, Remove collinear vertices, Overlap centroids
-• Modelowanie CAD/MS Fala G (+4 → 40): DOME, STAIR lite, Volume report, Named fence
+• Modelowanie CAD Fala G (+4 → 40): DOME, STAIR lite, Volume report, Named fence
 • UI Analizy: MirH · MirV · Col− · Ovl + Col°; Smoke MS 40
-• Smoke: AnalysisSmoke OVERNIGHT A–G; ModelingSmoke CAD/MS 40/40
+• Smoke: AnalysisSmoke OVERNIGHT A–G; ModelingSmoke CAD 40/40
 
 Nowości w wersji 0.7.29:
 • Analizy overnight Fala F: Scale around centroid, Translate by bearing, Filter by min area, Segment angles
-• Modelowanie CAD/MS Fala F (+4 → 36): ELLIPSOID, FRUSTUM, ARRAY prost. brył, Align footprint do osi
+• Modelowanie CAD Fala F (+4 → 36): ELLIPSOID, FRUSTUM, ARRAY prost. brył, Align footprint do osi
 • UI Analizy: SclC · TrAz · MinA · Ang + parametry SclC/Az/D/MinA; Smoke MS 36
-• Smoke: AnalysisSmoke OVERNIGHT A–F; ModelingSmoke CAD/MS 36/36
+• Smoke: AnalysisSmoke OVERNIGHT A–F; ModelingSmoke CAD 36/36
 
 Nowości w wersji 0.7.28:
 • Analizy overnight Fala E: Drape on DEM, Shorten lines, Rotate around centroid, Merge adjacent lines
-• Modelowanie CAD/MS Fala E (+4 → 32): TORUS, PYRAMID, ARRAY 3D path, MIRROR solid
+• Modelowanie CAD Fala E (+4 → 32): TORUS, PYRAMID, ARRAY 3D path, MIRROR solid
 • UI Analizy: Drape · Short · RotC · MrgL + RotC°; Smoke MS 32
-• Smoke: AnalysisSmoke OVERNIGHT A–E; ModelingSmoke CAD/MS 32/32
+• Smoke: AnalysisSmoke OVERNIGHT A–E; ModelingSmoke CAD 32/32
 
 Nowości w wersji 0.7.27:
 • Analizy overnight Fala D: Orthogonalize, Smooth Chaikin, Extend lines, Points to path
-• Modelowanie CAD/MS Fala D (+4 → 28): TAPER extrude, WEDGE, Level filter set, SPHERE
+• Modelowanie CAD Fala D (+4 → 28): TAPER extrude, WEDGE, Level filter set, SPHERE
 • UI Analizy: Ortho · Smth · Ext · P→Path + parametry Smth/Ext; etykiety PL (Densyf./Pole/Wyraż./Połącz/Scal/Napraw)
-• Smoke: AnalysisSmoke OVERNIGHT A+C+D; ModelingSmoke CAD/MS 28/28
+• Smoke: AnalysisSmoke OVERNIGHT A+C+D; ModelingSmoke CAD 28/28
 
 Nowości w wersji 0.7.26:
-• Analizy overnight Fala C (QGIS-parity): Densify by count, Rectangularize (AABB), Delete holes, Keep N largest, Sample raster batch
-• Modelowanie CAD/MS Fala C (+4 → 24): LOFT lite, HELIX, UCS save/restore, Reference attach (xref lite)
+• Analizy overnight Fala C (analizy): Densify by count, Rectangularize (AABB), Delete holes, Keep N largest, Sample raster batch
+• Modelowanie CAD Fala C (+4 → 24): LOFT lite, HELIX, UCS save/restore, Reference attach (xref lite)
 • UI Analizy: DenN · Rect · Holes · KeepN · SmplH + parametry DenN/KeepN; Smoke MS 24
-• Smoke: AnalysisSmoke OVERNIGHT Fala A+C; ModelingSmoke CAD/MS 24/24
+• Smoke: AnalysisSmoke OVERNIGHT Fala A+C; ModelingSmoke CAD 24/24
 
 Nowości w wersji 0.7.25:
-• Modelowanie CAD/MS/Revit overnight (20 narzędzi ≠ AsBuilt/ExtraCad): Fence CLIP/COPY, Fillet/Chamfer, BREAK, ARRAY polar/path
+• Modelowanie CAD overnight (20 narzędzi ≠ AsBuilt/ExtraCad): Fence CLIP/COPY, Fillet/Chamfer, BREAK, ARRAY polar/path
 • Konstrukcja ⊥/∥, BOX/CYLINDER/CONE, rura z osi, stacje alignment, przekrój z osi, Spot N/E/H, ACS, DROP, symbologia level, STRETCH
-• UI Modelowanie 3D (PL): CAD/MS · Smoke MS + combo katalogu; archiwum modeling/cad-ms.json
-• Smoke: ModelingSmoke CAD/MS 20/20
+• UI Modelowanie 3D (PL): CAD · Smoke MS + combo katalogu; archiwum modeling/cad-ms.json
+• Smoke: ModelingSmoke CAD 20/20
 
 Nowości w wersji 0.7.24:
-• Numer wersji pominięty (po 0.7.23 Operaty PODGiK od razu 0.7.25 — CAD/MS overnight)
+• Numer wersji pominięty (po 0.7.23 Operaty PODGiK od razu 0.7.25 — CAD overnight)
 • Brak osobnego tagu/release GitHub dla 0.7.24
 
 Nowości w wersji 0.7.23:
 • Operaty: wybór ośrodka PODGiK (powiat/miejski) + listy dokumentów do pobrania/zamówienia
 • Helpery ewidencji PL: obręby, numery działek, powiat/gmina/jednostka, placeholdery KW/miejscowości
 • Sprawozdanie: strona tytułowa + spis treści + miejsca pieczątek (SVG)
-• Szkic tyczenia; mapa powykonawcza z szafurami (ewMAPA-like lite w Rysowaniu)
+• Szkic tyczenia; mapa powykonawcza z szafurami (mapa-like lite w Rysowaniu)
 • UI Operaty: Ośrodek · Ewidencja · Tytuł/TOC · Tyczenie · Powykon.+sz.; smoke rozszerzony
 
 Nowości w wersji 0.7.22:
-• Analizy overnight QGIS-parity: siatka heksagonalna, TRI (ruggedness), linie hub, podział liniami
+• Analizy overnight analizy: siatka heksagonalna, TRI (ruggedness), linie hub, podział liniami
 • Affine (przesuń/obróć/skala), otoczka wypukła, min. okrąg opisany, poligon↔linie, skrzyżowania, granica, odwróć linie
 • UI Analizy (PL): sekcja Overnight — Hex · TRI · Hub · SplitL · Aff · Conv · MCirc · P→L · L→P · L∩ · Bnd · Rev
-• Smoke: AnalysisSmoke OVERNIGHT QGIS
+• Smoke: AnalysisSmoke OVERNIGHT ANALIZY
 
 Nowości w wersji 0.7.21:
-• Numer wersji pominięty (po 0.7.20 Pix4D/Metashape gaps od razu 0.7.22 — overnight QGIS)
+• Numer wersji pominięty (po 0.7.20 fotogrametria gaps od razu 0.7.22 — overnight GIS)
 • Brak osobnego tagu/release GitHub dla 0.7.21
 
 Nowości w wersji 0.7.20:
-• Drony — luki Pix4D / Agisoft Metashape (poza post-flight): depth maps quality report
+• Drony — luki fotogrametria / fotogrametria (poza post-flight): depth maps quality report
 • Ortho seamline / feather polish; scale bars + marker accuracy (RMSE)
 • Gradual selection (reproj/track); filtr tie-pointów po track length
 • Image quality filter (blur Laplacian + ekspozycja) z sugestią odrzuceń
-• Survey report Metashape-like: TXT + PDF wielostronicowy
-• UI Drony: Depth QA · Seam · Scale · Gradual · Img QA · Survey · Gaps; smoke PIX4D/METASHAPE GAPS
+• Survey report własny: TXT + PDF wielostronicowy
+• UI Drony: Depth QA · Seam · Scale · Gradual · Img QA · Survey · Gaps; smoke PHOTO GAPS
 
 Nowości w wersji 0.7.19:
 • UI Skanery LIO/SLAM: szersze combo z ShortLabel, tooltip opisu, pasek z aktywnym zestawem + licznik katalogu
-• Preset HDM LI0* (+ Multi-session) obok ★ Zalecane i ◎ Leica; panel hint z IMU blend/damping/voxel + cytowanie MapsHD
+• Preset LI0* (+ Multi-session) obok ★ Zalecane i ◎ Survey; panel hint z IMU blend/damping/voxel + cytowanie FOSS
 • Smoke: Phase1Cycles --lio-slam-catalog (bez zmian zachowania)
 
 Nowości w wersji 0.7.18:
-• MLS LIO/SLAM: dodatkowe algorytmy (katalog + continuousScanning) wg MapsHD/HDMapping
-• LIO: Point-LIO*, DLIO*, Faster-LIO/VoxelMap*, GenZ-ICP*, HDMapping LI0*, Leica-like MLS (survey ≠ ★ Hybrid)
-• SLAM: Multi-session HDM*, Leica REGISTER-like, Pose-graph + GNSS-aware
+• MLS LIO/SLAM: dodatkowe algorytmy (katalog + continuousScanning) wg źródło FOSS
+• LIO: Dense LIO*, Adaptive LIO*, coarse voxel LIO/voxel map*, P2P adaptive*, LI0*, Survey MLS (survey ≠ ★ Hybrid)
+• SLAM: Multi-session sesja*, Survey pairwise refine, Pose-graph + GNSS-aware
 • Profile: ImuBlend + MotionDamping; continuous assemble respektuje wybrany LIO/SLAM
-• UI Skanery: preset ◎ Leica (obok ★ Zalecane); default nadal ★ Hybrid + Pose-graph+
-• Źródła: github.com/MapsHD/HDMapping (LI0, pose-graph, multi_session, hd_mapper); MapsHD LO/LIO benchmark / SoftwareX 35 (2026) 102822
+• UI Skanery: preset ◎ Survey (obok ★ Zalecane); default nadal ★ Hybrid + Pose-graph+
+• Źródła: https://github.com/MapsHD/HDMapping (LI0, pose-graph, multi_session, hd_mapper); benchmark LIO / SoftwareX 35 (2026) 102822
 • Smoke: Phase1Cycles --lio-slam-catalog (syntetyczny corridor, bez F:)
 
 Nowości w wersji 0.7.17:
@@ -1213,7 +1217,7 @@ Nowości w wersji 0.7.17:
 
 Nowości w wersji 0.7.16:
 • Wrap-up analiz P1: clash solid↔solid / cloud↔solid, kreator hałdy (stockpile), building pad cut–fill
-• Contours z DSM + etykiety, atlas map z poligonów, mesh LOD, filtr gęstości; ortho color-balance lite; eksport COLMAP lite
+• Contours z DSM + etykiety, atlas map z poligonów, mesh LOD, filtr gęstości; ortho color-balance lite; eksport sparse model lite
 • Po złożeniu nalotu: pakiet produktów 1-klik — dense LOD, DSM, DTM/NMT, NMPT/CHM, TIN, mesh, orto, kontury, hillshade, slope/aspect, density, volume + manifest JSON
 • Szachownica: detekcja auto + ręczne + Zhang-lite (f/cx/cy/k1); panel kalibracji kamery (EXIF/preset + JSON/YAML/XML/sidecar)
 • UI: Analizy Stock/Pad/DSM↦C/Atlas; Drony Produkty · Cam.calib · Calib file; wydanie GitHub v0.7.16
@@ -1268,7 +1272,7 @@ Nowości w wersji 0.7.10:
 Nowości w wersji 0.7.9 (Faza 5 — Modelowanie AI + as-built CAD):
 • Modelowanie 3D pogłębione: DEM→TIN, tekstura orto UV (OBJ+MTL), pipeline chmura/DEM→TIN→przekrój→objętości
 • AI-lite: propozycje footprint/bryła/breakline/poziom/klasa (reuse Hybrid★); accept/reject/pin + raport provenance
-• BIM-lite / as-built: katalog 30 narzędzi wzorowanych na Revit/AutoCAD (poziomy, bryły, siatka, bloki, snap TIN, warstwy, MOVE/COPY/ROTATE/MIRROR/JOIN/TRIM…)
+• BIM-lite / as-built: katalog 30 narzędzi wzorowanych na BIM/CAD (poziomy, bryły, siatka, bloki, snap TIN, warstwy, MOVE/COPY/ROTATE/MIRROR/JOIN/TRIM…)
 • Archiwum modeling/ai-proposals.json + modeling/bim-lite.json; UI w Modelowanie 3D; smoke ModelingSmoke (30/30)
 
 Nowości w wersji 0.7.8:
@@ -1281,7 +1285,7 @@ Nowości w wersji 0.7.8:
 • Smoke tools/ExchangeSmoke rozszerzony
 
 Nowości w wersji 0.7.7:
-• Faza 7 — photogrammetry/mesh deepen (Metashape-inspired, własny C# Avalonia)
+• Faza 7 — photogrammetry/mesh deepen (własny, własny C# [Avalonia](https://github.com/AvaloniaUI/Avalonia))
 • Dense quality tiers: Preview / Medium / High (komórka, max siatka, minViews, confidence)
 • Mesh cleanup: degenerate / spike / tiny components; texture atlas orto→OBJ/MTL/PNG
 • Raport residuali GCP: RMSE XYZ, CE90/LE90-lite, histogram, TXT/CSV
@@ -1297,10 +1301,10 @@ Nowości w wersji 0.7.6 (Faza 6 — GIS deep tools; historyczny kolizyjny numer 
 • Raster deep: merge/mosaic, clip by extent, pixels→points, algebra abs/sqrt/A^n/min/max/A±*/B
 • Interpolacja: contours→DEM (reverse) + warstwice z atrybutem H
 • UI wstążka „Faza 6 — GIS deep”; smoke AnalysisSmoke PHASE6 GIS DEEP
-• Świadomie poza #58/#60 (P0 QGIS / wrap-up P0)
+• Świadomie poza #58/#60 (P0 GIS / wrap-up P0)
 
 Nowości w wersji 0.7.6 (Extra CAD / as-built toolkit):
-• Krok 10: dodatkowe 30 narzędzi CAD/Revit as-built (poza pulą fazy 5) — ExtraCadToolkit / ExtraCadToolCatalog
+• Krok 10: dodatkowe 30 narzędzi CAD/BIM as-built (poza pulą fazy 5) — ExtraCadToolkit / ExtraCadToolCatalog
 • Snap END/MID/INT/PERP/CEN/NEA, wymiary ALIGNED/LINEAR/ANGULAR/ORDINATE/CONTINUE + DIMSTYLE
 • Bryły REVOLVE/SWEEP/UNION/SUBTRACT/SLICE, OFFSET/SCALE/HATCH, LAYERSTATE/MATCHPROP/OFF-by-attr
 • Bloki redefine/ATTEDIT/BCOUNT, shared coords, floor plan, elevation, quantity takeoff lite
@@ -1308,7 +1312,7 @@ Nowości w wersji 0.7.6 (Extra CAD / as-built toolkit):
 
 Nowości w wersji 0.7.5 (Wrap-up krok 9 — P0 z backlog-wrapup-50):
 • Analizy: multi-ring buffer, symmetrical difference, distance matrix, create grid, extract vertices, points along, join by nearest, heatmap KDE, TPI/Roughness
-• Obliczenia: domiar łańcuchowy przyrostowy (Δl, WinKalk); LandXML lite wypełnia Parcels z rysunku projektu
+• Obliczenia: domiar łańcuchowy przyrostowy (Δl, obliczenia); LandXML lite wypełnia Parcels z rysunku projektu
 • Rysowanie: klient WMTS GetTile (+ fallback WMS) dla endpointów Geoportal /WMTS/
 • Smoke: AnalysisSmoke WRAP-UP P0; backlog docs/backlog-wrapup-50.md (store)
 • GPU retest deferred
@@ -1317,18 +1321,18 @@ Nowości w wersji 0.7.4:
 • Numer wersji pominięty w historii wydań (po 0.7.3 od razu 0.7.5 — wrap-up P0 / backlog)
 • Brak osobnego tagu/release GitHub dla 0.7.4
 
-Nowości w wersji 0.7.3 (Faza 2 — luki QGIS/Metashape/Revit P0):
+Nowości w wersji 0.7.3 (Faza 2 — luki GIS/fotogrametria/BIM P0):
 • Analizy: Merge layers, Fix geometries, Join by field, Count points in polygon, Reproject layer
 • Raster: Aspect (0–360°), Warp EPSG, Rasterize, Polygonize (bbox regions), DEM hole fill
 • Modelowanie BIM-lite: Extrude footprint → bryła (OBJ/TIN), przycisk Extrude
 • Workflow: kroki CountPointsInPolygon, BuildAspectFromDem, ExtrudeFootprintSolid + szablon „Faza2 Analizy/BIM-lite”
 • Smoke: AnalysisSmoke (PHASE2 P0), ModelingSmoke (extrude), WorkflowSmoke (Faza2)
-• Backlog list luk (docs store): backlog-qgis/metashape/revit-gaps.md
+• Backlog list luk (docs store): backlog-analizy / fotogrametria / BIM-lite
 
 Nowości w wersji 0.7.2:
-• Faza 3 audyt: Obliczenia↔WinKalk/C-Geo oraz Rysowanie↔ewMAPA (macierze luk w store projektu)
+• Faza 3 audyt: Obliczenia↔obliczenia oraz Rysowanie↔mapa (macierze luk w store projektu)
 • P0 Obliczenia: krzywizna + refrakcja k w redukcji odległości (protokół + pole UI)
-• P0 Rysowanie: wymiar kątowy (∠), SVG z geometrią warstw/działek, podkład GeoTIFF (GDAL)
+• P0 Rysowanie: wymiar kątowy (∠), SVG z geometrią warstw/działek, podkład GeoTIFF ([GDAL](https://github.com/OSGeo/gdal))
 • Operaty PODGiK: profile zakresów 1/2/4, walidacja kompletności, paczka folder+ZIP, auto szkic polowy + mapa wywiadu
 • GPU: dwa tryby w Ustawieniach — Natywny (OpenCL) i Emulacja (DX12); limity CPU/RAM/GPU; podpowiedź HIP SDK wg generacji karty
 • ContinuousScan: równoległy LAZ + FilterRange; ICP normals cache; klasyfikacja Parallel DEM/Hybrid/HAG
@@ -1377,7 +1381,7 @@ Meta / dystrybucja (tor produktowy, poza bumpem funkcjonalnym):
 Nowości w wersji 0.4.3:
 • QA nalotu: mapa pokrycia / GSD / overlap, residua GCP+check, DSM↔osnowa, protokół TXT/CSV
 • Footprinty zdjęć + trajektoria → warstwy Rysowania; ortofoto jako raster podkładu (PNG+world)
-• Eksport GeoTIFF DSM/DTM (GDAL) obok PNG+TFW/ASC; kamery CSV + QA + mesh OBJ + plan WP
+• Eksport GeoTIFF DSM/DTM ([GDAL](https://github.com/OSGeo/gdal)) obok PNG+TFW/ASC; kamery CSV + QA + mesh OBJ + plan WP
 • Planowanie lotu (siatka WP, overlap/GSD); mesh lite z DSM; maski orto (woda/ciemne)
 • Multi-nalot / epoki (Umeyama kamer); bogatszy parser DJI MRK (hemisfera + H elipsoidalna)
 • UI Drony: QA / Do mapy / Planuj lot / Mesh; wydanie GitHub v0.4.3 — domknięcie toru fotogrametrii 0.4.x
@@ -1446,8 +1450,8 @@ Nowości w wersji 0.3.4:
 • Klasyfikacja automatyczna: CSF-lite + HAG + intensywność, warstwy wysokości, intensywność+HAG
 • Narzędzia ręczne: malowanie klasy (cylinder / niski HAG) z paletą ASPRS
 • Trening własnego modelu użytkownika (ensemble drzew) na oznaczonym LAZ + zapis/odczyt .geoapp-cls.json
-• Składanie continuousScanning: lidar*.laz + IMU → okna + LIO GeoAPP (IMU prior + scan-to-map); porównanie z HDMapping poses.reg / lio_result_1
-• Referencyjne składanie scan_lio wg poses.reg (HDMapping) do weryfikacji
+• Składanie continuousScanning: lidar*.laz + IMU → okna + LIO GeoAPP (IMU prior + scan-to-map); porównanie z chmurą referencyjną poses.reg / lio_result_1
+• Referencyjne składanie scan_lio wg poses.reg (sesja FOSS) do weryfikacji
 
 Nowości w wersji 0.3.3:
 • Pasek postępu jobów chmury (status + %): import, pipeline MLS/ALS/TLS, georef, dema, fine-tune; Stop anuluje przez CancellationToken
@@ -1462,7 +1466,7 @@ Nowości w wersji 0.3.2:
 • Ręczne fine-tune: overlay ref/ruchoma, LMB obrót, Shift/MMB przesuw, Alt+LPM kamera; wydanie GitHub v0.3.2
 
 Nowości w wersji 0.3.1:
-• Wybór wielu metod LIO (Hybrid★, Scan→Map, Scan→Scan, KISS-ICP*, FAST-LIO*, CT-ICP*, NDT-lite, GICP) oraz SLAM (Pose-graph+★, brak, soft loops, global ICP, hierarchiczny, session HDM*)
+• Wybór wielu metod LIO (Hybrid★, Scan→Map, Scan→Scan, Voxel ICP*, Dense LIO*, CT ICP*, NDT-lite, GICP) oraz SLAM (Pose-graph+★, brak, soft loops, global ICP, hierarchiczny, session sesja*)
 • Domyślnie ★ GeoAPP Hybrid LIO + Pose-graph batch (jasno oznaczone jako zalecane); przycisk „Zalecane” przywraca zestaw
 • Opisy metod w panelu bocznym; pipeline MLS używa wybranego profilu; TLS/ALS korzystają z wybranego back-endu SLAM
 
@@ -1471,17 +1475,17 @@ Nowości w wersji 0.3.0:
 • Wydajny viewport: SoA, oktree z LOD, culling stożkiem FOV, soft-Z, progressive stream, budżet punktów/klatkę, limit FPS z ustawień
 • Import progresywny LAS (nieskompresowany) / PLY / XYZ / PTS / TXT / CSV; demo syntetyczne 1.2M punktów
 • Przerzedzanie wyświetlania (co n-ty punkt, bazowo n=1000) — opcjonalne, po wyczerpaniu LOD/culling/budżetu
-• Pipeline przetwarzania wzorowany na HDMapping (nie port 1:1): MLS LIO-lite (scan-to-map ICP + loop closure), TLS multi-view, ALS strip matching → trajektoria CSV
+• Pipeline przetwarzania własny pipeline MLS (nie port 1:1): MLS LIO-lite (scan-to-map ICP + loop closure), TLS multi-view, ALS strip matching → trajektoria CSV
 • Modelowanie 3D współdzieli ten sam udoskonalony silnik podglądu chmury
 
 Nowości w wersji 0.2.10 (Analizy / Rysowanie — domknięcie kandydatów 0.1–0.3):
-• Bufor jednostronny / dwustronny dla linii (Lewa / Prawa / Dwustronny — wzorzec QGIS Buffer side)
+• Bufor jednostronny / dwustronny dla linii (Lewa / Prawa / Dwustronny — wzorzec GIS Buffer side)
 • Bufor+dissolve respektuje stronę; dissolve overlaps już wcześniej (0.2.6) — checklista domknięta
-• Pole niedostępności (siatka + doprecyzowanie; wzorzec QGIS/Polylabel, nie port 1:1)
+• Pole niedostępności (siatka + doprecyzowanie; wzorzec GIS/pole niedostępności, nie port 1:1)
 • Topologia działek: wspólne wierzchołki w tolerancji snap + walidacja samoprzecięć/powierzchni
 • Rysowanie → „Raport działek → Analizy” (bez duplikacji silnika raportu)
 • Smoke: sided buffer, poles, snap topologii
-• Kandydaci kosztowni Skanowania (pełne LIO+IMU, pose-graph g2o) pozostają otwarte
+• Kandydaci kosztowni Skanowania (pełne LIO+IMU, pose-graph pose-graph) pozostają otwarte
 
 Nowości w wersji 0.2.9 (Analizy — DEM QA / raporty):
 • Raport pokrycia DEM / GSD / dziury NoData
@@ -1514,29 +1518,29 @@ Nowości w wersji 0.2.5 (Analizy — TIN / contour polygons / isolines):
 • Smoke: TIN/NN + isolines + strefy + simplify
 
 Nowości w wersji 0.2.4 (Analizy — volume / profil / DEM I/O):
-• Objętość / nasyp-wykop z DEM względem H₀ (jak Raster Surface Volume QGIS)
+• Objętość / nasyp-wykop z DEM względem H₀ (jak objętość rastra)
 • Powierzchnia 3D / skośna z DEM (√(1+(∂z/∂x)²+(∂z/∂y)²)×ΔA)
 • Profil podłużny H wzdłuż linii / polilinii warstwy (krok próbkowania)
 • Eksport DEM: GeoTIFF / ESRI ASC / XYZ; import rastra H jako DEM projektu
 • Hillshade / cieniowanie DEM (Horn, az 315° / alt 45°)
 • Smoke: volume + profile + ASC/XYZ/GeoTIFF round-trip
 
-Nowości w wersji 0.2.3 (Analizy — QGIS-parity start: stats / warstwice / DEM / zonal):
+Nowości w wersji 0.2.3 (Analizy — analizy start: stats / warstwice / DEM / zonal):
 • Statystyki warstwy wektorowej (liczebność, sumy/średnie długości i powierzchni, BBox, H min/max/śr.)
 • Statystyki wszystkich warstw zbiorczo
 • Warstwice / izoliny z punktów z H (IDW + marching squares), interwał wysokości
 • DEM/DSM lite z punktów (siatka IDW): summary H, sampling w punktach, nachylenie %
-• Zonal statistics — min/mean/max/count H w poligonach/działkach (jak Zonal statistics QGIS)
+• Zonal statistics — min/mean/max/count H w poligonach/działkach (jak statystyki strefowe)
 • Warstwa „Warstwice” + tabela wyników + smoke
 
 Nowości w wersji 0.2.2 (Analizy — overlay):
 • Przecięcie warstw (intersection), clip do poligonu/zasięgu
-• Suma (union) i różnica (difference / erase) — Vector → Geoprocessing jak QGIS
+• Suma (union) i różnica (difference / erase) — Vector → Geoprocessing 
 • Warstwa wynikowa w grupie „Wyniki analiz” + wyróżnienie na mapie
 • Smoke: przecięcie/clip/suma/różnica na poligonach testowych
 
 Nowości w wersji 0.2.1 (Analizy — bufory):
-• Bufory wokół punktu / linii / poligonu — jedna odległość (MVP QGIS Buffer)
+• Bufory wokół punktu / linii / poligonu — jedna odległość (bufor)
 • Wejście: warstwy rysunku lub punkty projektu z Obliczeń; CRS z drawing.json
 • Panel Geoprocessing w Analizach (warstwa wejściowa / overlay, odległość)
 • Zapis warstwy wynikowej do projektu; tabela wyników + eksport CSV/XLSX (reuse 0.2.0)
@@ -1551,10 +1555,10 @@ Nowości w wersji 0.2.0:
 
 Nowości w wersji 0.1.2:
 • Konwersja CAD w Rysowaniu (Wymiana → Konwersja): DWG↔DXF oraz DWG/DXF → GeoJSON/SHP
-• ACadSharp cross-platform — bez zewnętrznego AutoCAD / ODA File Converter
-• Wybór wersji AutoCAD przy eksporcie/konwersji: 2000, 2004, 2007 (DXF), 2010, 2015, 2018, 2020
+• [ACadSharp](https://github.com/DomCR/ACadSharp) cross-platform — bez zewnętrznego konwertera CAD
+• Wybór wersji DXF/DWG przy eksporcie/konwersji: 2000, 2004, 2007 (DXF), 2010, 2015, 2018, 2020
 • Eksport rysunku do DWG; ten sam wybór wersji przy eksporcie punktów DXF/DWG w Obliczeniach
-• Ograniczenie: zapis DWG AC1021 (2007) niewspierany przez ACadSharp — użyj DXF lub innej wersji; wydanie GitHub v0.1.2
+• Ograniczenie: zapis DWG AC1021 (2007) niewspierany przez [ACadSharp](https://github.com/DomCR/ACadSharp) — użyj DXF lub innej wersji; wydanie GitHub v0.1.2
 
 Nowości w wersji 0.1.1:
 • Integracja GML w module Rysowanie — import do warstw BDOT / GESUT / EGiB / działki
@@ -1659,8 +1663,8 @@ Nowości w wersji 0.0.12:
 Nowości w wersji 0.0.11:
 • Pierwsze publiczne wydanie GitHub (Windows x64 + Linux x64, self-contained)
 • Moduł Obliczenia: lista punktów — dodawanie, edycja, usuwanie, przenumerowanie, przekodowanie, uśrednianie
-• Import: TXT, CSV, ODS, DXF/DWG, DGN, GI2000, Geo-Info, TANGO, CGO, EWMAPA, rejestratory, inny projekt
-• Eksport: TXT, CSV, DXF/DWG, GI2000, MIF, DGN, WMF, EWMapa, Leica GSI, SHP
+• Import: TXT, CSV, ODS, DXF/DWG, DGN, GI2000, G-86, TANGO, CGO, ASCII mapy, rejestratory, inny projekt
+• Eksport: TXT, CSV, DXF/DWG, GI2000, MIF, DGN, WMF, ASCII mapy, GSI, SHP
 • Porównanie współrzędnych i wybór warstw przy imporcie DXF/DWG; lokalizacja PL/EN + separator dziesiętny
 • Historia operacji w archiwum projektu (`operation-history.json`)
 

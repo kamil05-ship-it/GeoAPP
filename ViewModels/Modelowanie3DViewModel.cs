@@ -24,7 +24,7 @@ namespace GeoAPP.ViewModels;
 
 /// <summary>
 /// Modelowanie 3D — TIN / przekroje / objętości / eksport (osobny pipeline od Skanerów).
-/// Inspiracja Metashape/ODM/QGIS — nie port 1:1.
+/// Inspiracja fotogrametria/fotogrametria/GIS — nie port 1:1.
 /// </summary>
 public partial class Modelowanie3DViewModel : ViewModelBase
 {
@@ -314,7 +314,7 @@ public partial class Modelowanie3DViewModel : ViewModelBase
         AppendLog(StatusText);
     }
 
-    /// <summary>BIM-lite: ekstruduj pierwszy poligon/działkę z rysunku do bryły (Revit Extrude wzorzec).</summary>
+    /// <summary>BIM-lite: ekstruduj pierwszy poligon/działkę z rysunku do bryły (BIM Extrude wzorzec).</summary>
     [RelayCommand]
     private async Task ExtrudeFootprintFromDrawingAsync()
     {

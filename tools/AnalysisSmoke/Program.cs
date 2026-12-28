@@ -849,7 +849,7 @@ Assert(File.Exists(Path.Combine(colmapDir, "images.txt")), "colmap images");
 Console.WriteLine(colMsg);
 Console.WriteLine("PHASE9 WRAP-UP REMAINING SMOKE PASSED");
 
-// --- Overnight QGIS-parity (0.7.22) ---
+// --- Overnight analizy (0.7.22) ---
 var onDoc = DrawingDocument.CreateDefault();
 DrawingLayer onSketch = onDoc.Layers.First(l => l.Name == "Szkic");
 onDoc.Entities.Add(new DrawingEntity
@@ -882,11 +882,11 @@ onDoc.Entities.Add(new DrawingEntity
 });
 
 DrawingLayer hexOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Hex", GeoprocessingOp.Union);
-var hex = OvernightQgisService.CreateHexGrid(0, 0, 20, 10, 5, hexOut.Id);
+var hex = OvernightAnalysisService.CreateHexGrid(0, 0, 20, 10, 5, hexOut.Id);
 Assert(hex.Entities.Count >= 4, $"hex cells={hex.Entities.Count}");
 
 DrawingLayer hubOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Hub", GeoprocessingOp.Buffer);
-var hub = OvernightQgisService.HubLines(onDoc, onSketch.Id, hubOut.Id);
+var hub = OvernightAnalysisService.HubLines(onDoc, onSketch.Id, hubOut.Id);
 Assert(hub.Entities.Count >= 2, $"hub entities={hub.Entities.Count}");
 
 DrawingLayer blade = AnalysisResultStore.EnsureResultLayer(onDoc, "Blade", GeoprocessingOp.Buffer);
@@ -898,39 +898,39 @@ onDoc.Entities.Add(new DrawingEntity
     Vertices = [new MapVertex(10, -1), new MapVertex(10, 11)]
 });
 DrawingLayer onSplitOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSplit", GeoprocessingOp.Clip);
-var splitOn = OvernightQgisService.SplitWithLines(onDoc, onSketch.Id, blade.Id, onSplitOut.Id);
+var splitOn = OvernightAnalysisService.SplitWithLines(onDoc, onSketch.Id, blade.Id, onSplitOut.Id);
 Assert(splitOn.Entities.Count >= 2, $"split parts={splitOn.Entities.Count}");
 
 DrawingLayer affOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Aff", GeoprocessingOp.Union);
-var aff = OvernightQgisService.AffineTransform(onDoc, onSketch.Id, affOut.Id, dx: 1, dy: 2, angleDeg: 90, scale: 1);
+var aff = OvernightAnalysisService.AffineTransform(onDoc, onSketch.Id, affOut.Id, dx: 1, dy: 2, angleDeg: 90, scale: 1);
 Assert(aff.Entities.Count >= 1, "affine");
 
 DrawingLayer convOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Conv", GeoprocessingOp.Union);
-var conv = OvernightQgisService.ConvexHull(onDoc, onSketch.Id, convOut.Id);
+var conv = OvernightAnalysisService.ConvexHull(onDoc, onSketch.Id, convOut.Id);
 Assert(conv.Entities.Count >= 1, "convex hull");
 
 DrawingLayer circOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Circ", GeoprocessingOp.Buffer);
-var circ = OvernightQgisService.MinimumEnclosingCircle(onDoc, onSketch.Id, circOut.Id);
+var circ = OvernightAnalysisService.MinimumEnclosingCircle(onDoc, onSketch.Id, circOut.Id);
 Assert(circ.Rows.Count >= 1, "min circle");
 
 DrawingLayer p2lOut = AnalysisResultStore.EnsureResultLayer(onDoc, "P2L", GeoprocessingOp.Buffer);
-var p2l = OvernightQgisService.PolygonToLines(onDoc, onSketch.Id, p2lOut.Id);
+var p2l = OvernightAnalysisService.PolygonToLines(onDoc, onSketch.Id, p2lOut.Id);
 Assert(p2l.Entities.Count >= 1, "polygon to lines");
 
 DrawingLayer l2pOut = AnalysisResultStore.EnsureResultLayer(onDoc, "L2P", GeoprocessingOp.Union);
-var l2p = OvernightQgisService.LinesToPolygons(onDoc, onSketch.Id, l2pOut.Id);
+var l2p = OvernightAnalysisService.LinesToPolygons(onDoc, onSketch.Id, l2pOut.Id);
 Assert(l2p.Entities.Count >= 1, "lines to polygons");
 
 DrawingLayer lxOut = AnalysisResultStore.EnsureResultLayer(onDoc, "LX", GeoprocessingOp.Buffer);
-var lx = OvernightQgisService.LineIntersections(onDoc, onSketch.Id, onSketch.Id, lxOut.Id);
+var lx = OvernightAnalysisService.LineIntersections(onDoc, onSketch.Id, onSketch.Id, lxOut.Id);
 Assert(lx.Entities.Count >= 1, $"line intersections={lx.Entities.Count}");
 
 DrawingLayer bndOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Bnd", GeoprocessingOp.Buffer);
-var bnd = OvernightQgisService.Boundary(onDoc, onSketch.Id, bndOut.Id);
+var bnd = OvernightAnalysisService.Boundary(onDoc, onSketch.Id, bndOut.Id);
 Assert(bnd.Entities.Count >= 1, "boundary");
 
 DrawingLayer revOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Rev", GeoprocessingOp.Buffer);
-var rev = OvernightQgisService.ReverseLines(onDoc, onSketch.Id, revOut.Id);
+var rev = OvernightAnalysisService.ReverseLines(onDoc, onSketch.Id, revOut.Id);
 Assert(rev.Entities.Count >= 1, "reverse lines");
 
 var triPts = new[]
@@ -942,18 +942,18 @@ var triPts = new[]
     new SurveyPoint("E", "10", "10", "18", "")
 };
 var triDem = DemHeightService.BuildIdwGrid(triPts, cellSizeMeters: 2);
-var tri = OvernightQgisService.ComputeTri(triDem);
+var tri = OvernightAnalysisService.ComputeTri(triDem);
 Assert(tri.Tri.MaxH >= tri.Tri.MinH, "TRI range");
 Assert(tri.Tri.MaxH > 0, "TRI has relief");
 
 // Fala C
 DrawingLayer denNOut = AnalysisResultStore.EnsureResultLayer(onDoc, "DenN", GeoprocessingOp.Buffer);
-var denN = OvernightQgisService.DensifyByCount(onDoc, onSketch.Id, 2, denNOut.Id);
+var denN = OvernightAnalysisService.DensifyByCount(onDoc, onSketch.Id, 2, denNOut.Id);
 Assert(denN.Entities.Count >= 1, "densify by count");
 Assert(denN.Entities.Any(e => e.Vertices.Count > 2), "densify added vertices");
 
 DrawingLayer rectOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Rect", GeoprocessingOp.Union);
-var rect = OvernightQgisService.Rectangularize(onDoc, onSketch.Id, rectOut.Id);
+var rect = OvernightAnalysisService.Rectangularize(onDoc, onSketch.Id, rectOut.Id);
 Assert(rect.Entities.Count >= 1, "rectangularize");
 
 DrawingLayer holesSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "HolesSrc", GeoprocessingOp.Union);
@@ -965,7 +965,7 @@ onDoc.Entities.Add(new DrawingEntity
     Vertices = [new MapVertex(0, 0), new MapVertex(20, 0), new MapVertex(20, 20), new MapVertex(0, 20)]
 });
 DrawingLayer holesOut = AnalysisResultStore.EnsureResultLayer(onDoc, "HolesOut", GeoprocessingOp.Union);
-var holes = OvernightQgisService.DeleteHoles(onDoc, holesSrc.Id, holesOut.Id);
+var holes = OvernightAnalysisService.DeleteHoles(onDoc, holesSrc.Id, holesOut.Id);
 Assert(holes.Entities.Count >= 1, "delete holes");
 
 DrawingLayer keepSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "KeepSrc", GeoprocessingOp.Union);
@@ -991,25 +991,25 @@ onDoc.Entities.Add(new DrawingEntity
     Vertices = [new MapVertex(50, 0), new MapVertex(60, 0), new MapVertex(60, 10), new MapVertex(50, 10)]
 });
 DrawingLayer keepOut = AnalysisResultStore.EnsureResultLayer(onDoc, "KeepOut", GeoprocessingOp.Union);
-var keep = OvernightQgisService.KeepNLargest(onDoc, keepSrc.Id, 2, keepOut.Id);
+var keep = OvernightAnalysisService.KeepNLargest(onDoc, keepSrc.Id, 2, keepOut.Id);
 Assert(keep.Entities.Count == 2, $"keep n largest count={keep.Entities.Count}");
 
 DrawingLayer smplOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Smpl", GeoprocessingOp.Buffer);
-var smpl = OvernightQgisService.SampleRasterBatch(onDoc, onSketch.Id, triDem, smplOut.Id);
+var smpl = OvernightAnalysisService.SampleRasterBatch(onDoc, onSketch.Id, triDem, smplOut.Id);
 Assert(smpl.Entities.Count >= 1, $"sample raster batch={smpl.Entities.Count}");
 
 // Fala D
 DrawingLayer orthoOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Ortho", GeoprocessingOp.Union);
-var ortho = OvernightQgisService.Orthogonalize(onDoc, holesSrc.Id, orthoOut.Id);
+var ortho = OvernightAnalysisService.Orthogonalize(onDoc, holesSrc.Id, orthoOut.Id);
 Assert(ortho.Entities.Count >= 1, "orthogonalize");
 
 DrawingLayer smthOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Smth", GeoprocessingOp.Buffer);
-var smth = OvernightQgisService.SmoothChaikin(onDoc, onSketch.Id, 2, smthOut.Id);
+var smth = OvernightAnalysisService.SmoothChaikin(onDoc, onSketch.Id, 2, smthOut.Id);
 Assert(smth.Entities.Count >= 1, "smooth chaikin");
 Assert(smth.Entities.Any(e => e.Vertices.Count > 2), "smooth grew vertices");
 
 DrawingLayer onExtOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExt", GeoprocessingOp.Buffer);
-var onExt = OvernightQgisService.ExtendLines(onDoc, onSketch.Id, 2.0, onExtOut.Id);
+var onExt = OvernightAnalysisService.ExtendLines(onDoc, onSketch.Id, 2.0, onExtOut.Id);
 Assert(onExt.Entities.Count >= 1, "extend lines");
 
 DrawingLayer ptsSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "PtsSrc", GeoprocessingOp.Buffer);
@@ -1017,20 +1017,20 @@ onDoc.Entities.Add(new DrawingEntity { LayerId = ptsSrc.Id, Kind = DrawingEntity
 onDoc.Entities.Add(new DrawingEntity { LayerId = ptsSrc.Id, Kind = DrawingEntityKind.Point, Text = "P2", Vertices = [new MapVertex(10, 5)] });
 onDoc.Entities.Add(new DrawingEntity { LayerId = ptsSrc.Id, Kind = DrawingEntityKind.Point, Text = "P3", Vertices = [new MapVertex(5, 12)] });
 DrawingLayer onPathOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnPathOut", GeoprocessingOp.Buffer);
-var onPath = OvernightQgisService.PointsToPath(onDoc, ptsSrc.Id, onPathOut.Id);
+var onPath = OvernightAnalysisService.PointsToPath(onDoc, ptsSrc.Id, onPathOut.Id);
 Assert(onPath.Entities.Count == 1 && onPath.Entities[0].Vertices.Count == 3, "points to path");
 
 // Fala E
 DrawingLayer drapeOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Drape", GeoprocessingOp.Buffer);
-var drape = OvernightQgisService.DrapeOnDem(onDoc, onSketch.Id, triDem, drapeOut.Id);
+var drape = OvernightAnalysisService.DrapeOnDem(onDoc, onSketch.Id, triDem, drapeOut.Id);
 Assert(drape.Entities.Count >= 1, "drape on dem");
 
 DrawingLayer shortOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Short", GeoprocessingOp.Buffer);
-var shortened = OvernightQgisService.ShortenLines(onDoc, onSketch.Id, 1.0, shortOut.Id);
+var shortened = OvernightAnalysisService.ShortenLines(onDoc, onSketch.Id, 1.0, shortOut.Id);
 Assert(shortened.Entities.Count >= 1, "shorten lines");
 
 DrawingLayer rotOut = AnalysisResultStore.EnsureResultLayer(onDoc, "RotC", GeoprocessingOp.Union);
-var rot = OvernightQgisService.RotateAroundCentroid(onDoc, holesSrc.Id, 45, rotOut.Id);
+var rot = OvernightAnalysisService.RotateAroundCentroid(onDoc, holesSrc.Id, 45, rotOut.Id);
 Assert(rot.Entities.Count >= 1, "rotate around centroid");
 
 DrawingLayer adjSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "AdjSrc", GeoprocessingOp.Buffer);
@@ -1038,33 +1038,33 @@ onDoc.Entities.Add(new DrawingEntity { LayerId = adjSrc.Id, Kind = DrawingEntity
 onDoc.Entities.Add(new DrawingEntity { LayerId = adjSrc.Id, Kind = DrawingEntityKind.Line, Vertices = [new MapVertex(5, 0), new MapVertex(10, 2)] });
 onDoc.Entities.Add(new DrawingEntity { LayerId = adjSrc.Id, Kind = DrawingEntityKind.Line, Vertices = [new MapVertex(20, 0), new MapVertex(25, 0)] });
 DrawingLayer adjOut = AnalysisResultStore.EnsureResultLayer(onDoc, "AdjOut", GeoprocessingOp.Buffer);
-var adjMerged = OvernightQgisService.MergeAdjacentLines(onDoc, adjSrc.Id, adjOut.Id);
+var adjMerged = OvernightAnalysisService.MergeAdjacentLines(onDoc, adjSrc.Id, adjOut.Id);
 Assert(adjMerged.Entities.Count == 2, $"merge adjacent lines count={adjMerged.Entities.Count}");
 
 // Fala F
 DrawingLayer sclOut = AnalysisResultStore.EnsureResultLayer(onDoc, "SclC", GeoprocessingOp.Union);
-var scl = OvernightQgisService.ScaleAroundCentroid(onDoc, holesSrc.Id, 1.5, sclOut.Id);
+var scl = OvernightAnalysisService.ScaleAroundCentroid(onDoc, holesSrc.Id, 1.5, sclOut.Id);
 Assert(scl.Entities.Count >= 1, "scale around centroid");
 
 DrawingLayer trOut = AnalysisResultStore.EnsureResultLayer(onDoc, "TrAz", GeoprocessingOp.Buffer);
-var tr = OvernightQgisService.TranslateByBearing(onDoc, onSketch.Id, 5, 45, trOut.Id);
+var tr = OvernightAnalysisService.TranslateByBearing(onDoc, onSketch.Id, 5, 45, trOut.Id);
 Assert(tr.Entities.Count >= 1, "translate by bearing");
 
 DrawingLayer minAOut = AnalysisResultStore.EnsureResultLayer(onDoc, "MinA", GeoprocessingOp.Union);
-var minA = OvernightQgisService.FilterByMinArea(onDoc, keepSrc.Id, 50, minAOut.Id);
+var minA = OvernightAnalysisService.FilterByMinArea(onDoc, keepSrc.Id, 50, minAOut.Id);
 Assert(minA.Entities.Count >= 1, "filter by min area");
 
 DrawingLayer angOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Ang", GeoprocessingOp.Buffer);
-var ang = OvernightQgisService.SegmentAngles(onDoc, onSketch.Id, angOut.Id);
+var ang = OvernightAnalysisService.SegmentAngles(onDoc, onSketch.Id, angOut.Id);
 Assert(ang.Entities.Count >= 1, "segment angles");
 
 // Fala G
 DrawingLayer mirHOut = AnalysisResultStore.EnsureResultLayer(onDoc, "MirH", GeoprocessingOp.Union);
-var mirH = OvernightQgisService.MirrorHorizontal(onDoc, holesSrc.Id, mirHOut.Id);
+var mirH = OvernightAnalysisService.MirrorHorizontal(onDoc, holesSrc.Id, mirHOut.Id);
 Assert(mirH.Entities.Count >= 1, "mirror horizontal");
 
 DrawingLayer mirVOut = AnalysisResultStore.EnsureResultLayer(onDoc, "MirV", GeoprocessingOp.Union);
-var mirV = OvernightQgisService.MirrorVertical(onDoc, holesSrc.Id, mirVOut.Id);
+var mirV = OvernightAnalysisService.MirrorVertical(onDoc, holesSrc.Id, mirVOut.Id);
 Assert(mirV.Entities.Count >= 1, "mirror vertical");
 
 DrawingLayer colOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Col", GeoprocessingOp.Buffer);
@@ -1082,7 +1082,7 @@ onDoc.Entities.Add(new DrawingEntity
     Kind = DrawingEntityKind.Polyline,
     Vertices = [new MapVertex(0, 0), new MapVertex(5, 0), new MapVertex(10, 0.01), new MapVertex(15, 0)]
 });
-var col = OvernightQgisService.RemoveCollinearVertices(onDoc, colSrc.Id, 5, colOut.Id);
+var col = OvernightAnalysisService.RemoveCollinearVertices(onDoc, colSrc.Id, 5, colOut.Id);
 Assert(col.Entities.Count >= 1, "remove collinear");
 
 DrawingLayer ovlSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "OvlSrc", GeoprocessingOp.Union);
@@ -1101,7 +1101,7 @@ onDoc.Entities.Add(new DrawingEntity
     Vertices = [new MapVertex(5, 5), new MapVertex(15, 5), new MapVertex(15, 15), new MapVertex(5, 15)]
 });
 DrawingLayer ovlOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OvlOut", GeoprocessingOp.Buffer);
-var ovl = OvernightQgisService.OverlapCentroids(onDoc, ovlSrc.Id, ovlOut.Id);
+var ovl = OvernightAnalysisService.OverlapCentroids(onDoc, ovlSrc.Id, ovlOut.Id);
 Assert(ovl.Entities.Count >= 1, "overlap centroids");
 
 // Fala H
@@ -1121,61 +1121,61 @@ onDoc.Entities.Add(new DrawingEntity
     Vertices = [new MapVertex(100, 100)]
 });
 DrawingLayer clipOnOut = AnalysisResultStore.EnsureResultLayer(onDoc, "ClipOn", GeoprocessingOp.Clip);
-var clipOn = OvernightQgisService.ClipToExtent(onDoc, clipSrc.Id, 0, 0, 10, 10, clipOnOut.Id);
+var clipOn = OvernightAnalysisService.ClipToExtent(onDoc, clipSrc.Id, 0, 0, 10, 10, clipOnOut.Id);
 Assert(clipOn.Entities.Count >= 1, $"clip to extent count={clipOn.Entities.Count}");
 
 DrawingLayer gAttrOut = AnalysisResultStore.EnsureResultLayer(onDoc, "GAttr", GeoprocessingOp.Buffer);
-var gAttr = OvernightQgisService.AddGeometryAttributes(onDoc, onSketch.Id, gAttrOut.Id);
+var gAttr = OvernightAnalysisService.AddGeometryAttributes(onDoc, onSketch.Id, gAttrOut.Id);
 Assert(gAttr.Entities.Count >= 1, "geometry attributes");
 
 DrawingLayer sortAOut = AnalysisResultStore.EnsureResultLayer(onDoc, "SortA", GeoprocessingOp.Union);
-var sortA = OvernightQgisService.SortByArea(onDoc, keepSrc.Id, sortAOut.Id);
+var sortA = OvernightAnalysisService.SortByArea(onDoc, keepSrc.Id, sortAOut.Id);
 Assert(sortA.Entities.Count >= 2, "sort by area");
 
 DrawingLayer fBufOut = AnalysisResultStore.EnsureResultLayer(onDoc, "FBuf", GeoprocessingOp.Buffer);
-var fBuf = OvernightQgisService.FixedWidthBuffer(onDoc, onSketch.Id, 1.5, fBufOut.Id);
+var fBuf = OvernightAnalysisService.FixedWidthBuffer(onDoc, onSketch.Id, 1.5, fBufOut.Id);
 Assert(fBuf.Entities.Count >= 1, "fixed width buffer");
 
 // Fala I
 DrawingLayer midOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Mid", GeoprocessingOp.Buffer);
-var mid = OvernightQgisService.ExtractMidpoints(onDoc, onSketch.Id, midOut.Id);
+var mid = OvernightAnalysisService.ExtractMidpoints(onDoc, onSketch.Id, midOut.Id);
 Assert(mid.Entities.Count >= 1, "midpoints");
 
 DrawingLayer endOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Ends", GeoprocessingOp.Buffer);
-var ends = OvernightQgisService.ExtractEndpoints(onDoc, onSketch.Id, endOut.Id);
+var ends = OvernightAnalysisService.ExtractEndpoints(onDoc, onSketch.Id, endOut.Id);
 Assert(ends.Entities.Count >= 2, "endpoints");
 
 DrawingLayer dupOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Dup", GeoprocessingOp.Union);
-var dup = OvernightQgisService.DuplicateWithOffset(onDoc, holesSrc.Id, 5, 0, dupOut.Id);
+var dup = OvernightAnalysisService.DuplicateWithOffset(onDoc, holesSrc.Id, 5, 0, dupOut.Id);
 Assert(dup.Entities.Count >= 1, "duplicate offset");
 
 DrawingLayer vtxOut = AnalysisResultStore.EnsureResultLayer(onDoc, "VtxN", GeoprocessingOp.Buffer);
-var vtx = OvernightQgisService.CountVertices(onDoc, onSketch.Id, vtxOut.Id);
+var vtx = OvernightAnalysisService.CountVertices(onDoc, onSketch.Id, vtxOut.Id);
 Assert(vtx.Entities.Count >= 1, "count vertices");
 
 // Fala J
 DrawingLayer randOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Rand", GeoprocessingOp.Buffer);
-var rand = OvernightQgisService.RandomSubset(onDoc, onSketch.Id, 2, randOut.Id);
+var rand = OvernightAnalysisService.RandomSubset(onDoc, onSketch.Id, 2, randOut.Id);
 Assert(rand.Entities.Count == 2, "random subset");
 
 DrawingLayer ptJoin = AnalysisResultStore.EnsureResultLayer(onDoc, "PtJoin", GeoprocessingOp.Buffer);
 onDoc.Entities.Add(new DrawingEntity { LayerId = ptJoin.Id, Kind = DrawingEntityKind.Point, Vertices = [new MapVertex(5, 5)] });
 onDoc.Entities.Add(new DrawingEntity { LayerId = ptJoin.Id, Kind = DrawingEntityKind.Point, Vertices = [new MapVertex(50, 50)] });
 DrawingLayer jCntOut = AnalysisResultStore.EnsureResultLayer(onDoc, "JCnt", GeoprocessingOp.Union);
-var jCnt = OvernightQgisService.SpatialJoinCount(onDoc, ovlSrc.Id, ptJoin.Id, 0, jCntOut.Id);
+var jCnt = OvernightAnalysisService.SpatialJoinCount(onDoc, ovlSrc.Id, ptJoin.Id, 0, jCntOut.Id);
 Assert(jCnt.Entities.Count >= 1, "spatial join count");
 
 DrawingLayer bearOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Bear", GeoprocessingOp.Buffer);
-var bear = OvernightQgisService.LineBearingStats(onDoc, onSketch.Id, bearOut.Id);
+var bear = OvernightAnalysisService.LineBearingStats(onDoc, onSketch.Id, bearOut.Id);
 Assert(bear.Rows.Count >= 4, "bearing stats");
 
 DrawingLayer closeOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Close", GeoprocessingOp.Union);
-var close = OvernightQgisService.CloseRings(onDoc, holesSrc.Id, closeOut.Id);
+var close = OvernightAnalysisService.CloseRings(onDoc, holesSrc.Id, closeOut.Id);
 Assert(close.Entities.Count >= 1, "close rings");
 
 // Fala K
 DrawingLayer centOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Cent", GeoprocessingOp.Buffer);
-var cent = OvernightQgisService.PolygonsToCentroids(onDoc, holesSrc.Id, centOut.Id);
+var cent = OvernightAnalysisService.PolygonsToCentroids(onDoc, holesSrc.Id, centOut.Id);
 Assert(cent.Entities.Count >= 1, "polygons to centroids");
 
 DrawingLayer angLSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "AngLSrc", GeoprocessingOp.Buffer);
@@ -1187,20 +1187,20 @@ onDoc.Entities.Add(new DrawingEntity
     Vertices = [new MapVertex(0, 0), new MapVertex(10, 0), new MapVertex(10, 8)]
 });
 DrawingLayer angLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "AngL", GeoprocessingOp.Buffer);
-var angL = OvernightQgisService.AngleBetweenLines(onDoc, angLSrc.Id, angLOut.Id, 0);
+var angL = OvernightAnalysisService.AngleBetweenLines(onDoc, angLSrc.Id, angLOut.Id, 0);
 Assert(angL.Entities.Count >= 1, "angle between lines");
 
 DrawingLayer obbOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OBB", GeoprocessingOp.Union);
-var obb = OvernightQgisService.OrientedBoundingBoxes(onDoc, holesSrc.Id, obbOut.Id, 0.5);
+var obb = OvernightAnalysisService.OrientedBoundingBoxes(onDoc, holesSrc.Id, obbOut.Id, 0.5);
 Assert(obb.Entities.Count >= 1, "oriented bbox");
 
 DrawingLayer lbOut = AnalysisResultStore.EnsureResultLayer(onDoc, "LBbx", GeoprocessingOp.Union);
-var lb = OvernightQgisService.PolylineToBbox(onDoc, onSketch.Id, lbOut.Id);
+var lb = OvernightAnalysisService.PolylineToBbox(onDoc, onSketch.Id, lbOut.Id);
 Assert(lb.Entities.Count >= 1, "polyline to bbox");
 
 // Fala L
 DrawingLayer onExplOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExpl", GeoprocessingOp.Buffer);
-var onExpl = OvernightQgisService.ExplodeToSegments(onDoc, onSketch.Id, onExplOut.Id);
+var onExpl = OvernightAnalysisService.ExplodeToSegments(onDoc, onSketch.Id, onExplOut.Id);
 Assert(onExpl.Entities.Count >= 1, "explode to segments");
 
 DrawingLayer onSnapSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSnapSrc", GeoprocessingOp.Union);
@@ -1219,20 +1219,20 @@ onDoc.Entities.Add(new DrawingEntity
     Vertices = [new MapVertex(10, 0), new MapVertex(10, 5)]
 });
 DrawingLayer onSnapOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSnap", GeoprocessingOp.Union);
-var onSnap = OvernightQgisService.SnapVertices(onDoc, onSnapSrc.Id, onSnapOut.Id, 0.05);
+var onSnap = OvernightAnalysisService.SnapVertices(onDoc, onSnapSrc.Id, onSnapOut.Id, 0.05);
 Assert(onSnap.Entities.Count >= 2, "snap vertices");
 
 DrawingLayer minLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "MinL", GeoprocessingOp.Buffer);
-var minL = OvernightQgisService.FilterByMinLength(onDoc, onSketch.Id, minLOut.Id, 1);
+var minL = OvernightAnalysisService.FilterByMinLength(onDoc, onSketch.Id, minLOut.Id, 1);
 Assert(minL.Entities.Count >= 1, "filter by min length");
 
 DrawingLayer ptsAlongOut = AnalysisResultStore.EnsureResultLayer(onDoc, "PtsAlong", GeoprocessingOp.Buffer);
-var ptsAlong = OvernightQgisService.PointsAlongLines(onDoc, onSketch.Id, ptsAlongOut.Id, 5);
+var ptsAlong = OvernightAnalysisService.PointsAlongLines(onDoc, onSketch.Id, ptsAlongOut.Id, 5);
 Assert(ptsAlong.Entities.Count >= 2, "points along lines");
 
 // Fala M
 DrawingLayer offLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OffL", GeoprocessingOp.Buffer);
-var offL = OvernightQgisService.OffsetLines(onDoc, onSketch.Id, offLOut.Id, 1.0);
+var offL = OvernightAnalysisService.OffsetLines(onDoc, onSketch.Id, offLOut.Id, 1.0);
 Assert(offL.Entities.Count >= 1, "offset lines");
 
 DrawingLayer dupSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "DupSrc", GeoprocessingOp.Union);
@@ -1251,11 +1251,11 @@ onDoc.Entities.Add(new DrawingEntity
     Vertices = [new MapVertex(0.005, 0), new MapVertex(2.005, 0), new MapVertex(2.005, 2), new MapVertex(0.005, 2)]
 });
 DrawingLayer noDupOut = AnalysisResultStore.EnsureResultLayer(onDoc, "NoDup", GeoprocessingOp.Union);
-var noDup = OvernightQgisService.DeleteDuplicateGeometries(onDoc, dupSrc.Id, noDupOut.Id, 0.05);
+var noDup = OvernightAnalysisService.DeleteDuplicateGeometries(onDoc, dupSrc.Id, noDupOut.Id, 0.05);
 Assert(noDup.Entities.Count == 1, $"delete duplicates count={noDup.Entities.Count}");
 
 DrawingLayer seqOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Seq", GeoprocessingOp.Buffer);
-var seq = OvernightQgisService.AddSequentialIds(onDoc, holesSrc.Id, seqOut.Id, 10);
+var seq = OvernightAnalysisService.AddSequentialIds(onDoc, holesSrc.Id, seqOut.Id, 10);
 Assert(seq.Entities.Count >= 1 && seq.Entities[0].Attributes.ContainsKey("seq_id"), "sequential ids");
 
 DrawingLayer densSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "DensSrc", GeoprocessingOp.Buffer);
@@ -1272,29 +1272,29 @@ onDoc.Entities.Add(new DrawingEntity
     ]
 });
 DrawingLayer simplOut = AnalysisResultStore.EnsureResultLayer(onDoc, "Simpl", GeoprocessingOp.Union);
-var simpl = OvernightQgisService.SimplifyByVertexBudget(onDoc, densSrc.Id, simplOut.Id, 5);
+var simpl = OvernightAnalysisService.SimplifyByVertexBudget(onDoc, densSrc.Id, simplOut.Id, 5);
 Assert(simpl.Entities.Count >= 1 && simpl.Entities[0].Vertices.Count <= 5, "simplify vertices");
 
 // Fala N
 DrawingLayer onSplLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSplL", GeoprocessingOp.Buffer);
-var onSplL = OvernightQgisService.SplitLinesByMaxLength(onDoc, onSketch.Id, onSplLOut.Id, 5);
+var onSplL = OvernightAnalysisService.SplitLinesByMaxLength(onDoc, onSketch.Id, onSplLOut.Id, 5);
 Assert(onSplL.Entities.Count >= 1, "split by max length");
 
 DrawingLayer onMeanOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMean", GeoprocessingOp.Buffer);
-var onMean = OvernightQgisService.MeanCoordinates(onDoc, holesSrc.Id, onMeanOut.Id);
+var onMean = OvernightAnalysisService.MeanCoordinates(onDoc, holesSrc.Id, onMeanOut.Id);
 Assert(onMean.Entities.Count == 1, "mean coordinates");
 
 DrawingLayer onRGridOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnRGrid", GeoprocessingOp.Union);
-var onRGrid = OvernightQgisService.RectGridFromExtent(onDoc, holesSrc.Id, onRGridOut.Id, 5, 5);
+var onRGrid = OvernightAnalysisService.RectGridFromExtent(onDoc, holesSrc.Id, onRGridOut.Id, 5, 5);
 Assert(onRGrid.Entities.Count >= 1, "rect grid");
 
 DrawingLayer onAspOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAsp", GeoprocessingOp.Buffer);
-var onAsp = OvernightQgisService.FilterByAspectRatio(onDoc, holesSrc.Id, onAspOut.Id, 0.1, 10);
+var onAsp = OvernightAnalysisService.FilterByAspectRatio(onDoc, holesSrc.Id, onAspOut.Id, 0.1, 10);
 Assert(onAsp.Entities.Count >= 1, "filter by aspect");
 
 // Fala O
 DrawingLayer onSortLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSortL", GeoprocessingOp.Buffer);
-var onSortL = OvernightQgisService.SortByLength(onDoc, onSketch.Id, onSortLOut.Id, descending: true);
+var onSortL = OvernightAnalysisService.SortByLength(onDoc, onSketch.Id, onSortLOut.Id, descending: true);
 Assert(onSortL.Entities.Count >= 1, "sort by length");
 
 DrawingLayer onNnSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "OnNnSrc", GeoprocessingOp.Buffer);
@@ -1302,32 +1302,32 @@ onDoc.Entities.Add(new DrawingEntity { LayerId = onNnSrc.Id, Kind = DrawingEntit
 onDoc.Entities.Add(new DrawingEntity { LayerId = onNnSrc.Id, Kind = DrawingEntityKind.Point, Text = "b", Vertices = [new MapVertex(10, 0)] });
 onDoc.Entities.Add(new DrawingEntity { LayerId = onNnSrc.Id, Kind = DrawingEntityKind.Point, Text = "c", Vertices = [new MapVertex(5, 8)] });
 DrawingLayer onNnOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnNN", GeoprocessingOp.Buffer);
-var onNn = OvernightQgisService.NearestNeighborConnect(onDoc, onNnSrc.Id, onNnOut.Id);
+var onNn = OvernightAnalysisService.NearestNeighborConnect(onDoc, onNnSrc.Id, onNnOut.Id);
 Assert(onNn.Entities.Count >= 2, "nearest neighbor");
 
 DrawingLayer onRndOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnRndP", GeoprocessingOp.Buffer);
-var onRnd = OvernightQgisService.RandomPointsInPolygons(onDoc, holesSrc.Id, onRndOut.Id, 2, seed: 11);
+var onRnd = OvernightAnalysisService.RandomPointsInPolygons(onDoc, holesSrc.Id, onRndOut.Id, 2, seed: 11);
 Assert(onRnd.Entities.Count >= 1, "random points in polygons");
 
 DrawingLayer onCHullOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCHull", GeoprocessingOp.Union);
-var onCHull = OvernightQgisService.CentroidsConvexHull(onDoc, onNnSrc.Id, onCHullOut.Id);
+var onCHull = OvernightAnalysisService.CentroidsConvexHull(onDoc, onNnSrc.Id, onCHullOut.Id);
 Assert(onCHull.Entities.Count == 1, "centroids hull");
 
 // Fala P
 DrawingLayer onVtxFOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnVtxF", GeoprocessingOp.Buffer);
-var onVtxF = OvernightQgisService.FilterByVertexCount(onDoc, onSketch.Id, onVtxFOut.Id, 2, 100);
+var onVtxF = OvernightAnalysisService.FilterByVertexCount(onDoc, onSketch.Id, onVtxFOut.Id, 2, 100);
 Assert(onVtxF.Entities.Count >= 1, "filter by vertex count");
 
 DrawingLayer onSegLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSegL", GeoprocessingOp.Buffer);
-var onSegL = OvernightQgisService.SegmentLengthStats(onDoc, onSketch.Id, onSegLOut.Id);
+var onSegL = OvernightAnalysisService.SegmentLengthStats(onDoc, onSketch.Id, onSegLOut.Id);
 Assert(onSegL.Rows.Count >= 4, "segment length stats");
 
 DrawingLayer onCBufOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCBuf", GeoprocessingOp.Union);
-var onCBuf = OvernightQgisService.ConcentricBuffers(onDoc, onNnSrc.Id, onCBufOut.Id, 2, 3);
+var onCBuf = OvernightAnalysisService.ConcentricBuffers(onDoc, onNnSrc.Id, onCBufOut.Id, 2, 3);
 Assert(onCBuf.Entities.Count >= 2, "concentric buffers");
 
 DrawingLayer onCExtOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCExt", GeoprocessingOp.Clip);
-var onCExt = OvernightQgisService.ExtractByCentroidExtent(onDoc, onNnSrc.Id, onCExtOut.Id, -1, -1, 20, 20);
+var onCExt = OvernightAnalysisService.ExtractByCentroidExtent(onDoc, onNnSrc.Id, onCExtOut.Id, -1, -1, 20, 20);
 Assert(onCExt.Entities.Count >= 2, "extract by centroid extent");
 
 // Fala Q
@@ -1335,640 +1335,640 @@ DrawingLayer onEmptySrc = AnalysisResultStore.EnsureResultLayer(onDoc, "OnEmptyS
 onDoc.Entities.Add(new DrawingEntity { LayerId = onEmptySrc.Id, Kind = DrawingEntityKind.Point, Text = "ok", Vertices = [new MapVertex(1, 1)] });
 onDoc.Entities.Add(new DrawingEntity { LayerId = onEmptySrc.Id, Kind = DrawingEntityKind.Polyline, Text = "bad", Vertices = [new MapVertex(0, 0)] });
 DrawingLayer onNoEmptyOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnNoEmpty", GeoprocessingOp.Buffer);
-var onNoEmpty = OvernightQgisService.FilterEmptyGeometries(onDoc, onEmptySrc.Id, onNoEmptyOut.Id);
+var onNoEmpty = OvernightAnalysisService.FilterEmptyGeometries(onDoc, onEmptySrc.Id, onNoEmptyOut.Id);
 Assert(onNoEmpty.Entities.Count == 1, "filter empty");
 
 DrawingLayer onELenOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnELen", GeoprocessingOp.Buffer);
-var onELen = OvernightQgisService.EdgeLengthLabels(onDoc, onSketch.Id, onELenOut.Id);
+var onELen = OvernightAnalysisService.EdgeLengthLabels(onDoc, onSketch.Id, onELenOut.Id);
 Assert(onELen.Entities.Count >= 1, "edge length labels");
 
 DrawingLayer onAlongOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAlong", GeoprocessingOp.Union);
-var onAlong = OvernightQgisService.TranslateVerticesAlong(onDoc, onSketch.Id, onAlongOut.Id, 0.5);
+var onAlong = OvernightAnalysisService.TranslateVerticesAlong(onDoc, onSketch.Id, onAlongOut.Id, 0.5);
 Assert(onAlong.Entities.Count >= 1, "translate vertices along");
 
 DrawingLayer onPairOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnPair", GeoprocessingOp.Buffer);
-var onPair = OvernightQgisService.PairwiseDistanceMatrix(onDoc, onNnSrc.Id, onPairOut.Id);
+var onPair = OvernightAnalysisService.PairwiseDistanceMatrix(onDoc, onNnSrc.Id, onPairOut.Id);
 Assert(onPair.Entities.Count >= 3, "pairwise distances");
 
 // Fala R
 DrawingLayer onStarOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnStar", GeoprocessingOp.Buffer);
-var onStar = OvernightQgisService.CreateStarSpokes(onDoc, onSketch.Id, onStarOut.Id);
+var onStar = OvernightAnalysisService.CreateStarSpokes(onDoc, onSketch.Id, onStarOut.Id);
 Assert(onStar.Entities.Count >= 1, "star spokes");
 
 DrawingLayer onKindSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "OnKindSrc", GeoprocessingOp.Buffer);
 onDoc.Entities.Add(new DrawingEntity { LayerId = onKindSrc.Id, Kind = DrawingEntityKind.Point, Text = "pt", Vertices = [new MapVertex(0, 0)] });
 onDoc.Entities.Add(new DrawingEntity { LayerId = onKindSrc.Id, Kind = DrawingEntityKind.Polygon, Text = "poly", Vertices = [new MapVertex(0, 0), new MapVertex(2, 0), new MapVertex(2, 2), new MapVertex(0, 2)] });
 DrawingLayer onKindOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnKind", GeoprocessingOp.Buffer);
-var onKind = OvernightQgisService.FilterByEntityKind(onDoc, onKindSrc.Id, onKindOut.Id, "Polygon");
+var onKind = OvernightAnalysisService.FilterByEntityKind(onDoc, onKindSrc.Id, onKindOut.Id, "Polygon");
 Assert(onKind.Entities.Count == 1, "filter by kind");
 
 DrawingLayer onUVtxOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnUVtx", GeoprocessingOp.Buffer);
-var onUVtx = OvernightQgisService.ExtractUniqueVertices(onDoc, onSketch.Id, onUVtxOut.Id);
+var onUVtx = OvernightAnalysisService.ExtractUniqueVertices(onDoc, onSketch.Id, onUVtxOut.Id);
 Assert(onUVtx.Entities.Count >= 2, "unique vertices");
 
 DrawingLayer onRevOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnRev", GeoprocessingOp.Union);
-var onRev = OvernightQgisService.ReverseVertexOrder(onDoc, onSketch.Id, onRevOut.Id);
+var onRev = OvernightAnalysisService.ReverseVertexOrder(onDoc, onSketch.Id, onRevOut.Id);
 Assert(onRev.Entities.Count >= 1, "reverse vertices");
 
 // Fala S
 DrawingLayer onSMidOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSMid", GeoprocessingOp.Buffer);
-var onSMid = OvernightQgisService.SegmentMidpoints(onDoc, onSketch.Id, onSMidOut.Id);
+var onSMid = OvernightAnalysisService.SegmentMidpoints(onDoc, onSketch.Id, onSMidOut.Id);
 Assert(onSMid.Entities.Count >= 1, "segment midpoints");
 
 DrawingLayer onBDiagOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBDiag", GeoprocessingOp.Buffer);
-var onBDiag = OvernightQgisService.FilterByBboxDiagonal(onDoc, onSketch.Id, onBDiagOut.Id, 0.5);
+var onBDiag = OvernightAnalysisService.FilterByBboxDiagonal(onDoc, onSketch.Id, onBDiagOut.Id, 0.5);
 Assert(onBDiag.Entities.Count >= 1, "filter bbox diagonal");
 
 DrawingLayer onCloseOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnClose", GeoprocessingOp.Union);
-var onClose = OvernightQgisService.CloseOpenRings(onDoc, onSketch.Id, onCloseOut.Id);
+var onClose = OvernightAnalysisService.CloseOpenRings(onDoc, onSketch.Id, onCloseOut.Id);
 Assert(onClose.Entities.Count >= 1, "close rings");
 
 DrawingLayer onAzOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAz", GeoprocessingOp.Buffer);
-var onAz = OvernightQgisService.BearingLabels(onDoc, onSketch.Id, onAzOut.Id);
+var onAz = OvernightAnalysisService.BearingLabels(onDoc, onSketch.Id, onAzOut.Id);
 Assert(onAz.Entities.Count >= 1, "bearing labels");
 
 // Fala T
 DrawingLayer onChordOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnChord", GeoprocessingOp.Buffer);
-var onChord = OvernightQgisService.ChordLines(onDoc, onSketch.Id, onChordOut.Id);
+var onChord = OvernightAnalysisService.ChordLines(onDoc, onSketch.Id, onChordOut.Id);
 Assert(onChord.Entities.Count >= 1, "chord lines");
 
 DrawingLayer onPeriOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnPeri", GeoprocessingOp.Buffer);
-var onPeri = OvernightQgisService.FilterByMinPerimeter(onDoc, onSketch.Id, onPeriOut.Id, 0.1);
+var onPeri = OvernightAnalysisService.FilterByMinPerimeter(onDoc, onSketch.Id, onPeriOut.Id, 0.1);
 Assert(onPeri.Entities.Count >= 1, "filter min perimeter");
 
 DrawingLayer onNthOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnNth", GeoprocessingOp.Union);
-var onNth = OvernightQgisService.KeepEveryNthVertex(onDoc, onSketch.Id, onNthOut.Id, 2);
+var onNth = OvernightAnalysisService.KeepEveryNthVertex(onDoc, onSketch.Id, onNthOut.Id, 2);
 Assert(onNth.Entities.Count >= 1, "keep every Nth");
 
 DrawingLayer onVIdxOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnVIdx", GeoprocessingOp.Buffer);
-var onVIdx = OvernightQgisService.VertexIndexLabels(onDoc, onSketch.Id, onVIdxOut.Id);
+var onVIdx = OvernightAnalysisService.VertexIndexLabels(onDoc, onSketch.Id, onVIdxOut.Id);
 Assert(onVIdx.Entities.Count >= 2, "vertex index labels");
 
 // Fala U
 DrawingLayer onAabbOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAabb", GeoprocessingOp.Buffer);
-var onAabb = OvernightQgisService.AxisAlignedBboxes(onDoc, onSketch.Id, onAabbOut.Id);
+var onAabb = OvernightAnalysisService.AxisAlignedBboxes(onDoc, onSketch.Id, onAabbOut.Id);
 Assert(onAabb.Entities.Count >= 1, "AABB");
 
 DrawingLayer onMaxPOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMaxP", GeoprocessingOp.Buffer);
-var onMaxP = OvernightQgisService.FilterByMaxPerimeter(onDoc, onSketch.Id, onMaxPOut.Id, 1e9);
+var onMaxP = OvernightAnalysisService.FilterByMaxPerimeter(onDoc, onSketch.Id, onMaxPOut.Id, 1e9);
 Assert(onMaxP.Entities.Count >= 1, "filter max perimeter");
 
 DrawingLayer onNoDegOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnNoDeg", GeoprocessingOp.Union);
-var onNoDeg = OvernightQgisService.DropDegenerateVertices(onDoc, onSketch.Id, onNoDegOut.Id, 0.01);
+var onNoDeg = OvernightAnalysisService.DropDegenerateVertices(onDoc, onSketch.Id, onNoDegOut.Id, 0.01);
 Assert(onNoDeg.Entities.Count >= 1, "drop degenerate");
 
 DrawingLayer onCPathOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCPath", GeoprocessingOp.Buffer);
-var onCPath = OvernightQgisService.CentroidPath(onDoc, onNnSrc.Id, onCPathOut.Id);
+var onCPath = OvernightAnalysisService.CentroidPath(onDoc, onNnSrc.Id, onCPathOut.Id);
 Assert(onCPath.Entities.Count == 1, "centroid path");
 
 // Fala V
 DrawingLayer onSqOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSq", GeoprocessingOp.Buffer);
-var onSq = OvernightQgisService.SquareBuffers(onDoc, onSketch.Id, onSqOut.Id, 2);
+var onSq = OvernightAnalysisService.SquareBuffers(onDoc, onSketch.Id, onSqOut.Id, 2);
 Assert(onSq.Entities.Count >= 1, "square buffers");
 
 DrawingLayer onSwapOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSwap", GeoprocessingOp.Union);
-var onSwap = OvernightQgisService.SwapXY(onDoc, onSketch.Id, onSwapOut.Id);
+var onSwap = OvernightAnalysisService.SwapXY(onDoc, onSketch.Id, onSwapOut.Id);
 Assert(onSwap.Entities.Count >= 1, "swap XY");
 
 DrawingLayer onLExtOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnLExt", GeoprocessingOp.Buffer);
-var onLExt = OvernightQgisService.LayerExtentPolygon(onDoc, onSketch.Id, onLExtOut.Id);
+var onLExt = OvernightAnalysisService.LayerExtentPolygon(onDoc, onSketch.Id, onLExtOut.Id);
 Assert(onLExt.Entities.Count == 1, "layer extent");
 
 DrawingLayer onFeatNOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnFeatN", GeoprocessingOp.Buffer);
-var onFeatN = OvernightQgisService.FeatureCountLabel(onDoc, onSketch.Id, onFeatNOut.Id);
+var onFeatN = OvernightAnalysisService.FeatureCountLabel(onDoc, onSketch.Id, onFeatNOut.Id);
 Assert(onFeatN.Entities.Count == 1, "feature count label");
 
 // Fala W
 DrawingLayer onCircOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCirc", GeoprocessingOp.Buffer);
-var onCirc = OvernightQgisService.CircleBuffers(onDoc, onSketch.Id, onCircOut.Id, 2);
+var onCirc = OvernightAnalysisService.CircleBuffers(onDoc, onSketch.Id, onCircOut.Id, 2);
 Assert(onCirc.Entities.Count >= 1, "circle buffers");
 
 DrawingLayer onClampOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnClamp", GeoprocessingOp.Union);
-var onClamp = OvernightQgisService.ClampCoordinates(onDoc, onSketch.Id, onClampOut.Id, -100, -100, 100, 100);
+var onClamp = OvernightAnalysisService.ClampCoordinates(onDoc, onSketch.Id, onClampOut.Id, -100, -100, 100, 100);
 Assert(onClamp.Entities.Count >= 1, "clamp coords");
 
 DrawingLayer onBDiagLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBDiagL", GeoprocessingOp.Buffer);
-var onBDiagL = OvernightQgisService.BboxDiagonals(onDoc, onSketch.Id, onBDiagLOut.Id);
+var onBDiagL = OvernightAnalysisService.BboxDiagonals(onDoc, onSketch.Id, onBDiagLOut.Id);
 Assert(onBDiagL.Entities.Count >= 1, "bbox diagonals");
 
 DrawingLayer onExKindOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExKind", GeoprocessingOp.Buffer);
-var onExKind = OvernightQgisService.ExcludeByEntityKind(onDoc, onKindSrc.Id, onExKindOut.Id, "Point");
+var onExKind = OvernightAnalysisService.ExcludeByEntityKind(onDoc, onKindSrc.Id, onExKindOut.Id, "Point");
 Assert(onExKind.Entities.Count == 1, "exclude by kind");
 
 // Fala X
 DrawingLayer onTriOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnTri", GeoprocessingOp.Buffer);
-var onTri = OvernightQgisService.TriangleMarkers(onDoc, onSketch.Id, onTriOut.Id, 1);
+var onTri = OvernightAnalysisService.TriangleMarkers(onDoc, onSketch.Id, onTriOut.Id, 1);
 Assert(onTri.Entities.Count >= 1, "triangle markers");
 
 DrawingLayer onTxtOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnTxt", GeoprocessingOp.Buffer);
-var onTxt = OvernightQgisService.FilterByTextContains(onDoc, onKindSrc.Id, onTxtOut.Id, "poly");
+var onTxt = OvernightAnalysisService.FilterByTextContains(onDoc, onKindSrc.Id, onTxtOut.Id, "poly");
 Assert(onTxt.Entities.Count == 1, "filter text contains");
 
 DrawingLayer onSc0Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSc0", GeoprocessingOp.Union);
-var onSc0 = OvernightQgisService.ScaleFromOrigin(onDoc, onSketch.Id, onSc0Out.Id, 1.1);
+var onSc0 = OvernightAnalysisService.ScaleFromOrigin(onDoc, onSketch.Id, onSc0Out.Id, 1.1);
 Assert(onSc0.Entities.Count >= 1, "scale from origin");
 
 DrawingLayer onSegNOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSegN", GeoprocessingOp.Buffer);
-var onSegN = OvernightQgisService.SegmentCountLabels(onDoc, onSketch.Id, onSegNOut.Id);
+var onSegN = OvernightAnalysisService.SegmentCountLabels(onDoc, onSketch.Id, onSegNOut.Id);
 Assert(onSegN.Entities.Count >= 1, "segment count labels");
 
 // Fala Y
 DrawingLayer onXMarkOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnXMark", GeoprocessingOp.Buffer);
-var onXMark = OvernightQgisService.CrossMarkers(onDoc, onSketch.Id, onXMarkOut.Id, 1);
+var onXMark = OvernightAnalysisService.CrossMarkers(onDoc, onSketch.Id, onXMarkOut.Id, 1);
 Assert(onXMark.Entities.Count >= 2, "cross markers");
 
 DrawingLayer onMaxVtOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMaxVt", GeoprocessingOp.Buffer);
-var onMaxVt = OvernightQgisService.FilterByMaxVertexCount(onDoc, onSketch.Id, onMaxVtOut.Id, 100);
+var onMaxVt = OvernightAnalysisService.FilterByMaxVertexCount(onDoc, onSketch.Id, onMaxVtOut.Id, 100);
 Assert(onMaxVt.Entities.Count >= 1, "filter max vertices");
 
 DrawingLayer onShearOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnShear", GeoprocessingOp.Union);
-var onShear = OvernightQgisService.ShearXY(onDoc, onSketch.Id, onShearOut.Id, 0.2);
+var onShear = OvernightAnalysisService.ShearXY(onDoc, onSketch.Id, onShearOut.Id, 0.2);
 Assert(onShear.Entities.Count >= 1, "shear XY");
 
 DrawingLayer onAreaLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAreaL", GeoprocessingOp.Buffer);
-var onAreaL = OvernightQgisService.AreaLabels(onDoc, onKindSrc.Id, onAreaLOut.Id);
+var onAreaL = OvernightAnalysisService.AreaLabels(onDoc, onKindSrc.Id, onAreaLOut.Id);
 Assert(onAreaL.Entities.Count >= 1, "area labels");
 
 // Fala Z
 DrawingLayer onZigOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnZig", GeoprocessingOp.Union);
-var onZig = OvernightQgisService.ZigZagOffset(onDoc, onSketch.Id, onZigOut.Id, 0.5);
+var onZig = OvernightAnalysisService.ZigZagOffset(onDoc, onSketch.Id, onZigOut.Id, 0.5);
 Assert(onZig.Entities.Count >= 1, "zig-zag offset");
 
 DrawingLayer onNon0Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnNon0", GeoprocessingOp.Buffer);
-var onNon0 = OvernightQgisService.FilterNonZeroLength(onDoc, onSketch.Id, onNon0Out.Id, 0.01);
+var onNon0 = OvernightAnalysisService.FilterNonZeroLength(onDoc, onSketch.Id, onNon0Out.Id, 0.01);
 Assert(onNon0.Entities.Count >= 1, "filter non-zero length");
 
 DrawingLayer onUnitOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnUnit", GeoprocessingOp.Union);
-var onUnit = OvernightQgisService.NormalizeToUnitBox(onDoc, onSketch.Id, onUnitOut.Id);
+var onUnit = OvernightAnalysisService.NormalizeToUnitBox(onDoc, onSketch.Id, onUnitOut.Id);
 Assert(onUnit.Entities.Count >= 1, "normalize unit box");
 
 DrawingLayer onPeriLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnPeriL", GeoprocessingOp.Buffer);
-var onPeriL = OvernightQgisService.PerimeterLabels(onDoc, onSketch.Id, onPeriLOut.Id);
+var onPeriL = OvernightAnalysisService.PerimeterLabels(onDoc, onSketch.Id, onPeriLOut.Id);
 Assert(onPeriL.Entities.Count >= 1, "perimeter labels");
 
 // Fala AA
 DrawingLayer onArrOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnArr", GeoprocessingOp.Buffer);
-var onArr = OvernightQgisService.ArrowHeads(onDoc, onSketch.Id, onArrOut.Id, 1);
+var onArr = OvernightAnalysisService.ArrowHeads(onDoc, onSketch.Id, onArrOut.Id, 1);
 Assert(onArr.Entities.Count >= 2, "arrow heads");
 
 DrawingLayer onCodeSrc = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCodeSrc", GeoprocessingOp.Buffer);
 onDoc.Entities.Add(new DrawingEntity { LayerId = onCodeSrc.Id, Kind = DrawingEntityKind.Point, ObjectCode = "AAA", Text = "a", Vertices = [new MapVertex(0, 0)] });
 onDoc.Entities.Add(new DrawingEntity { LayerId = onCodeSrc.Id, Kind = DrawingEntityKind.Point, ObjectCode = "BBB", Text = "b", Vertices = [new MapVertex(1, 1)] });
 DrawingLayer onCodeOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCode", GeoprocessingOp.Buffer);
-var onCode = OvernightQgisService.FilterByObjectCode(onDoc, onCodeSrc.Id, onCodeOut.Id, "AA");
+var onCode = OvernightAnalysisService.FilterByObjectCode(onDoc, onCodeSrc.Id, onCodeOut.Id, "AA");
 Assert(onCode.Entities.Count == 1, "filter object code");
 
 DrawingLayer onFlipYOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnFlipY", GeoprocessingOp.Union);
-var onFlipY = OvernightQgisService.FlipYAboutZero(onDoc, onSketch.Id, onFlipYOut.Id);
+var onFlipY = OvernightAnalysisService.FlipYAboutZero(onDoc, onSketch.Id, onFlipYOut.Id);
 Assert(onFlipY.Entities.Count >= 1, "flip Y");
 
 DrawingLayer onBCircOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBCirc", GeoprocessingOp.Buffer);
-var onBCirc = OvernightQgisService.BoundingCircles(onDoc, onSketch.Id, onBCircOut.Id);
+var onBCirc = OvernightAnalysisService.BoundingCircles(onDoc, onSketch.Id, onBCircOut.Id);
 Assert(onBCirc.Entities.Count >= 1, "bounding circles");
 
 // Fala AB
 DrawingLayer onBisOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBis", GeoprocessingOp.Buffer);
-var onBis = OvernightQgisService.BisectorRays(onDoc, onSketch.Id, onBisOut.Id, 2);
+var onBis = OvernightAnalysisService.BisectorRays(onDoc, onSketch.Id, onBisOut.Id, 2);
 Assert(onBis.Entities.Count >= 1, "bisector rays");
 
 DrawingLayer onMaxAOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMaxA", GeoprocessingOp.Buffer);
-var onMaxA = OvernightQgisService.FilterByMaxArea(onDoc, onSketch.Id, onMaxAOut.Id, 1e9);
+var onMaxA = OvernightAnalysisService.FilterByMaxArea(onDoc, onSketch.Id, onMaxAOut.Id, 1e9);
 Assert(onMaxA.Entities.Count >= 1, "filter max area");
 
 DrawingLayer onFlipXOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnFlipX", GeoprocessingOp.Union);
-var onFlipX = OvernightQgisService.FlipXAboutZero(onDoc, onSketch.Id, onFlipXOut.Id);
+var onFlipX = OvernightAnalysisService.FlipXAboutZero(onDoc, onSketch.Id, onFlipXOut.Id);
 Assert(onFlipX.Entities.Count >= 1, "flip X");
 
 DrawingLayer onAspLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAspL", GeoprocessingOp.Buffer);
-var onAspL = OvernightQgisService.AspectRatioLabels(onDoc, onSketch.Id, onAspLOut.Id);
+var onAspL = OvernightAnalysisService.AspectRatioLabels(onDoc, onSketch.Id, onAspLOut.Id);
 Assert(onAspL.Entities.Count >= 1, "aspect ratio labels");
 
 // Fala AC
 DrawingLayer onAngOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAng", GeoprocessingOp.Buffer);
-var onAng = OvernightQgisService.InteriorAngleLabels(onDoc, onSketch.Id, onAngOut.Id);
+var onAng = OvernightAnalysisService.InteriorAngleLabels(onDoc, onSketch.Id, onAngOut.Id);
 Assert(onAng.Entities.Count >= 1, "interior angle labels");
 
 DrawingLayer onMinBbOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMinBb", GeoprocessingOp.Buffer);
-var onMinBb = OvernightQgisService.FilterByMinBboxArea(onDoc, onSketch.Id, onMinBbOut.Id, 1);
+var onMinBb = OvernightAnalysisService.FilterByMinBboxArea(onDoc, onSketch.Id, onMinBbOut.Id, 1);
 Assert(onMinBb.Entities.Count >= 1, "filter min bbox area");
 
 DrawingLayer onR90Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnR90", GeoprocessingOp.Union);
-var onR90 = OvernightQgisService.Rotate90CwAboutOrigin(onDoc, onSketch.Id, onR90Out.Id);
+var onR90 = OvernightAnalysisService.Rotate90CwAboutOrigin(onDoc, onSketch.Id, onR90Out.Id);
 Assert(onR90.Entities.Count >= 1, "rotate 90 CW");
 
 DrawingLayer onDiagLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnDiagL", GeoprocessingOp.Buffer);
-var onDiagL = OvernightQgisService.DiagonalLabels(onDoc, onSketch.Id, onDiagLOut.Id);
+var onDiagL = OvernightAnalysisService.DiagonalLabels(onDoc, onSketch.Id, onDiagLOut.Id);
 Assert(onDiagL.Entities.Count >= 1, "diagonal labels");
 
 // Fala AD
 DrawingLayer onTickOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnTick", GeoprocessingOp.Buffer);
-var onTick = OvernightQgisService.SegmentTickMarks(onDoc, onSketch.Id, onTickOut.Id, 0.5);
+var onTick = OvernightAnalysisService.SegmentTickMarks(onDoc, onSketch.Id, onTickOut.Id, 0.5);
 Assert(onTick.Entities.Count >= 1, "segment ticks");
 
 DrawingLayer onMaxBbOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMaxBb", GeoprocessingOp.Buffer);
-var onMaxBb = OvernightQgisService.FilterByMaxBboxArea(onDoc, onSketch.Id, onMaxBbOut.Id, 1e9);
+var onMaxBb = OvernightAnalysisService.FilterByMaxBboxArea(onDoc, onSketch.Id, onMaxBbOut.Id, 1e9);
 Assert(onMaxBb.Entities.Count >= 1, "filter max bbox area");
 
 DrawingLayer onR90CcwOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnR90Ccw", GeoprocessingOp.Union);
-var onR90Ccw = OvernightQgisService.Rotate90CcwAboutOrigin(onDoc, onSketch.Id, onR90CcwOut.Id);
+var onR90Ccw = OvernightAnalysisService.Rotate90CcwAboutOrigin(onDoc, onSketch.Id, onR90CcwOut.Id);
 Assert(onR90Ccw.Entities.Count >= 1, "rotate 90 CCW");
 
 DrawingLayer onWidLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnWidL", GeoprocessingOp.Buffer);
-var onWidL = OvernightQgisService.ExtentWidthLabels(onDoc, onSketch.Id, onWidLOut.Id);
+var onWidL = OvernightAnalysisService.ExtentWidthLabels(onDoc, onSketch.Id, onWidLOut.Id);
 Assert(onWidL.Entities.Count >= 1, "extent width labels");
 
 // Fala AE
 DrawingLayer onVDotOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnVDot", GeoprocessingOp.Buffer);
-var onVDot = OvernightQgisService.VertexDotMarkers(onDoc, onSketch.Id, onVDotOut.Id, 0.25);
+var onVDot = OvernightAnalysisService.VertexDotMarkers(onDoc, onSketch.Id, onVDotOut.Id, 0.25);
 Assert(onVDot.Entities.Count >= 1, "vertex dots");
 
 DrawingLayer onClosedOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnClosed", GeoprocessingOp.Buffer);
-var onClosed = OvernightQgisService.FilterClosedRingsOnly(onDoc, onSketch.Id, onClosedOut.Id, 0.01);
+var onClosed = OvernightAnalysisService.FilterClosedRingsOnly(onDoc, onSketch.Id, onClosedOut.Id, 0.01);
 Assert(onClosed.Entities.Count >= 1, "filter closed rings");
 
 DrawingLayer onTo0Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnTo0", GeoprocessingOp.Union);
-var onTo0 = OvernightQgisService.TranslateCentroidToOrigin(onDoc, onSketch.Id, onTo0Out.Id);
+var onTo0 = OvernightAnalysisService.TranslateCentroidToOrigin(onDoc, onSketch.Id, onTo0Out.Id);
 Assert(onTo0.Entities.Count >= 1, "translate to origin");
 
 DrawingLayer onHeiLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnHeiL", GeoprocessingOp.Buffer);
-var onHeiL = OvernightQgisService.ExtentHeightLabels(onDoc, onSketch.Id, onHeiLOut.Id);
+var onHeiL = OvernightAnalysisService.ExtentHeightLabels(onDoc, onSketch.Id, onHeiLOut.Id);
 Assert(onHeiL.Entities.Count >= 1, "extent height labels");
 
 // Fala AF
 DrawingLayer onMidAOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMidA", GeoprocessingOp.Buffer);
-var onMidA = OvernightQgisService.MidSegmentArrows(onDoc, onSketch.Id, onMidAOut.Id, 1);
+var onMidA = OvernightAnalysisService.MidSegmentArrows(onDoc, onSketch.Id, onMidAOut.Id, 1);
 Assert(onMidA.Entities.Count >= 3, "mid-segment arrows");
 
 DrawingLayer onOddOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnOdd", GeoprocessingOp.Buffer);
-var onOdd = OvernightQgisService.FilterByOddVertexCount(onDoc, onSketch.Id, onOddOut.Id);
+var onOdd = OvernightAnalysisService.FilterByOddVertexCount(onDoc, onSketch.Id, onOddOut.Id);
 Assert(onOdd.Entities.Count >= 1, "filter odd vertices");
 
 DrawingLayer onSc0uOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSc0u", GeoprocessingOp.Union);
-var onSc0u = OvernightQgisService.ScaleUniformAboutOrigin(onDoc, onSketch.Id, onSc0uOut.Id, 1.1);
+var onSc0u = OvernightAnalysisService.ScaleUniformAboutOrigin(onDoc, onSketch.Id, onSc0uOut.Id, 1.1);
 Assert(onSc0u.Entities.Count >= 1, "scale about origin");
 
 DrawingLayer onCDistOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCDist", GeoprocessingOp.Buffer);
-var onCDist = OvernightQgisService.CentroidDistanceLabels(onDoc, onSketch.Id, onCDistOut.Id);
+var onCDist = OvernightAnalysisService.CentroidDistanceLabels(onDoc, onSketch.Id, onCDistOut.Id);
 Assert(onCDist.Entities.Count >= 1, "centroid distance labels");
 
 // Fala AG
 DrawingLayer onFilCOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnFilC", GeoprocessingOp.Buffer);
-var onFilC = OvernightQgisService.CornerFilletChords(onDoc, onSketch.Id, onFilCOut.Id, 0.5);
+var onFilC = OvernightAnalysisService.CornerFilletChords(onDoc, onSketch.Id, onFilCOut.Id, 0.5);
 Assert(onFilC.Entities.Count >= 1, "fillet chords");
 
 DrawingLayer onEvenOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnEven", GeoprocessingOp.Buffer);
-var onEven = OvernightQgisService.FilterByEvenVertexCount(onDoc, onSketch.Id, onEvenOut.Id);
+var onEven = OvernightAnalysisService.FilterByEvenVertexCount(onDoc, onSketch.Id, onEvenOut.Id);
 Assert(onEven.Entities.Count >= 1, "filter even vertices");
 
 DrawingLayer onYeqXOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnYeqX", GeoprocessingOp.Union);
-var onYeqX = OvernightQgisService.ReflectAboutYEqualsX(onDoc, onSketch.Id, onYeqXOut.Id);
+var onYeqX = OvernightAnalysisService.ReflectAboutYEqualsX(onDoc, onSketch.Id, onYeqXOut.Id);
 Assert(onYeqX.Entities.Count >= 1, "reflect y=x");
 
 DrawingLayer onBbAOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbA", GeoprocessingOp.Buffer);
-var onBbA = OvernightQgisService.BoundingBoxAreaLabels(onDoc, onSketch.Id, onBbAOut.Id);
+var onBbA = OvernightAnalysisService.BoundingBoxAreaLabels(onDoc, onSketch.Id, onBbAOut.Id);
 Assert(onBbA.Entities.Count >= 1, "bbox area labels");
 
 // Fala AH
 DrawingLayer onDualOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnDual", GeoprocessingOp.Buffer);
-var onDual = OvernightQgisService.DualSideOffsets(onDoc, onSketch.Id, onDualOut.Id, 1);
+var onDual = OvernightAnalysisService.DualSideOffsets(onDoc, onSketch.Id, onDualOut.Id, 1);
 Assert(onDual.Entities.Count >= 2, "dual side offsets");
 
 DrawingLayer onOpenOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnOpen", GeoprocessingOp.Buffer);
-var onOpen = OvernightQgisService.FilterOpenRingsOnly(onDoc, onSketch.Id, onOpenOut.Id, 0.01);
+var onOpen = OvernightAnalysisService.FilterOpenRingsOnly(onDoc, onSketch.Id, onOpenOut.Id, 0.01);
 Assert(onOpen.Entities.Count >= 1, "filter open rings");
 
 DrawingLayer onNDiagOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnNDiag", GeoprocessingOp.Union);
-var onNDiag = OvernightQgisService.NormalizeByDiagonal(onDoc, onSketch.Id, onNDiagOut.Id);
+var onNDiag = OvernightAnalysisService.NormalizeByDiagonal(onDoc, onSketch.Id, onNDiagOut.Id);
 Assert(onNDiag.Entities.Count >= 1, "normalize by diagonal");
 
 DrawingLayer onMeanCOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMeanC", GeoprocessingOp.Buffer);
-var onMeanC = OvernightQgisService.LayerMeanCentroidLabel(onDoc, onSketch.Id, onMeanCOut.Id);
+var onMeanC = OvernightAnalysisService.LayerMeanCentroidLabel(onDoc, onSketch.Id, onMeanCOut.Id);
 Assert(onMeanC.Entities.Count == 1, "layer mean centroid");
 
 // Fala AI
 DrawingLayer onHashOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnHash", GeoprocessingOp.Buffer);
-var onHash = OvernightQgisService.HashMarksAlong(onDoc, onSketch.Id, onHashOut.Id, 5, 0.4);
+var onHash = OvernightAnalysisService.HashMarksAlong(onDoc, onSketch.Id, onHashOut.Id, 5, 0.4);
 Assert(onHash.Entities.Count >= 1, "hash marks");
 
 DrawingLayer onMinSOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMinS", GeoprocessingOp.Buffer);
-var onMinS = OvernightQgisService.FilterByMinSegmentCount(onDoc, onSketch.Id, onMinSOut.Id, 1);
+var onMinS = OvernightAnalysisService.FilterByMinSegmentCount(onDoc, onSketch.Id, onMinSOut.Id, 1);
 Assert(onMinS.Entities.Count >= 1, "filter min segments");
 
 DrawingLayer onInv0Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnInv0", GeoprocessingOp.Union);
-var onInv0 = OvernightQgisService.InvertThroughOrigin(onDoc, onSketch.Id, onInv0Out.Id);
+var onInv0 = OvernightAnalysisService.InvertThroughOrigin(onDoc, onSketch.Id, onInv0Out.Id);
 Assert(onInv0.Entities.Count >= 1, "invert through origin");
 
 DrawingLayer onIdxLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnIdxL", GeoprocessingOp.Buffer);
-var onIdxL = OvernightQgisService.FeatureIndexLabels(onDoc, onSketch.Id, onIdxLOut.Id);
+var onIdxL = OvernightAnalysisService.FeatureIndexLabels(onDoc, onSketch.Id, onIdxLOut.Id);
 Assert(onIdxL.Entities.Count >= 1, "feature index labels");
 
 // Fala AJ
 DrawingLayer onSESqOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSESq", GeoprocessingOp.Buffer);
-var onSESq = OvernightQgisService.StartEndSquareMarkers(onDoc, onSketch.Id, onSESqOut.Id, 0.3);
+var onSESq = OvernightAnalysisService.StartEndSquareMarkers(onDoc, onSketch.Id, onSESqOut.Id, 0.3);
 Assert(onSESq.Entities.Count >= 2, "start/end squares");
 
 DrawingLayer onExactOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExact", GeoprocessingOp.Buffer);
-var onExact = OvernightQgisService.FilterByExactVertexCount(onDoc, onSketch.Id, onExactOut.Id, 4);
+var onExact = OvernightAnalysisService.FilterByExactVertexCount(onDoc, onSketch.Id, onExactOut.Id, 4);
 Assert(onExact.Entities.Count >= 1, "filter exact vertices");
 
 DrawingLayer onTrDOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnTrD", GeoprocessingOp.Union);
-var onTrD = OvernightQgisService.TranslateByFixedDelta(onDoc, onSketch.Id, onTrDOut.Id, 1, 2);
+var onTrD = OvernightAnalysisService.TranslateByFixedDelta(onDoc, onSketch.Id, onTrDOut.Id, 1, 2);
 Assert(onTrD.Entities.Count >= 1, "translate delta");
 
 DrawingLayer onBbPOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbP", GeoprocessingOp.Buffer);
-var onBbP = OvernightQgisService.BoundingBoxPerimeterLabels(onDoc, onSketch.Id, onBbPOut.Id);
+var onBbP = OvernightAnalysisService.BoundingBoxPerimeterLabels(onDoc, onSketch.Id, onBbPOut.Id);
 Assert(onBbP.Entities.Count >= 1, "bbox perimeter labels");
 
 // Fala AK
 DrawingLayer onSpk0Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSpk0", GeoprocessingOp.Buffer);
-var onSpk0 = OvernightQgisService.SpokesFromFirstVertex(onDoc, onSketch.Id, onSpk0Out.Id);
+var onSpk0 = OvernightAnalysisService.SpokesFromFirstVertex(onDoc, onSketch.Id, onSpk0Out.Id);
 Assert(onSpk0.Entities.Count >= 1, "spokes from first");
 
 DrawingLayer onMaxSOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMaxS", GeoprocessingOp.Buffer);
-var onMaxS = OvernightQgisService.FilterByMaxSegmentCount(onDoc, onSketch.Id, onMaxSOut.Id, 100);
+var onMaxS = OvernightAnalysisService.FilterByMaxSegmentCount(onDoc, onSketch.Id, onMaxSOut.Id, 100);
 Assert(onMaxS.Entities.Count >= 1, "filter max segments");
 
 DrawingLayer onScOwnOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnScOwn", GeoprocessingOp.Union);
-var onScOwn = OvernightQgisService.ScaleAboutOwnCentroid(onDoc, onSketch.Id, onScOwnOut.Id, 1.1);
+var onScOwn = OvernightAnalysisService.ScaleAboutOwnCentroid(onDoc, onSketch.Id, onScOwnOut.Id, 1.1);
 Assert(onScOwn.Entities.Count >= 1, "scale about own centroid");
 
 DrawingLayer onBrg0Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBrg0", GeoprocessingOp.Buffer);
-var onBrg0 = OvernightQgisService.BearingFromOriginLabels(onDoc, onSketch.Id, onBrg0Out.Id);
+var onBrg0 = OvernightAnalysisService.BearingFromOriginLabels(onDoc, onSketch.Id, onBrg0Out.Id);
 Assert(onBrg0.Entities.Count >= 1, "bearing from origin");
 
 // Fala AL
 DrawingLayer onSpkNOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnSpkN", GeoprocessingOp.Buffer);
-var onSpkN = OvernightQgisService.SpokesToLastVertex(onDoc, onSketch.Id, onSpkNOut.Id);
+var onSpkN = OvernightAnalysisService.SpokesToLastVertex(onDoc, onSketch.Id, onSpkNOut.Id);
 Assert(onSpkN.Entities.Count >= 1, "spokes to last");
 
 DrawingLayer onExSOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExS", GeoprocessingOp.Buffer);
-var onExS = OvernightQgisService.FilterByExactSegmentCount(onDoc, onSketch.Id, onExSOut.Id, 3);
+var onExS = OvernightAnalysisService.FilterByExactSegmentCount(onDoc, onSketch.Id, onExSOut.Id, 3);
 Assert(onExS.Entities.Count >= 1, "filter exact segments");
 
 DrawingLayer onShOwnOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnShOwn", GeoprocessingOp.Union);
-var onShOwn = OvernightQgisService.ShearXAboutOwnCentroid(onDoc, onSketch.Id, onShOwnOut.Id, 0.2);
+var onShOwn = OvernightAnalysisService.ShearXAboutOwnCentroid(onDoc, onSketch.Id, onShOwnOut.Id, 0.2);
 Assert(onShOwn.Entities.Count >= 1, "shear X about own centroid");
 
 DrawingLayer onD0Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnD0", GeoprocessingOp.Buffer);
-var onD0 = OvernightQgisService.DistanceFromOriginLabels(onDoc, onSketch.Id, onD0Out.Id);
+var onD0 = OvernightAnalysisService.DistanceFromOriginLabels(onDoc, onSketch.Id, onD0Out.Id);
 Assert(onD0.Entities.Count >= 1, "distance from origin");
 
 // Fala AM
 DrawingLayer onFlcOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnFlc", GeoprocessingOp.Buffer);
-var onFlc = OvernightQgisService.FirstLastChordLines(onDoc, onSketch.Id, onFlcOut.Id);
+var onFlc = OvernightAnalysisService.FirstLastChordLines(onDoc, onSketch.Id, onFlcOut.Id);
 Assert(onFlc.Entities.Count >= 1, "first-last chord");
 
 DrawingLayer onMaxWOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMaxW", GeoprocessingOp.Buffer);
-var onMaxW = OvernightQgisService.FilterByMaxExtentWidth(onDoc, onSketch.Id, onMaxWOut.Id, 100);
+var onMaxW = OvernightAnalysisService.FilterByMaxExtentWidth(onDoc, onSketch.Id, onMaxWOut.Id, 100);
 Assert(onMaxW.Entities.Count >= 1, "filter max extent width");
 
 DrawingLayer onRotOwnOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnRotOwn", GeoprocessingOp.Union);
-var onRotOwn = OvernightQgisService.RotateAboutOwnCentroid(onDoc, onSketch.Id, onRotOwnOut.Id, 15);
+var onRotOwn = OvernightAnalysisService.RotateAboutOwnCentroid(onDoc, onSketch.Id, onRotOwnOut.Id, 15);
 Assert(onRotOwn.Entities.Count >= 1, "rotate about own centroid");
 
 DrawingLayer onVtxNOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnVtxN", GeoprocessingOp.Buffer);
-var onVtxN = OvernightQgisService.VertexCountLabels(onDoc, onSketch.Id, onVtxNOut.Id);
+var onVtxN = OvernightAnalysisService.VertexCountLabels(onDoc, onSketch.Id, onVtxNOut.Id);
 Assert(onVtxN.Entities.Count >= 1, "vertex count labels");
 
 // Fala AN
 DrawingLayer onBbCrnOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbCrn", GeoprocessingOp.Buffer);
-var onBbCrn = OvernightQgisService.BoundingBoxCornerMarkers(onDoc, onSketch.Id, onBbCrnOut.Id);
+var onBbCrn = OvernightAnalysisService.BoundingBoxCornerMarkers(onDoc, onSketch.Id, onBbCrnOut.Id);
 Assert(onBbCrn.Entities.Count >= 4, "bbox corner markers");
 
 DrawingLayer onMaxHOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMaxH", GeoprocessingOp.Buffer);
-var onMaxH = OvernightQgisService.FilterByMaxExtentHeight(onDoc, onSketch.Id, onMaxHOut.Id, 100);
+var onMaxH = OvernightAnalysisService.FilterByMaxExtentHeight(onDoc, onSketch.Id, onMaxHOut.Id, 100);
 Assert(onMaxH.Entities.Count >= 1, "filter max extent height");
 
 DrawingLayer onMirVOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMirV", GeoprocessingOp.Union);
-var onMirV = OvernightQgisService.MirrorAboutOwnCentroidVertical(onDoc, onSketch.Id, onMirVOut.Id);
+var onMirV = OvernightAnalysisService.MirrorAboutOwnCentroidVertical(onDoc, onSketch.Id, onMirVOut.Id);
 Assert(onMirV.Entities.Count >= 1, "mirror about own centroid vertical");
 
 DrawingLayer onMeanSOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMeanS", GeoprocessingOp.Buffer);
-var onMeanS = OvernightQgisService.MeanSegmentLengthLabels(onDoc, onSketch.Id, onMeanSOut.Id);
+var onMeanS = OvernightAnalysisService.MeanSegmentLengthLabels(onDoc, onSketch.Id, onMeanSOut.Id);
 Assert(onMeanS.Entities.Count >= 1, "mean segment length labels");
 
 // Fala AO
 DrawingLayer onCrossOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCross", GeoprocessingOp.Buffer);
-var onCross = OvernightQgisService.CentroidCrosshairMarkers(onDoc, onSketch.Id, onCrossOut.Id, 1.0);
+var onCross = OvernightAnalysisService.CentroidCrosshairMarkers(onDoc, onSketch.Id, onCrossOut.Id, 1.0);
 Assert(onCross.Entities.Count >= 2, "centroid crosshair");
 
 DrawingLayer onMinWOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMinW", GeoprocessingOp.Buffer);
-var onMinW = OvernightQgisService.FilterByMinExtentWidth(onDoc, onSketch.Id, onMinWOut.Id, 1.0);
+var onMinW = OvernightAnalysisService.FilterByMinExtentWidth(onDoc, onSketch.Id, onMinWOut.Id, 1.0);
 Assert(onMinW.Entities.Count >= 1, "filter min extent width");
 
 DrawingLayer onMirHOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMirH", GeoprocessingOp.Union);
-var onMirH = OvernightQgisService.MirrorAboutOwnCentroidHorizontal(onDoc, onSketch.Id, onMirHOut.Id);
+var onMirH = OvernightAnalysisService.MirrorAboutOwnCentroidHorizontal(onDoc, onSketch.Id, onMirHOut.Id);
 Assert(onMirH.Entities.Count >= 1, "mirror about own centroid horizontal");
 
 DrawingLayer onExtAOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExtA", GeoprocessingOp.Buffer);
-var onExtA = OvernightQgisService.ExtentAreaLabels(onDoc, onSketch.Id, onExtAOut.Id);
+var onExtA = OvernightAnalysisService.ExtentAreaLabels(onDoc, onSketch.Id, onExtAOut.Id);
 Assert(onExtA.Entities.Count >= 1, "extent area labels");
 
 // Fala AP
 DrawingLayer onBbXOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbX", GeoprocessingOp.Buffer);
-var onBbX = OvernightQgisService.BoundingBoxDiagonalCross(onDoc, onSketch.Id, onBbXOut.Id);
+var onBbX = OvernightAnalysisService.BoundingBoxDiagonalCross(onDoc, onSketch.Id, onBbXOut.Id);
 Assert(onBbX.Entities.Count >= 2, "bbox diagonal cross");
 
 DrawingLayer onMinHOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMinH", GeoprocessingOp.Buffer);
-var onMinH = OvernightQgisService.FilterByMinExtentHeight(onDoc, onSketch.Id, onMinHOut.Id, 1.0);
+var onMinH = OvernightAnalysisService.FilterByMinExtentHeight(onDoc, onSketch.Id, onMinHOut.Id, 1.0);
 Assert(onMinH.Entities.Count >= 1, "filter min extent height");
 
 DrawingLayer onInflOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnInfl", GeoprocessingOp.Union);
-var onInfl = OvernightQgisService.InflateFromOwnCentroid(onDoc, onSketch.Id, onInflOut.Id, 0.5);
+var onInfl = OvernightAnalysisService.InflateFromOwnCentroid(onDoc, onSketch.Id, onInflOut.Id, 0.5);
 Assert(onInfl.Entities.Count >= 1, "inflate from own centroid");
 
 DrawingLayer onExtPOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExtP", GeoprocessingOp.Buffer);
-var onExtP = OvernightQgisService.ExtentPerimeterLabels(onDoc, onSketch.Id, onExtPOut.Id);
+var onExtP = OvernightAnalysisService.ExtentPerimeterLabels(onDoc, onSketch.Id, onExtPOut.Id);
 Assert(onExtP.Entities.Count >= 1, "extent perimeter labels");
 
 // Fala AQ
 DrawingLayer onVtxIOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnVtxI", GeoprocessingOp.Buffer);
-var onVtxI = OvernightQgisService.VertexIndexMarkers(onDoc, onSketch.Id, onVtxIOut.Id);
+var onVtxI = OvernightAnalysisService.VertexIndexMarkers(onDoc, onSketch.Id, onVtxIOut.Id);
 Assert(onVtxI.Entities.Count >= 4, "vertex index markers");
 
 DrawingLayer onMaxSLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMaxSL", GeoprocessingOp.Buffer);
-var onMaxSL = OvernightQgisService.FilterByMaxSegmentLength(onDoc, onSketch.Id, onMaxSLOut.Id, 100);
+var onMaxSL = OvernightAnalysisService.FilterByMaxSegmentLength(onDoc, onSketch.Id, onMaxSLOut.Id, 100);
 Assert(onMaxSL.Entities.Count >= 1, "filter max segment length");
 
 DrawingLayer onDeflOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnDefl", GeoprocessingOp.Union);
-var onDefl = OvernightQgisService.DeflateFromOwnCentroid(onDoc, onSketch.Id, onDeflOut.Id, 0.5);
+var onDefl = OvernightAnalysisService.DeflateFromOwnCentroid(onDoc, onSketch.Id, onDeflOut.Id, 0.5);
 Assert(onDefl.Entities.Count >= 1, "deflate from own centroid");
 
 DrawingLayer onCxyOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCxy", GeoprocessingOp.Buffer);
-var onCxy = OvernightQgisService.CentroidCoordinateLabels(onDoc, onSketch.Id, onCxyOut.Id);
+var onCxy = OvernightAnalysisService.CentroidCoordinateLabels(onDoc, onSketch.Id, onCxyOut.Id);
 Assert(onCxy.Entities.Count >= 1, "centroid coordinate labels");
 
 // Fala AR
 DrawingLayer onVtx0Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnVtx0", GeoprocessingOp.Buffer);
-var onVtx0 = OvernightQgisService.FirstVertexMarkers(onDoc, onSketch.Id, onVtx0Out.Id);
+var onVtx0 = OvernightAnalysisService.FirstVertexMarkers(onDoc, onSketch.Id, onVtx0Out.Id);
 Assert(onVtx0.Entities.Count >= 1, "first vertex markers");
 
 DrawingLayer onMinSLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMinSL", GeoprocessingOp.Buffer);
-var onMinSL = OvernightQgisService.FilterByMinSegmentLength(onDoc, onSketch.Id, onMinSLOut.Id, 1.0);
+var onMinSL = OvernightAnalysisService.FilterByMinSegmentLength(onDoc, onSketch.Id, onMinSLOut.Id, 1.0);
 Assert(onMinSL.Entities.Count >= 1, "filter min segment length");
 
 DrawingLayer onR180Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnR180", GeoprocessingOp.Union);
-var onR180 = OvernightQgisService.Rotate180AboutOwnCentroid(onDoc, onSketch.Id, onR180Out.Id);
+var onR180 = OvernightAnalysisService.Rotate180AboutOwnCentroid(onDoc, onSketch.Id, onR180Out.Id);
 Assert(onR180.Entities.Count >= 1, "rotate 180 about own centroid");
 
 DrawingLayer onCodeLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCodeL", GeoprocessingOp.Buffer);
-var onCodeL = OvernightQgisService.ObjectCodeLabels(onDoc, onSketch.Id, onCodeLOut.Id);
+var onCodeL = OvernightAnalysisService.ObjectCodeLabels(onDoc, onSketch.Id, onCodeLOut.Id);
 Assert(onCodeL.Entities.Count >= 1, "object code labels");
 
 // Fala AS
 DrawingLayer onVtxN2Out = AnalysisResultStore.EnsureResultLayer(onDoc, "OnVtxN2", GeoprocessingOp.Buffer);
-var onVtxN2 = OvernightQgisService.LastVertexMarkers(onDoc, onSketch.Id, onVtxN2Out.Id);
+var onVtxN2 = OvernightAnalysisService.LastVertexMarkers(onDoc, onSketch.Id, onVtxN2Out.Id);
 Assert(onVtxN2.Entities.Count >= 1, "last vertex markers");
 
 DrawingLayer onHasTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnHasT", GeoprocessingOp.Buffer);
-var onHasT = OvernightQgisService.FilterByNonEmptyText(onDoc, onSketch.Id, onHasTOut.Id);
+var onHasT = OvernightAnalysisService.FilterByNonEmptyText(onDoc, onSketch.Id, onHasTOut.Id);
 Assert(onHasT.Entities.Count >= 1, "filter non-empty text");
 
 DrawingLayer onScYOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnScY", GeoprocessingOp.Union);
-var onScY = OvernightQgisService.ScaleYAboutOwnCentroid(onDoc, onSketch.Id, onScYOut.Id, 1.1);
+var onScY = OvernightAnalysisService.ScaleYAboutOwnCentroid(onDoc, onSketch.Id, onScYOut.Id, 1.1);
 Assert(onScY.Entities.Count >= 1, "scale Y about own centroid");
 
 DrawingLayer onTxtLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnTxtL", GeoprocessingOp.Buffer);
-var onTxtL = OvernightQgisService.TextLengthLabels(onDoc, onSketch.Id, onTxtLOut.Id);
+var onTxtL = OvernightAnalysisService.TextLengthLabels(onDoc, onSketch.Id, onTxtLOut.Id);
 Assert(onTxtL.Entities.Count >= 1, "text length labels");
 
 // Fala AT
 DrawingLayer onBbEdgOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbEdg", GeoprocessingOp.Buffer);
-var onBbEdg = OvernightQgisService.BoundingBoxEdgeMarkers(onDoc, onSketch.Id, onBbEdgOut.Id);
+var onBbEdg = OvernightAnalysisService.BoundingBoxEdgeMarkers(onDoc, onSketch.Id, onBbEdgOut.Id);
 Assert(onBbEdg.Entities.Count >= 4, "bbox edge markers");
 
 DrawingLayer onMaxTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMaxT", GeoprocessingOp.Buffer);
-var onMaxT = OvernightQgisService.FilterByMaxTextLength(onDoc, onSketch.Id, onMaxTOut.Id, 100);
+var onMaxT = OvernightAnalysisService.FilterByMaxTextLength(onDoc, onSketch.Id, onMaxTOut.Id, 100);
 Assert(onMaxT.Entities.Count >= 1, "filter max text length");
 
 DrawingLayer onScXOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnScX", GeoprocessingOp.Union);
-var onScX = OvernightQgisService.ScaleXAboutOwnCentroid(onDoc, onSketch.Id, onScXOut.Id, 1.1);
+var onScX = OvernightAnalysisService.ScaleXAboutOwnCentroid(onDoc, onSketch.Id, onScXOut.Id, 1.1);
 Assert(onScX.Entities.Count >= 1, "scale X about own centroid");
 
 DrawingLayer onKindLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnKindL", GeoprocessingOp.Buffer);
-var onKindL = OvernightQgisService.EntityKindLabels(onDoc, onSketch.Id, onKindLOut.Id);
+var onKindL = OvernightAnalysisService.EntityKindLabels(onDoc, onSketch.Id, onKindLOut.Id);
 Assert(onKindL.Entities.Count >= 1, "entity kind labels");
 
 // Fala AU
 DrawingLayer onBbCtrOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbCtr", GeoprocessingOp.Buffer);
-var onBbCtr = OvernightQgisService.BoundingBoxCenterMarkers(onDoc, onSketch.Id, onBbCtrOut.Id);
+var onBbCtr = OvernightAnalysisService.BoundingBoxCenterMarkers(onDoc, onSketch.Id, onBbCtrOut.Id);
 Assert(onBbCtr.Entities.Count >= 1, "bbox center markers");
 
 DrawingLayer onMinTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnMinT", GeoprocessingOp.Buffer);
-var onMinT = OvernightQgisService.FilterByMinTextLength(onDoc, onSketch.Id, onMinTOut.Id, 1);
+var onMinT = OvernightAnalysisService.FilterByMinTextLength(onDoc, onSketch.Id, onMinTOut.Id, 1);
 Assert(onMinT.Entities.Count >= 1, "filter min text length");
 
 DrawingLayer onR90CwOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnR90Cw", GeoprocessingOp.Union);
-var onR90Cw = OvernightQgisService.Rotate90CwAboutOwnCentroid(onDoc, onSketch.Id, onR90CwOut.Id);
+var onR90Cw = OvernightAnalysisService.Rotate90CwAboutOwnCentroid(onDoc, onSketch.Id, onR90CwOut.Id);
 Assert(onR90Cw.Entities.Count >= 1, "rotate 90 CW about own centroid");
 
 DrawingLayer onBbDiagLOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbDiagL", GeoprocessingOp.Buffer);
-var onBbDiagL = OvernightQgisService.BoundingBoxDiagonalLengthLabels(onDoc, onSketch.Id, onBbDiagLOut.Id);
+var onBbDiagL = OvernightAnalysisService.BoundingBoxDiagonalLengthLabels(onDoc, onSketch.Id, onBbDiagLOut.Id);
 Assert(onBbDiagL.Entities.Count >= 1, "bbox diagonal length labels");
 
 // Fala AV
 DrawingLayer onBbMidOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbMid", GeoprocessingOp.Buffer);
-var onBbMid = OvernightQgisService.BoundingBoxMidEdgeMarkers(onDoc, onSketch.Id, onBbMidOut.Id);
+var onBbMid = OvernightAnalysisService.BoundingBoxMidEdgeMarkers(onDoc, onSketch.Id, onBbMidOut.Id);
 Assert(onBbMid.Entities.Count >= 4, "bbox mid-edge markers");
 
 DrawingLayer onExactTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExactT", GeoprocessingOp.Buffer);
-var onExactT = OvernightQgisService.FilterByExactTextLength(onDoc, onSketch.Id, onExactTOut.Id, 1);
+var onExactT = OvernightAnalysisService.FilterByExactTextLength(onDoc, onSketch.Id, onExactTOut.Id, 1);
 Assert(onExactT.Entities.Count >= 1, "filter exact text length");
 
 DrawingLayer onR90CcwOwnOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnR90CcwOwn", GeoprocessingOp.Union);
-var onR90CcwOwn = OvernightQgisService.Rotate90CcwAboutOwnCentroid(onDoc, onSketch.Id, onR90CcwOwnOut.Id);
+var onR90CcwOwn = OvernightAnalysisService.Rotate90CcwAboutOwnCentroid(onDoc, onSketch.Id, onR90CcwOwnOut.Id);
 Assert(onR90CcwOwn.Entities.Count >= 1, "rotate 90 CCW about own centroid");
 
 DrawingLayer onIdShortOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnIdShort", GeoprocessingOp.Buffer);
-var onIdShort = OvernightQgisService.EntityIdShortLabels(onDoc, onSketch.Id, onIdShortOut.Id);
+var onIdShort = OvernightAnalysisService.EntityIdShortLabels(onDoc, onSketch.Id, onIdShortOut.Id);
 Assert(onIdShort.Entities.Count >= 1, "entity id short labels");
 
 // Fala AW
 DrawingLayer onBbWHOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbWH", GeoprocessingOp.Buffer);
-var onBbWH = OvernightQgisService.BoundingBoxWidthHeightCross(onDoc, onSketch.Id, onBbWHOut.Id);
+var onBbWH = OvernightAnalysisService.BoundingBoxWidthHeightCross(onDoc, onSketch.Id, onBbWHOut.Id);
 Assert(onBbWH.Entities.Count >= 2, "bbox W×H cross");
 
 DrawingLayer onOddTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnOddT", GeoprocessingOp.Buffer);
-var onOddT = OvernightQgisService.FilterByOddTextLength(onDoc, onSketch.Id, onOddTOut.Id);
+var onOddT = OvernightAnalysisService.FilterByOddTextLength(onDoc, onSketch.Id, onOddTOut.Id);
 Assert(onOddT.Entities.Count >= 1, "filter odd text length");
 
 DrawingLayer onShYOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnShY", GeoprocessingOp.Union);
-var onShY = OvernightQgisService.ShearYAboutOwnCentroid(onDoc, onSketch.Id, onShYOut.Id, 0.2);
+var onShY = OvernightAnalysisService.ShearYAboutOwnCentroid(onDoc, onSketch.Id, onShYOut.Id, 0.2);
 Assert(onShY.Entities.Count >= 1, "shear Y about own centroid");
 
 DrawingLayer onKindTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnKindT", GeoprocessingOp.Buffer);
-var onKindT = OvernightQgisService.KindAndTextLabels(onDoc, onSketch.Id, onKindTOut.Id);
+var onKindT = OvernightAnalysisService.KindAndTextLabels(onDoc, onSketch.Id, onKindTOut.Id);
 Assert(onKindT.Entities.Count >= 1, "kind and text labels");
 
 // Fala AX
 DrawingLayer onBbMinOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbMin", GeoprocessingOp.Buffer);
-var onBbMin = OvernightQgisService.BoundingBoxMinCornerMarkers(onDoc, onSketch.Id, onBbMinOut.Id);
+var onBbMin = OvernightAnalysisService.BoundingBoxMinCornerMarkers(onDoc, onSketch.Id, onBbMinOut.Id);
 Assert(onBbMin.Entities.Count >= 1, "bbox min corner markers");
 
 DrawingLayer onEvenTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnEvenT", GeoprocessingOp.Buffer);
-var onEvenT = OvernightQgisService.FilterByEvenTextLength(onDoc, onSketch.Id, onEvenTOut.Id);
+var onEvenT = OvernightAnalysisService.FilterByEvenTextLength(onDoc, onSketch.Id, onEvenTOut.Id);
 Assert(onEvenT.Entities.Count >= 1, "filter even text length");
 
 DrawingLayer onTrExtOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnTrExt", GeoprocessingOp.Union);
-var onTrExt = OvernightQgisService.TranslateByExtentFraction(onDoc, onSketch.Id, onTrExtOut.Id, 0.1);
+var onTrExt = OvernightAnalysisService.TranslateByExtentFraction(onDoc, onSketch.Id, onTrExtOut.Id, 0.1);
 Assert(onTrExt.Entities.Count >= 1, "translate by extent fraction");
 
 DrawingLayer onCodeKOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCodeK", GeoprocessingOp.Buffer);
-var onCodeK = OvernightQgisService.ObjectCodeOrKindLabels(onDoc, onSketch.Id, onCodeKOut.Id);
+var onCodeK = OvernightAnalysisService.ObjectCodeOrKindLabels(onDoc, onSketch.Id, onCodeKOut.Id);
 Assert(onCodeK.Entities.Count >= 1, "object code or kind labels");
 
 // Fala AY
 DrawingLayer onBbMaxOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbMax", GeoprocessingOp.Buffer);
-var onBbMax = OvernightQgisService.BoundingBoxMaxCornerMarkers(onDoc, onSketch.Id, onBbMaxOut.Id);
+var onBbMax = OvernightAnalysisService.BoundingBoxMaxCornerMarkers(onDoc, onSketch.Id, onBbMaxOut.Id);
 Assert(onBbMax.Entities.Count >= 1, "bbox max corner markers");
 
 DrawingLayer onStartsTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnStartsT", GeoprocessingOp.Buffer);
-var onStartsT = OvernightQgisService.FilterByTextStartsWith(onDoc, onSketch.Id, onStartsTOut.Id, "L");
+var onStartsT = OvernightAnalysisService.FilterByTextStartsWith(onDoc, onSketch.Id, onStartsTOut.Id, "L");
 Assert(onStartsT.Entities.Count >= 1, "filter text starts with");
 
 DrawingLayer onScXYOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnScXY", GeoprocessingOp.Union);
-var onScXY = OvernightQgisService.ScaleXYAboutOwnCentroid(onDoc, onSketch.Id, onScXYOut.Id, 1.1, 0.9);
+var onScXY = OvernightAnalysisService.ScaleXYAboutOwnCentroid(onDoc, onSketch.Id, onScXYOut.Id, 1.1, 0.9);
 Assert(onScXY.Entities.Count >= 1, "scale XY about own centroid");
 
 DrawingLayer onAttrNOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnAttrN", GeoprocessingOp.Buffer);
-var onAttrN = OvernightQgisService.AttributeKeyCountLabels(onDoc, onSketch.Id, onAttrNOut.Id);
+var onAttrN = OvernightAnalysisService.AttributeKeyCountLabels(onDoc, onSketch.Id, onAttrNOut.Id);
 Assert(onAttrN.Entities.Count >= 1, "attribute key count labels");
 
 // Fala AZ
 DrawingLayer onBbDiagMOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbDiagM", GeoprocessingOp.Buffer);
-var onBbDiagM = OvernightQgisService.BoundingBoxDiagonalMidMarkers(onDoc, onSketch.Id, onBbDiagMOut.Id);
+var onBbDiagM = OvernightAnalysisService.BoundingBoxDiagonalMidMarkers(onDoc, onSketch.Id, onBbDiagMOut.Id);
 Assert(onBbDiagM.Entities.Count >= 4, "bbox diagonal mid markers");
 
 DrawingLayer onEndsTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnEndsT", GeoprocessingOp.Buffer);
-var onEndsT = OvernightQgisService.FilterByTextEndsWith(onDoc, onSketch.Id, onEndsTOut.Id, "1");
+var onEndsT = OvernightAnalysisService.FilterByTextEndsWith(onDoc, onSketch.Id, onEndsTOut.Id, "1");
 Assert(onEndsT.Entities.Count >= 1, "filter text ends with");
 
 DrawingLayer onExpMinOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnExpMin", GeoprocessingOp.Union);
-var onExpMin = OvernightQgisService.ExpandFromMinCorner(onDoc, onSketch.Id, onExpMinOut.Id, 1.2);
+var onExpMin = OvernightAnalysisService.ExpandFromMinCorner(onDoc, onSketch.Id, onExpMinOut.Id, 1.2);
 Assert(onExpMin.Entities.Count >= 1, "expand from min corner");
 
 DrawingLayer onFCharOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnFChar", GeoprocessingOp.Buffer);
-var onFChar = OvernightQgisService.FirstCharLabels(onDoc, onSketch.Id, onFCharOut.Id);
+var onFChar = OvernightAnalysisService.FirstCharLabels(onDoc, onSketch.Id, onFCharOut.Id);
 Assert(onFChar.Entities.Count >= 1, "first char labels");
 
 // Fala BA
 DrawingLayer onBbInsOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnBbIns", GeoprocessingOp.Union);
-var onBbIns = OvernightQgisService.BoundingBoxInsetRing(onDoc, onSketch.Id, onBbInsOut.Id, 1.0);
+var onBbIns = OvernightAnalysisService.BoundingBoxInsetRing(onDoc, onSketch.Id, onBbInsOut.Id, 1.0);
 Assert(onBbIns.Entities.Count >= 1, "bbox inset ring");
 
 DrawingLayer onEqTOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnEqT", GeoprocessingOp.Buffer);
-var onEqT = OvernightQgisService.FilterByTextEquals(onDoc, onSketch.Id, onEqTOut.Id, "P");
+var onEqT = OvernightAnalysisService.FilterByTextEquals(onDoc, onSketch.Id, onEqTOut.Id, "P");
 Assert(onEqT.Entities.Count >= 1, "filter text equals");
 
 DrawingLayer onCtrMaxOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnCtrMax", GeoprocessingOp.Union);
-var onCtrMax = OvernightQgisService.ContractToMaxCorner(onDoc, onSketch.Id, onCtrMaxOut.Id, 0.8);
+var onCtrMax = OvernightAnalysisService.ContractToMaxCorner(onDoc, onSketch.Id, onCtrMaxOut.Id, 0.8);
 Assert(onCtrMax.Entities.Count >= 1, "contract to max corner");
 
 DrawingLayer onLCharOut = AnalysisResultStore.EnsureResultLayer(onDoc, "OnLChar", GeoprocessingOp.Buffer);
-var onLChar = OvernightQgisService.LastCharLabels(onDoc, onSketch.Id, onLCharOut.Id);
+var onLChar = OvernightAnalysisService.LastCharLabels(onDoc, onSketch.Id, onLCharOut.Id);
 Assert(onLChar.Entities.Count >= 1, "last char labels");
 
-Console.WriteLine("OVERNIGHT QGIS SMOKE PASSED (Fala A–Z…BA)");
+Console.WriteLine("OVERNIGHT ANALIZY SMOKE PASSED (Fala A–Z…BA)");
 
 // --- 0.8.10 ANALIZY UI AXAML REGRESSION (FormatException on 1e6) ---
 {

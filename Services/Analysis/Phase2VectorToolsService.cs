@@ -12,7 +12,7 @@ using OSGeo.OGR;
 namespace GeoAPP.Services.Analysis;
 
 /// <summary>
-/// Luki QGIS P0 (Faza 2): merge, fix/validity, join by field, count points, reproject —
+/// Luki GIS P0 (Faza 2): merge, fix/validity, join by field, count points, reproject —
 /// własne implementacje C#/OGR, nie port Processing.
 /// </summary>
 public static class Phase2VectorToolsService

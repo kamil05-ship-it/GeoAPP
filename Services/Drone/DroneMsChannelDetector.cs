@@ -9,7 +9,7 @@ namespace GeoAPP.Services.Drone;
 
 /// <summary>
 /// Detekcja kanałów multispektralnych z presetu / nazwy pliku / XMP.
-/// Własna heurystyka C# — nie port Metashape reflectance workflow.
+/// Własna heurystyka C# — nie port fotogrametria reflectance workflow.
 /// </summary>
 public static class DroneMsChannelDetector
 {

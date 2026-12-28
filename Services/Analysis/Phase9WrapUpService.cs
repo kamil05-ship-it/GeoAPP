@@ -13,7 +13,7 @@ using GeoAPP.Services.Modeling;
 namespace GeoAPP.Services.Analysis;
 
 /// <summary>
-/// Krok 9 wrap-up — pozostałe luki P1 z QGIS/Metashape/Revit/ewMAPA
+/// Krok 9 wrap-up — pozostałe luki P1 z GIS/fotogrametria/BIM/mapa
 /// po Fazach 6–8 (własne C#, nie port).
 /// </summary>
 public static class Phase9WrapUpService
@@ -229,7 +229,7 @@ public static class Phase9WrapUpService
         return dst;
     }
 
-    /// <summary>COLMAP cameras.txt + images.txt lite — wrap-up #36.</summary>
+    /// <summary>sparse model cameras.txt + images.txt lite — wrap-up #36.</summary>
     public static string ExportColmapCamerasLite(
         string outDir,
         IReadOnlyList<(string ImageName, double Fx, double Fy, double Cx, double Cy, int W, int H,
@@ -239,9 +239,9 @@ public static class Phase9WrapUpService
         var camPath = Path.Combine(outDir, "cameras.txt");
         var imgPath = Path.Combine(outDir, "images.txt");
         var camSb = new StringBuilder();
-        camSb.AppendLine("# COLMAP cameras.txt (GeoAPP lite — PINHOLE)");
+        camSb.AppendLine("# sparse model cameras.txt (GeoAPP lite — PINHOLE)");
         var imgSb = new StringBuilder();
-        imgSb.AppendLine("# COLMAP images.txt (GeoAPP lite)");
+        imgSb.AppendLine("# sparse model images.txt (GeoAPP lite)");
         for (int i = 0; i < cameras.Count; i++)
         {
             var c = cameras[i];
@@ -250,12 +250,12 @@ public static class Phase9WrapUpService
             imgSb.AppendLine(
                 $"{id} {c.Qw.ToString(Inv)} {c.Qx.ToString(Inv)} {c.Qy.ToString(Inv)} {c.Qz.ToString(Inv)} " +
                 $"{c.Tx.ToString(Inv)} {c.Ty.ToString(Inv)} {c.Tz.ToString(Inv)} {id} {c.ImageName}");
-            imgSb.AppendLine(); // COLMAP expects blank line for points2D
+            imgSb.AppendLine(); // sparse model expects blank line for points2D
         }
 
         File.WriteAllText(camPath, camSb.ToString(), Encoding.UTF8);
         File.WriteAllText(imgPath, imgSb.ToString(), Encoding.UTF8);
-        return $"COLMAP lite: {cameras.Count} cam → {camPath}";
+        return $"sparse model lite: {cameras.Count} cam → {camPath}";
     }
 
     /// <summary>Atlas / map series from parcel extents — wrap-up #22.</summary>

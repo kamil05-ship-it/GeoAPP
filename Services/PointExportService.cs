@@ -38,22 +38,22 @@ public static class PointExportService
             case "GI2000 (.gi2000)":
                 WriteGi2000(filePath, points);
                 break;
-            case "MIF (MapInfo 3.0)":
-                WriteOgrDataset(filePath, "MapInfo File", points, OgrDatasetType.Attributes);
+            case "MIF":
+                WriteOgrDataset(filePath, "MIF File", points, OgrDatasetType.Attributes);
                 break;
-            case "DGN (MicroStation)":
+            case "DGN":
                 WriteOgrDataset(filePath, "DGN", points, OgrDatasetType.GeometryOnly);
                 break;
             case "WMF":
                 WriteWmf(filePath, points);
                 break;
-            case "EWMapa ASCII (.txt)":
+            case "ASCII mapy (.txt)":
                 WriteDelimitedText(filePath, points, ';');
                 break;
-            case "Leica GSI":
+            case "GSI":
                 WriteGsi(filePath, points);
                 break;
-            case "SHP (QGIS, ArcGIS)":
+            case "SHP":
                 WriteOgrDataset(filePath, "ESRI Shapefile", points, OgrDatasetType.Attributes);
                 break;
             default:
@@ -305,7 +305,7 @@ public static class PointExportService
         foreach (SurveyPoint point in points)
         {
             if (sequence > 9999)
-                throw new InvalidDataException("Leica GSI-16 obsługuje maksymalnie 10 000 rekordów w jednym pliku eksportu.");
+                throw new InvalidDataException("GSI-16 obsługuje maksymalnie 10 000 rekordów w jednym pliku eksportu.");
 
             var words = new List<string>
             {
@@ -325,12 +325,12 @@ public static class PointExportService
     private static string EncodeGsiText(string value, string field)
     {
         if (string.IsNullOrWhiteSpace(value))
-            throw new InvalidDataException($"Pole {field} jest puste i nie może być zapisane w pliku Leica GSI.");
+            throw new InvalidDataException($"Pole {field} jest puste i nie może być zapisane w pliku GSI.");
 
         string encoded = new string(value.Trim().Select(character =>
             char.IsWhiteSpace(character) ? '_' : char.IsControl(character) ? '_' : character).ToArray());
         if (encoded.Length > 16 || encoded.Contains('+') || encoded.Contains('*'))
-            throw new InvalidDataException($"Pole {field} nie mieści się w słowie Leica GSI-16.");
+            throw new InvalidDataException($"Pole {field} nie mieści się w słowie GSI-16.");
         return encoded.PadLeft(16, '0');
     }
 
@@ -341,7 +341,7 @@ public static class PointExportService
         string sign = scaled < 0 ? "-" : "+";
         string digits = Math.Abs(scaled).ToString("0000000000000000", CultureInfo.InvariantCulture);
         if (digits.Length > 16)
-            throw new InvalidDataException($"Współrzędna {column} przekracza zakres pola Leica GSI-16.");
+            throw new InvalidDataException($"Współrzędna {column} przekracza zakres pola GSI-16.");
         return sign + digits;
     }
 

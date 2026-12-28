@@ -200,7 +200,7 @@ public static class PointCloudCompute
 
         bool usedGpu = false;
 #if GEOAPP_GPU_DX12
-        // HDM MRP/poses.reg: HasMatrix = exact R|t. GPU path is Euler-only → ghost walls.
+        // sesja MRP/poses.reg: HasMatrix = exact R|t. GPU path is Euler-only → ghost walls.
         if (!pose.HasMatrix
             && !ForceCpu
             && PreferredBackend != GpuBackendKind.Cpu

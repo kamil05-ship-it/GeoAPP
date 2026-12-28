@@ -9,8 +9,8 @@ using GeoAPP.Models.Operaty;
 namespace GeoAPP.Services.Drawing;
 
 /// <summary>
-/// Szafury / kreskowania ewMAPA-like lite na poligonach Rysowania
-/// (SVG pattern + atrybuty encji — nie pełny AutoCAD HATCH).
+/// Szafury / kreskowania mapa-like lite na poligonach Rysowania
+/// (SVG pattern + atrybuty encji — nie pełny CAD HATCH).
 /// </summary>
 public static class DrawingSzafurService
 {
@@ -60,7 +60,7 @@ public static class DrawingSzafurService
     public const string ShpFieldPatternId = "szafur_id";
 
     /// <summary>
-    /// Fragmenty nazw warstw/plików typowe dla EWMAPA szrafur, EWS oraz GeoAPP „Szafury/Szafurami”.
+    /// Fragmenty nazw warstw/plików typowe dla szrafur mapy, EWS oraz GeoAPP „Szafury/Szafurami”.
     /// </summary>
     private static readonly string[] SourceNameFragments =
     [
@@ -84,7 +84,7 @@ public static class DrawingSzafurService
         (entity.Attributes.ContainsKey(AttrPattern) || entity.Attributes.ContainsKey(AttrPatternId));
 
     /// <summary>
-    /// Czy nazwa warstwy / pliku SHP wygląda na szrafurę (EWMAPA/EWS/GeoAPP).
+    /// Czy nazwa warstwy / pliku SHP wygląda na szrafurę (szafury/GeoAPP).
     /// </summary>
     public static bool LooksLikeSzafurLayer(string? layerOrFileName)
     {
@@ -131,7 +131,7 @@ public static class DrawingSzafurService
             }
         }
 
-        // EWMAPA/EWS: często sama nazwa warstwy/pliku SHP (Szrafury, Szafurami, …) bez pól wzoru.
+        // szafury: często sama nazwa warstwy/pliku SHP (Szrafury, Szafurami, …) bez pól wzoru.
         if (LooksLikeSzafurLayer(sourceLayer) ||
             LooksLikeSzafurLayer(sourcePathOrBaseName) ||
             LooksLikeSzafurLayer(PathFileBase(sourcePathOrBaseName)))

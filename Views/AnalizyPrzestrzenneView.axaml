@@ -201,7 +201,7 @@
                                     </StackPanel>
                                 </Button>
                                 <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
-                                        Click="Poles_Click" ToolTip.Tip="Pole niedostępności (max. odległość do granicy — jak QGIS/Polylabel)">
+                                        Click="Poles_Click" ToolTip.Tip="Pole niedostępności (max. odległość do granicy — max. odległość do granicy)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="◎●" FontSize="14" HorizontalAlignment="Center" Foreground="#F06292"/>
                                         <TextBlock Text="Pole" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
@@ -291,7 +291,7 @@
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <TextBlock Text="Strona" FontSize="10" Foreground="Gray" VerticalAlignment="Center"
-                                                   ToolTip.Tip="Dla linii: dwustronny / lewa / prawa (jak QGIS Buffer side)"/>
+                                                   ToolTip.Tip="Dla linii: dwustronny / lewa / prawa (lewa / prawa / dwustronny)"/>
                                         <ComboBox Width="110" SelectedIndex="{Binding BufferSideIndex}" FontSize="11">
                                             <ComboBoxItem Content="Dwustronny"/>
                                             <ComboBoxItem Content="Lewa"/>
@@ -395,7 +395,7 @@
                         <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="4">
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
-                                        Click="LayerStats_Click" ToolTip.Tip="Statystyki wybranej warstwy (jak Basic statistics QGIS)">
+                                        Click="LayerStats_Click" ToolTip.Tip="Statystyki wybranej warstwy (statystyki warstwy)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="Σ" FontSize="20" HorizontalAlignment="Center" Foreground="#4FC3F7"/>
                                         <TextBlock Text="Statystyki" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
@@ -423,7 +423,7 @@
                                     </StackPanel>
                                 </Button>
                                 <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
-                                        Click="Zonal_Click" ToolTip.Tip="Zonal statistics — H w poligonach/działkach (jak QGIS)">
+                                        Click="Zonal_Click" ToolTip.Tip="Zonal statistics — H w poligonach/działkach ()">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="▦" FontSize="18" HorizontalAlignment="Center" Foreground="#FFCC80"/>
                                         <TextBlock Text="Zonal" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
@@ -764,7 +764,7 @@
                         <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
                                 <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
-                                        Click="HexGrid_Click" ToolTip.Tip="Siatka heksagonalna (jak QGIS Create grid hex)">
+                                        Click="HexGrid_Click" ToolTip.Tip="Siatka heksagonalna ( Create grid hex)">
                                     <StackPanel Spacing="1">
                                         <TextBlock Text="⬡" FontSize="16" HorizontalAlignment="Center" Foreground="#7E57C2"/>
                                         <TextBlock Text="Hex" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
@@ -2287,7 +2287,7 @@
                                               HorizontalScrollBarVisibility="Auto"
                                               VerticalAlignment="Top">
                                 <StackPanel VerticalAlignment="Top" Margin="4,0,0,0" Spacing="2" MinWidth="160">
-                                    <TextBlock Text="Overnight QGIS (scroll)" FontSize="10" Foreground="#90A4AE"/>
+                                    <TextBlock Text="Overnight analizy (scroll)" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="Hex r" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <NumericUpDown MinWidth="84" Minimum="0.1" Maximum="1000000" Increment="1"
@@ -2684,7 +2684,7 @@
                                 </StackPanel>
                                 </ScrollViewer>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…BA" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — analizy A–Z…BA" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -2778,7 +2778,7 @@
                                     </StackPanel>
                                 </Button>
                                 <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
-                                        Click="HoleFill_Click" ToolTip.Tip="Fill DEM NoData holes (Metashape-like lite)">
+                                        Click="HoleFill_Click" ToolTip.Tip="Fill DEM NoData holes">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="⊡" FontSize="16" HorizontalAlignment="Center" Foreground="#80CBC4"/>
                                         <TextBlock Text="HFill" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>

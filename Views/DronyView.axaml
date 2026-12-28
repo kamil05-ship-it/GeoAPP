@@ -208,7 +208,7 @@
                                               SelectedIndex="{Binding SelectedDenseQualityIndex}"
                                               Width="88" Height="28" FontSize="11"
                                               Background="#1A1F24" Foreground="White"
-                                              ToolTip.Tip="Preview / Medium / High (Metashape-inspired tiers)"/>
+                                              ToolTip.Tip="Preview / Medium / High"/>
                                 </StackPanel>
                                 <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding RunQaCommand}"
@@ -220,7 +220,7 @@
                                 </Button>
                                 <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding RunDepthQualityReportCommand}"
-                                        ToolTip.Tip="Depth maps quality report (Metashape-inspired)">
+                                        ToolTip.Tip="Depth maps quality report">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="D" FontSize="16" HorizontalAlignment="Center" Foreground="#90CAF9"/>
                                         <TextBlock Text="Depth QA" FontSize="10" Foreground="#90CAF9" HorizontalAlignment="Center"/>
@@ -260,15 +260,15 @@
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding BuildSurveyReportCommand}"
-                                        ToolTip.Tip="Survey report TXT+PDF (Metashape-like)">
+                                        ToolTip.Tip="Survey report TXT+PDF">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="PDF" FontSize="14" HorizontalAlignment="Center" Foreground="#90CAF9"/>
                                         <TextBlock Text="Survey" FontSize="10" Foreground="#90CAF9" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
-                                        Command="{Binding RunMetashapeGapsBundleCommand}"
-                                        ToolTip.Tip="Pakiet luk Pix4D/Metashape (depth+seam+scale+gradual+img+survey)">
+                                        Command="{Binding RunPhotoGapsBundleCommand}"
+                                        ToolTip.Tip="Pakiet QA fotogrametrii (depth+seam+scale+gradual+img+survey)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="MS+" FontSize="14" HorizontalAlignment="Center" Foreground="#90CAF9"/>
                                         <TextBlock Text="Gaps" FontSize="10" Foreground="#90CAF9" HorizontalAlignment="Center"/>
@@ -654,7 +654,7 @@
 
         <Border Grid.Row="3" Background="#18181A" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="8,4">
             <TextBlock Foreground="#607D8B" FontSize="11"
-                       Text="0.7.88: Toolkit Drony (24) · GSD/hull/scale-bar/ODM/ΔDSM · dense→produkty · cam.calib · MS/LiDAR · GCP/QA"/>
+                       Text="0.7.88: Toolkit Drony (24) · GSD/hull/scale-bar/fotogrametria/ΔDSM · dense→produkty · cam.calib · MS/LiDAR · GCP/QA"/>
         </Border>
     </Grid>
 </UserControl>

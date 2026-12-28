@@ -10,7 +10,7 @@ namespace GeoAPP.Services.Modeling;
 
 /// <summary>
 /// BIM-lite: ekstruduj footprint (poligon) do prostej bryły (dwa pierścienie + ściany) —
-/// wzorzec Revit Extrude, nie rodziny parametryczne.
+/// wzorzec BIM Extrude, nie rodziny parametryczne.
 /// </summary>
 public static class SolidExtrudeService
 {

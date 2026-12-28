@@ -40,7 +40,7 @@ public static class WorkflowCatalog
             WorkflowStepIds.BuildAspectFromDem,
             WorkflowStepIds.ExtrudeFootprintSolid
         ]);
-        phase2.Description = "QGIS/Revit P0 hooks: count points · Aspect DEM · extrude solid.";
+        phase2.Description = "GIS/BIM P0 hooks: count points · Aspect DEM · extrude solid.";
 
         // Fotogrametria: core align+dense; GCP/QA/plan/export OPTIONAL (skip bez danych).
         var drone = new WorkflowTemplate

@@ -6,7 +6,7 @@ namespace GeoAPP.Services.Operaty;
 
 /// <summary>
 /// Profile zakresów 1 / 2 / 4 — wymagane załączniki, kolejność, mapowanie na typ operatu.
-/// Wzorzec praktyki ośrodków (C-Geo/Geonet), nie 1:1 port.
+/// Wzorzec praktyki ośrodków (obliczenia/obliczenia), nie 1:1 port.
 /// </summary>
 public static class OperatZakresCatalog
 {

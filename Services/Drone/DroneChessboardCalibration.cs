@@ -9,7 +9,7 @@ namespace GeoAPP.Services.Drone;
 
 /// <summary>
 /// Detekcja szachownicy (auto + manual) i solve intrinsics Zhang-lite.
-/// Własna implementacja C# — nie OpenCV 1:1.
+/// Własna implementacja C# — nie kalibracja 1:1.
 /// </summary>
 public static class DroneChessboardCalibration
 {

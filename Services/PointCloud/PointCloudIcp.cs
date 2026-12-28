@@ -8,7 +8,7 @@ namespace GeoAPP.Services.PointCloud;
 
 /// <summary>
 /// Lekki ICP point-to-point + point-to-plane (normals z PCA lokalnego).
-/// Wzorowany na metrykach HDMapping (wybór metryki ma największy wpływ),
+/// Wzorowany na metrykach sesja FOSS (wybór metryki ma największy wpływ),
 /// uproszczony do C# / DenseLinearAlgebra bez Eigen.
 ///
 /// Correspondence search: Parallel.For (CPU). Pełne GPU kernels (ComputeSharp/OpenCL)
@@ -27,7 +27,7 @@ public static class PointCloudIcp
         public double Rmse { get; init; }
         public int Iterations { get; init; }
 
-        /// <summary>When set, <see cref="Apply"/> uses exact 3×3 R (HDM poses.reg / MRP) — no Euler round-trip.</summary>
+        /// <summary>When set, <see cref="Apply"/> uses exact 3×3 R (sesja poses.reg / MRP) — no Euler round-trip.</summary>
         public bool HasMatrix { get; init; }
         public double R00 { get; init; }
         public double R01 { get; init; }
@@ -67,7 +67,7 @@ public static class PointCloudIcp
             };
         }
 
-        /// <summary>Wiersze macierzy 3×4 [R|t] jak w poses.reg HDMapping — zachowuje R (bez utraty w Euler).</summary>
+        /// <summary>Wiersze macierzy 3×4 [R|t] jak w poses.reg sesja FOSS — zachowuje R (bez utraty w Euler).</summary>
         public static RigidTransform FromMatrixRows(double[] r0, double[] r1, double[] r2)
         {
             // R = [[r00 r01 r02],[r10 r11 r12],[r20 r21 r22]], t = (r03,r13,r23)
@@ -275,7 +275,7 @@ public static class PointCloudIcp
         const double trimKeep = 0.80;
         const double minNormalDot = 0.2; // ~78° — reject opposite/orthogonal mismatches
         // A point without a pair is dropped. The window is not failed just because
-        // fewer than 12 pairs remain — HDMapping / FAST-LIO / DLIO keep going with
+        // fewer than 12 pairs remain — sesja FOSS / dense LIO keep going with
         // the pairs that exist, and leave the prediction if none remain.
         int minSolve = planarMotion ? 4 : 6;
         for (int iter = 0; iter < maxIterations; iter++)

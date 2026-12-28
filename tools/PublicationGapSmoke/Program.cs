@@ -201,7 +201,7 @@ if (!ContinuousScanAssembler.DeskewRawPrimaryToMidPublic(rawEnd, mrp, 1))
     Fail("First→Next fallback must remain available");
 Ok("3.4 AHRS end miss rejects IMU-dense");
 
-if (!SlamLioPublicationQa.LioMethodCard(LioMethodId.FastLioStyle).Contains("prostuje")) Fail("lio card");
+if (!SlamLioPublicationQa.LioMethodCard(LioMethodId.DenseMapLioStyle).Contains("prostuje")) Fail("lio card");
 Ok("3.11 LIO method card");
 Ok("3.6-3.7 covered by existing deskew-stamp CI (same T_ref, time-cut)");
 

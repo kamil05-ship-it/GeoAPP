@@ -209,8 +209,7 @@ private int a;
 ## Reading errors in the View
 
 `ObservableValidator` implements `INotifyDataErrorInfo`. XAML stacks render
-`ErrorsChanged` automatically when `ValidatesOnNotifyDataErrors=True` (WPF)
-or via control templates (WinUI 3, MAUI). To inspect errors in code:
+`ErrorsChanged` automatically when `ValidatesOnNotifyDataErrors=True`, or via control templates. To inspect errors in code:
 
 ```csharp
 foreach (ValidationResult result in vm.GetErrors(nameof(vm.Name)))

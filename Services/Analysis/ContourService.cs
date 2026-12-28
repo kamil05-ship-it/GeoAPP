@@ -10,7 +10,7 @@ using GeoAPP.Services.Drawing;
 namespace GeoAPP.Services.Analysis;
 
 /// <summary>
-/// Warstwice / izoliny z punktów z wysokością (siatka IDW + marching squares) — jak Contour w QGIS.
+/// Warstwice / izoliny z punktów z wysokością (siatka IDW + marching squares) — jak Contour w GIS.
 /// </summary>
 public static class ContourService
 {

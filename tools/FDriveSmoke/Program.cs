@@ -1243,7 +1243,7 @@ if (args.Any(a => a.Equals("--tree-only-train", StringComparison.OrdinalIgnoreCa
     return 0;
 }
 
-// Vehicle-only train/eval vs CAR_* TerraScan GT (class 19 = car, 0 = background)
+// Vehicle-only train/eval vs CAR_* referencja klas GT (class 19 = car, 0 = background)
 if (args.Any(a => a.Equals("--vehicle-only-train", StringComparison.OrdinalIgnoreCase)))
 {
     Log($"GeoAPP vehicle-only train — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
@@ -2002,7 +2002,7 @@ foreach (var alg in algs)
         for (int i = 0; i < n; i++)
             if (clone.Classification[i] == referenceLabels[i]) okAlg++;
         double a = n == 0 ? 0 : okAlg / (double)n;
-        Log($"  agree vs TerraScan: {a:P1}");
+        Log($"  agree vs referencja klas: {a:P1}");
         report.AppendLine($"cls_{alg}_agree={a:F4}");
     }
     if (alg == ClassificationMethodId.GeoAppHybrid)
@@ -2021,7 +2021,7 @@ foreach (var alg in algs)
         for (int i = 0; i < work2.Count; i++)
             if (work2.Classification[i] == original[i]) ok++;
         double agree = ok / (double)work2.Count;
-        Log($"Zgodność model vs TerraScan (subsample): {agree:P1}");
+        Log($"Zgodność model vs referencja klas (subsample): {agree:P1}");
         report.AppendLine($"agreement_model_vs_terrascan={agree:F4}");
     }
 }
@@ -2056,14 +2056,14 @@ string trajPath = Path.Combine(outDir, "trajectory_geoapp.csv");
 await PointCloudIo.SaveTrajectoryCsvAsync(assemble.Trajectory, trajPath);
 Log($"traj={trajPath} L={assemble.TrajectoryLengthMeters:F2} refL={assemble.ReferenceLengthMeters} stepRmse={assemble.PoseRmseVsReferenceMeters}");
 
-// 6) HDMapping poses assemble (subset)
-Log("\n=== 6) Referencja HDMapping poses.reg ===");
+// 6) sesja FOSS poses assemble (subset)
+Log("\n=== 6) Referencja sesja FOSS poses.reg ===");
 var hdm = ContinuousScanAssembler.AssembleSync(continuous, new ContinuousScanAssembler.AssembleOptions
 {
     MaxFrames = 24,
     EveryNthPoint = 30,
     MaxPointsPerFrame = 25_000,
-    AssembleFromHdMappingPoses = true
+    AssembleFromSessionPoses = true
 }, new Progress<string>(msg => Log("  " + msg)), default);
 Log(hdm.Summary);
 

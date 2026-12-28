@@ -120,10 +120,10 @@ public static class SlamLioPublicationQa
     public static string LioMethodCard(LioMethodId id)
     {
         var p = LioOdometryProfile.For(id);
-        bool deskews = p.ContinuousTimeSplit || id is LioMethodId.CtIcpStyle or LioMethodId.HdMappingLi0Style
-            or LioMethodId.PointLioStyle;
+        bool deskews = p.ContinuousTimeSplit || id is LioMethodId.ContinuousTimeIcpStyle or LioMethodId.Li0ContinuousStyle
+            or LioMethodId.DenseLocalMapLioStyle;
         string motion = p.ContinuousTimeSplit ? "continuous-time split (pół okna, nie poza per punkt)" : "jedna poza na okno ICP";
-        if (id is LioMethodId.PointLioStyle)
+        if (id is LioMethodId.DenseLocalMapLioStyle)
             motion = "prior IMU + gęsta mapa; ostrość per punkt wymaga MRP+IMU";
         return $"{PipelineMethodCatalog.FindLio(id).ShortLabel}: prostuje={deskews}; model ruchu={motion}; " +
                "ścieżka bez MRP: ostrość wymaga MRP+IMU albo jawny komunikat.";

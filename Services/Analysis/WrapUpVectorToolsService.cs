@@ -12,7 +12,7 @@ namespace GeoAPP.Services.Analysis;
 
 /// <summary>
 /// Wrap-up P0: multi-ring buffer, extract vertices, points along, create grid,
-/// distance matrix, join by nearest — wzorce QGIS, własna implementacja.
+/// distance matrix, join by nearest — wzorce GIS, własna implementacja.
 /// </summary>
 public static class WrapUpVectorToolsService
 {
@@ -24,7 +24,7 @@ public static class WrapUpVectorToolsService
         IReadOnlyList<AnalysisResultRow> Rows,
         string Summary);
 
-    /// <summary>Bufory koncentryczne (jak QGIS multi-distance / multi-ring).</summary>
+    /// <summary>Bufory koncentryczne ( multi-distance / multi-ring).</summary>
     public static ToolboxResult MultiRingBuffer(
         DrawingDocument document,
         string sourceLayerId,

@@ -3,7 +3,7 @@ using GeoAPP.Models.PointCloud;
 
 namespace GeoAPP.Models.Drone;
 
-/// <summary>Chunk nalotu (wzorzec Metashape chunk) — bbox + produkty lokalne.</summary>
+/// <summary>Chunk nalotu (wzorzec fotogrametria chunk) — bbox + produkty lokalne.</summary>
 public sealed class DroneChunk
 {
     public string Id { get; set; } = "";

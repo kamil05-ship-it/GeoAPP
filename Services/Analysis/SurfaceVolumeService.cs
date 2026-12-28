@@ -7,7 +7,7 @@ namespace GeoAPP.Services.Analysis;
 
 /// <summary>
 /// Objętość / nasyp-wykop oraz powierzchnia 3D z DEM —
-/// jak *Raster → Surface Volume* i surface area w QGIS (MVP na HeightGrid).
+/// jak *Raster → Surface Volume* i surface area w GIS (MVP na HeightGrid).
 /// </summary>
 public static class SurfaceVolumeService
 {
@@ -157,7 +157,7 @@ public static class SurfaceVolumeService
         ];
     }
 
-    /// <summary>Aspect 0…360° (azymut spadku, 0=N, zgodnie z ruchem wskazówek) — raster jak QGIS Aspect.</summary>
+    /// <summary>Aspect 0…360° (azymut spadku, 0=N, zgodnie z ruchem wskazówek) — raster  Aspect.</summary>
     public static HeightGrid ComputeAspect(HeightGrid grid)
     {
         var values = new double[grid.Rows, grid.Columns];

@@ -60,7 +60,7 @@ Possible causes:
 
 ---
 
-## "ContentDialog throws `InvalidOperationException`" (WinUI 3)
+## "ContentDialog throws `InvalidOperationException`"
 
 Not a toolkit issue, but commonly hit from `[RelayCommand]` async methods.
 Set `XamlRoot` before calling `ShowAsync()`. See the
@@ -188,7 +188,7 @@ the assembly name:
 xmlns:vm="using:MyApp.Shared.ViewModels;assembly=MyApp.Shared"
 ```
 
-(WPF syntax differs slightly: `xmlns:vm="clr-namespace:...;assembly=..."`.)
+(XAML namespace syntax differs by UI stack.)
 
 ---
 

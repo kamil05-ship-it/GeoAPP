@@ -10,7 +10,7 @@ using OSGeo.OGR;
 
 namespace GeoAPP.Services.Analysis;
 
-/// <summary>Overlay Vector → Geoprocessing: przecięcie, clip, suma, różnica (jak QGIS).</summary>
+/// <summary>Overlay Vector → Geoprocessing: przecięcie, clip, suma, różnica ().</summary>
 public static class SpatialOverlayService
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
@@ -114,7 +114,7 @@ public static class SpatialOverlayService
         return Finish(entities, rows, "Różnica", nameIn, nameOv);
     }
 
-    /// <summary>Symmetrical difference (A Δ B) — jak QGIS Symmetrical difference.</summary>
+    /// <summary>Symmetrical difference (A Δ B) —  Symmetrical difference.</summary>
     public static OverlayResult SymmetricalDifference(
         DrawingDocument document,
         string layerAId,

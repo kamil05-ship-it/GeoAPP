@@ -10,7 +10,7 @@ namespace GeoAPP.Services.PointCloud;
 
 /// <summary>
 /// Pipeline surowych skanów → trajektoria / wspólny układ.
-/// Wzorowany na workflow HDMapping (LIO step → pose-graph / multi-view → georef),
+/// Wzorowany na workflow sesja FOSS (LIO step → pose-graph / multi-view → georef),
 /// ale zaimplementowany od nowa w C# z uproszczonym LIO/ICP i osobnymi torami MLS/ALS/TLS.
 /// Ulepszenia względem „gołego” ICP:
 /// - voxel deskew mapy lokalnej,
@@ -245,7 +245,7 @@ public static class PointCloudProcessingPipeline
             // reuse MLS slam helpers on TLS stations
             if (slamMethod == SlamMethodId.GlobalIcpRefine ||
                 slamMethod == SlamMethodId.PoseGraphBatch ||
-                slamMethod == SlamMethodId.SessionHdMappingStyle ||
+                slamMethod == SlamMethodId.SessionRefineStyle ||
                 slamMethod == SlamMethodId.HierarchicalMultiView)
             {
                 PointCloudProgress.Report(progress, "TLS: dopracowanie SLAM…", 0.88, "tls");
@@ -373,7 +373,7 @@ public static class PointCloudProcessingPipeline
 
         var slamOpt = PipelineMethodCatalog.FindSlam(slamMethod);
         log.Add($"SLAM (ALS): {slamOpt.DisplayName}");
-        if (slamMethod is SlamMethodId.PoseGraphBatch or SlamMethodId.SessionHdMappingStyle or SlamMethodId.GlobalIcpRefine)
+        if (slamMethod is SlamMethodId.PoseGraphBatch or SlamMethodId.SessionRefineStyle or SlamMethodId.GlobalIcpRefine)
         {
             PointCloudProgress.Report(progress, "ALS: dopracowanie pasów (SLAM)…", 0.88, "als");
             for (int i = 0; i < strips.Count; i++)

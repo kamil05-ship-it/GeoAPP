@@ -8,7 +8,7 @@ using GeoAPP.Services.Drawing;
 
 namespace GeoAPP.Services.Analysis;
 
-/// <summary>Contour polygons — strefy między poziomami warstwic (jak Contour polygons QGIS, MVP z DEM).</summary>
+/// <summary>Contour polygons — strefy między poziomami warstwic (jak Contour polygons GIS, MVP z DEM).</summary>
 public static class ContourPolygonService
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;

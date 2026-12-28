@@ -246,7 +246,7 @@ public partial class RysowanieViewModel
             byte[] png;
             if (DrawingWmtsService.LooksLikeWmts(Document.Wms.Url))
             {
-                // WMTS GetTile — kafelek środka zasięgu (ewMAPA-like); pełna mosaika = P1.
+                // WMTS GetTile — kafelek środka zasięgu (mapa-like); pełna mosaika = P1.
                 var (row, col, zoom) = DrawingWmtsService.WorldCenterToTile(minX, minY, maxX, maxY);
                 string layer = string.IsNullOrWhiteSpace(Document.Wms.Layers) ? "Raster" : Document.Wms.Layers;
                 try

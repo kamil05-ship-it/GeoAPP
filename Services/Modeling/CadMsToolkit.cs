@@ -10,7 +10,7 @@ using GeoAPP.Services.Drawing;
 namespace GeoAPP.Services.Modeling;
 
 /// <summary>
-/// Overnight fala B — 20 narzędzi CAD/MicroStation/Revit/AutoCAD (własna implementacja).
+/// Overnight fala B — 20 narzędzi CAD/CAD/BIM/CAD (własna implementacja).
 /// Nie duplikuje AsBuiltToolId / ExtraCadToolId.
 /// </summary>
 public static class CadMsToolkit
@@ -259,7 +259,7 @@ public static class CadMsToolkit
             CadMsToolId.TherapyRoomLite => TherapyRoomLite(cad),
             CadMsToolId.SolidScaleHeightUniform => SolidScaleHeightUniform(cad),
             CadMsToolId.SolidsMedianFootprintAspectNote => SolidsMedianFootprintAspectNote(cad),
-            _ => Fail(id, "Nieznane narzędzie CAD/MS.")
+            _ => Fail(id, "Nieznane narzędzie CAD.")
         };
     }
 
