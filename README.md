@@ -20,6 +20,7 @@ GeoAPP korzysta z tych projektów open-source albo wzoruje na nich wybrane workf
 - [OpenSfM](https://github.com/mapillary/OpenSfM), [COLMAP](https://github.com/colmap/colmap), [ODM](https://github.com/OpenDroneMap/ODM), [OpenMVS](https://github.com/cdcseacave/openMVS) — fotogrametria
 - [OpenCV](https://github.com/opencv/opencv) — kalibracja YAML / cechy obrazu
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime) — modele scene-ai
+- [Autoware](https://github.com/autowarefoundation/autoware) — model lidar_frnet
 - [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) — MVVM
 
 ## Pobieranie
@@ -816,7 +817,7 @@ Seria nocnych fal narzędzi analizy (Analizy) oraz CAD (Modelowanie 3D): „Fale
 
 ### 0.3.7 ★ Release
 
-- Publiczne huby OSS modeli klasyfikacji: Hugging Face oraz Autoware lidar_frnet — metadane licencji i SHA-256
+- Publiczne huby OSS modeli klasyfikacji: Hugging Face oraz [Autoware](https://github.com/autowarefoundation/autoware) lidar_frnet — metadane licencji i SHA-256
 - Katalog v2: hub, licencja, homepage, URL, sidecar, mapa etykiet→ASPRS, adapter mostkujący
 - Download multi-plik (wagi + sidecar) + cache lokalny; weryfikacja integralności
 - Adapter onnx-runtime-bridge / torch-bridge → Hybrid★ + ASPRS (własna ścieżka GeoAPP)

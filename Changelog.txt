@@ -1424,7 +1424,7 @@ Nowości w wersji 0.3.8:
 • Export/import `.geoapp-cls.json` v2 — kompatybilne z v1; wydanie GitHub v0.3.8
 
 Nowości w wersji 0.3.7:
-• Publiczne huby OSS modeli klasyfikacji: Hugging Face oraz Autoware lidar_frnet — metadane licencji i SHA-256
+• Publiczne huby OSS modeli klasyfikacji: Hugging Face oraz [Autoware](https://github.com/autowarefoundation/autoware) lidar_frnet — metadane licencji i SHA-256
 • Katalog v2: hub, licencja, homepage, URL, sidecar, mapa etykiet→ASPRS, adapter mostkujący
 • Download multi-plik (wagi + sidecar) + cache lokalny; weryfikacja integralności
 • Adapter onnx-runtime-bridge / torch-bridge → Hybrid★ + ASPRS (własna ścieżka GeoAPP)
