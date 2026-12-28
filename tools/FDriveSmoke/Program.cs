@@ -1908,7 +1908,9 @@ if (args.Any(a => a.Equals("--synthetic-cls", StringComparison.OrdinalIgnoreCase
     foreach (ClassificationMethodId alg in Enum.GetValues<ClassificationMethodId>())
     {
         if (alg is ClassificationMethodId.TrainedModel or ClassificationMethodId.SpecialistEnsemble
-            or ClassificationMethodId.TreesOnly or ClassificationMethodId.VehiclesOnly)
+            or ClassificationMethodId.TreesOnly or ClassificationMethodId.VehiclesOnly
+            or ClassificationMethodId.FencesOnly or ClassificationMethodId.PolesOnly
+            or ClassificationMethodId.PeopleOnly)
             continue;
         var c = new PointCloudBuffer { Name = "copy" };
         for (int i = 0; i < cloud.Count; i++)

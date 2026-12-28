@@ -13,7 +13,7 @@ namespace GeoAPP.Services.PointCloud;
 /// Automatyczna klasyfikacja chmur: CSF / PMF* / SMRF* / PTD* / Eigen* / Hybrid★
 /// oraz model użytkownika. Warianty * = inspiracja open-source z udoskonaleniami GeoAPP (nie port 1:1).
 /// </summary>
-public static class PointCloudClassifier
+public static partial class PointCloudClassifier
 {
     public sealed class Result
     {
@@ -73,6 +73,12 @@ public static class PointCloudClassifier
                 ClassifyTreesOnly(cloud, model, specialists, cellSizeMeters, ct, jobProgress),
             ClassificationMethodId.VehiclesOnly =>
                 ClassifyVehiclesOnly(cloud, model, specialists, cellSizeMeters, ct, jobProgress),
+            ClassificationMethodId.FencesOnly =>
+                ClassifyFencesOnly(cloud, cellSizeMeters, clothResolution, rigidness, ct, jobProgress),
+            ClassificationMethodId.PolesOnly =>
+                ClassifyPolesOnly(cloud, cellSizeMeters, clothResolution, rigidness, ct, jobProgress),
+            ClassificationMethodId.PeopleOnly =>
+                ClassifyPeopleOnly(cloud, cellSizeMeters, clothResolution, rigidness, ct, jobProgress),
             _ => ClassifyGeoAppHybrid(cloud, cellSizeMeters, clothResolution, rigidness, ct, jobProgress)
         };
 
@@ -339,7 +345,8 @@ public static class PointCloudClassifier
         ReclaimFenceFromMisclass(cloud, dem, medI, ct);
         ReclaimVehiclesFromVegetation(cloud, dem, cellSize, medI, ct);
         MorphologicalCleanup(cloud, cellSize);
-        return Finish(cloud, existing, "★ Hybrid urban (CSF+Eigen+pojazd/płot/chodnik)");
+        ReclaimUrbanObjects(cloud, dem, ct);
+        return Finish(cloud, existing, "★ Hybrid urban (CSF+Eigen+pojazd/płot/słup/pieszy/chodnik)");
     }
 
     /// <summary>
@@ -1131,6 +1138,7 @@ public static class PointCloudClassifier
         ReclaimFenceFromMisclass(cloud, dem, medI, ct);
         ReclaimVehiclesFromVegetation(cloud, dem, cellSize, medI, ct);
         MorphologicalCleanup(cloud, cellSize);
+        ReclaimUrbanObjects(cloud, dem, ct);
         return Finish(cloud, existing, "Eigen* PCA + HAG urban");
     }
 
@@ -1305,35 +1313,62 @@ public static class PointCloudClassifier
         CancellationToken ct,
         IProgress<PointCloudJobProgress>? job = null)
     {
-        ClassificationModel trees = ResolveTreesSpecialist(model, specialists);
+        ClassificationModel? trees = null;
+        try { trees = ResolveTreesSpecialist(model, specialists); }
+        catch (InvalidOperationException) { /* geometry fallback below */ }
+
         PointCloudProgress.Report(job, "Tylko drzewa: inferencja…", 0.05, "cls");
-        // Tymczasowo podnieś próg
-        double oldThr = trees.DecisionThreshold;
-        trees.DecisionThreshold = Math.Max(oldThr, 0.55);
-        try
+        double agree = 0;
+        string source = "geometria Hybrid";
+        if (trees is not null)
         {
-            var r = ClassifyWithModel(cloud, trees, cellSize, ct, job);
-            // Hard guarantee: tylko Tree lub Unclassified
-            for (int i = 0; i < cloud.Count; i++)
+            double oldThr = trees.DecisionThreshold;
+            trees.DecisionThreshold = Math.Max(oldThr, 0.55);
+            try
             {
-                if (cloud.Classification[i] != AsprsClassification.HighVegetation
-                    && cloud.Classification[i] != AsprsClassification.Tree)
-                    cloud.Classification[i] = AsprsClassification.Unclassified;
+                var r = ClassifyWithModel(cloud, trees, cellSize, ct, job);
+                agree = r.AgreementWithExisting;
+                source = trees.Name;
             }
-            var counts = CountClasses(cloud);
-            int treeN = counts.GetValueOrDefault(AsprsClassification.HighVegetation);
-            return new Result
+            finally
             {
-                Counts = counts,
-                GroundFraction = 0,
-                AgreementWithExisting = r.AgreementWithExisting,
-                Summary = $"Tylko drzewa: Tree={treeN:N0}/{cloud.Count:N0} (reszta Unclassified) · {trees.Name}"
-            };
+                trees.DecisionThreshold = oldThr;
+            }
         }
-        finally
+
+        int treeGuess = 0;
+        for (int i = 0; i < cloud.Count; i++)
         {
-            trees.DecisionThreshold = oldThr;
+            if (cloud.Classification[i] is AsprsClassification.HighVegetation or AsprsClassification.Tree)
+                treeGuess++;
+            else
+                cloud.Classification[i] = AsprsClassification.Unclassified;
         }
+
+        // Specjalista z syntetycznego GT bywa pusty albo zalewa fasady na prawdziwym MLS.
+        if (treeGuess < Math.Max(40, cloud.Count / 400) || treeGuess > cloud.Count * 0.28)
+        {
+            PointCloudProgress.Report(job, "Tylko drzewa: fallback Hybrid + klastry…", 0.55, "cls");
+            ClassifyGeoAppHybrid(cloud, cellSize, 1.0, 2.0, ct, job);
+            source += " + Hybrid";
+        }
+
+        var dem = BuildMinZDem(cloud, Math.Max(0.5, cellSize));
+        float medI = MedianIntensity(cloud);
+        var eigen = ComputeEigenFeatures(cloud, neighborCell: Math.Max(1.0, cellSize * 0.75), ct);
+        ScrubNonTreesToUnclassified(cloud, dem, eigen.Planarity, eigen.Linearity, eigen.Scattering, medI, ct);
+        FilterSingleClassClusters(cloud, AsprsClassification.HighVegetation, ClusterKind.Tree, ct);
+        KeepOnlyClass(cloud, AsprsClassification.HighVegetation);
+
+        var counts = CountClasses(cloud);
+        int treeN = counts.GetValueOrDefault(AsprsClassification.HighVegetation);
+        return new Result
+        {
+            Counts = counts,
+            GroundFraction = 0,
+            AgreementWithExisting = agree,
+            Summary = $"Tylko drzewa: Tree={treeN:N0}/{cloud.Count:N0} (reszta Unclassified) · {source}"
+        };
     }
 
     private static ClassificationModel ResolveTreesSpecialist(
@@ -1387,29 +1422,54 @@ public static class PointCloudClassifier
         CancellationToken ct,
         IProgress<PointCloudJobProgress>? job = null)
     {
-        ClassificationModel cars = ResolveVehiclesSpecialist(model, specialists);
+        ClassificationModel? cars = null;
+        try { cars = ResolveVehiclesSpecialist(model, specialists); }
+        catch (InvalidOperationException) { /* geometry fallback */ }
+
         PointCloudProgress.Report(job, "Tylko pojazdy: inferencja…", 0.05, "cls");
-        double oldThr = cars.DecisionThreshold;
-        // Nieco wyższy próg → mniej FP (fasady/krzewy jako auta)
-        cars.DecisionThreshold = Math.Max(oldThr, 0.55);
-        try
+        double agree = 0;
+        string source = "geometria Hybrid";
+        byte[]? rfMask = null;
+        if (cars is not null)
         {
-            var r = ClassifyWithModel(cloud, cars, cellSize, ct, job);
-            ApplyVehicleOnlyMask(cloud, cellSize, ct);
-            var counts = CountClasses(cloud);
-            int carN = counts.GetValueOrDefault(AsprsClassification.Vehicle);
-            return new Result
+            double oldThr = cars.DecisionThreshold;
+            cars.DecisionThreshold = Math.Max(oldThr, 0.55);
+            try
             {
-                Counts = counts,
-                GroundFraction = 0,
-                AgreementWithExisting = r.AgreementWithExisting,
-                Summary = $"Tylko pojazdy: Vehicle={carN:N0}/{cloud.Count:N0} (reszta Unclassified) · {cars.Name}"
-            };
+                var r = ClassifyWithModel(cloud, cars, cellSize, ct, job);
+                agree = r.AgreementWithExisting;
+                ApplyVehicleOnlyMask(cloud, cellSize, ct);
+                rfMask = (byte[])cloud.Classification.Clone();
+                source = cars.Name;
+            }
+            finally
+            {
+                cars.DecisionThreshold = oldThr;
+            }
         }
-        finally
+
+        ClassifyGeoAppHybrid(cloud, cellSize, 1.0, 2.0, ct, job);
+        if (rfMask is not null)
         {
-            cars.DecisionThreshold = oldThr;
+            for (int i = 0; i < cloud.Count; i++)
+            {
+                if (rfMask[i] == AsprsClassification.Vehicle)
+                    cloud.Classification[i] = AsprsClassification.Vehicle;
+            }
         }
+        ApplyVehicleOnlyMask(cloud, cellSize, ct);
+        FilterSingleClassClusters(cloud, AsprsClassification.Vehicle, ClusterKind.Vehicle, ct);
+        KeepOnlyClass(cloud, AsprsClassification.Vehicle);
+
+        var counts = CountClasses(cloud);
+        int carN = counts.GetValueOrDefault(AsprsClassification.Vehicle);
+        return new Result
+        {
+            Counts = counts,
+            GroundFraction = 0,
+            AgreementWithExisting = agree,
+            Summary = $"Tylko pojazdy: Vehicle={carN:N0}/{cloud.Count:N0} (reszta Unclassified) · {source} + klastry"
+        };
     }
 
     /// <summary>
@@ -2280,6 +2340,26 @@ public static class PointCloudClassifier
                 double z = (i % 3 == 0) ? 1.5 + rng.NextDouble() * 0.25 : 0.4 + rng.NextDouble() * 1.2;
                 Add(x, y, z, 115 + (float)rng.NextDouble() * 45, AsprsClassification.Vehicle);
             }
+        }
+
+        // Pole — thin vertical shaft
+        for (int i = 0; i < 420; i++)
+        {
+            double a = rng.NextDouble() * Math.PI * 2;
+            double rad = 0.08 + rng.NextDouble() * 0.10;
+            double x = 28 + Math.Cos(a) * rad;
+            double y = 26 + Math.Sin(a) * rad;
+            double z = 0.15 + rng.NextDouble() * 5.4;
+            Add(x, y, z, 150 + (float)rng.NextDouble() * 40, AsprsClassification.Pole);
+        }
+
+        // Person — compact vertical blob, slight XY smear like a walking MLS return
+        for (int i = 0; i < 280; i++)
+        {
+            double x = 41.2 + (rng.NextDouble() - 0.5) * 0.45;
+            double y = 18.4 + (rng.NextDouble() - 0.5) * 0.38;
+            double z = 0.08 + rng.NextDouble() * 1.72;
+            Add(x, y, z, 70 + (float)rng.NextDouble() * 35, AsprsClassification.Person);
         }
 
         // Fence line — izolowany (daleko od drzew/budynków), cienki XY

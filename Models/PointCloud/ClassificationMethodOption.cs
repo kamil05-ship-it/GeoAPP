@@ -26,7 +26,7 @@ public static class ClassificationMethodCatalog
             DisplayName = "★ GeoAPP Hybrid (zalecane)",
             Description =
                 "Najlepszy domyślny: CSF-lite grunt + PCA (planarity/linearity/scattering) + intensywność + morfologia urban. " +
-                "Klasy: grunt, nawierzchnia, chodnik, pojazd, płot, roślinność, drzewa, budynek — metryki F1 w smoke."
+                "Klasy: grunt, nawierzchnia, chodnik, pojazd, płot, słup, pieszy, roślinność, drzewa, budynek — metryki F1 w smoke."
         },
         new ClassificationMethodOption
         {
@@ -65,7 +65,7 @@ public static class ClassificationMethodCatalog
             DisplayName = "PTD* (TIN densify lite)",
             Description =
                 "Progressive TIN densification lite (Axelsson-style): nasiona niskich punktów → zagęszczanie powierzchni. " +
-                "Udoskonalenie: aproksymacja DEM + intensywność/road. *nie port 1:1 LASTools."
+                "Udoskonalenie: aproksymacja DEM + intensywność/road. *nie port 1:1."
         },
         new ClassificationMethodOption
         {
@@ -132,7 +132,35 @@ public static class ClassificationMethodCatalog
             DisplayName = "Tylko pojazdy (reszta nieklasyfikowana)",
             Description =
                 "One-class pojazdy (ASPRS 19): tylko samochody. Wszystko inne → Unclassified. " +
-                "Maska HAG/zwartość odcina fasady, krzewy i płoty. Trening: FDriveSmoke --vehicle-only-train."
+                "Maska HAG/zwartość i klastry wielkości auta odcinają fasady, krzewy i płoty. " +
+                "Trening: FDriveSmoke --vehicle-only-train."
+        },
+        new ClassificationMethodOption
+        {
+            Id = ClassificationMethodId.FencesOnly,
+            Key = "cls-fences-only",
+            ShortLabel = "Tylko płoty",
+            DisplayName = "Tylko płoty (reszta nieklasyfikowana)",
+            Description =
+                "Tylko płot / ogrodzenie (ASPRS 13). Cienka linia XY w paśmie wysokości płotu. Reszta → Unclassified."
+        },
+        new ClassificationMethodOption
+        {
+            Id = ClassificationMethodId.PolesOnly,
+            Key = "cls-poles-only",
+            ShortLabel = "Tylko słupy",
+            DisplayName = "Tylko słupy (reszta nieklasyfikowana)",
+            Description =
+                "Tylko słupy i latarnie (klasa 65): pionowy wąski przekrój, bez korony drzewa. Reszta → Unclassified."
+        },
+        new ClassificationMethodOption
+        {
+            Id = ClassificationMethodId.PeopleOnly,
+            Key = "cls-people-only",
+            ShortLabel = "Tylko piesi",
+            DisplayName = "Tylko piesi (reszta nieklasyfikowana)",
+            Description =
+                "Tylko piesi (klasa 66), w tym osoby w ruchu gdy chmura ma czas punktu. Reszta → Unclassified."
         }
     ];
 
