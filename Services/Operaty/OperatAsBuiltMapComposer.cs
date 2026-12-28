@@ -187,7 +187,7 @@ public static class OperatAsBuiltMapComposer
             sb.AppendLine($"<text x=\"{Inv(Tx(x) + 5)}\" y=\"{Inv(Ty(y) - 5)}\" font-size=\"10\" fill=\"#0d47a1\">{Esc(p.Number ?? "")}</text>");
         }
 
-        sb.AppendLine("<text x=\"55\" y=\"735\" font-size=\"11\" fill=\"#444\">szafury · działki · sieci · punkty (ewMAPA-like lite)</text>");
+        sb.AppendLine("<text x=\"55\" y=\"735\" font-size=\"11\" fill=\"#444\">szafury · działki · sieci · punkty (mapa-like lite)</text>");
         sb.AppendLine("</svg>");
         return sb.ToString();
     }

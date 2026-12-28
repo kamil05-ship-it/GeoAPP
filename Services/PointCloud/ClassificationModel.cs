@@ -56,7 +56,7 @@ public readonly record struct ClassificationFeatures(
 
 /// <summary>
 /// Lekki ensemble drzew decyzyjnych (bez ML.NET) — trenowalny na oznaczonych LAZ użytkownika.
-/// Inspiracja: Random Forest na cechach geometrycznych (CloudCompare / Weinmann) — własna implementacja C#.
+/// Inspiracja: Random Forest na cechach geometrycznych (chmura punktów / Weinmann) — własna implementacja C#.
 /// v0.7.78+: głębokie drzewa (nie tylko stumpy), kompatybilne wstecz z modelami stump-only.
 /// </summary>
 public sealed class ClassificationModel
@@ -401,7 +401,7 @@ public sealed class ClassificationTrainOptions
     public bool SkipUnlabeled { get; set; } = true;
     /// <summary>
     /// null = auto: jeśli SkipUnlabeled zostawiłoby 1 klasę, a Created(0) jest liczne obok innej klasy
-    /// (np. CAR TerraScan 0 vs 19), zachowaj 0 jako tło. true/false = wymuś.
+    /// (np. CAR referencja klas 0 vs 19), zachowaj 0 jako tło. true/false = wymuś.
     /// </summary>
     public bool? KeepCreatedAsBackground { get; set; }
     /// <summary>Głębokość drzew (1 = stumpy jak wcześniej). 4–10 typowo.</summary>
@@ -797,7 +797,7 @@ public static class ClassificationModelTrainer
         int unlabeled = hist.GetValueOrDefault(AsprsClassification.Unclassified);
         int other = hist.Where(kv => kv.Key is not (AsprsClassification.Created or AsprsClassification.Unclassified))
             .Sum(kv => kv.Value);
-        // CAR TerraScan: 0 vs 19 (lub podobne) — bez keepCreated trening ma 1 klasę
+        // CAR referencja klas: 0 vs 19 (lub podobne) — bez keepCreated trening ma 1 klasę
         return created > 100 && other > 100 && created >= unlabeled;
     }
 

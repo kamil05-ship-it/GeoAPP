@@ -11,7 +11,7 @@ using System.Collections.Concurrent;
 namespace GeoAPP.Services.PointCloud;
 
 /// <summary>
-/// Składanie chmury z continuousScanning (lidar*.laz + imu*.csv) — wzorowane na HDMapping LIO,
+/// Składanie chmury z continuousScanning (lidar*.laz + imu*.csv) — wzorowane na sesja FOSS LIO,
 /// ale własne: IMU prior → scan-to-map ICP → soft loop → porównanie z poses.reg / lio_result_1.
 /// </summary>
 public static partial class ContinuousScanAssembler
@@ -23,20 +23,20 @@ public static partial class ContinuousScanAssembler
         public int EveryNthPoint { get; set; } = 20;
         public int MaxPointsPerFrame { get; set; } = 40_000;
         /// <summary>
-        /// HDM <c>filter_threshold_xy_outer</c> (m) — processing filter, not Mid-360 max range.
+        /// sesja <c>filter_threshold_xy_outer</c> (m) — processing filter, not Mid-360 max range.
         /// Mid-360: 40 m @ 10% / 70 m @ 80% (<see cref="ScannerSensorProfiles.LivoxMid360"/>).
         /// </summary>
         public double MaxRangeMeters { get; set; } = 70;
         /// <summary>
-        /// HDM <c>filter_threshold_xy_inner</c> (m). Processing choice (0.3), not the
+        /// sesja <c>filter_threshold_xy_inner</c> (m). Processing choice (0.3), not the
         /// Mid-360 blind zone (0.1 m). Do not replace with the datasheet blind zone.
         /// </summary>
         public double MinRangeMeters { get; set; } = 0.3;
         public LioMethodId Lio { get; set; } = LioMethodId.GeoAppHybrid;
         public SlamMethodId Slam { get; set; } = SlamMethodId.PoseGraphBatch;
         public bool UseImuPrior { get; set; } = true;
-        /// <summary>Składaj z scan_lio_*.laz + poses.reg (referencja HDMapping).</summary>
-        public bool AssembleFromHdMappingPoses { get; set; }
+        /// <summary>Składaj z scan_lio_*.laz + poses.reg (referencja sesja FOSS).</summary>
+        public bool AssembleFromSessionPoses { get; set; }
         /// <summary>
         /// ★ Domyślnie ON: gdy <c>session_poses.mrp</c> + raw lidar*.laz → remesh RAW×MRP (0.8.46 baseline).
         /// OFF = zawsze wybrany LIO+SLAM (nawet przy MRP) — do A/B katalogu metod.
@@ -183,9 +183,9 @@ public static partial class ContinuousScanAssembler
             PointCloudProgress.Report(progress, m, 0, "log");
         }
 
-        // HDM compose (scan_lio × session_poses.mrp) = TYLKO na wyraźne żądanie (przycisk HDM /
-        // AssembleFromHdMappingPoses). Składaj na parent continuousScanning* ≠ auto compose.
-        if (options.AssembleFromHdMappingPoses)
+        // compose sesji (scan_lio × session_poses.mrp) = TYLKO na wyraźne żądanie (przycisk sesja /
+        // AssembleFromSessionPoses). Składaj na parent continuousScanning* ≠ auto compose.
+        if (options.AssembleFromSessionPoses)
             return AssembleFromPosesReg(folder, options, Msg, ct);
 
         // GEO-240 / 0.8.46 + GEO-244 / 0.8.48: gdy session_poses.mrp + raw lidar*.laz —
@@ -223,13 +223,13 @@ public static partial class ContinuousScanAssembler
             }
         }
 
-        if (TryResolveHdMappingPoseBundle(folder, out _, out _))
+        if (TryResolveSessionPoseBundle(folder, out _, out _))
         {
             Msg(
-                $"HDM lio_result wykryty obok raw — Składaj idzie " +
+                $"sesja lio_result wykryty obok raw — Składaj idzie " +
                 $"{PipelineMethodCatalog.FindLio(options.Lio).ShortLabel}+" +
                 $"{PipelineMethodCatalog.FindSlam(options.Slam).ShortLabel} (brak MRP remesh). " +
-                "Compose scan_lio×MRP tylko przyciskiem HDM.");
+                "Compose scan_lio×MRP tylko przyciskiem sesja.");
         }
 
         // MLS continuous: accel≈0 at const speed → IMU |T|≈0; previous-window motion
@@ -277,13 +277,13 @@ public static partial class ContinuousScanAssembler
             var sensor = ScannerSensorProfiles.ActiveContinuous;
             Msg($"Sensor: {sensor.Model} — {sensor.PointRateHz} pkt/s, ramka {sensor.FrameRateHz:0} Hz, " +
                 $"IMU {sensor.ImuChip} {sensor.ImuRateHz} Hz (Δt {sensor.ImuDtMilliseconds:0} ms). " +
-                $"Filtr XY {options.MinRangeMeters:0.##}–{options.MaxRangeMeters:0.##} m (HDM), " +
+                $"Filtr XY {options.MinRangeMeters:0.##}–{options.MaxRangeMeters:0.##} m (sesja), " +
                 $"ślepa strefa {sensor.BlindZoneMeters:0.##} m. Inne głowice: później.");
         }
         if (take < lidarFiles.Count)
         {
             Msg($"UWAGA: MaxFrames={options.MaxFrames} ucina trasę ({take}/{lidarFiles.Count}) — " +
-                "L i kształt ≠ pełny skan (HDM ~całość). Ustaw MaxFrames=0 (wszystkie).");
+                "L i kształt ≠ pełny skan (sesja ~całość). Ustaw MaxFrames=0 (wszystkie).");
             // ★ pin first↔last na niepełnym out-and-back zgniata trajektorię w start.
             if (options.ClosedLoop == ClosedLoopPolicy.CharacteristicPoint)
             {
@@ -316,7 +316,7 @@ public static partial class ContinuousScanAssembler
             string path = lidarFiles[i];
             loadLog.Enqueue($"Wczytuję klatkę {i + 1}/{take}: {Path.GetFileName(path)}");
             var cloud = PointCloudLazIo.LoadSync(path, everyNth: options.EveryNthPoint, maxPoints: options.MaxPointsPerFrame, ct: ct);
-            // HDM filter_threshold_xy 0.3–70 od sensora (wiki / params.toml) — XY, nie 3D centroid.
+            // sesja filter_threshold_xy 0.3–70 od sensora (wiki / params.toml) — XY, nie 3D centroid.
             cloud = FilterRangeXyFromSensor(cloud, options.MinRangeMeters, options.MaxRangeMeters);
             cloud.ScannerKind = ScannerKind.Mls;
             DropRemeshPointsWithoutGpsTime(cloud);
@@ -366,7 +366,7 @@ public static partial class ContinuousScanAssembler
         if (imuFrameAtt is not null)
             ApplyImuAttitudeDeltas(imuDeltas, imuFrameAtt);
 
-        // Primary okna = partycja lidar*.laz (~TargetChunkPoints, ≈ HDM scan_lio ~2/plik).
+        // Primary okna = partycja lidar*.laz (~TargetChunkPoints, ≈ scan_lio ~2/plik).
         // Densify (½) tylko do odometrii — merge/CSV = 1 primary × 1 mid-poza (bez duplikatu LAZ).
         var windows = new List<PointCloudBuffer>();
         var windowSeeds = new List<PointCloudIcp.RigidTransform>();
@@ -452,12 +452,12 @@ public static partial class ContinuousScanAssembler
         if (adjHits > 0)
             Msg($"AI adjacent joins: dopracowano {adjHits} sąsiednich primary.");
 
-        // Survey close: ★ gap → soft-scale → mild HDM shape (pose-lock densy 0.8.45 OFF — zgniatał XY).
+        // Survey close: ★ gap → soft-scale → mild sesja shape (pose-lock densy 0.8.45 OFF — zgniatał XY).
         // Gdy MRP był dostępny, AssembleSync idzie RAW×MRP remesh (ten Hybrid path = brak MRP).
         TrySurveyCloseBeforeMerge(folder, odom.Poses, odom.Trajectory, options.ClosedLoop, log, Msg);
         SnapPosesToImuAttitude(odom.Poses, odom.Trajectory, imuWindowAtt, log);
 
-        // Deskew każde primary do własnego mid (HDM undistort lokalny) — NIE full-frame + first/last
+        // Deskew każde primary do własnego mid (sesja undistort lokalny) — NIE full-frame + first/last
         // (0.8.38 double-motion: deskew-to-mid AND place at first/last = smear).
         PointCloudProgress.Report(progress,
             "MLS: składanie chmury (CPU Parallel)…",
@@ -470,7 +470,7 @@ public static partial class ContinuousScanAssembler
             log, Msg);
         NoteCloudTrajBound(merge.Poses, log, Msg);
 
-        TryCompareToHdMapping(folder, merge.Trajectory, out double? refLen, out double? poseRmse, log);
+        TryCompareToSessionRef(folder, merge.Trajectory, out double? refLen, out double? poseRmse, log);
 
         double pathLen = TrajectoryLength(merge.Trajectory);
         double firstLastGap = LioSlamPipeline.FirstLastGapMeters(merge.Poses);
@@ -479,7 +479,7 @@ public static partial class ContinuousScanAssembler
         string summary =
             $"GeoAPP assemble ({lioOpt.ShortLabel}+{slamOpt.ShortLabel}): pliki={frames.Length}, primary={primaryCount}, odom={windows.Count}, pkt={merge.Cloud.Count:N0}, L≈{pathLen:F1} m, ICP RMSE≈{odom.MeanIcpRmse:F3} m" +
             $", first↔last≈{firstLastGap:F3} m, pętla={options.ClosedLoop}" +
-            (refLen is double rl ? $", HDMapping L≈{rl:F1} m" : "") +
+            (refLen is double rl ? $", sesja FOSS L≈{rl:F1} m" : "") +
             (poseRmse is double pr ? $", ΔL-step RMSE≈{pr:F3} m" : "") +
             $", msIcp={(options.MultiScaleIcp ? 1 : 0)}, denser={(options.RejectBadIcp ? 1 : 0)}" +
             $", trim={(options.TrimmedIcp ? 1 : 0)}, huberIcp={(options.HuberIcp ? 1 : 0)}" +
@@ -587,7 +587,7 @@ public static partial class ContinuousScanAssembler
         Msg($"AssembleFromFrames: {windows.Count} klatek, blend={imuBlend:F2}, msIcp={options.MultiScaleIcp}, denser={options.RejectBadIcp}, trim={options.TrimmedIcp}, huber={options.HuberIcp}, imuFb={options.FallBackImuOnBadIcp}");
         var jobProgress = PointCloudProgress.FromString(progress);
         var odom = RunOdometry(windows, windowSeeds, options, profile, Msg, jobProgress, ct, log, frameToWindow, sessionFolder: null, imuWindowAtt, windowSourceFrame);
-        // Bez folderu HDM: ★ gap na pozach przed merge (bez cross-track).
+        // Bez folderu sesja: ★ gap na pozach przed merge (bez cross-track).
         TrySurveyCloseBeforeMerge(null, odom.Poses, odom.Trajectory, options.ClosedLoop, log, Msg);
         SnapPosesToImuAttitude(odom.Poses, odom.Trajectory, imuWindowAtt, log);
         var merge = MergeWorldByPointTimes(
@@ -621,7 +621,7 @@ public static partial class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Final cloud = 1 primary chunk × 1 mid-poza (HDM scan_lio density).
+    /// Final cloud = 1 primary chunk × 1 mid-poza (scan_lio density).
     /// Densify okna tylko odometria — nie merge (streak) i nie re-split full LAZ na first/last (wrong pose + dupe feel).
     /// </summary>
     private static PrimaryMergeResult MergeWorldByPrimaryWindows(
@@ -679,7 +679,7 @@ public static partial class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Deskew każde primary do własnego mid (HDM local undistort). Δ = first→last densify child / IMU klatki.
+    /// Deskew każde primary do własnego mid (układ lokalny undistort). Δ = first→last densify child / IMU klatki.
     /// </summary>
     private static void DeskewPrimaryWindowsToMid(
         IReadOnlyList<PointCloudBuffer> primaryWindows,
@@ -861,7 +861,7 @@ public static partial class ContinuousScanAssembler
                 if (TryImuAttitude(imuWindowAtt, i - 1, out double pPrev, out double rPrev))
                     abs = WithPitchRoll(abs, pPrev, rPrev);
 
-                // HDMapping step 1 / DLIO: IMU (AHRS) predicts the world pose, points go
+                // sesja FOSS step 1: IMU (AHRS) predicts the world pose, points go
                 // into the map with that pose, matching updates the world pose. Hillclimb
                 // without IMU attitude stays on the relative map align below.
                 // IMU walk stays on the world map. A folded path must not drop into the
@@ -886,7 +886,7 @@ public static partial class ContinuousScanAssembler
                         && i > 0
                         && (uint)i < (uint)windowSourceFrame.Count
                         && windowSourceFrame[i] == windowSourceFrame[i - 1];
-                    // Weak IMU |T|: HDMapping places the scan with the previous frame
+                    // Weak IMU |T|: sesja FOSS places the scan with the previous frame
                     // motion before the map match. A densify half that stalled is not that
                     // motion — keep the last healthy frame step so the next frame is not
                     // placed at seed 0. This is a prediction seed, not ICP→CV after a reject.
@@ -963,7 +963,7 @@ public static partial class ContinuousScanAssembler
 
                     if (double.IsFinite(corr.Rmse))
                     {
-                        // DLIO: T = T_corr * T_prior. Keep the world pose from the map.
+                        // World-frame: T = T_corr * T_prior. Keep the world pose from the map.
                         abs = PointCloudProcessingPipeline.ComposePublic(AsMatrix(corr), predictedAbs);
                         // Straight gyro yaw, including a measured 0, is a heading prior.
                         // A sparse pitched half-scan can otherwise take a corridor alias
@@ -1201,7 +1201,7 @@ public static partial class ContinuousScanAssembler
                     refine = AlignPlaced(seeded, profile.MaxIterations, profile.MaxSamples);
                 }
 
-                // DLIO: source and target already in the world frame, T = T_corr * T_prior.
+                // Source and target already in the world frame, T = T_corr * T_prior.
                 // Compose(corr, prior) applies prior first. Keep that world pose; the relative
                 // residual below is only for the existing angle/RMSE gates.
                 if (absoluteMap && double.IsFinite(refine.Rmse))
@@ -1270,7 +1270,7 @@ public static partial class ContinuousScanAssembler
 
                 // Bramka kąta: ufaj gyro yaw nawet przy słabym |T| (osobno od trust T).
                 // Przy weak T zacieśnij próg — ICP yaw wander → L↑ extent↓ (PC 66×108).
-                // Nie ściskaj ≤8° (58c36ab) — PC: Y/close regresja; lateral → HDM soft-align.
+                // Nie ściskaj ≤8° (58c36ab) — PC: Y/close regresja; lateral → MRP soft-align.
                 double maxCorrDeg = options.ImuMaxCorrectionAngleDeg;
                 bool gateAngles = maxCorrDeg > 0 && (seedOk || yawOk);
                 if (gateAngles && weakImuT && yawOk)
@@ -1615,7 +1615,7 @@ public static partial class ContinuousScanAssembler
 
         // Pre-SLAM: tylko log/refLen scale (w<0.5 → bez rigid). Cross-track morph OFF — psuje cloud.
         if (!string.IsNullOrWhiteSpace(sessionFolder))
-            TrySoftAlignLateralToHdMapping(sessionFolder, poseList, trajectory, log, msg, pullWeight: 0.35, tag: "pre-SLAM");
+            TrySoftAlignLateralToSessionRef(sessionFolder, poseList, trajectory, log, msg, pullWeight: 0.35, tag: "pre-SLAM");
 
         double slamRem = JobEtaManual.Assemble.RemainingAfterOdom(windows.Count, options.Slam);
         PointCloudProgress.Report(progress,
@@ -1663,7 +1663,7 @@ public static partial class ContinuousScanAssembler
 
         // Final: rigid Umeyama + uniform scale (cloud-safe). Cross-track morph OFF.
         if (!string.IsNullOrWhiteSpace(sessionFolder))
-            TrySoftAlignLateralToHdMapping(sessionFolder, poseList, trajectory, log, msg, pullWeight: 0.70, tag: "final");
+            TrySoftAlignLateralToSessionRef(sessionFolder, poseList, trajectory, log, msg, pullWeight: 0.70, tag: "final");
 
         if (options.ClosedLoop != ClosedLoopPolicy.Off && windows.Count >= 8)
         {
@@ -1815,12 +1815,12 @@ public static partial class ContinuousScanAssembler
     /// </summary>
     public static bool ShouldRemeshRawOntoMrp(AssembleOptions options, int rawLidarCount, int mrpPoseCount) =>
         options.PreferRawMrpRemesh
-        && !options.AssembleFromHdMappingPoses
+        && !options.AssembleFromSessionPoses
         && rawLidarCount > 0
         && mrpPoseCount >= 8;
 
     /// <summary>
-    /// Remesh raw <c>lidar*.laz</c> onto HDM <c>session_poses.mrp</c> (exact R|t) with
+    /// Remesh raw <c>lidar*.laz</c> onto sesja <c>session_poses.mrp</c> (exact R|t) with
     /// continuous-time deskew. Product traj = MRP; cloud from raw lidar — NOT scan_lio compose.
     /// </summary>
     private static AssembleResult AssembleRawLidarOntoMrp(
@@ -1849,7 +1849,7 @@ public static partial class ContinuousScanAssembler
         }
 
         // Remesh fidelity (0.8.62): denser fill + FULL-FILE stride (not first-N truncate).
-        // Building overlay vs HDM is a hard bar on new assembles (exact MRP mid stack).
+        // Building overlay vs referencja is a hard bar on new assembles (exact MRP mid stack).
         const int remeshMaxPtsCap = 250_000;
         int everyNthBase = Math.Max(1, options.EveryNthPoint);
         int maxPts = options.MaxPointsPerFrame;
@@ -1885,7 +1885,7 @@ public static partial class ContinuousScanAssembler
         Note("Filtr ostrości remeshu: XY 0,3–70 m; filtr intensywności wyłączony na tej ścieżce (krawędź syntetyczna zostaje).");
         Note("Stemple: jednostki i epoka bez zmian do pomiaru 0193 — ten przebieg nie jest PASS 0193.");
 
-        // 0.8.70: keep full IMU samples for HDM intermediate traj (|Δt|≤0.01s assign).
+        // 0.8.70: keep full IMU samples for sesja intermediate traj (|Δt|≤0.01s assign).
         var imuByIndex = LoadImuIndex(folder, out _);
         var frames = new PointCloudBuffer[take];
         var imuPerFrame = new List<ImuSample>?[take];
@@ -1933,7 +1933,7 @@ public static partial class ContinuousScanAssembler
                 maxPoints: maxPts,
                 ct: ct);
             cloud = FilterRangeXyFromSensor(cloud, options.MinRangeMeters, options.MaxRangeMeters);
-            // Sharpness remesh: keep the same XY range as HDM; do not drop weak edge returns by intensity.
+            // Sharpness remesh: keep the same XY range as sesja; do not drop weak edge returns by intensity.
             cloud.ScannerKind = ScannerKind.Mls;
             DropRemeshPointsWithoutGpsTime(cloud);
             NormalizeLidarStampTime(cloud, frameIndexHint: i, inventFromIndex: false);
@@ -1967,7 +1967,7 @@ public static partial class ContinuousScanAssembler
             }
         });
 
-        // 0.8.65: lock deskew polarity from real A/B vs HDM scan_lio — no blind ×motion.
+        // 0.8.65: lock deskew polarity from real A/B vs referencja scan_lio — no blind ×motion.
         double[]? poseTimes;
         if (spillFrames
             && TryLoadMrpPoseTimesFromTrajectoryLio(mrpPath, mrpPoses.Count, out var spilledTimes))
@@ -2009,7 +2009,7 @@ public static partial class ContinuousScanAssembler
             frames, mrpOnly, options, log, Note, ct,
             Path.GetFileName(folder.TrimEnd('\\', '/')) + "_raw_mrp",
             imuDeltas, deskewLock, imuPerFrame, poseTimes, denseLocal);
-        TryCompareToHdMapping(folder, result.Trajectory.ToList(), out double? refLen, out double? poseRmse, log);
+        TryCompareToSessionRef(folder, result.Trajectory.ToList(), out double? refLen, out double? poseRmse, log);
         PointCloudProgress.Report(progress, result.Summary, 1, "assemble", 0);
 
         assembled = new AssembleResult
@@ -2017,7 +2017,7 @@ public static partial class ContinuousScanAssembler
             Cloud = result.Cloud,
             Trajectory = result.Trajectory,
             Summary = result.Summary +
-                      (refLen is double rl ? $", HDMapping L≈{rl:F1} m" : "") +
+                      (refLen is double rl ? $", sesja FOSS L≈{rl:F1} m" : "") +
                       (poseRmse is double pr ? $", ΔL-step RMSE≈{pr:F3} m" : ""),
             Log = log,
             TrajectoryLengthMeters = result.TrajectoryLengthMeters,
@@ -2096,7 +2096,7 @@ public static partial class ContinuousScanAssembler
         return list;
     }
 
-    /// <summary>Read HDM <c>trajectory_lio_N.csv</c> first-pose times next to the MRP (seconds).</summary>
+    /// <summary>Read sesja <c>trajectory_lio_N.csv</c> first-pose times next to the MRP (seconds).</summary>
     public static bool TryLoadMrpPoseTimesFromTrajectoryLioPublic(
         string mrpPath, int expectedCount, out double[] timesSeconds)
         => TryLoadMrpPoseTimesFromTrajectoryLio(mrpPath, expectedCount, out timesSeconds);
@@ -2248,7 +2248,7 @@ public static partial class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// HDM <c>trajectory_lio_N.csv</c> is the local motion of window N, starting at identity.
+    /// sesja <c>trajectory_lio_N.csv</c> is the local motion of window N, starting at identity.
     /// scan_lio is the raw window undistorted by <c>p' = T(t) · p</c> into that start frame.
     /// </summary>
     private static bool TryLoadDenseLocalTrajectories(
@@ -2354,7 +2354,7 @@ public static partial class ContinuousScanAssembler
             if (parts.Length == 0) continue;
             if (!double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double raw))
                 continue;
-            // HDM trajectory_lio stores LiDAR-clock nanoseconds (wiki), including boot |t|<10 s.
+            // trajektoria sesjiectory_lio stores LiDAR-clock nanoseconds (wiki), including boot |t|<10 s.
             tSec = raw * 1e-9;
             return true;
         }
@@ -2463,7 +2463,7 @@ public static partial class ContinuousScanAssembler
         cloud.SetOrigin(0, 0, 0);
     }
 
-    /// <summary>Last MRP pose whose time is not after the point (HDM node starts at first pose).</summary>
+    /// <summary>Last MRP pose whose time is not after the point (sesja node starts at first pose).</summary>
     private static int PoseNodeIndexForTime(double t, IReadOnlyList<double> poseTimes)
     {
         int node = 0;
@@ -2687,7 +2687,7 @@ public static partial class ContinuousScanAssembler
             msg($"RAW×MRP RAM: okna zapisane jako tymczasowe LAZ ({primaryWindows.Count}).");
         }
 
-        // Deskew HDM IMU-dense |Δt|≤0.01s (0.8.70); spray after; rigid First/MRP place.
+        // Deskew IMU sesji-dense |Δt|≤0.01s (0.8.70); spray after; rigid First/MRP place.
         var merge = MergeWorldByRemeshHybrid(
             primaryWindows, primarySourceFrame, windowPoses, mrpPoses,
             cloudName, log, msg, ct, imuDeltas, lockParams, imuPerFrame, imuPerPrimary, denseLocal);
@@ -2849,7 +2849,7 @@ public static partial class ContinuousScanAssembler
         string line =
             $"Cloud merge hybrid: {merged} primary (imuDense={imuDense}, deskew={deskewed}/{rigidN}, " +
             $"imuHit={imuHit} imuDrop={imuDrop}, firstNextHit={fallbackHit} firstNextLerp={fallbackLerp}, " +
-            $"1:1 HDM native-clock+|Δt|≤0.01 locked {lockParams.Describe()}+mid-fuse; pkt={world.Count:N0}).";
+            $"1:1 sesja native-clock+|Δt|≤0.01 locked {lockParams.Describe()}+mid-fuse; pkt={world.Count:N0}).";
         log.Add(line);
         msg(line);
         _ = imuDeltas;
@@ -2859,7 +2859,7 @@ public static partial class ContinuousScanAssembler
     private enum DeskewApplyMode { Rigid, DenseForward, DenseInverse, ImuLocal, ImuDense }
 
     /// <summary>
-    /// Locked dense-CT deskew params from one-primary A/B vs HDM <c>scan_lio</c>.
+    /// Locked dense-CT deskew params from one-primary A/B vs referencja <c>scan_lio</c>.
     /// When A/B is unavailable, <see cref="HdmSafeDefault"/> = forward×1.0 (no blind ×motion knobs).
     /// </summary>
     public readonly record struct DeskewLock(
@@ -3059,8 +3059,8 @@ public static partial class ContinuousScanAssembler
         DeskewAhrs.SlerpRigid(a, b, u);
 
     /// <summary>
-    /// Public deskew for unit-test / PC A/B vs HDM <c>scan_lio</c> (chunk-first local frame).
-    /// Uses HDM dense-CT: <c>p' = T_ref^{-1} * T(u) * p</c>, <c>T_ref = MRP[i]</c>,
+    /// Public deskew for unit-test / PC A/B vs referencja <c>scan_lio</c> (chunk-first local frame).
+    /// Uses sesja dense-CT: <c>p' = T_ref^{-1} * T(u) * p</c>, <c>T_ref = MRP[i]</c>,
     /// <c>u</c> full-span First→Next (0.8.69). Optional <paramref name="lockParams"/> polarity only.
     /// </summary>
     public static bool DeskewRawPrimaryToMidPublic(
@@ -3157,7 +3157,7 @@ public static partial class ContinuousScanAssembler
         return list;
     }
 
-    /// <summary>Smoke: convert lidar stamps to HDM seconds (raw LAZ = s; scan_lio = ns).</summary>
+    /// <summary>Smoke: convert lidar stamps to sekundy (raw LAZ = s; scan_lio = ns).</summary>
     public static void NormalizeLidarStampsToHdmSecondsPublic(PointCloudBuffer cloud) =>
         NormalizeLidarStampTime(cloud);
 
@@ -3188,7 +3188,7 @@ public static partial class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// A/B deskew modes vs optional HDM <c>scan_lio</c> local cloud at the same mid.
+    /// A/B deskew modes vs optional sesja <c>scan_lio</c> local cloud at the same mid.
     /// When <paramref name="scanLioLocal"/> is present, locks winning time/SE(3)/scale by NN-RMSE
     /// (0.8.65). Without it, polarity-only at forward×1.0 (no blind ×motion).
     /// Does not mutate <paramref name="rawPrimary"/>; copies internally.
@@ -3241,7 +3241,7 @@ public static partial class ContinuousScanAssembler
     private const double DeskewAbValidRmseMaxMeters = 0.85;
 
     /// <summary>
-    /// 0.8.66: grid one-primary deskew vs HDM <c>scan_lio</c> using world-frame overlap NN
+    /// 0.8.66: grid one-primary deskew vs referencja <c>scan_lio</c> using world-frame overlap NN
     /// (Origin+local) + hit-rate gate. Invalid/high RMSE → forward×1.0 (never garbage inverse/rigid).
     /// Does not mutate <paramref name="rawPrimary"/>.
     /// </summary>
@@ -3261,7 +3261,7 @@ public static partial class ContinuousScanAssembler
         NormalizeLidarStampTime(rawPrimary, frameIndexHint: midIdx, inventFromIndex: false);
         midIdx = Math.Clamp(midIdx, 0, mrpPoses.Count - 1);
 
-        // 0.8.69: HDM has no motionScale — only rigid / forward×1.0 / inverse×1.0 polarity.
+        // 0.8.69: sesja has no motionScale — only rigid / forward×1.0 / inverse×1.0 polarity.
         // (PC 0.8.68 A/B ×0.75 mid-halfScale warped 0193 worse than rigid.)
         (bool apply, bool inv, int span, double scale)[] cands =
         [
@@ -3325,7 +3325,7 @@ public static partial class ContinuousScanAssembler
 
     /// <summary>
     /// Session-level A/B (0.8.66): match raw primary by overlap search, score world-frame NN,
-    /// lock polarity/span/scale only when absolute RMSE is HDM-valid; else forward×1.0.
+    /// lock polarity/span/scale only when absolute RMSE is sesja-valid; else forward×1.0.
     /// </summary>
     private static DeskewLock LockDeskewFromScanLioSession(
         string folder,
@@ -3336,7 +3336,7 @@ public static partial class ContinuousScanAssembler
         IReadOnlyList<List<ImuSample>?>? imuPerFrame = null,
         IReadOnlyList<double>? mrpPoseTimesSeconds = null)
     {
-        if (!TryResolveHdMappingPoseBundle(folder, out _, out string lazDir))
+        if (!TryResolveSessionPoseBundle(folder, out _, out string lazDir))
         {
             msg("RAW×MRP deskew lock: no scan_lio A/B — locked default forward×1.0 (no blind ×motion)");
             return DeskewLock.HdmSafeDefault with { Source = "default-no-scan_lio" };
@@ -3356,7 +3356,7 @@ public static partial class ContinuousScanAssembler
             Math.Clamp((3 * nMrp) / 4, 1, nMrp - 2)
         };
 
-        // 0.8.69: HDM First→Next ×1.0 only (no scale grid).
+        // 0.8.69: First→Next ×1.0 only (no scale grid).
         (bool apply, bool inv, int span, double scale)[] cands =
         [
             (false, false, 1, 0.0),
@@ -3522,9 +3522,9 @@ public static partial class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// 0.8.68/69: when any valid forward dense-CT scored on A/B, <b>always</b> lock HDM
+    /// 0.8.68/69: when any valid forward dense-CT scored on A/B, <b>always</b> lock sesja
     /// forward×1.0 over rigid (PC 0.8.67 rigidThin; 0.8.68 forceCT with wrong mid-halfScale×0.75).
-    /// HDM <c>scan_lio</c> is deskewed; NN overlap understates smear. Rigid only if no CT scored.
+    /// sesja <c>scan_lio</c> is deskewed; NN overlap understates smear. Rigid only if no CT scored.
     /// </summary>
     private static DeskewLock FinalizeDeskewLock(
         DeskewLock provisional,
@@ -3552,7 +3552,7 @@ public static partial class ContinuousScanAssembler
                 };
         }
 
-        // Force valid forward CT ×1.0 (HDM First→Next; ignore A/B scale knobs).
+        // Force valid forward CT ×1.0 (First→Next; ignore A/B scale knobs).
         if (bestFwd is { } fwdForce && bestFwdRmse <= DeskewAbValidRmseMaxMeters)
         {
             string why = !provisional.ApplyDeskew ? "forceCT"
@@ -3568,7 +3568,7 @@ public static partial class ContinuousScanAssembler
             };
         }
 
-        // No forward CT scored valid — HDM default forward×1.0 (never rigid mid smear).
+        // No forward CT scored valid — sesja default forward×1.0 (never rigid mid smear).
         if (rigidRmse <= DeskewAbValidRmseMaxMeters || !double.IsInfinity(rigidRmse))
         {
             return DeskewLock.HdmSafeDefault with
@@ -3587,7 +3587,7 @@ public static partial class ContinuousScanAssembler
 
     /// <summary>
     /// Search nearby raw halves/frames for the window that best overlaps <paramref name="scanLio"/>
-    /// (HDM cadence ≈ 2 parts/file). Falls back to index map if none overlap.
+    /// (sesja cadence ≈ 2 parts/file). Falls back to index map if none overlap.
     /// </summary>
     private static PointCloudBuffer? MatchRawPrimaryToScanLio(
         IReadOnlyList<PointCloudBuffer> frames, int midIdx, int nMrp, PointCloudBuffer scanLio)
@@ -3656,7 +3656,7 @@ public static partial class ContinuousScanAssembler
         return picked;
     }
 
-    /// <summary>Approximate raw primary window for MRP mid (HDM 2-parts/file or 1:1).</summary>
+    /// <summary>Approximate raw primary window for MRP mid (sesja 2-parts/file or 1:1).</summary>
     private static PointCloudBuffer? PickRawPrimaryForMrpMid(
         IReadOnlyList<PointCloudBuffer> frames, int midIdx, int nMrp)
     {
@@ -3773,7 +3773,7 @@ public static partial class ContinuousScanAssembler
         if (!TryApplyDenseMrpDeskew(
                 cloud, mrpPoses, midIdx, inversePolarity, spanSteps, motionScale, imuSamples, out usedImu))
             return false;
-        // 0.8.69: arc-guard vs HDM First→Next jump (not mid±span).
+        // 0.8.69: arc-guard vs referencja First→Next jump (not mid±span).
         int iPrev = midIdx < mrpPoses.Count - 1
             ? midIdx
             : Math.Max(0, midIdx - spanSteps);
@@ -3851,15 +3851,15 @@ public static partial class ContinuousScanAssembler
         meanDisp = c > 0 ? acc / c : 0;
     }
 
-    /// <summary>HDM step1: point→pose only when <c>|t − t_pose| ≤ 0.01 s</c>.</summary>
+    /// <summary>sesja step1: point→pose only when <c>|t − t_pose| ≤ 0.01 s</c>.</summary>
     private const double HdmIndexPoseMaxDtSeconds = 0.01;
 
     /// <summary>
-    /// HDM/Będkowski deskew (0.8.73): lidar+IMU on the LiDAR clock in seconds.
+    /// sesja/Będkowski deskew (0.8.73): lidar+IMU on the LiDAR clock in seconds.
     /// IMU-dense = Madgwick 6DoF AHRS, hard |Δt|≤0.01, drop unmatched.
     /// Fallback First→Next is SLERP+linear translation and is not IMU-dense.
     /// Keep native point stamps when they already hit IMU poses within 0.01 s;
-    /// HDM <c>use_uniform_point_timestamps</c> only if native |Δt| misses.
+    /// sesja <c>use_uniform_point_timestamps</c> only if native |Δt| misses.
     /// Clip IMU to the primary window — do not stretch a 20 s file onto a slice.
     /// </summary>
     private static bool TryApplyDenseMrpDeskew(
@@ -3973,7 +3973,7 @@ public static partial class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// HDM <c>use_uniform_point_timestamps</c>: re-space point times across the window
+    /// sesja <c>use_uniform_point_timestamps</c>: re-space point times across the window
     /// (<c>ts_begin + pp * (end-begin)/N</c>). Used only when native |Δt|≤0.01 misses.
     /// </summary>
     private static void ApplyUniformPointTimestampsHdm(
@@ -4236,7 +4236,7 @@ public static partial class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// HDM index_pose: last traj stamp at or before the point, <c>|Δt|≤0.01 s</c>.
+    /// sesja index_pose: last traj stamp at or before the point, <c>|Δt|≤0.01 s</c>.
     /// IMU-dense: hard 0.01 s, drop unmatched, no neighbor interpolation.
     /// First→Next fallback may SLERP neighbors and is not IMU-dense.
     /// </summary>
@@ -4335,7 +4335,7 @@ public static partial class ContinuousScanAssembler
         return i;
     }
 
-    /// <summary>HDM <c>upper_bound − 1</c>: last pose at or before <paramref name="t"/>.</summary>
+    /// <summary>sesja <c>upper_bound − 1</c>: last pose at or before <paramref name="t"/>.</summary>
     private static int FindLastTrajIndexAtOrBefore(IReadOnlyList<double> times, double t)
     {
         int n = times.Count;
@@ -4373,7 +4373,7 @@ public static partial class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// HDM working clock = seconds on the LiDAR clock. Raw Mandeye <c>gps_time</c> is already
+    /// sesja working clock = seconds on the LiDAR clock. Raw Mandeye <c>gps_time</c> is already
     /// seconds; <c>scan_lio</c> stores nanoseconds. Convert, then keep stamps unless missing.
     /// </summary>
     private static void NormalizeLidarStampTime(
@@ -4429,7 +4429,7 @@ public static partial class ContinuousScanAssembler
 
     /// <summary>
     /// Remesh RAW×MRP: drop points with missing / non-finite / gps_time==0 stamps.
-    /// Do not invent time from the point index (HDM skips those returns).
+    /// Do not invent time from the point index (sesja skips those returns).
     /// </summary>
     private static void DropRemeshPointsWithoutGpsTime(PointCloudBuffer cloud)
     {
@@ -5343,25 +5343,25 @@ public static partial class ContinuousScanAssembler
     private static AssembleResult AssembleFromPosesReg(
         string folder, AssembleOptions options, Action<string> msg, CancellationToken ct)
     {
-        if (!TryResolveHdMappingPoseBundle(folder, out string posesPath, out string lazDir))
+        if (!TryResolveSessionPoseBundle(folder, out string posesPath, out string lazDir))
             throw new FileNotFoundException(
-                "Brak poses.reg / session_poses.mrp (+ scan_lio_*.laz) — wskaż lio_result_* albo folder continuousScanning z HDM.",
+                "Brak poses.reg / session_poses.mrp (+ scan_lio_*.laz) — wskaż lio_result_* albo folder continuousScanning z sesja.",
                 folder);
 
         var poses = LoadPosesReg(posesPath);
-        // HDM fidelity: scan_lio already decimated in step1; UI EveryNth/MaxPts (np. 25 / 35k)
+        // sesja fidelity: scan_lio already decimated in step1; UI EveryNth/MaxPts (np. 25 / 35k)
         // wycina ściany → „ghost”. Domyślnie pełne klatki (every=1, max=0).
         int everyNth = Math.Max(1, options.EveryNthPoint);
         int maxPts = options.MaxPointsPerFrame;
         if (everyNth > 1 || maxPts is > 0 and < 200_000)
         {
-            msg($"HDM fidelity: EveryNth {everyNth}→1, MaxPts {(maxPts <= 0 ? "∞" : maxPts.ToString("N0"))}→∞ " +
-                "(scan_lio już po decimation HDM — nie thinnuj ponownie).");
+            msg($"sesja fidelity: EveryNth {everyNth}→1, MaxPts {(maxPts <= 0 ? "∞" : maxPts.ToString("N0"))}→∞ " +
+                "(scan_lio już po decimation sesja — nie thinnuj ponownie).");
             everyNth = 1;
             maxPts = 0;
         }
 
-        msg($"HDMapping {Path.GetFileName(posesPath)}: {poses.Count} skanów — składanie referencyjne " +
+        msg($"sesja FOSS {Path.GetFileName(posesPath)}: {poses.Count} skanów — składanie referencyjne " +
             $"(lazDir={Path.GetFileName(lazDir.TrimEnd('\\', '/'))}, parallel load, exact R|t, bez ponownego filtra XY).");
 
         int take = options.MaxFrames <= 0 ? poses.Count : Math.Min(options.MaxFrames, poses.Count);
@@ -5386,7 +5386,7 @@ public static partial class ContinuousScanAssembler
                 Interlocked.Increment(ref done);
                 return;
             }
-            // scan_lio_* już po HDM filter_threshold_xy (0.3–70) — nie filtruj ponownie
+            // scan_lio_* już po sesja filter_threshold_xy (0.3–70) — nie filtruj ponownie
             // (FilterRange na lokalnych X względem 1. pkt wycina ściany → „ghost”).
             var cloud = PointCloudLazIo.LoadSync(path, everyNth: everyNth, maxPoints: maxPts, ct: ct);
             loaded[i] = cloud;
@@ -5395,7 +5395,7 @@ public static partial class ContinuousScanAssembler
                 msg($"Pose-load {n}/{take}: {Path.GetFileName(path)}");
         });
 
-        // AI kontakty / near-miss na traj HDM → miękkie dociągnięcie ścian na skrzyżowaniach.
+        // AI kontakty / near-miss na traj sesja → miękkie dociągnięcie ścian na skrzyżowaniach.
         var poseList = new PointCloudIcp.RigidTransform[take];
         for (int i = 0; i < take; i++) poseList[i] = jobs[i].T;
         int refined = RefinePosesAtTrajContacts(poseList, loaded, msg, ct);
@@ -5423,7 +5423,7 @@ public static partial class ContinuousScanAssembler
         world.RecalculateBounds();
         double length = TrajectoryLength(traj);
         string summary =
-            $"HDMapping {Path.GetFileName(posesPath)} assemble: klatki={traj.Count}, pkt={world.Count:N0}, " +
+            $"sesja FOSS {Path.GetFileName(posesPath)} assemble: klatki={traj.Count}, pkt={world.Count:N0}, " +
             $"L≈{length:F1} m, XY≈{world.Bounds.SizeX:F0}×{world.Bounds.SizeY:F0} m";
         msg(summary);
         return new AssembleResult
@@ -5645,9 +5645,9 @@ public static partial class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// HDM 0.93+: <c>lio_result_*/session_poses.mrp</c> (+ scan_lio_*) albo klasyczny <c>poses.reg</c>.
+    /// sesja 0.93+: <c>lio_result_*/session_poses.mrp</c> (+ scan_lio_*) albo klasyczny <c>poses.reg</c>.
     /// </summary>
-    public static bool TryResolveHdMappingPoseBundle(
+    public static bool TryResolveSessionPoseBundle(
         string folder, out string posesPath, out string lazDir)
     {
         posesPath = "";
@@ -5697,7 +5697,7 @@ public static partial class ContinuousScanAssembler
 
     private static string? PreferPoseFile(string posesReg, string sessionMrp)
     {
-        // session_poses.mrp (HDM 0.93) ≫ poses.reg gdy oba; poses.reg gdy tylko on.
+        // session_poses.mrp (sesja 0.93) ≫ poses.reg gdy oba; poses.reg gdy tylko on.
         if (File.Exists(sessionMrp)) return sessionMrp;
         if (File.Exists(posesReg)) return posesReg;
         return null;
@@ -5748,7 +5748,7 @@ public static partial class ContinuousScanAssembler
 
     /// <summary>
     /// Auto-detect: median |Δt| raw → skala do sekund (ns / µs / ms / s).
-    /// HDM Mandeye Mid-360: timestamp w ns (Δ=5e6 @200 Hz → *1e-9).
+    /// sesja Mandeye Mid-360: timestamp w ns (Δ=5e6 @200 Hz → *1e-9).
     /// Scale detect still accepts 50–200 Hz so a later scanner profile can differ.
     /// </summary>
     private static double DetectImuTimeScaleToSeconds(IReadOnlyList<ImuSample> samples)
@@ -5780,7 +5780,7 @@ public static partial class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Przed merge (Hybrid, gdy brak MRP remesh): ★ gap → soft-scale L → mild HDM shape
+    /// Przed merge (Hybrid, gdy brak MRP remesh): ★ gap → soft-scale L → mild sesja shape
     /// (bez denser pose-lock 0.8.45, bez arc-pull w=0.85 / cross-track / scan_lio compose).
     /// Gdy MRP jest na dysku, AssembleSync remeshuje RAW×MRP i tu nie wchodzi.
     /// </summary>
@@ -5805,18 +5805,18 @@ public static partial class ContinuousScanAssembler
         PoseXyExtents(poses, out double x0, out double y0);
         Note(
             $"Survey close pre-merge: gap≈{gap0:F1} m, XY≈{x0:F0}×{y0:F0} — " +
-            "★ gap → soft-scale → mild HDM shape (dense pose-lock OFF; legacy arc-pull OFF).");
+            "★ gap → soft-scale → mild sesja shape (dense pose-lock OFF; legacy arc-pull OFF).");
 
         double? refLen = null;
         string? mrp = null;
         if (!string.IsNullOrWhiteSpace(folder))
         {
-            refLen = TryReadHdMappingRefLength(folder);
+            refLen = TryReadSessionRefLength(folder);
             mrp = FindSessionPosesMrp(folder);
         }
 
         if (mrp is not null)
-            Note("Survey close: HDM MRP wykryty (Hybrid fallback) — mild shape only; dense pose-lock OFF.");
+            Note("Survey close: sesja MRP wykryty (Hybrid fallback) — mild shape only; dense pose-lock OFF.");
         else
             Note("Survey close: brak MRP — tylko ★ gap / soft-scale na pozach.");
 
@@ -5835,11 +5835,11 @@ public static partial class ContinuousScanAssembler
                 if (hdm.Count >= 8)
                     ApplyBoundedHdmShapeMorph(poses, trajectory, hdm, log, msg);
                 else
-                    Note($"HDM shape morph skip: MRP za krótki ({hdm.Count} poz).");
+                    Note($"MRP shape morph skip: MRP za krótki ({hdm.Count} poz).");
             }
             catch (Exception ex)
             {
-                Note($"HDM shape morph skip: {ex.Message}");
+                Note($"MRP shape morph skip: {ex.Message}");
             }
         }
 
@@ -5851,7 +5851,7 @@ public static partial class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Smoke / tests: bounded HDM shape morph na pozach (pre-merge, cloud↔traj bound).
+    /// Smoke / tests: bounded MRP shape morph na pozach (pre-merge, cloud↔traj bound).
     /// </summary>
     public static void ApplyBoundedHdmShapeMorphPublic(
         List<PointCloudIcp.RigidTransform> poses,
@@ -5862,7 +5862,7 @@ public static partial class ContinuousScanAssembler
         ApplyBoundedHdmShapeMorph(poses, trajectory, hdmXy, log, msg);
 
     /// <summary>
-    /// Cloud-safe mild shape toward HDM after ★ close (Hybrid fallback only).
+    /// Cloud-safe mild shape toward sesja after ★ close (Hybrid fallback only).
     /// 0.8.46: dense mid-route pose-lock (0.8.45 w≤0.96 / cap=95 m) OFF — PC regress:
     /// collapsed site XY (0193 264→214, 0194 297→205) bez skrzydeł parkingu.
     /// Prefer RAW×MRP remesh when MRP exists. Here: frame-align + mild aniso + soft pull.
@@ -5887,7 +5887,7 @@ public static partial class ContinuousScanAssembler
         PoseXyExtents(poses, out double xBefore, out double yBefore);
         double gapBefore = LioSlamPipeline.FirstLastGapMeters(poses);
 
-        // --- 1) Frame-align HDM → LIO (translate start + rotate heading) ---
+        // --- 1) Frame-align sesja → LIO (translate start + rotate heading) ---
         var hdmAligned = new (double X, double Y, double Z)[hdmXy.Count];
         FrameAlignPathToLio(poses, hdmXy, hdmAligned);
 
@@ -5956,7 +5956,7 @@ public static partial class ContinuousScanAssembler
         PoseXyExtents(poses, out double xAfter, out double yAfter);
         double gapAfter = LioSlamPipeline.FirstLastGapMeters(poses);
         Note(
-            $"HDM shape morph: frame-align + " +
+            $"MRP shape morph: frame-align + " +
             (didAniso
                 ? $"aniso sXY={sxEff:F3}×{syEff:F3} "
                 : "aniso skip ") +
@@ -5968,7 +5968,7 @@ public static partial class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Per-frame XY lock toward frame-aligned HDM. Mid-route ≈ full lock (parking wings /
+    /// Per-frame XY lock toward frame-aligned sesja. Mid-route ≈ full lock (parking wings /
     /// building blocks); ends fade (~0.12·peak) so closed-loop pin stays. Cap |Δ| only.
     /// </summary>
     private static void ApplyDenseMidRoutePoseLock(
@@ -6029,7 +6029,7 @@ public static partial class ContinuousScanAssembler
 
     /// <summary>
     /// After pose-lock: soft-snap near-miss / crossing pose pairs toward mutual midpoint
-    /// blended with frame-aligned HDM samples — sharpens loop joins without cloud ICP /
+    /// blended with frame-aligned sesja samples — sharpens loop joins without cloud ICP /
     /// without scan_lio×MRP compose. Cap keeps ghosts off.
     /// </summary>
     private static int ApplyTrajContactSnapAfterMorph(
@@ -6071,7 +6071,7 @@ public static partial class ContinuousScanAssembler
 
             var pa = poses[a];
             var pb = poses[b];
-            // Target = blend of mutual midpoint + HDM samples at those fractions.
+            // Target = blend of mutual midpoint + sesja samples at those fractions.
             double midX = 0.5 * (pa.Tx + pb.Tx);
             double midY = 0.5 * (pa.Ty + pb.Ty);
             double hMidX = 0.5 * (hax + hbx);
@@ -6124,7 +6124,7 @@ public static partial class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Arc-fraction XY pull toward frame-aligned HDM with |Δ| cap and mid-route weight boost.
+    /// Arc-fraction XY pull toward frame-aligned sesja with |Δ| cap and mid-route weight boost.
     /// Used as light residual after dense pose-lock; ends fade so closed-loop pin stays.
     /// </summary>
     private static void ApplyBoundedArcPull(
@@ -6182,7 +6182,7 @@ public static partial class ContinuousScanAssembler
         }
     }
 
-    /// <summary>Przenieś ścieżkę HDM do ramy LIO: start + heading (bez skalowania).</summary>
+    /// <summary>Przenieś ścieżkę sesja do ramy LIO: start + heading (bez skalowania).</summary>
     private static void FrameAlignPathToLio(
         IReadOnlyList<PointCloudIcp.RigidTransform> lio,
         IReadOnlyList<(double X, double Y, double Z)> hdm,
@@ -6192,7 +6192,7 @@ public static partial class ContinuousScanAssembler
         double hx0 = hdm[0].X, hy0 = hdm[0].Y;
         InitialHeadingXy(lio, out double lioC, out double lioS);
         InitialHeadingXy(hdm, out double hdmC, out double hdmS);
-        // R = R_lio * R_hdm^{-1}: rotate HDM heading onto LIO heading
+        // R = R_lio * R_hdm^{-1}: rotate sesja heading onto LIO heading
         // cos(aL−aH)=cL*cH+sL*sH, sin(aL−aH)=sL*cH−cL*sH
         double cos = lioC * hdmC + lioS * hdmS;
         double sin = lioS * hdmC - lioC * hdmS;
@@ -6363,11 +6363,11 @@ public static partial class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Soft-pull odometrii do HDM <c>session_poses.mrp</c> (arc-length + rigid Umeyama),
+    /// Soft-pull odometrii do sesja <c>session_poses.mrp</c> (arc-length + rigid Umeyama),
     /// potem lekki scale L→refLen z JSON. Gdy brak MRP: PCA + scale z JSON.
     /// <paramref name="msg"/> = progress (Phase1Cycles) — samo log.Add było niewidoczne.
     /// </summary>
-    private static void TrySoftAlignLateralToHdMapping(
+    private static void TrySoftAlignLateralToSessionRef(
         string folder,
         List<PointCloudIcp.RigidTransform> poses,
         List<TrajectoryPose> trajectory,
@@ -6384,17 +6384,17 @@ public static partial class ContinuousScanAssembler
 
         if (poses.Count < 8)
         {
-            Note($"HDM soft-align ({tag}): skip — poses={poses.Count}");
+            Note($"MRP soft-align ({tag}): skip — poses={poses.Count}");
             return;
         }
 
-        double? refLen = TryReadHdMappingRefLength(folder);
+        double? refLen = TryReadSessionRefLength(folder);
         string? mrp = FindSessionPosesMrp(folder);
         if (mrp is null)
         {
-            Note($"HDM soft-align ({tag}): brak session_poses.mrp pod {Path.GetFileName(folder.TrimEnd('\\', '/'))} " +
+            Note($"MRP soft-align ({tag}): brak session_poses.mrp pod {Path.GetFileName(folder.TrimEnd('\\', '/'))} " +
                  $"(szukano folder + lio_result_* recursive) — refLen scale only (bez cross-track morph)" +
-                 (refLen is double rl0 ? $", HDMapping L≈{rl0:F0} m" : "") + ".");
+                 (refLen is double rl0 ? $", sesja FOSS L≈{rl0:F0} m" : "") + ".");
             if (refLen is double rlMiss)
                 TrySoftScalePathLength(poses, trajectory, rlMiss, log, msg, blend: 0.55);
             return;
@@ -6405,14 +6405,14 @@ public static partial class ContinuousScanAssembler
             var hdm = LoadSessionPosesMrp(mrp);
             if (hdm.Count < 4)
             {
-                Note($"HDM soft-align ({tag}): MRP {Path.GetFileName(mrp)} za krótki ({hdm.Count} poz) — refLen scale only.");
+                Note($"MRP soft-align ({tag}): MRP {Path.GetFileName(mrp)} za krótki ({hdm.Count} poz) — refLen scale only.");
                 if (refLen is double rlShort)
                     TrySoftScalePathLength(poses, trajectory, rlShort, log, msg, blend: 0.55);
                 return;
             }
 
-            // Arc-length pairs LIO→HDM, then ONE rigid Umeyama on all poses.
-            // Per-pose pull toward HDM samples + cross-track shrink were non-rigid morphs →
+            // Arc-length pairs LIO→MRP, then ONE rigid Umeyama on all poses.
+            // Per-pose pull toward sesja samples + cross-track shrink were non-rigid morphs →
             // L/extent looked OK but cloud ghosted (streaks). Uniform scale still OK.
             var pairs = new List<UmeyamaSimilarity3D.Pair>();
             int take = Math.Min(64, Math.Min(poses.Count, hdm.Count));
@@ -6428,7 +6428,7 @@ public static partial class ContinuousScanAssembler
 
             if (pairs.Count < 3)
             {
-                Note($"HDM soft-align ({tag}): za mało par ({pairs.Count}) — bez morph (cloud-safe).");
+                Note($"MRP soft-align ({tag}): za mało par ({pairs.Count}) — bez morph (cloud-safe).");
                 if (refLen is double rlShort2)
                     TrySoftScalePathLength(poses, trajectory, rlShort2, log, msg, blend: 0.55);
                 return;
@@ -6450,7 +6450,7 @@ public static partial class ContinuousScanAssembler
                     {
                         Tx = nx,
                         Ty = ny,
-                        Tz = p.Tz, // Z już z flatten — nie mieszaj HDM wysokością
+                        Tz = p.Tz, // Z już z flatten — nie mieszaj sesja wysokością
                         Yaw = p.Yaw + yawDelta,
                         Pitch = 0,
                         Roll = 0,
@@ -6461,7 +6461,7 @@ public static partial class ContinuousScanAssembler
                     pulled++;
                 }
             }
-            Note($"HDM soft-align ({tag}): {Path.GetFileName(mrp)} n={hdm.Count} → " +
+            Note($"MRP soft-align ({tag}): {Path.GetFileName(mrp)} n={hdm.Count} → " +
                  (applyRigid
                      ? $"rigid Umeyama {pulled} poz (yawΔ={yawDelta * 180 / Math.PI:F1}°, RMSE≈{xf.Rmse:F2} m"
                      : $"skip rigid (w={pullWeight:F2}, RMSE≈{xf.Rmse:F2} m — gate 40 m") +
@@ -6471,11 +6471,11 @@ public static partial class ContinuousScanAssembler
                 TrySoftScalePathLength(poses, trajectory, rl, log, msg, blend: tag == "final" ? 0.55 : 0.35);
 
             // Cross-track shrink = non-rigid → psuje rejestrację chmury. Celowo wyłączone.
-            Note($"HDM soft-align ({tag}): cross-track morph OFF (cloud-safe; Y z odometrii+rigid).");
+            Note($"MRP soft-align ({tag}): cross-track morph OFF (cloud-safe; Y z odometrii+rigid).");
         }
         catch (Exception ex)
         {
-            Note($"HDM soft-align ({tag}) nieudany: {ex.Message}");
+            Note($"MRP soft-align ({tag}) nieudany: {ex.Message}");
             if (refLen is double rlEx)
                 TrySoftScalePathLength(poses, trajectory, rlEx, log, msg, blend: 0.50);
         }
@@ -6517,7 +6517,7 @@ public static partial class ContinuousScanAssembler
             };
             trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label);
         }
-        string line = $"HDM soft-scale L: {ourL:F0}→~{ourL * sEff:F0} m (ref={refLenMeters:F0}, s={sEff:F3}).";
+        string line = $"MRP soft-scale L: {ourL:F0}→~{ourL * sEff:F0} m (ref={refLenMeters:F0}, s={sEff:F3}).";
         log.Add(line);
         msg?.Invoke(line);
     }
@@ -6632,7 +6632,7 @@ public static partial class ContinuousScanAssembler
                 .ToList();
             if (list.Count == 0) return null;
             // Exact session_poses.mrp ≫ numbered 1/2/3session_poses.mrp (0193: 1session yawΔ≈163° vs session ≈1.7°).
-            // Alpha sort otherwise picks "1session…" first ('1' < 's') and rigid HDM mis-orients the cloud.
+            // Alpha sort otherwise picks "1session…" first ('1' < 's') and rigid sesja mis-orients the cloud.
             return list
                 .OrderBy(f => SessionPosesMrpRank(Path.GetFileName(f) ?? ""))
                 .ThenBy(f => Path.GetFileName(f) ?? "", StringComparer.OrdinalIgnoreCase)
@@ -6654,7 +6654,7 @@ public static partial class ContinuousScanAssembler
             if (hit is not null) return hit;
         }
 
-        // Recursive safety net (HDM czasem trzyma MRP głębiej / kopia GT).
+        // Recursive safety net (sesja czasem trzyma MRP głębiej / kopia GT).
         try
         {
             string? deep = PickBest(Directory.EnumerateFiles(folder, "*.mrp", SearchOption.AllDirectories).Take(40));
@@ -6669,7 +6669,7 @@ public static partial class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Rank MRP for HDM align: 0 = exact <c>session_poses.mrp</c>, 1 = other unnumbered *session_poses*,
+    /// Rank MRP for sesja align: 0 = exact <c>session_poses.mrp</c>, 1 = other unnumbered *session_poses*,
     /// 2 = <c>Nsession_poses.mrp</c> (relative/partial), 3 = *poses*, 4 = other .mrp.
     /// </summary>
     internal static int SessionPosesMrpRank(string fileName)
@@ -6679,7 +6679,7 @@ public static partial class ContinuousScanAssembler
             return 0;
         if (n.Contains("session_poses", StringComparison.OrdinalIgnoreCase))
         {
-            // 1session_poses.mrp / 2session_poses.mrp — relative frames, not absolute HDM path
+            // 1session_poses.mrp / 2session_poses.mrp — relative frames, not absolute ścieżka sesji
             char c0 = n.Length > 0 ? n[0] : '\0';
             if (c0 >= '0' && c0 <= '9')
                 return 2;
@@ -6690,8 +6690,8 @@ public static partial class ContinuousScanAssembler
         return 4;
     }
 
-    /// <summary>Odczyt <c>total_length_calculated</c> z HDMapping_results*.json (wcześnie, przed TryCompare).</summary>
-    public static double? TryReadHdMappingRefLength(string folder)
+    /// <summary>Odczyt <c>total_length_calculated</c> z HDMapping_results*.json ([HDMapping](https://github.com/MapsHD/HDMapping); wcześnie, przed TryCompare).</summary>
+    public static double? TryReadSessionRefLength(string folder)
     {
         foreach (var lioDir in EnumerateLioResultDirs(folder))
         {
@@ -6736,7 +6736,7 @@ public static partial class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// HDM MRP: count + (filename + 4×4 row-major) × N → lista translacji (tx,ty,tz).
+    /// sesja MRP: count + (filename + 4×4 row-major) × N → lista translacji (tx,ty,tz).
     /// Toleruje brak nazwy pliku (od razu wiersz macierzy) oraz 16 liczb w 1–4 liniach.
     /// </summary>
     public static List<(double X, double Y, double Z)> LoadSessionPosesMrp(string path)
@@ -6797,7 +6797,7 @@ public static partial class ContinuousScanAssembler
         return ok >= 3;
     }
 
-    private static void TryCompareToHdMapping(
+    private static void TryCompareToSessionRef(
         string folder,
         List<TrajectoryPose> trajectory,
         out double? refLen,
@@ -6806,13 +6806,13 @@ public static partial class ContinuousScanAssembler
     {
         refLen = null;
         poseRmse = null;
-        refLen = TryReadHdMappingRefLength(folder);
+        refLen = TryReadSessionRefLength(folder);
         if (refLen is double L)
         {
             string? jsonName = EnumerateLioResultDirs(folder)
                 .Select(d => Directory.GetFiles(d, "HDMapping_results*.json").FirstOrDefault())
                 .FirstOrDefault(f => f is not null);
-            log.Add($"HDMapping results: L={L:F2} m" +
+            log.Add($"Session results: L={L:F2} m" +
                     (jsonName is not null ? $" ({Path.GetFileName(jsonName)})" : ""));
         }
 
@@ -6850,7 +6850,7 @@ public static partial class ContinuousScanAssembler
     }
 
     /// <summary>
-    /// Kolejność triad w IMU CSV (po timestampie). HDM Livox continuousScanning często daje
+    /// Kolejność triad w IMU CSV (po timestampie). sesja Livox continuousScanning często daje
     /// <c>t gx gy gz ax ay az</c>; inne źródła <c>t ax ay az gx gy gz</c>.
     /// </summary>
     public enum ImuCsvColumnOrder
@@ -6897,7 +6897,7 @@ public static partial class ContinuousScanAssembler
         double m2 = MeanVectorMagnitude(rows, firstTriad: false);
         double d1 = DistanceToGravityUnits(m1);
         double d2 = DistanceToGravityUnits(m2);
-        // Druga triada wyraźnie bliżej g → układ HDM (gyro, potem accel).
+        // Druga triada wyraźnie bliżej g → układ sesja (gyro, potem accel).
         if (d2 + 0.12 < d1) return ImuCsvColumnOrder.GyroThenAccel;
         return ImuCsvColumnOrder.AccelThenGyro;
     }
@@ -7451,7 +7451,7 @@ public static partial class ContinuousScanAssembler
     /// <summary>
     /// ICP in a frame centered on the predicted world pose. Euler ICP rotates about the
     /// coordinate origin; a scan already placed tens of metres away loses the along-track step.
-    /// The returned correction is the world left multiplier (DLIO T_corr).
+    /// The returned correction is the world left multiplier (world left multiplier T_corr).
     /// </summary>
     private static PointCloudIcp.RigidTransform AlignWorldCentered(
         PointCloudBuffer sourceWorld,
@@ -7643,7 +7643,7 @@ public static partial class ContinuousScanAssembler
     private static PointCloudBuffer FilterRange(PointCloudBuffer cloud, double minR, double maxR) =>
         FilterRangeCore(cloud, minR, maxR, xyOnly: false);
 
-    /// <summary>HDM <c>filter_threshold_xy_inner/outer</c> — zasięg w XY od sensora.</summary>
+    /// <summary>sesja <c>filter_threshold_xy_inner/outer</c> — zasięg w XY od sensora.</summary>
     private static PointCloudBuffer FilterRangeXyFromSensor(PointCloudBuffer cloud, double minXy, double maxXy) =>
         FilterRangeCore(cloud, minXy, maxXy, xyOnly: true);
 
@@ -7652,9 +7652,9 @@ public static partial class ContinuousScanAssembler
         if (cloud.Count == 0) return cloud;
         int n = cloud.Count;
         double min2 = minR * minR, max2 = maxR * maxR;
-        // HDM filter_threshold_xy = dystans od SENSORA. AddWorldPoint ustawia Origin na
+        // sesja filter_threshold_xy = dystans od SENSORA. AddWorldPoint ustawia Origin na
         // pierwszy zachowany punkt, więc lokalne X/Y nie są od zera pliku. Mierz Origin+local
-        // (współrzędne z pliku). Mandeye zapisuje układ sensora; 0,3–70 m zostaje filtrem HDM.
+        // (współrzędne z pliku). Mandeye zapisuje układ sensora; 0,3–70 m zostaje filtrem sesja.
         var keep = new bool[n];
         void Eval(int i)
         {

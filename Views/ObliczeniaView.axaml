@@ -2011,7 +2011,7 @@
                                 <TextBox IsVisible="{Binding IsDomiarLinear}" PlaceholderText="Odległość s [m]" Text="{Binding DomiarDistance, Mode=TwoWay}"/>
                                 <StackPanel IsVisible="{Binding IsDomiarChain}" Spacing="6">
                                     <TextBlock Text="Łańcuch: wiersze l;d;L|P" Foreground="LightGray" FontSize="12"/>
-                                    <CheckBox Content="Przyrostowy Δl (WinKalk)" IsChecked="{Binding DomiarChainIncremental, Mode=TwoWay}"
+                                    <CheckBox Content="Przyrostowy Δl" IsChecked="{Binding DomiarChainIncremental, Mode=TwoWay}"
                                               FontSize="12" Foreground="LightGray"
                                               ToolTip.Tip="Odcięte jako przyrosty wzdłuż A→B (suma → lΣ); wyłączone = l absolutne od A"/>
                                     <TextBox AcceptsReturn="True" Height="90" TextWrapping="Wrap"
@@ -3961,7 +3961,7 @@
                         </Grid>
                         <ScrollViewer Grid.Row="1" Margin="16,10" VerticalScrollBarVisibility="Auto">
                             <StackPanel Spacing="10">
-                                <TextBlock Text="Transformacja między układami (EPSG) — C-Geo / Geonet" Foreground="LightGray" TextWrapping="Wrap"/>
+                                <TextBlock Text="Transformacja między układami (EPSG)" Foreground="LightGray" TextWrapping="Wrap"/>
                                 <StackPanel Orientation="Horizontal" Spacing="8">
                                     <TextBlock Text="Źródło" Foreground="LightGray" VerticalAlignment="Center"/>
                                     <ComboBox Width="200" ItemsSource="{Binding AvailableCoordinateSystems}" SelectedItem="{Binding TrfSource, Mode=TwoWay}">
@@ -4638,7 +4638,7 @@
                                        Foreground="LightGray"/>
                             <StackPanel Orientation="Horizontal" Spacing="8"
                                         IsVisible="{Binding IsCadPointExport}">
-                                <TextBlock Text="Wersja AutoCAD:" Foreground="Gray"
+                                <TextBlock Text="Wersja DXF/DWG:" Foreground="Gray"
                                            VerticalAlignment="Center"/>
                                 <ComboBox Width="320"
                                           ItemsSource="{Binding CadExportVersionOptions}"

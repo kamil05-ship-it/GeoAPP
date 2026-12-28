@@ -28,6 +28,35 @@ public partial class AnalizyPrzestrzenneView : UserControl
 
     private void Reload_Click(object? sender, RoutedEventArgs e) => Vm?.ReloadFromProject();
 
+    private void Map2D_Click(object? sender, RoutedEventArgs e) => Vm?.ShowMap2D();
+    private void Map3D_Click(object? sender, RoutedEventArgs e) => Vm?.ShowMap3D();
+    private void HistDem_Click(object? sender, RoutedEventArgs e) => Vm?.ShowDemHistogram();
+    private void HistVec_Click(object? sender, RoutedEventArgs e) => Vm?.ShowVectorHistogram();
+    private void CatRend_Click(object? sender, RoutedEventArgs e) => Vm?.ApplyCategorizedRenderer();
+    private void GradRend_Click(object? sender, RoutedEventArgs e) => Vm?.ApplyGraduatedRenderer();
+    private void SingleRend_Click(object? sender, RoutedEventArgs e) => Vm?.ApplySingleRenderer();
+    private void Labels_Click(object? sender, RoutedEventArgs e) => Vm?.ToggleLayerLabels();
+    private void Opacity_Click(object? sender, RoutedEventArgs e) => Vm?.ApplyLayerOpacity();
+    private void SlopeRas_Click(object? sender, RoutedEventArgs e) => Vm?.RunSlopeRaster();
+    private void FillSink_Click(object? sender, RoutedEventArgs e) => Vm?.RunFillSinks();
+    private void Viewshed_Click(object? sender, RoutedEventArgs e) => Vm?.RunViewshed();
+    private void Proximity_Click(object? sender, RoutedEventArgs e) => Vm?.RunProximity();
+    private void LineDens_Click(object? sender, RoutedEventArgs e) => Vm?.RunLineDensity();
+    private void Dbscan_Click(object? sender, RoutedEventArgs e) => Vm?.RunDbscan();
+    private void PixPoly_Click(object? sender, RoutedEventArgs e) => Vm?.RunPixelsToPolygons();
+    private void ZonalHist_Click(object? sender, RoutedEventArgs e) => Vm?.RunZonalHistogram();
+    private void TopoCol_Click(object? sender, RoutedEventArgs e) => Vm?.RunTopologicalColoring();
+    private void Unique_Click(object? sender, RoutedEventArgs e) => Vm?.RunUniqueValues();
+    private void Nni_Click(object? sender, RoutedEventArgs e) => Vm?.RunNearestNeighbour();
+    private void ShortLn_Click(object? sender, RoutedEventArgs e) => Vm?.RunShortestLine();
+    private void PtSurf_Click(object? sender, RoutedEventArgs e) => Vm?.RunPointOnSurface();
+    private void InterpLn_Click(object? sender, RoutedEventArgs e) => Vm?.RunInterpolatePoint();
+    private void Substr_Click(object? sender, RoutedEventArgs e) => Vm?.RunLineSubstring();
+    private void Rhr_Click(object? sender, RoutedEventArgs e) => Vm?.RunRightHandRule();
+    private void Rescale_Click(object? sender, RoutedEventArgs e) => Vm?.RunRescaleRaster();
+    private void RoundRas_Click(object? sender, RoutedEventArgs e) => Vm?.RunRoundRaster();
+    private void AnalysisLayerVisibility_Click(object? sender, RoutedEventArgs e) => Vm?.RequestMapInvalidatePublic();
+
     private void MeasurePick_Click(object? sender, RoutedEventArgs e)
     {
         if (Vm is null) return;

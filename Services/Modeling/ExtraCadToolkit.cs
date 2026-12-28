@@ -11,7 +11,7 @@ using GeoAPP.Services.Drawing;
 namespace GeoAPP.Services.Modeling;
 
 /// <summary>
-/// Krok 10 — dodatkowe ~30 narzędzi CAD/Revit as-built (własna implementacja).
+/// Krok 10 — dodatkowe ~30 narzędzi CAD/BIM as-built (własna implementacja).
 /// Nie duplikuje katalogu fazy 5 (AsBuiltToolId / phase5-asbuilt-tool-list).
 /// </summary>
 public static class ExtraCadToolkit

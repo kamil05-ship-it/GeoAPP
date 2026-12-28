@@ -65,7 +65,7 @@ public sealed class OperatTitlePageResult
     public string? SvgPath { get; set; }
 }
 
-/// <summary>Wzorzec szafury / kreskowania (ewMAPA-like lite).</summary>
+/// <summary>Wzorzec szafury / kreskowania (mapa-like lite).</summary>
 public enum SzafurPattern
 {
     Solid = 0,

@@ -9,7 +9,7 @@ using GeoAPP.Services.Drawing;
 
 namespace GeoAPP.Services.Analysis;
 
-/// <summary>Statystyki warstwy wektorowej (jak Basic statistics / Vector analysis w QGIS).</summary>
+/// <summary>Statystyki warstwy wektorowej (jak Basic statistics / Vector analysis w GIS).</summary>
 public static class LayerStatisticsService
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;

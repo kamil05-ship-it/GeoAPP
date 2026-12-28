@@ -111,6 +111,9 @@ public sealed class AnalysisMapCanvasControl : Control
         MapViewport vp = vm.Viewport;
         vp.SetPixelSize(Bounds.Width, Bounds.Height);
 
+        if (vm.ShowDemOverlay && vm.LastDem is HeightGrid dem)
+            DrawDemOverlay(context, vp, dem, vm.DemOverlayMode);
+
         if (vm.Document.ShowGrid)
             DrawGrid(context, vp, vm.Document.GridSpacingMeters);
         if (vm.Document.ShowAxes)
@@ -118,24 +121,29 @@ public sealed class AnalysisMapCanvasControl : Control
 
         foreach (DrawingLayer layer in vm.OrderedVisibleLayers())
         {
-            if (layer.IsProjectPointsLayer)
+            using (context.PushOpacity(Math.Clamp(layer.Opacity, 0, 1)))
             {
-                DrawProjectPoints(context, vp, layer, vm);
-                continue;
-            }
+                if (layer.IsProjectPointsLayer)
+                {
+                    DrawProjectPoints(context, vp, layer, vm);
+                    continue;
+                }
 
-            foreach (DrawingEntity entity in vm.Document.Entities)
-            {
-                if (entity.LayerId != layer.Id) continue;
-                bool hl = vm.HighlightedEntityIds.Contains(entity.Id);
-                DrawEntity(context, vp, entity, layer.Style, hl);
-            }
+                foreach (DrawingEntity entity in vm.Document.Entities)
+                {
+                    if (entity.LayerId != layer.Id) continue;
+                    bool hl = vm.HighlightedEntityIds.Contains(entity.Id);
+                    DrawingStyle style = LayerDisplayService.ResolveStyle(layer, entity);
+                    DrawEntity(context, vp, entity, style, hl);
+                    DrawLabel(context, vp, layer, entity);
+                }
 
-            foreach (DrawingParcel parcel in vm.Document.Parcels)
-            {
-                if (parcel.LayerId != layer.Id) continue;
-                bool hl = vm.HighlightedParcelIds.Contains(parcel.Id);
-                DrawParcel(context, vp, parcel, layer.Style, hl);
+                foreach (DrawingParcel parcel in vm.Document.Parcels)
+                {
+                    if (parcel.LayerId != layer.Id) continue;
+                    bool hl = vm.HighlightedParcelIds.Contains(parcel.Id);
+                    DrawParcel(context, vp, parcel, layer.Style, hl);
+                }
             }
         }
 
@@ -326,6 +334,45 @@ public sealed class AnalysisMapCanvasControl : Control
         double n = raw / exp;
         double nice = n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10;
         return nice * exp;
+    }
+
+    private static void DrawDemOverlay(DrawingContext context, MapViewport vp, HeightGrid dem, string mode)
+    {
+        int step = Math.Max(1, Math.Max(dem.Columns, dem.Rows) / 180);
+        for (int r = 0; r < dem.Rows; r += step)
+        for (int c = 0; c < dem.Columns; c += step)
+        {
+            if (!dem.HasValue[r, c]) continue;
+            double x = dem.OriginX + c * dem.CellSize;
+            double y = dem.OriginY + r * dem.CellSize;
+            Point p0 = vp.WorldToScreen(x, y);
+            Point p1 = vp.WorldToScreen(x + dem.CellSize * step, y + dem.CellSize * step);
+            double w = Math.Max(1, Math.Abs(p1.X - p0.X));
+            double h = Math.Max(1, Math.Abs(p1.Y - p0.Y));
+            string hex;
+            if (string.Equals(mode, "hillshade", StringComparison.OrdinalIgnoreCase))
+            {
+                int g = (int)Math.Clamp(dem.Values[r, c], 0, 255);
+                hex = $"#{g:X2}{g:X2}{g:X2}";
+            }
+            else
+            {
+                hex = LayerDisplayService.ColorForGraduated(dem.Values[r, c], dem.MinH, dem.MaxH);
+            }
+
+            using (context.PushOpacity(0.72))
+                context.FillRectangle(BrushFrom(hex), new Rect(Math.Min(p0.X, p1.X), Math.Min(p0.Y, p1.Y), w, h));
+        }
+    }
+
+    private static void DrawLabel(DrawingContext context, MapViewport vp, DrawingLayer layer, DrawingEntity entity)
+    {
+        string? label = LayerDisplayService.LabelFor(layer, entity);
+        if (string.IsNullOrWhiteSpace(label) || entity.Vertices.Count == 0) return;
+        Point s = vp.WorldToScreen(entity.Vertices[0]);
+        var ft = new FormattedText(label, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+            new Typeface("Segoe UI"), 10, Brushes.White);
+        context.DrawText(ft, new Point(s.X + 4, s.Y - 12));
     }
 
     private static IBrush BrushFrom(string color)

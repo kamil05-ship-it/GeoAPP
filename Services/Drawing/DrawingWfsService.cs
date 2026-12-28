@@ -36,7 +36,7 @@ public sealed class WfsFetchResult
 
 /// <summary>
 /// Klient WFS lite (GetCapabilities / GetFeature) → obiekty Rysowania.
-/// Inspiracja QGIS WFS — własna implementacja, nie port.
+/// Inspiracja GIS WFS — własna implementacja, nie port.
 /// </summary>
 public static class DrawingWfsService
 {

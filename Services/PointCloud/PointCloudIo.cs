@@ -46,7 +46,7 @@ public static class PointCloudIo
     }
 
     /// <summary>
-    /// Sidecar continuousScanning / HDMapping — nie wolno mergować jako XYZ (timestamp IMU ≈ 4e10 → bbox 1e12 m).
+    /// Sidecar continuousScanning / sesja FOSS — nie wolno mergować jako XYZ (timestamp IMU ≈ 4e10 → bbox 1e12 m).
     /// </summary>
     public static bool IsPointCloudSidecar(string path)
     {
@@ -65,7 +65,7 @@ public static class PointCloudIo
     }
 
     /// <summary>
-    /// Wykrywa wiersze HDMapping IMU: <c>t_ns</c> + 6 floatów (t często &gt; 1e10).
+    /// Wykrywa wiersze sesja FOSS IMU: <c>t_ns</c> + 6 floatów (t często &gt; 1e10).
     /// Kolejność triad bywa <c>ax ay az gx gy gz</c> albo <c>gx gy gz ax ay az</c> — układ mapuje ContinuousScanAssembler.
     /// </summary>
     public static bool LooksLikeImuCsv(string path)

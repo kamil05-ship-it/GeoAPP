@@ -426,7 +426,7 @@ public static class DrawingVectorExchange
             string target = map is not null && map.TryGetValue(sourceLayer, out DrawingLayerMapping? m)
                 ? m.TargetLayerId
                 : sourceLayer;
-            // Prefer explicit "layer" attr / file stem for EWMAPA szrafury named by SHP basename.
+            // Prefer explicit "layer" attr / file stem for map szrafury named by SHP basename.
             string detectLayer = PreferSzafurLayerHint(sourceLayer, pathHint);
 
             layer.ResetReading();

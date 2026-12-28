@@ -18,7 +18,7 @@ public partial class Modelowanie3DViewModel
     public ObservableCollection<string> CadMsToolNames { get; } = new(
         CadMsToolCatalog.All.Select(e => $"{(int)e.Id:00}. {e.Name}"));
 
-    [ObservableProperty] private string _cadMsSummary = "CAD/MS: pusto";
+    [ObservableProperty] private string _cadMsSummary = "CAD: pusto";
     [ObservableProperty] private string _cadMsResult = "";
     [ObservableProperty] private int _selectedCadMsToolIndex;
 
@@ -39,7 +39,7 @@ public partial class Modelowanie3DViewModel
     private void RefreshCadMsSummary()
     {
         CadMsSummary =
-            $"CAD/MS: solids={_cadMs.Solids.Count}, stacje={_cadMs.Stations.Count}, " +
+            $"CAD: solids={_cadMs.Solids.Count}, stacje={_cadMs.Stations.Count}, " +
             $"XS={_cadMs.CrossSections.Count}, spots={_cadMs.Spots.Count}, " +
             $"levels={_cadMs.LevelStyles.Count}, last={_cadMs.LastTool}";
     }
@@ -49,7 +49,7 @@ public partial class Modelowanie3DViewModel
     {
         if (SelectedCadMsToolIndex < 0 || SelectedCadMsToolIndex >= CadMsToolCatalog.Count)
         {
-            StatusText = "Wybierz narzędzie CAD/MS.";
+            StatusText = "Wybierz narzędzie CAD.";
             return;
         }
 
@@ -76,7 +76,7 @@ public partial class Modelowanie3DViewModel
             }
             catch (System.Exception ex)
             {
-                AppendLog("CAD/MS save: " + ex.Message);
+                AppendLog("CAD save: " + ex.Message);
             }
         }
     }
@@ -110,7 +110,7 @@ public partial class Modelowanie3DViewModel
 
         var results = CadMsToolkit.RunCatalogSmoke(_cadMs, drawing, surface, points);
         int ok = results.Count(r => r.Ok);
-        CadMsResult = $"CAD/MS smoke: {ok}/{results.Count}";
+        CadMsResult = $"CAD smoke: {ok}/{results.Count}";
         foreach (var fail in results.Where(r => !r.Ok))
             AppendLog($"  FAIL {(int)fail.Id} {fail.Id}: {fail.Message}");
         StatusText = CadMsResult;
@@ -126,7 +126,7 @@ public partial class Modelowanie3DViewModel
             }
             catch (System.Exception ex)
             {
-                AppendLog("CAD/MS save: " + ex.Message);
+                AppendLog("CAD save: " + ex.Message);
             }
         }
     }

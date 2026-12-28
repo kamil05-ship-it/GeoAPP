@@ -1,9 +1,11 @@
 ---
 name: mvvm-toolkit
-description: 'CommunityToolkit.Mvvm (the MVVM Toolkit) core: source generators ([ObservableProperty], [RelayCommand], [NotifyPropertyChangedFor], [NotifyCanExecuteChangedFor], [NotifyDataErrorInfo]), base classes (ObservableObject / ObservableValidator / ObservableRecipient), commands (RelayCommand / AsyncRelayCommand), and validation. Companion skills: mvvm-toolkit-messenger for pub/sub, mvvm-toolkit-di for Microsoft.Extensions.DependencyInjection wiring. Works across WPF, WinUI 3, MAUI, Uno, and Avalonia.'
+description: 'CommunityToolkit.Mvvm (the MVVM Toolkit) core: source generators ([ObservableProperty], [RelayCommand], [NotifyPropertyChangedFor], [NotifyCanExecuteChangedFor], [NotifyDataErrorInfo]), base classes (ObservableObject / ObservableValidator / ObservableRecipient), commands (RelayCommand / AsyncRelayCommand), and validation. Companion skills: mvvm-toolkit-messenger for pub/sub, mvvm-toolkit-di for Microsoft.Extensions.DependencyInjection wiring. Works with Avalonia in GeoAPP.'
 ---
 
 # CommunityToolkit.Mvvm (core)
+
+FOSS: [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet).
 
 Use this skill when authoring or reviewing ViewModels, properties,
 commands, or validation in apps that use `CommunityToolkit.Mvvm` 8.x.
@@ -289,6 +291,6 @@ For the full sample (DI wiring, View code-behind, XAML, unit tests), see
 External sources:
 
 - Toolkit overview: <https://learn.microsoft.com/en-us/dotnet/communitytoolkit/mvvm/>
-- WinUI MVVM Toolkit tutorial: <https://learn.microsoft.com/en-us/windows/apps/tutorials/winui-mvvm-toolkit/intro>
+- MVVM Toolkit docs: <https://learn.microsoft.com/dotnet/communitytoolkit/mvvm/>
 - Source: <https://github.com/CommunityToolkit/dotnet>
 - Samples: <https://github.com/CommunityToolkit/MVVM-Samples>

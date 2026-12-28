@@ -1,22 +1,20 @@
-# End-to-end walkthrough: WinUI 3 Notes app
+# End-to-end walkthrough: Notes app
 
 A minimal Notes app demonstrating the full MVVM Toolkit story:
 `ObservableObject`/`ObservableRecipient`, `[ObservableProperty]`,
 `[RelayCommand]`, `[NotifyCanExecuteChangedFor]`, `WeakReferenceMessenger`,
 and `Microsoft.Extensions.DependencyInjection`.
 
-This walkthrough mirrors the official tutorial at
-<https://learn.microsoft.com/en-us/windows/apps/tutorials/winui-mvvm-toolkit/intro>.
+This walkthrough follows the MVVM Toolkit pattern.
 
-> The same pattern works on WPF, MAUI, Uno, and Avalonia — only the
-> XAML, navigation, and `App` bootstrap differ.
+> The same pattern works in Avalonia — only the XAML, navigation, and `App` bootstrap differ.
 
 ---
 
 ## Project layout
 
 ```
-MyApp/                  ← WinUI 3 app project
+MyApp/                  ← UI app project
   App.xaml.cs
   Views/
     AllNotesPage.xaml

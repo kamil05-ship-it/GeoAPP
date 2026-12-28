@@ -27,8 +27,8 @@ public sealed class NetworkServiceEntry
 }
 
 /// <summary>
-/// Wbudowany katalog usług Geoportal / GUGiK — wzorowany na przeglądarce warstw QGIS,
-/// nie port 1:1 katalogu QGIS.
+/// Wbudowany katalog usług Geoportal / GUGiK — wzorowany na przeglądarce warstw GIS,
+/// nie port 1:1 katalogu GIS.
 /// </summary>
 public static class NetworkServiceCatalog
 {

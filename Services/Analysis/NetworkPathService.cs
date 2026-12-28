@@ -10,7 +10,7 @@ namespace GeoAPP.Services.Analysis;
 
 /// <summary>
 /// Network / routing lite: graf z linii rysunku → Dijkstra shortest path + service area (zasięg).
-/// Wzorzec QGIS Network Analysis, własna implementacja (nie pgRouting).
+/// Wzorzec GIS Network Analysis, własna implementacja (nie pgRouting).
 /// </summary>
 public static class NetworkPathService
 {

@@ -10,7 +10,7 @@ using GeoAPP.Services.Drawing;
 namespace GeoAPP.Services.Analysis;
 
 /// <summary>
-/// Pomiary, raport działek i zapytania przestrzenne MVP (jak Measure / Select by location w QGIS).
+/// Pomiary, raport działek i zapytania przestrzenne MVP (jak Measure / Select by location w GIS).
 /// </summary>
 public static class SpatialAnalysisEngine
 {

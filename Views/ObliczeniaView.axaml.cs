@@ -551,15 +551,15 @@ public partial class ObliczeniaView : UserControl
         string format = viewModel.GetExportFormatKey(viewModel.SelectedPointExportFormat);
         string extension = format switch
         {
-            "Plik tekstowy (.txt)" or "EWMapa ASCII (.txt)" => ".txt",
+            "Plik tekstowy (.txt)" or "ASCII mapy (.txt)" => ".txt",
             "Plik CSV (.csv)" => ".csv",
             "Plik DXF/DWG" => ".dxf",
             "GI2000 (.gi2000)" => ".gi2000",
-            "MIF (MapInfo 3.0)" => ".mif",
-            "DGN (MicroStation)" => ".dgn",
+            "MIF" => ".mif",
+            "DGN" => ".dgn",
             "WMF" => ".wmf",
-            "Leica GSI" => ".gsi",
-            "SHP (QGIS, ArcGIS)" => ".shp",
+            "GSI" => ".gsi",
+            "SHP" => ".shp",
             _ => throw new InvalidOperationException($"Nieobsługiwany format eksportu: {format}")
         };
         FilePickerFileType[] fileTypes = format == "Plik DXF/DWG"
@@ -621,8 +621,8 @@ public partial class ObliczeniaView : UserControl
 
         if (format is not ("Import z postaci tekstowej" or "Import z pliku csv" or
             "Import z pliku dxf/dwg" or "Import z starego pliku dxf" or
-            "Import z pliku DGN" or "Import z pliku GI2000" or "Import z pliku Geo-Info" or
-            "Import z pliku EWMAPA" or
+            "Import z pliku DGN" or "Import z pliku GI2000" or "Import z pliku G-86" or
+            "Import z pliku ASCII mapy" or
             "Import z innego projektu"))
         {
             viewModel.ReportPointError($"Import dla formatu „{format}” nie jest jeszcze dostępny.");
@@ -642,8 +642,8 @@ public partial class ObliczeniaView : UserControl
             bool isDxfImport = format is "Import z pliku dxf/dwg" or "Import z starego pliku dxf";
             bool isDgnImport = format == "Import z pliku DGN";
             bool isGi2000Import = format == "Import z pliku GI2000";
-            bool isGeoInfoG86Import = format == "Import z pliku Geo-Info";
-            bool isEwmapaImport = format == "Import z pliku EWMAPA";
+            bool isGeoInfoG86Import = format == "Import z pliku G-86";
+            bool isEwmapaImport = format == "Import z pliku ASCII mapy";
             bool isOtherProjectImport = format == "Import z innego projektu";
             bool isLegacyDxfImport = format == "Import z starego pliku dxf";
             var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
@@ -659,13 +659,13 @@ public partial class ObliczeniaView : UserControl
                             : isDxfImport
                                 ? "Pliki CAD DXF/DWG"
                                 : isDgnImport
-                                    ? "Pliki MicroStation DGN"
+                                    ? "Pliki CAD DGN"
                                 : isGi2000Import
                                     ? "Pliki GI2000"
                                     : isGeoInfoG86Import
-                                        ? "Pliki Geo-Info G-86"
+                                        ? "Pliki G-86"
                                             : isEwmapaImport
-                                                ? "Pliki tekstowe EWMAPA ASCII"
+                                                ? "Pliki tekstowe ASCII mapy"
                                                 : "Projekty GeoAPP")
                     {
                         Patterns = isTextImport
@@ -693,7 +693,7 @@ public partial class ObliczeniaView : UserControl
             bool isDxfFile = extension.Equals(".dxf", StringComparison.OrdinalIgnoreCase);
             if (isDgnImport && !extension.Equals(".dgn", StringComparison.OrdinalIgnoreCase))
             {
-                viewModel.ReportPointError("Wybierz plik MicroStation z rozszerzeniem .dgn.");
+                viewModel.ReportPointError("Wybierz plik CAD z rozszerzeniem .dgn.");
                 return;
             }
             if (isCsvImport && !extension.Equals(".csv", StringComparison.OrdinalIgnoreCase) && !isOdsImport)
@@ -716,7 +716,7 @@ public partial class ObliczeniaView : UserControl
             if (isEwmapaImport && !extension.Equals(".txt", StringComparison.OrdinalIgnoreCase) &&
                 !extension.Equals(".asc", StringComparison.OrdinalIgnoreCase))
             {
-                viewModel.ReportPointError("Wybierz tekstowy plik ASCII EWMAPA z rozszerzeniem .txt lub .asc.");
+                viewModel.ReportPointError("Wybierz tekstowy plik ASCII mapy z rozszerzeniem .txt lub .asc.");
                 return;
             }
 

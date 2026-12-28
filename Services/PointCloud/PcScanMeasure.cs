@@ -247,12 +247,12 @@ public static class PcScanMeasure
             return sb.ToString();
         }
 
-        if (!ContinuousScanAssembler.TryResolveHdMappingPoseBundle(folder, out string posesPath, out string lazDir))
+        if (!ContinuousScanAssembler.TryResolveSessionPoseBundle(folder, out string posesPath, out string lazDir))
         {
             string? mrpOnly = ContinuousScanAssembler.FindSessionPosesMrp(folder);
             if (mrpOnly is null)
             {
-                sb.AppendLine("MISSING MRP / HDM pose bundle");
+                sb.AppendLine("MISSING MRP / sesja pose bundle");
                 return sb.ToString();
             }
             posesPath = mrpOnly;
@@ -369,7 +369,7 @@ public static class PcScanMeasure
 
         bool has0193 = Directory.Exists(Default0193Folder)
             || (foundRoot is not null && Directory.Exists(Path.Combine(foundRoot, "New folder (2)", "Skany poskladane", "11.12.2025", "13.20-14.20", "continousScanning_0193")));
-        Item("MLS-2/LIO-1 stamps+HDM version", Default0193Folder, has0193);
+        Item("MLS-2/LIO-1 stamps+sesja version", Default0193Folder, has0193);
         Item("MLS-5/SLAM-8/LIO-8/LIO-9/LIO-10/LIO-12 gate 0193", Default0193Folder, has0193);
         Item("MLS-10 two algorithms same raw 0193", Default0193Folder, has0193);
         Item("VEH-7 vehicle raw drive", "raw vehicle session (not 0193 handheld)", false);
@@ -397,7 +397,7 @@ public static class PcScanMeasure
             @"F:\New folder (2)\Magister\PRACA MAGISTERSKA\bedkowski artykuły"
         };
         foreach (var p in soft)
-            sb.AppendLine($"HDM-soft {(Directory.Exists(p) ? "PRESENT" : "MISSING")} {p}");
+            sb.AppendLine($"session-soft {(Directory.Exists(p) ? "PRESENT" : "MISSING")} {p}");
 
         return sb.ToString();
     }
@@ -414,7 +414,7 @@ public static class PcScanMeasure
         sb.AppendLine("folder=" + folder);
         sb.AppendLine("status=" + VerdictPendingVisual);
         sb.AppendLine("claim=NOT_PASS");
-        sb.AppendLine("note=deskew=/imuDense=/RMSE are not sharpness PASS. Judge overlay vs HDM scan_lio.");
+        sb.AppendLine("note=deskew=/imuDense=/RMSE are not sharpness PASS. Judge overlay vs referencja scan_lio.");
         sb.AppendLine("PreferRawMrpRemesh=ON");
         sb.AppendLine("global_refine=skipped (RAW×MRP remesh before pose-graph)");
         sb.AppendLine("summary=" + remeshSummary.Replace('\n', ' '));
@@ -438,10 +438,10 @@ public static class PcScanMeasure
         }
 
         if (hits.Count == 0)
-            return "gold_hdm_version=UNKNOWN (no HDMapping_params/results next to session)";
+            return "gold_session_version=UNKNOWN (no HDMapping_params/results next to session; https://github.com/MapsHD/HDMapping)";
 
         var sb = new StringBuilder();
-        sb.Append("gold_hdm_version_files=");
+        sb.Append("gold_session_version_files=");
         sb.Append(string.Join(";", hits.Select(Path.GetFileName).Distinct()));
         foreach (var path in hits.Take(4))
         {
@@ -481,7 +481,7 @@ public static class PcScanMeasure
                     : 1.0;
                 sb.AppendLine(
                     $"scan_lio_sample={Path.GetFileName(files[0])} raw=[{st.Min:G9}..{st.Max:G9}] " +
-                    $"medDt={st.MedianPositiveDt:G6} unit={UnitNameFromScale(scale)} (HDM gold expected ns)");
+                    $"medDt={st.MedianPositiveDt:G6} unit={UnitNameFromScale(scale)} (gold sesja expected ns)");
             }
             catch (Exception ex)
             {

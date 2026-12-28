@@ -5,7 +5,7 @@ namespace GeoAPP.Services.Drone;
 
 /// <summary>
 /// Optyka kamery nalotu: principal point + Brown–Conrady (undistort/distort).
-/// Używane w ray/projection i triangulacji — nie port OpenCV 1:1.
+/// Używane w ray/projection i triangulacji — nie port kalibracja 1:1.
 /// </summary>
 public static class DroneCameraOptics
 {

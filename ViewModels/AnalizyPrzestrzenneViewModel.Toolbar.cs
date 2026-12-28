@@ -20,6 +20,7 @@ public partial class AnalizyPrzestrzenneViewModel
             OnPropertyChanged(nameof(IsToolbarOvernight));
             OnPropertyChanged(nameof(IsToolbarAtrybuty));
             OnPropertyChanged(nameof(IsToolbarWyniki));
+            OnPropertyChanged(nameof(IsToolbarWyswietlanie));
         }
     }
 
@@ -72,5 +73,10 @@ public partial class AnalizyPrzestrzenneViewModel
     {
         get => SelectedToolbarCategory == "Wyniki";
         set { if (value) SelectedToolbarCategory = "Wyniki"; }
+    }
+    public bool IsToolbarWyswietlanie
+    {
+        get => SelectedToolbarCategory == "Wyswietlanie";
+        set { if (value) SelectedToolbarCategory = "Wyswietlanie"; }
     }
 }

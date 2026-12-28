@@ -4,7 +4,7 @@ using GeoAPP.Models.Drawing;
 
 namespace GeoAPP.Services.Analysis;
 
-/// <summary>Douglas–Peucker simplify + densify geometrii (QGIS Simplify / Densify MVP).</summary>
+/// <summary>Douglas–Peucker simplify + densify geometrii (GIS Simplify / Densify MVP).</summary>
 public static class GeometrySimplify
 {
     public static List<MapVertex> Simplify(IReadOnlyList<MapVertex> vertices, double toleranceMeters)

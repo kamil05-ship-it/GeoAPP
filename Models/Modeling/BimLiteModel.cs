@@ -4,7 +4,7 @@ using GeoAPP.Models.Drawing;
 
 namespace GeoAPP.Models.Modeling;
 
-/// <summary>BIM-lite as-built: poziomy, bryły, siatka, bloki — nie pełny Revit.</summary>
+/// <summary>BIM-lite as-built: poziomy, bryły, siatka, bloki — nie pełny BIM.</summary>
 public sealed class BimLiteModel
 {
     public const int CurrentSchemaVersion = 1;

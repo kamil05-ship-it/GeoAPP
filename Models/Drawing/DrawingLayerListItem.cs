@@ -1,3 +1,4 @@
+using System;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace GeoAPP.Models.Drawing;
@@ -116,6 +117,18 @@ public partial class DrawingLayerListItem : ObservableObject
         set
         {
             Layer.Style.Symbol = value;
+            OnPropertyChanged();
+        }
+    }
+
+    public double Opacity
+    {
+        get => Layer.Opacity;
+        set
+        {
+            double clamped = Math.Clamp(value, 0, 1);
+            if (Math.Abs(Layer.Opacity - clamped) < 1e-9) return;
+            Layer.Opacity = clamped;
             OnPropertyChanged();
         }
     }

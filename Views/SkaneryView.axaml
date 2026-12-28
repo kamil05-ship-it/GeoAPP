@@ -187,18 +187,18 @@
                                     </StackPanel>
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
-                                        Command="{Binding ApplyLeicaLikePresetCommand}"
-                                        ToolTip.Tip="Preset survey: Leica-like MLS + REGISTER-like (inna ścieżka niż ★)">
+                                        Command="{Binding ApplySurveyPresetCommand}"
+                                        ToolTip.Tip="Preset survey: MLS + pairwise refine (inna ścieżka niż ★)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="◎" FontSize="18" HorizontalAlignment="Center" Foreground="#90CAF9"/>
-                                        <TextBlock Text="Leica" FontSize="10" Foreground="#90CAF9" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Survey" FontSize="10" Foreground="#90CAF9" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
-                                        Command="{Binding ApplyHdMappingLi0PresetCommand}"
-                                        ToolTip.Tip="Preset HDMapping LI0* + Multi-session (MapsHD/HDMapping)">
+                                        Command="{Binding ApplyLi0PresetCommand}"
+                                        ToolTip.Tip="Preset LI0 + Multi-session">
                                     <StackPanel Spacing="2">
-                                        <TextBlock Text="HDM" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="LI0" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="#FFCC80"/>
                                         <TextBlock Text="LI0*" FontSize="10" Foreground="#FFCC80" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
@@ -655,7 +655,7 @@
                                 <StackPanel Spacing="2" MinWidth="120" VerticalAlignment="Center">
                                     <CheckBox IsChecked="{Binding AssemblePreferRawMrpRemesh}"
                                               Foreground="#81C784" FontSize="11"
-                                              ToolTip.Tip="★ ON (0.8.46): gdy session_poses.mrp → remesh RAW×MRP (kształt HDM). OFF = wybrany LIO/SLAM nawet przy MRP (A/B katalogu). Presety Leica/HDM wyłączają.">
+                                              ToolTip.Tip="★ ON (0.8.46): gdy session_poses.mrp → remesh RAW×MRP (kształt MRP). OFF = wybrany LIO/SLAM nawet przy MRP (A/B katalogu). Presety survey/LI0 wyłączają.">
                                         <TextBlock Text="RAW×MRP ★" Foreground="#81C784" FontSize="11"/>
                                     </CheckBox>
                                     <StackPanel Orientation="Horizontal" Spacing="2">
@@ -665,14 +665,14 @@
                                             <TextBlock Text="★" Foreground="#81C784" FontSize="12"/>
                                         </Button>
                                         <Button Padding="4,2" Background="Transparent" BorderThickness="0"
-                                                Command="{Binding ApplyLeicaLikePresetCommand}"
-                                                ToolTip.Tip="Leica-like + RAW×MRP OFF">
+                                                Command="{Binding ApplySurveyPresetCommand}"
+                                                ToolTip.Tip="Survey MLS + RAW×MRP OFF">
                                             <TextBlock Text="◎" Foreground="#90CAF9" FontSize="12"/>
                                         </Button>
                                         <Button Padding="4,2" Background="Transparent" BorderThickness="0"
-                                                Command="{Binding ApplyHdMappingLi0PresetCommand}"
-                                                ToolTip.Tip="HDM LI0* + RAW×MRP OFF">
-                                            <TextBlock Text="HDM" Foreground="#FFCC80" FontSize="10" FontWeight="SemiBold"/>
+                                                Command="{Binding ApplyLi0PresetCommand}"
+                                                ToolTip.Tip="LI0 + RAW×MRP OFF">
+                                            <TextBlock Text="LI0" Foreground="#FFCC80" FontSize="10" FontWeight="SemiBold"/>
                                         </Button>
                                     </StackPanel>
                                 </StackPanel>
@@ -729,11 +729,11 @@
                                     </StackPanel>
                                 </Button>
                                 <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
-                                        Click="AssembleHdMapping_Click"
-                                        ToolTip.Tip="Explicit HDM compose: session_poses.mrp + scan_lio_* (nie cel jakości — Składaj raw = RAW×MRP lub LIO).">
+                                        Click="AssembleSessionPoses_Click"
+                                        ToolTip.Tip="Explicit compose sesji: session_poses.mrp + scan_lio_* (nie cel jakości — Składaj raw = RAW×MRP lub LIO).">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="📐" FontSize="18" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="HDM poses" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="sesja poses" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
@@ -840,7 +840,7 @@
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding ShowBuildingsAndCarsTopViewCommand}"
-                                        ToolTip.Tip="Top-down: tylko budynki (czerwone) + pojazdy (zielone). Gdy chmura surowa (HDM/assemble bez semantyki) — najpierw Auto klasa.">
+                                        ToolTip.Tip="Top-down: tylko budynki (czerwone) + pojazdy (zielone). Gdy chmura surowa (sesja/assemble bez semantyki) — najpierw Auto klasa.">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="⊞" FontSize="20" HorizontalAlignment="Center" Foreground="#EF5350"/>
                                         <TextBlock Text="Bud+auta" FontSize="10" Foreground="#81C784" HorizontalAlignment="Center"/>

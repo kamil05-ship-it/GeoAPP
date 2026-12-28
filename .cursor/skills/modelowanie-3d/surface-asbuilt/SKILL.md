@@ -1,11 +1,11 @@
 ---
 name: surface-asbuilt
-description: "Builds and checks GeoAPP 3D surfaces and as-built BIM-lite. Covers TIN from cloud, survey points or DEM, breaklines, sections, volumes, mesh export, scan-to-model detection, levels, survey point and IFC-lite. Use when the user works on Modelowanie 3D, TIN, przekroje, objętości, as-built or BIM-lite. Revit, Civil 3D and AutoCAD 3D are capability references only."
+description: "Builds and checks GeoAPP 3D surfaces and as-built BIM-lite. Covers TIN from cloud, survey points or DEM, breaklines, sections, volumes, mesh export, scan-to-model detection, levels, survey point and IFC-lite. Use when the user works on Modelowanie 3D, TIN, przekroje, objętości, as-built or BIM-lite."
 ---
 
 # GeoAPP 3D modeling
 
-Revit levels, survey point, walls and slabs, and Civil 3D surfaces, breaklines, sections and cut/fill are UX references. GeoAPP modeling is its own C# module. Do not drive Revit, Civil 3D, FreeCAD, xBIM, Open3D or CloudCompare.
+GeoAPP modeling is its own C# module: TIN, breaklines, sections, volumes, BIM-lite solids and IFC-lite. Do not drive an external BIM or CAD desktop, and do not add unused mesh libraries.
 
 Stack: `Services/Modeling`, `Services/Exchange` (`IfcLiteExchange`, `LandXmlExchange`), `SurfaceModel`, `BimLiteModel`. Default CRS `EPSG:2180`. Surfaces archive under `modeling/` via `SurfaceModelStore` and `BimLiteStore`.
 
@@ -39,10 +39,10 @@ The cloud stays the survey reference. Model a straight wall only when deviation 
 - CRS, survey point and one known survey control point match the project. Agreement among models alone does not prove the ground position.
 - TIN, section and volume numbers are in metres and m³.
 - Export reopens; loss report lists skipped IFC/LandXML content.
-- BIM-lite is not a full Revit or IFC4 model.
+- BIM-lite is not a full IFC4 model.
 
 ## Do not
 
-- Install Revit, Civil 3D or FreeCAD skills, or add xBIM / IfcOpenShell because an IFC skill used those libraries.
-- Port scan-to-BIM steps that link RCP into Revit or run CloudCompare heat maps.
-- Treat paper-space AutoCAD 3D solids or Civil 3D corridors as GeoAPP features. GeoAPP has TIN, BIM-lite solids and IFC-lite.
+- Install external BIM/CAD skills, or add unused IFC libraries because another skill used them.
+- Port scan-to-BIM steps that depend on an external BIM or cloud viewer.
+- Treat paper-space 3D solids or corridor models as GeoAPP features. GeoAPP has TIN, BIM-lite solids and IFC-lite.

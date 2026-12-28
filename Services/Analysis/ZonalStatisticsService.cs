@@ -11,7 +11,7 @@ namespace GeoAPP.Services.Analysis;
 
 /// <summary>
 /// Zonal statistics — statystyki wysokości w strefach (poligony / działki),
-/// jak *Zonal statistics* w QGIS (MVP na DEM IDW lub punktach).
+/// jak *Zonal statistics* w GIS (MVP na DEM IDW lub punktach).
 /// </summary>
 public static class ZonalStatisticsService
 {

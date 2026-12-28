@@ -11,7 +11,7 @@ namespace GeoAPP.Services.Analysis;
 
 /// <summary>
 /// Podstawowe narzędzia wysokościowe: DEM/DSM lite z punktów (IDW),
-/// sampling H, H min/max/Δ, nachylenie lokalne — jak Raster / Interpolation w QGIS (MVP).
+/// sampling H, H min/max/Δ, nachylenie lokalne — jak Raster / Interpolation w GIS (MVP).
 /// </summary>
 public static class DemHeightService
 {

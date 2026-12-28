@@ -8,7 +8,7 @@ using GeoAPP.Models.Drawing;
 
 namespace GeoAPP.Services.Analysis;
 
-/// <summary>Heatmap KDE lite (wzór QGIS Heatmap) — gęstość punktów → HeightGrid.</summary>
+/// <summary>Heatmap KDE lite (wzór GIS Heatmap) — gęstość punktów → HeightGrid.</summary>
 public static class HeatmapService
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;

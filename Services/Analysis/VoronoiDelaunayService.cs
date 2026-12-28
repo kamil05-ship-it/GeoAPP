@@ -9,7 +9,7 @@ using GeoAPP.Services.Drawing;
 
 namespace GeoAPP.Services.Analysis;
 
-/// <summary>Delaunay (krawędzie) i Voronoi (komórki) z punktów warstwy — MVP QGIS.</summary>
+/// <summary>Delaunay (krawędzie) i Voronoi (komórki) z punktów warstwy — MVP GIS.</summary>
 public static class VoronoiDelaunayService
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;

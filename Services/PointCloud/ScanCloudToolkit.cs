@@ -686,7 +686,7 @@ public static class ScanCloudToolkit
         if (traj.Count < 3)
             return Fail(ScanToolId.PoseGraphGlobalLite, "Potrzeba ≥3 poz trajektorii.");
 
-        // Laplacian smoothing on XYZ + unwrap yaw (g2o-style lite, no full graph solver)
+        // Laplacian smoothing on XYZ + unwrap yaw (pose-graph-style lite, no full graph solver)
         var arr = traj.ToList();
         var sx = new double[arr.Count];
         var sy = new double[arr.Count];

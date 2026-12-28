@@ -39,7 +39,7 @@ public static class SurveyFormatExchange
 
     /// <param name="parcels">
     /// Opcjonalne działki (nr + pierścień X/Y). Wypełnia węzeł LandXML Parcels
-    /// (wcześniej pusty w eksporcie Obliczeń — luka WinKalk/C-Geo z audytu fazy 3).
+    /// (wcześniej pusty w eksporcie Obliczeń — luka obliczenia z audytu fazy 3).
     /// </param>
     public static void ExportLandXmlLite(
         string filePath,

@@ -11,7 +11,7 @@ using OSGeo.OGR;
 namespace GeoAPP.Services.Analysis;
 
 /// <summary>
-/// Topology checker lite (wzorzec QGIS Topology Checker) — reguły walidacji warstw,
+/// Topology checker lite (wzorzec GIS Topology Checker) — reguły walidacji warstw,
 /// własna implementacja C#/OGR, nie port pluginu.
 /// </summary>
 public static class TopologyCheckerService

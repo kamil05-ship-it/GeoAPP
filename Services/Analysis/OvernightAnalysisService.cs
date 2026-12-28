@@ -11,10 +11,10 @@ using OSGeo.OGR;
 namespace GeoAPP.Services.Analysis;
 
 /// <summary>
-/// Overnight fala A — dodatkowe narzędzia QGIS-parity (nie duplikuje Phase2/6/Wrap-up/Phase9).
+/// Overnight fala A — dodatkowe narzędzia analizy (nie duplikuje Phase2/6/Wrap-up/Phase9).
 /// Własna implementacja C# + OGR.
 /// </summary>
-public static class OvernightQgisService
+public static class OvernightAnalysisService
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     private const int HexSegments = 6;

@@ -197,42 +197,42 @@ CityJsonLiteExchange.Export(cjOut, drawing, lod: 0);
 
 Log("Attribute map: " + ExchangeAttributeMap.MapGeoAppToIfc("ParcelNumber"));
 
-// TurboMAP: TMX round-trip + pikiety TXT + detekcja .kcd
+// TMX: TMX round-trip + pikiety TXT + detekcja .kcd
 drawing.CrsCode = "EPSG:2180";
-string tmx = Path.Combine(dir, "turbomap.tmx");
-TurboMapExchange.Export(tmx, points, drawing, alsoWriteCompanionPikiety: true);
-if (TurboMapExchange.Detect(tmx) != TurboMapExchange.DetectedKind.TurboMapXml)
-    throw new Exception("TurboMAP TMX detect failed");
-var tmIn = TurboMapExchange.Import(tmx);
-Log("TurboMAP TMX: " + tmIn.Loss.Summary + " · " + tmIn.FormatNote);
+string tmx = Path.Combine(dir, "wymiana.tmx");
+TmxExchange.Export(tmx, points, drawing, alsoWriteCompanionPikiety: true);
+if (TmxExchange.Detect(tmx) != TmxExchange.DetectedKind.TmxXml)
+    throw new Exception("TMX TMX detect failed");
+var tmIn = TmxExchange.Import(tmx);
+Log("TMX TMX: " + tmIn.Loss.Summary + " · " + tmIn.FormatNote);
 if (tmIn.Points.Count < 2 || tmIn.Parcels.Count < 1 || tmIn.Entities.Count < 1)
-    throw new Exception("TurboMAP TMX round-trip incomplete");
+    throw new Exception("TMX TMX round-trip incomplete");
 
-string pikiety = Path.Combine(dir, "turbomap.txt");
+string pikiety = Path.Combine(dir, "wymiana.txt");
 if (!File.Exists(pikiety))
-    throw new Exception("TurboMAP companion pikiety TXT missing");
-if (TurboMapExchange.Detect(pikiety) != TurboMapExchange.DetectedKind.PikietyText)
-    throw new Exception("TurboMAP pikiety detect failed");
-var pkIn = TurboMapExchange.Import(pikiety);
+    throw new Exception("TMX companion pikiety TXT missing");
+if (TmxExchange.Detect(pikiety) != TmxExchange.DetectedKind.PikietyText)
+    throw new Exception("TMX pikiety detect failed");
+var pkIn = TmxExchange.Import(pikiety);
 if (pkIn.Points.Count < 2)
-    throw new Exception("TurboMAP pikiety import failed");
-Log($"TurboMAP pikiety OK pkt={pkIn.Points.Count}");
+    throw new Exception("TMX pikiety import failed");
+Log($"TMX pikiety OK pkt={pkIn.Points.Count}");
 
 // PL comma + semicolon variant
 string pikietyPl = Path.Combine(dir, "pikiety_pl.csv");
 File.WriteAllText(pikietyPl, "10;5550000,123;6500000,456;105,12;G\n11;5550010,000;6500010,500;106,00;S\n");
-var pkPl = TurboMapExchange.Import(pikietyPl);
+var pkPl = TmxExchange.Import(pikietyPl);
 if (pkPl.Points.Count < 2)
-    throw new Exception("TurboMAP PL-comma pikiety failed");
-Log("TurboMAP PL pikiety OK");
+    throw new Exception("TMX PL-comma pikiety failed");
+Log("TMX PL pikiety OK");
 
 string kcd = Path.Combine(dir, "dummy.kcd");
 File.WriteAllText(kcd, "KCD binary placeholder");
-if (TurboMapExchange.Detect(kcd) != TurboMapExchange.DetectedKind.NativeKcdUnsupported)
-    throw new Exception("TurboMAP .kcd detect failed");
-var kcdIn = TurboMapExchange.Import(kcd);
-if (kcdIn.Kind != TurboMapExchange.DetectedKind.NativeKcdUnsupported || kcdIn.Loss.Skipped.Count < 1)
-    throw new Exception("TurboMAP .kcd should report unsupported");
-Log("TurboMAP .kcd detect OK (unsupported as expected)");
+if (TmxExchange.Detect(kcd) != TmxExchange.DetectedKind.NativeKcdUnsupported)
+    throw new Exception("TMX .kcd detect failed");
+var kcdIn = TmxExchange.Import(kcd);
+if (kcdIn.Kind != TmxExchange.DetectedKind.NativeKcdUnsupported || kcdIn.Loss.Skipped.Count < 1)
+    throw new Exception("TMX .kcd should report unsupported");
+Log("TMX .kcd detect OK (unsupported as expected)");
 
 Log("Exchange smoke PASSED");

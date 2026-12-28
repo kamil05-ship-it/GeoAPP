@@ -6,7 +6,7 @@ using GeoAPP.Services.PointCloud;
 namespace GeoAPP.Services.Drone;
 
 /// <summary>
-/// Lekki detektor/opis cech (Harris + BRIEF) — własna implementacja C# inspirowana ORB/OpenCV,
+/// Lekki detektor/opis cech (Harris + BRIEF) — własna implementacja C# inspirowana ORB/kalibracja,
 /// nie port 1:1. Wystarczający do sekwencyjnego matching nalotu nadir.
 /// </summary>
 public static class OrbLiteFeatures

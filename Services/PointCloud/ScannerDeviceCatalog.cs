@@ -40,22 +40,22 @@ public static class ScannerDeviceCatalog
         // —— Leica Geosystems (TLS / MLS survey) ——
         P("leica-blk360", "Leica BLK360", "Leica", ScannerKind.Tls,
             ["blk360", "blk 360", "leica blk"],
-            LioMethodId.LeicaLikeMls, SlamMethodId.LeicaRegisterStyle,
-            "TLS panoramiczny — ścieżka survey ◎ Leica."),
+            LioMethodId.SurveyMls, SlamMethodId.SurveyPairwiseStyle,
+            "TLS panoramiczny — ścieżka survey ◎ Survey."),
         P("leica-blk2go", "Leica BLK2GO", "Leica", ScannerKind.Mls,
             ["blk2go", "blk 2go", "leica blk2"],
-            LioMethodId.LeicaLikeMls, SlamMethodId.LeicaRegisterStyle,
-            "Handheld MLS — IMU-heavy + REGISTER-like."),
+            LioMethodId.SurveyMls, SlamMethodId.SurveyPairwiseStyle,
+            "Handheld MLS — IMU-heavy + pairwise-like."),
         P("leica-rtc360", "Leica RTC360", "Leica", ScannerKind.Tls,
             ["rtc360", "rtc 360", "leica rtc"],
-            LioMethodId.LeicaLikeMls, SlamMethodId.LeicaRegisterStyle),
+            LioMethodId.SurveyMls, SlamMethodId.SurveyPairwiseStyle),
         P("leica-p40", "Leica ScanStation P40/P50", "Leica", ScannerKind.Tls,
             ["scanstation p40", "scanstation p50", "leica p40", "leica p50", "p40", "p50"],
-            LioMethodId.LeicaLikeMls, SlamMethodId.LeicaRegisterStyle),
+            LioMethodId.SurveyMls, SlamMethodId.SurveyPairwiseStyle),
         P("leica-pegasus", "Leica Pegasus / TRK MLS", "Leica", ScannerKind.Mls,
             ["pegasus", "leica trk", "leica mls", "pegasus two", "pegasus ultimate"],
-            LioMethodId.LeicaLikeMls, SlamMethodId.PoseGraphGnssAware,
-            "MMS z GNSS — Leica-like LIO + PG+GNSS."),
+            LioMethodId.SurveyMls, SlamMethodId.PoseGraphGnssAware,
+            "MMS z GNSS — Survey MLS LIO + PG+GNSS."),
 
         // —— Faro ——
         P("faro-focus", "FARO Focus", "FARO", ScannerKind.Tls,
@@ -64,7 +64,7 @@ public static class ScannerDeviceCatalog
             "TLS stacyjny — silne point-to-plane + global refine."),
         P("faro-swift", "FARO Orbis / Swift", "FARO", ScannerKind.Mls,
             ["faro orbis", "faro swift", "orbis"],
-            LioMethodId.PointLioStyle, SlamMethodId.PoseGraphBatch),
+            LioMethodId.DenseLocalMapLioStyle, SlamMethodId.PoseGraphBatch),
 
         // —— RIEGL ——
         P("riegl-vz", "RIEGL VZ-series TLS", "RIEGL", ScannerKind.Tls,
@@ -72,8 +72,8 @@ public static class ScannerDeviceCatalog
             LioMethodId.GicpPointToPlane, SlamMethodId.HierarchicalMultiView),
         P("riegl-vms", "RIEGL VMY/VUX MLS", "RIEGL", ScannerKind.Mls,
             ["riegl vmy", "riegl vux", "vux-1", "vmy-2", "riegl mls"],
-            LioMethodId.HdMappingLi0Style, SlamMethodId.PoseGraphGnssAware,
-            "MLS RIEGL — HDM LI0* + GNSS-aware."),
+            LioMethodId.Li0ContinuousStyle, SlamMethodId.PoseGraphGnssAware,
+            "MLS RIEGL — LI0* + GNSS-aware."),
         P("riegl-vq", "RIEGL VQ ALS", "RIEGL", ScannerKind.Als,
             ["riegl vq", "vq-780", "vq-1560", "riegl als"],
             LioMethodId.NdtLite, SlamMethodId.GlobalIcpRefine,
@@ -82,56 +82,56 @@ public static class ScannerDeviceCatalog
         // —— Trimble ——
         P("trimble-x7", "Trimble X7 / X9 / SX12", "Trimble", ScannerKind.Tls,
             ["trimble x7", "trimble x9", "trimble sx12", "trimble tls", "x7 ", " x9"],
-            LioMethodId.GicpPointToPlane, SlamMethodId.LeicaRegisterStyle),
+            LioMethodId.GicpPointToPlane, SlamMethodId.SurveyPairwiseStyle),
         P("trimble-mx", "Trimble MX50/MX9 MLS", "Trimble", ScannerKind.Mls,
             ["trimble mx", "mx50", "mx9", "trimble mls"],
-            LioMethodId.FastLioStyle, SlamMethodId.PoseGraphGnssAware),
+            LioMethodId.DenseMapLioStyle, SlamMethodId.PoseGraphGnssAware),
 
-        // —— GeoSLAM / FARO Zeb ——
-        P("geoslam-zeb", "GeoSLAM Zeb / Horizon", "GeoSLAM", ScannerKind.Mls,
+        // —— Zeb / Horizon ——
+        P("zeb-horizon", "Zeb / Horizon", "Zeb", ScannerKind.Mls,
             ["geoslam", "zeb horizon", "zeb recon", "zeb go", "faro zeb"],
-            LioMethodId.HdMappingLi0Style, SlamMethodId.SoftProximityLoops,
+            LioMethodId.Li0ContinuousStyle, SlamMethodId.SoftProximityLoops,
             "Handheld SLAM — IMU-heavy LI0* + soft loops."),
 
         // —— NavVis ——
         P("navvis-vlx", "NavVis VLX / M6", "NavVis", ScannerKind.Mls,
             ["navvis", "vlx", "navvis m6", "navvis vlx"],
-            LioMethodId.PointLioStyle, SlamMethodId.SessionHdMappingStyle),
+            LioMethodId.DenseLocalMapLioStyle, SlamMethodId.SessionRefineStyle),
 
         // —— Stonex / CHC / Alpha ——
         P("stonex-x300", "Stonex X300 / X120GO", "Stonex", ScannerKind.Tls,
             ["stonex x300", "stonex x120", "x120go", "stonex tls"],
-            LioMethodId.LeicaLikeMls, SlamMethodId.LeicaRegisterStyle),
+            LioMethodId.SurveyMls, SlamMethodId.SurveyPairwiseStyle),
         P("chc-rs10", "CHCNAV RS10 / AlphaUni", "CHCNAV", ScannerKind.Mls,
             ["chcnav", "chc rs10", "alphauni", "alpha uni", "rs10"],
-            LioMethodId.FastLioStyle, SlamMethodId.PoseGraphBatch),
+            LioMethodId.DenseMapLioStyle, SlamMethodId.PoseGraphBatch),
 
         // —— Livox (handheld / ground — nie UAS payload) ——
         // Confirmed Mandeye head is Mid-360. Avia/Horizon stay a detect-only preset
         // until a later profile fills guessed FOV/range/rates.
         P("livox-mid360", "Livox Mid-360 (naziemny)", "Livox", ScannerKind.Mls,
             ["livox mid-360", "livox mid360", "mid-360", "mid360"],
-            LioMethodId.FasterLioVoxelMapStyle, SlamMethodId.SoftProximityLoops,
+            LioMethodId.CoarseVoxelMapStyle, SlamMethodId.SoftProximityLoops,
             "Solid-state Mid-360: 360° × (−7°…+52°), 200 000 pkt/s, ramka 10 Hz, IMU ICM40609 200 Hz. Payload UAS → moduł Drony.",
             ScannerSensorProfiles.LivoxMid360),
         P("livox-avia", "Livox Avia / Horizon (naziemny)", "Livox", ScannerKind.Mls,
             ["livox avia", "livox horizon", "avia", "horizon livox"],
-            LioMethodId.DlioStyle, SlamMethodId.PoseGraphBatch),
+            LioMethodId.AdaptiveScanToMapStyle, SlamMethodId.PoseGraphBatch),
 
         // —— Velodyne / Ouster / Hesai (MLS automotive-like) ——
         P("velodyne-vlp", "Velodyne VLP-16 / HDL", "Velodyne", ScannerKind.Mls,
             ["velodyne", "vlp-16", "vlp16", "hdl-32", "hdl32", "hdl-64"],
-            LioMethodId.FastLioStyle, SlamMethodId.PoseGraphBatch),
+            LioMethodId.DenseMapLioStyle, SlamMethodId.PoseGraphBatch),
         P("ouster-os", "Ouster OS0 / OS1", "Ouster", ScannerKind.Mls,
             ["ouster", "os0-", "os1-", "os-1", "os-0"],
-            LioMethodId.PointLioStyle, SlamMethodId.PoseGraphBatch),
+            LioMethodId.DenseLocalMapLioStyle, SlamMethodId.PoseGraphBatch),
         P("hesai-xt", "Hesai XT32 / Pandar", "Hesai", ScannerKind.Mls,
             ["hesai", "xt32", "pandar64", "pandarqt", "pandar"],
-            LioMethodId.FastLioStyle, SlamMethodId.PoseGraphGnssAware),
+            LioMethodId.DenseMapLioStyle, SlamMethodId.PoseGraphGnssAware),
 
-        // —— HDMapping continuousScanning (generic folder pattern) ——
+        // —— sesja FOSS continuousScanning (generic folder pattern) ——
         // Prefer ★ Hybrid+PoseGraph: LI0*+Multi-session na real MLS dawał L≈4 km / 24 klatki i rozjechane klastry.
-        P("hdmapping-continuous", "HDMapping continuousScanning", "MapsHD", ScannerKind.Mls,
+        P("continuous-scan-session", "sesja FOSS continuousScanning", "FOSS", ScannerKind.Mls,
             ["continuousscanning", "continousscanning", "lidar_", "imu.csv", "poses.reg", "scan_lio"],
             LioMethodId.GeoAppHybrid, SlamMethodId.PoseGraphBatch,
             "Sesja continuousScanning (lidar*.laz + imu) — ★ Hybrid LIO + Pose-graph (LI0* jako probe/alt)."),

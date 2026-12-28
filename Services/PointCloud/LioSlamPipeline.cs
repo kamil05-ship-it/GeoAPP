@@ -99,7 +99,7 @@ public static class LioSlamPipeline
         }
 
         int odomTried = rmseN + rmseFailN;
-        // ≥1/3 FAIL albo same FAIL → nie ruszaj global refine / hierarchii / Laplace (Hybrid★, HDM*, Leica*).
+        // ≥1/3 FAIL albo same FAIL → nie ruszaj global refine / hierarchii / Laplace (Hybrid★, sesja*, Survey*).
         bool odomBroken = odomTried > 0 && (rmseN == 0 || rmseFailN * 3 >= odomTried);
         if (odomBroken)
         {
@@ -195,7 +195,7 @@ public static class LioSlamPipeline
             PointCloudBuffer target = profile.ScanToMap && localMap is not null ? localMap : prevChunk!;
             var d1 = PointCloudIcp.Align(a, target, profile.MaxIterations / 2 + 1, voxel, profile.PointToPlane, profile.MaxSamples / 2,
                 multiScale: true, trimmed: true, huber: true);
-            // Pół-okno Inf: nie Compose(Inf, finite) — Max(Rmse)=Inf + ruch z drugiej połowy psuł mapę (HDM LI0*).
+            // Pół-okno Inf: nie Compose(Inf, finite) — Max(Rmse)=Inf + ruch z drugiej połowy psuł mapę (LI0*).
             if (!double.IsFinite(d1.Rmse))
                 return PointCloudIcp.RigidTransform.Identity with { Rmse = double.PositiveInfinity, Iterations = d1.Iterations };
             var mid = PointCloudProcessingPipeline.ComposePublic(PointCloudIcp.RigidTransform.Identity, d1);
@@ -226,7 +226,7 @@ public static class LioSlamPipeline
         return DampMotion(raw, profile.MotionDamping);
     }
 
-    /// <summary>Miesza delta ICP z Identity — większe damping = mniej skoków (ścieżka survey / Leica-like).</summary>
+    /// <summary>Miesza delta ICP z Identity — większe damping = mniej skoków (ścieżka survey / Survey MLS).</summary>
     internal static PointCloudIcp.RigidTransform DampMotion(PointCloudIcp.RigidTransform delta, double damping)
     {
         double d = Math.Clamp(damping, 0, 0.95);
@@ -248,9 +248,9 @@ public static class LioSlamPipeline
     internal static bool UsesOnlineLoops(SlamMethodId slamId) => slamId is
         SlamMethodId.SoftProximityLoops or
         SlamMethodId.PoseGraphBatch or
-        SlamMethodId.SessionHdMappingStyle or
-        SlamMethodId.MultiSessionHdmStyle or
-        SlamMethodId.LeicaRegisterStyle or
+        SlamMethodId.SessionRefineStyle or
+        SlamMethodId.MultiSessionStyle or
+        SlamMethodId.SurveyPairwiseStyle or
         SlamMethodId.PoseGraphGnssAware;
 
     public static (PointCloudBuffer A, PointCloudBuffer B) SplitChunkInHalfPublic(PointCloudBuffer chunk) =>
@@ -258,7 +258,7 @@ public static class LioSlamPipeline
 
     /// <summary>
     /// Time-ordered equal split into N parts (N≥2). Used by RAW×MRP remesh to match MRP density
-    /// so each primary CT-arc is ~1 pose step (HDM-like thin walls).
+    /// so each primary CT-arc is ~1 pose step (korytarz thin walls).
     /// </summary>
     public static List<PointCloudBuffer> SplitChunkIntoNPublic(PointCloudBuffer chunk, int parts) =>
         SplitChunkIntoN(chunk, parts);
@@ -529,7 +529,7 @@ public static class LioSlamPipeline
         extentXyMeters = PathExtentXyMeters(poses);
         if (pathLenMeters < 40) return false;
         double ratio = extentXyMeters / pathLenMeters;
-        // 0.18: łapie smeared blob (L≈275, XY≪L) bez false-positive na HDM (~306/1198≈0.26).
+        // 0.18: łapie smeared blob (L≈275, XY≪L) bez false-positive na sesja (~306/1198≈0.26).
         if (ratio < 0.18) return true;
         // Compact wander in the same pose frame as Tx/Ty. Expected span grows with L.
         // trial-2 GT in the first-pose frame is extent ≈ 33.35 m at L ≈ 136.36 m (ratio ≈ 0.245).
@@ -660,8 +660,8 @@ public static class LioSlamPipeline
                 HierarchicalRefine(chunks, poses, trajectory, log, ct, progress);
                 break;
 
-            case SlamMethodId.SessionHdMappingStyle:
-                PointCloudProgress.Report(progress, "SLAM: session HDMapping-style…", 0.72, "slam",
+            case SlamMethodId.SessionRefineStyle:
+                PointCloudProgress.Report(progress, "SLAM: session session-style…", 0.72, "slam",
                     JobEtaManual.Assemble.EstimateSlamSeconds(poses.Count, slamId));
                 ReportSlamLoops(progress, poses.Count, 0.72, 0.78, "session loops");
                 for (int i = 0; i < poses.Count; i++)
@@ -677,11 +677,11 @@ public static class LioSlamPipeline
                 }
                 GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false, progress: progress);
                 if (closeLoop)
-                    CloseLoopFirstLast(chunks, poses, trajectory, log, "HDM-Session");
+                    CloseLoopFirstLast(chunks, poses, trajectory, log, "Session-refine");
                 break;
 
-            case SlamMethodId.MultiSessionHdmStyle:
-                PointCloudProgress.Report(progress, "SLAM: multi-session HDMapping-style…", 0.72, "slam",
+            case SlamMethodId.MultiSessionStyle:
+                PointCloudProgress.Report(progress, "SLAM: multi-session session-style…", 0.72, "slam",
                     JobEtaManual.Assemble.EstimateSlamSeconds(poses.Count, slamId));
                 HierarchicalRefine(chunks, poses, trajectory, log, ct, progress);
                 for (int i = 0; i < poses.Count; i++)
@@ -695,18 +695,18 @@ public static class LioSlamPipeline
                 }
                 GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false, progress: progress);
                 if (closeLoop)
-                    CloseLoopFirstLast(chunks, poses, trajectory, log, "HDM-Multi");
+                    CloseLoopFirstLast(chunks, poses, trajectory, log, "Multi-session");
                 log.Add("Multi-session: hierarchia + soft loops + global (bez Laplace).");
                 break;
 
-            case SlamMethodId.LeicaRegisterStyle:
-                PointCloudProgress.Report(progress, "SLAM: Leica REGISTER-like…", 0.72, "slam",
+            case SlamMethodId.SurveyPairwiseStyle:
+                PointCloudProgress.Report(progress, "SLAM: Survey pairwise refine…", 0.72, "slam",
                     JobEtaManual.Assemble.EstimateSlamSeconds(poses.Count, slamId));
                 HighOverlapPairwise(chunks, poses, trajectory, log, ct, progress);
                 GlobalRefine(chunks, poses, trajectory, log, ct, toAnchorOnly: false, maxRmseAccept: 0.35, progress: progress);
                 if (closeLoop)
-                    CloseLoopFirstLast(chunks, poses, trajectory, log, "LeicaREGISTER");
-                log.Add("Leica REGISTER-like: pairwise overlap + strict global (bez Laplace).");
+                    CloseLoopFirstLast(chunks, poses, trajectory, log, "Survey-pairwise");
+                log.Add("Survey pairwise refine: pairwise overlap + strict global (bez Laplace).");
                 break;
 
             case SlamMethodId.PoseGraphGnssAware:
@@ -896,7 +896,7 @@ public static class LioSlamPipeline
                 double frac = 0.72 + 0.08 * (i / (double)Math.Max(1, chunks.Count - 1));
                 double rem = Math.Max(0, chunks.Count - i) * JobEtaManual.Assemble.PairwisePerPoseSec
                              + JobEtaManual.Assemble.RemainingGlobalRefine(1, chunks.Count);
-                PointCloudProgress.Report(progress, $"SLAM: REGISTER pairwise {i}/{chunks.Count - 1}…", frac, "slam", rem);
+                PointCloudProgress.Report(progress, $"SLAM: Survey pairwise {i}/{chunks.Count - 1}…", frac, "slam", rem);
             }
             var moved = PointCloudProcessingPipeline.TransformCopyPublic(chunks[i], poses[i]);
             var prev = PointCloudProcessingPipeline.TransformCopyPublic(chunks[i - 1], poses[i - 1]);
@@ -905,14 +905,14 @@ public static class LioSlamPipeline
             if (!double.IsFinite(corr.Rmse) || corr.Rmse > 0.45) continue;
             poses[i] = PointCloudProcessingPipeline.ComposePublic(poses[i], corr);
             trajectory[i] = poses[i].ToPose(trajectory[i].Time, trajectory[i].Label + "_reg");
-            log.Add($"REGISTER pairwise {i - 1}→{i}: RMSE={corr.Rmse:F3}");
+            log.Add($"Survey pairwise {i - 1}→{i}: RMSE={corr.Rmse:F3}");
         }
     }
 
     /// <summary>
     /// Kotwice GNSS: (1) ślad GPS → ENU → Umeyama do układu LIO → soft-pull XY;
     /// (2) fallback: etykiety gps/gnss/rtk w trajektorii (pull sąsiadów).
-    /// Inspiracja: HDMapping hd_mapper odo+GNSS fusion — własne C#, nie port.
+    /// Inspiracja: sesja FOSS hd_mapper odo+GNSS fusion — własne C#, nie port.
     /// </summary>
     private static void ApplyGnssAnchors(
         List<PointCloudIcp.RigidTransform> poses,
@@ -1155,8 +1155,8 @@ public static class LioSlamPipeline
         double gapXyBefore = FirstLastGapXyMeters(poses);
         double ext = PathExtentXyMeters(poses);
         // Zdrowa rozciągłość XY (droga ~300 m): maxGap ∈ [60,120] — nie 0.30×L (58c36ab
-        // podbiło maxGap→~280 i PC first↔last 233→508; lateral fix = HDM soft-align, nie pin).
-        // Duże luki po rigid-only HDM (~292 m) → ApplyTrajOnlyClosedLoopPublic po merge.
+        // podbiło maxGap→~280 i PC first↔last 233→508; lateral fix = MRP soft-align, nie pin).
+        // Duże luki po rigid-only sesja (~292 m) → ApplyTrajOnlyClosedLoopPublic po merge.
         double maxGap = 40;
         if (ext >= 150)
             maxGap = Math.Clamp(ext * 0.45, 60, 120);

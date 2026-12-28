@@ -9,7 +9,7 @@ using OSGeo.OGR;
 
 namespace GeoAPP.Services.Analysis;
 
-/// <summary>Wybór obiektów wg relacji przestrzennej (QGIS Select by Location MVP).</summary>
+/// <summary>Wybór obiektów wg relacji przestrzennej (GIS Select by Location MVP).</summary>
 public static class SpatialSelectService
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;

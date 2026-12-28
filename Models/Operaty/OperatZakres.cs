@@ -5,7 +5,7 @@ namespace GeoAPP.Models.Operaty;
 
 /// <summary>
 /// Zakres prac geodezyjnych typowy dla zgłoszenia / przekazania do PODGiK
-/// (wzorce C-Geo / Geonet — nie pełny generator ośrodka).
+/// (wzorce układy współrzędnych — nie pełny generator ośrodka).
 /// </summary>
 public enum PodgikZakres
 {

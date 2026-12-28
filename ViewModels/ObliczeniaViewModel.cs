@@ -28,11 +28,11 @@ public partial class ObliczeniaViewModel : ViewModelBase
         "Import z pliku dxf/dwg",
         "Import z starego pliku dxf",
         "Import z pliku DGN",
-        "Import z pliku Geo-Info",
+        "Import z pliku G-86",
         "Import z pliku GI2000",
-        "Import z pliku TANGO",
-        "Import z pliku cgo",
-        "Import z pliku EWMAPA",
+        "Import z pliku terenowego TANGO",
+        "Import z pliku współrzędnych CGO",
+        "Import z pliku ASCII mapy",
         "Import z formatu tekstowego rejestratorów",
         "Import z innego projektu",
         "Import z Geoportalu (osnowa WMS)"
@@ -44,12 +44,12 @@ public partial class ObliczeniaViewModel : ViewModelBase
         "Plik CSV (.csv)",
         "Plik DXF/DWG",
         "GI2000 (.gi2000)",
-        "MIF (MapInfo 3.0)",
-        "DGN (MicroStation)",
+        "MIF",
+        "DGN",
         "WMF",
-        "EWMapa ASCII (.txt)",
-        "Leica GSI",
-        "SHP (QGIS, ArcGIS)"
+        "ASCII mapy (.txt)",
+        "GSI",
+        "SHP"
     ];
 
     public IReadOnlyList<string> ImportFormats =>
@@ -139,7 +139,7 @@ public partial class ObliczeniaViewModel : ViewModelBase
     private string _textImportSourceFile = "";
     private string _textImportFormatName = "Import z postaci tekstowej";
     public bool IsEwmapaColumnMappingVisible =>
-        !_isCsvImport && _textImportFormatName == "Import z pliku EWMAPA";
+        !_isCsvImport && _textImportFormatName == "Import z pliku ASCII mapy";
 
     private int _textImportNumberColumn;
     public int TextImportNumberColumn

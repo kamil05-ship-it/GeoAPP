@@ -10,7 +10,7 @@ using OSGeo.OGR;
 
 namespace GeoAPP.Services.Analysis;
 
-/// <summary>Dissolve, centroids, densify/simplify, multipart — narzędzia wektorowe (QGIS Vector / Geometry).</summary>
+/// <summary>Dissolve, centroids, densify/simplify, multipart — narzędzia wektorowe (GIS Vector / Geometry).</summary>
 public static class VectorToolboxService
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
@@ -168,7 +168,7 @@ public static class VectorToolboxService
     }
 
     /// <summary>
-    /// Pole niedostępności (jak QGIS / Polylabel — wzorzec funkcji): punkt w poligonie
+    /// Pole niedostępności ( / pole niedostępności — wzorzec funkcji): punkt w poligonie
     /// maksymalizujący min. odległość do granicy. Własna siatka + lokalne doprecyzowanie, nie port 1:1.
     /// </summary>
     public static ToolboxResult PolesOfInaccessibility(

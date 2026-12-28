@@ -10,11 +10,11 @@ using SkiaSharp;
 namespace GeoAPP.Services.Drone;
 
 /// <summary>
-/// Luki Pix4D / Agisoft Metashape poza checklistą post-flight:
+/// Luki fotogrametria / fotogrametria poza checklistą post-flight:
 /// depth QA, seamline/feather, scale bars, gradual selection, image quality, tie-point filter, survey report.
-/// Własny C# — nie port Metashape/Pix4D.
+/// Własny C# — nie port fotogrametria/fotogrametria.
 /// </summary>
-public static class DroneMetashapeGapTools
+public static class DronePhotoGapTools
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -105,7 +105,7 @@ public static class DroneMetashapeGapTools
 
         double cov = (double)covered / quality.Length;
         var sb = new StringBuilder();
-        sb.AppendLine("DEPTH MAPS QUALITY REPORT (GeoAPP · Metashape-inspired)");
+        sb.AppendLine("DEPTH MAPS QUALITY REPORT (GeoAPP · własny)");
         sb.AppendLine($"Cameras aligned: {aligned.Count}");
         sb.AppendLine($"Sparse points: {sparse.Count}");
         sb.AppendLine($"Grid: {gridSide}×{gridSide}");
@@ -574,7 +574,7 @@ public static class DroneMetashapeGapTools
         var sb = new StringBuilder();
         sb.AppendLine("════════════════════════════════════════");
         sb.AppendLine("GEOAPP — SURVEY / PHOTOGRAMMETRY REPORT");
-        sb.AppendLine("(Metashape-inspired · własny C#)");
+        sb.AppendLine("(własny · własny C#)");
         sb.AppendLine("════════════════════════════════════════");
         sb.AppendLine($"Project: {projectTitle}");
         sb.AppendLine($"Generated: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}");
@@ -672,7 +672,7 @@ public static class DroneMetashapeGapTools
         var imageQa = AssessImageQuality(photos);
         var tie = FilterTiePointsByTrackLength(sparse, minTrackLength: 2);
         var survey = BuildSurveyReport(
-            outputDirectory, "Demo Pix4D/MS gaps", align, gcp, depth, scale, imageQa);
+            outputDirectory, "Demo fotogrametria gaps", align, gcp, depth, scale, imageQa);
 
         var log = new StringBuilder();
         log.AppendLine(depth.Summary);
@@ -682,7 +682,7 @@ public static class DroneMetashapeGapTools
         log.AppendLine(imageQa.Summary);
         log.AppendLine(tie.Summary);
         log.AppendLine(survey.Summary);
-        File.WriteAllText(Path.Combine(outputDirectory, "metashape-gaps-demo.txt"), log.ToString(), Encoding.UTF8);
+        File.WriteAllText(Path.Combine(outputDirectory, "photo-gaps-demo.txt"), log.ToString(), Encoding.UTF8);
         return log.ToString().TrimEnd();
     }
 
