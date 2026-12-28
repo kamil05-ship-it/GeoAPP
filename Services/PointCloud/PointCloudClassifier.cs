@@ -1457,8 +1457,9 @@ public static partial class PointCloudClassifier
                     cloud.Classification[i] = AsprsClassification.Vehicle;
             }
         }
-        ApplyVehicleOnlyMask(cloud, cellSize, ct);
-        FilterSingleClassClusters(cloud, AsprsClassification.Vehicle, ClusterKind.Vehicle, ct);
+        var demGrow = BuildMinZDem(cloud, Math.Max(0.5, cellSize));
+        GrowVehiclesFromNeighbors(cloud, demGrow, ct);
+        FilterSingleClassClusters(cloud, AsprsClassification.Vehicle, ClusterKind.Vehicle, ct, cell: 0.40);
         KeepOnlyClass(cloud, AsprsClassification.Vehicle);
 
         var counts = CountClasses(cloud);

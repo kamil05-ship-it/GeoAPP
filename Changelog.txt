@@ -7,7 +7,9 @@ Nowości w wersji 0.8.89:
 • Tylko drzewa / tylko pojazdy: fallback Hybrid + filtr klastrów, żeby oznaczać wybrany obiekt, nie fasadę
 • Hybrid odzyskuje zwarte auta oraz dodaje klasy słup (65) i pieszy (66)
 • Metody tylko płoty, tylko słupy, tylko piesi
-• Tylko płoty zostawia cienkie linie i odrzuca zwarte auta; pieszy nie wycina fragmentów samochodu
+• Tylko płoty: linia w układzie własnym XY, sklejanie przerwanych odcinków, bez podstawy muru i bez boku auta
+• Pojazd: obrys w układzie własnym XY, żeby ukośne auta nie odpadały; dokleja sąsiednią niską roślinność
+• Tylko piesi: odrzuca fragment auta, który siedzi w większej masie o wysokości samochodu
 • Wersja 0.8.89
 
 Nowości w wersji 0.8.88:
