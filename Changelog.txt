@@ -1,3 +1,9 @@
+Nowości w wersji 0.8.87:
+• Składanie RAW×MRP zostawia pełną chmurę bez automatycznego czyszczenia. Filtr remeshu jest w zakładce Czyszczenie i rusza dopiero na żądanie
+• Deskew RAW×MRP bierze gęstą trajectory_lio: p' = T(t)·p, potem poza MRP. Na pełnej 0193 mediana względem HDMapping jest około 1 cm w obie strony
+• Przed wczytaniem program liczy punkty względem dostępnego RAM. Gdy chmura jest za duża, zapisuje tymczasowe LAZ i składa albo otwiera z tych plików
+• Składanie RAW×MRP czyta wszystkie punkty pliku, bez limitu 250 tys. na plik
+• Wersja 0.8.87
 Nowości w wersji 0.8.86:
 • Ciągłe LIO raw Mandeye: IMU 200 Hz (żyro + AHRS) do bieżącego kroku mapy 0,20 s; lidar poprawia pozę i prędkość, a translacja między krokami idzie z prędkości lidaru
 • Mapa całej trasy bez limitu punktów; ICP dostaje jej część wokół bieżącego skanu. Limit zostawiał najstarsze woksele, więc skan był ściągany z powrotem na start

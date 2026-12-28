@@ -21,6 +21,7 @@ public partial class SkaneryViewModel
             OnPropertyChanged(nameof(IsToolbarWidok));
             OnPropertyChanged(nameof(IsToolbarRgbAi));
             OnPropertyChanged(nameof(IsToolbarToolkit));
+            OnPropertyChanged(nameof(IsToolbarCzyszczenie));
             OnPropertyChanged(nameof(IsToolbarWyswietlanie));
         }
     }
@@ -77,6 +78,12 @@ public partial class SkaneryViewModel
     {
         get => SelectedToolbarCategory == "Toolkit";
         set { if (value) SelectedToolbarCategory = "Toolkit"; }
+    }
+
+    public bool IsToolbarCzyszczenie
+    {
+        get => SelectedToolbarCategory == "Czyszczenie";
+        set { if (value) SelectedToolbarCategory = "Czyszczenie"; }
     }
 
     public bool IsToolbarWyswietlanie

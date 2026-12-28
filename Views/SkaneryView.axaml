@@ -18,6 +18,7 @@
                 <ToggleButton Content="Widok" IsChecked="{Binding IsToolbarWidok, Mode=TwoWay}" Padding="12,6"/>
                 <ToggleButton Content="RGB / AI" IsChecked="{Binding IsToolbarRgbAi, Mode=TwoWay}" Padding="12,6"/>
                 <ToggleButton Content="Toolkit" IsChecked="{Binding IsToolbarToolkit, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Czyszczenie" IsChecked="{Binding IsToolbarCzyszczenie, Mode=TwoWay}" Padding="12,6"/>
                 <ToggleButton Content="Wyświetlanie" IsChecked="{Binding IsToolbarWyswietlanie, Mode=TwoWay}" Padding="12,6"/>
             </StackPanel>
         </Border>
@@ -1125,6 +1126,26 @@
                         </Grid>
                     </Border>
 
+                </StackPanel>
+                <StackPanel IsVisible="{Binding IsToolbarCzyszczenie}" Orientation="Horizontal" Spacing="10">
+                    <Border Padding="0,0,10,0">
+                        <Grid RowDefinitions="*,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <Button Width="120" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RunRemeshCleanCommand}"
+                                        ToolTip.Tip="Ręczne czyszczenie remeshu: siatka i rzadkie komórki. Po złożeniu chmura zostaje bez tego filtra.">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▶" FontSize="18" HorizontalAlignment="Center" Foreground="#FFCC80"/>
+                                        <TextBlock Text="Remesh" FontSize="10" Foreground="#FFCC80" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock Text="Po wczytaniu i złożeniu chmura jest bez czyszczenia. Ten filtr uruchamiasz tutaj."
+                                           Foreground="#90A4AE" FontSize="11" VerticalAlignment="Center" MaxWidth="420" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="{Binding RemeshCleanSummary}" Foreground="#FFE082" FontSize="11"
+                                       HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
                 </StackPanel>
                 <StackPanel IsVisible="{Binding IsToolbarWyswietlanie}" Orientation="Horizontal" Spacing="10">
                     <Border Padding="0,0,10,0">

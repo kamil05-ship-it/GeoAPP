@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -30,6 +31,9 @@ public partial class SkaneryViewModel
     [ObservableProperty] private bool _denoiseRemovePoints = true;
     [ObservableProperty] private string _denoiseSummary =
         "Denoise ×4: okna / za wysoko / poniżej gruntu / obiekt-NMPT (+bufor).";
+
+    [ObservableProperty] private string _remeshCleanSummary =
+        "Czyszczenie remeshu jest ręczne. Po złożeniu widać chmurę bez tego filtra.";
 
     public string DenoiseHighZLabel =>
         double.IsFinite(DenoiseHighAbsoluteZ) ? $"Z max={DenoiseHighAbsoluteZ:F2} m" : "Z max: narysuj linię";
@@ -74,6 +78,54 @@ public partial class SkaneryViewModel
         }
         AppendLog(StatusText);
         SetViewportInteraction?.Invoke(ViewportInteractionMode.Navigate, null);
+    }
+
+    [RelayCommand]
+    private async Task RunRemeshCleanAsync()
+    {
+        var cloud = GetActiveCloudForModeling();
+        if (cloud is null || cloud.Count == 0)
+        {
+            StatusText = "Czyszczenie: brak chmury.";
+            return;
+        }
+        if (IsBusy) return;
+        _processCts?.Cancel();
+        _processCts = new System.Threading.CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
+        try
+        {
+            var poses = new List<PointCloudIcp.RigidTransform>(_lastTrajectory.Count);
+            foreach (var pose in _lastTrajectory)
+            {
+                poses.Add(new PointCloudIcp.RigidTransform
+                {
+                    Tx = pose.X,
+                    Ty = pose.Y,
+                    Tz = pose.Z,
+                    Yaw = pose.Yaw,
+                    Pitch = pose.Pitch,
+                    Roll = pose.Roll
+                });
+            }
+            int before = cloud.Count;
+            var cleaned = await Task.Run(
+                () => ContinuousScanAssembler.CleanRemeshUnifiedCloudPublic(cloud, poses), ct)
+                .ConfigureAwait(true);
+            _processedCloud = cleaned;
+            ShowProcessed = true;
+            RemeshCleanSummary = $"Czyszczenie remeshu: {before:N0}→{cleaned.Count:N0} pkt.";
+            StatusText = RemeshCleanSummary;
+            AppendLog(RemeshCleanSummary);
+            await RebuildForActiveAsync().ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) { StatusText = "Czyszczenie anulowane."; }
+        catch (Exception ex)
+        {
+            StatusText = "Czyszczenie: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally { EndJob(); }
     }
 
     [RelayCommand]

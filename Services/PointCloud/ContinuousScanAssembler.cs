@@ -1853,7 +1853,15 @@ public static partial class ContinuousScanAssembler
         const int remeshMaxPtsCap = 250_000;
         int everyNthBase = Math.Max(1, options.EveryNthPoint);
         int maxPts = options.MaxPointsPerFrame;
-        if (everyNthBase > 1 || maxPts is <= 0 or < remeshMaxPtsCap)
+        bool cappedDensity = string.Equals(
+            Environment.GetEnvironmentVariable("GEOAPP_REMESH_FULL_DENSITY"), "0", StringComparison.Ordinal);
+        if (!cappedDensity)
+        {
+            everyNthBase = 1;
+            maxPts = 0;
+            Note("RAW×MRP full density: stride 1, bez limitu punktów na plik.");
+        }
+        else if (everyNthBase > 1 || maxPts is <= 0 or < remeshMaxPtsCap)
         {
             int everyIn = everyNthBase;
             int maxIn = maxPts;
@@ -1882,9 +1890,30 @@ public static partial class ContinuousScanAssembler
         var frames = new PointCloudBuffer[take];
         var imuPerFrame = new List<ImuSample>?[take];
         var imuDeltas = new PointCloudIcp.RigidTransform[take];
+        long peekedPoints = 0;
+        for (int i = 0; i < take; i++)
+        {
+            try { peekedPoints += Math.Max(0, PointCloudLazIo.PeekPointCount(lidarFiles[i])); }
+            catch { /* peek optional */ }
+        }
+        bool spillFrames = CloudRamBudget.AssembleExceedsRam(peekedPoints);
+        CloudLazSpill? spill = null;
+        if (spillFrames)
+        {
+            spill = CloudLazSpill.Create("assemble");
+            CloudLazSpill.Current = spill;
+            Note("RAW×MRP RAM: " + CloudRamBudget.Describe(peekedPoints, assemble: true) +
+                 " — przed wczytaniem zapisuję tymczasowe LAZ i składam z nich.");
+        }
+
         var loadOpts = ComputeResourceBudget.ParallelOptions(ct);
-        loadOpts.MaxDegreeOfParallelism = Math.Max(1, Math.Min(loadOpts.MaxDegreeOfParallelism, 8));
+        loadOpts.MaxDegreeOfParallelism = spillFrames
+            ? 1
+            : Math.Max(1, Math.Min(loadOpts.MaxDegreeOfParallelism, 8));
         int loadedCount = 0;
+        AssembleResult? assembled = null;
+        try
+        {
         Parallel.For(0, take, loadOpts, i =>
         {
             ct.ThrowIfCancellationRequested();
@@ -1908,7 +1937,15 @@ public static partial class ContinuousScanAssembler
             cloud.ScannerKind = ScannerKind.Mls;
             DropRemeshPointsWithoutGpsTime(cloud);
             NormalizeLidarStampTime(cloud, frameIndexHint: i, inventFromIndex: false);
-            frames[i] = cloud;
+            if (spill is not null)
+            {
+                spill.SaveFrame(i, cloud);
+                frames[i] = new PointCloudBuffer { Name = cloud.Name, ScannerKind = ScannerKind.Mls };
+            }
+            else
+            {
+                frames[i] = cloud;
+            }
             int frameIdx = ExtractIndex(lidarFiles[i]);
             if (frameIdx >= 0 && imuByIndex.TryGetValue(frameIdx, out var imuRows))
             {
@@ -1931,11 +1968,38 @@ public static partial class ContinuousScanAssembler
         });
 
         // 0.8.65: lock deskew polarity from real A/B vs HDM scan_lio — no blind ×motion.
-        var poseTimes = ResolveMrpPoseTimesSeconds(mrpPath, frames, mrpPoses.Count);
+        double[]? poseTimes;
+        if (spillFrames
+            && TryLoadMrpPoseTimesFromTrajectoryLio(mrpPath, mrpPoses.Count, out var spilledTimes))
+        {
+            poseTimes = spilledTimes;
+            LastMrpPoseTimeSource = "csv";
+        }
+        else
+        {
+            if (spillFrames)
+                ReloadSpilledFrames(frames);
+            poseTimes = ResolveMrpPoseTimesSeconds(mrpPath, frames, mrpPoses.Count);
+        }
         Note(DescribeMrpPoseTimeSource(LastMrpPoseTimeSource));
-        var deskewLock = LockDeskewFromScanLioSession(
-            folder, frames, mrpPoses, Note, ct, imuPerFrame, poseTimes);
-        Note($"RAW×MRP deskew lock: {deskewLock.Describe()}");
+        DenseLocalTrajectory?[]? denseLocal = null;
+        DeskewLock deskewLock;
+        if (TryLoadDenseLocalTrajectories(mrpPath, mrpPoses.Count, out var loadedDense))
+        {
+            denseLocal = loadedDense;
+            deskewLock = DeskewLock.HdmSafeDefault with { Source = "trajectory_lio-dense" };
+            Note($"RAW×MRP deskew: trajectory_lio dense p' = T(t)·p, windows={loadedDense.Count(t => t is not null)}/{loadedDense.Length}");
+        }
+        else
+        {
+            if (spillFrames)
+                ReloadSpilledFrames(frames);
+            deskewLock = LockDeskewFromScanLioSession(
+                folder, frames, mrpPoses, Note, ct, imuPerFrame, poseTimes);
+            Note($"RAW×MRP deskew lock: {deskewLock.Describe()}");
+            if (spillFrames)
+                DropFramePoints(frames);
+        }
 
         var mrpOnly = new PointCloudIcp.RigidTransform[mrpPoses.Count];
         for (int i = 0; i < mrpPoses.Count; i++)
@@ -1944,11 +2008,11 @@ public static partial class ContinuousScanAssembler
         var result = RemeshRawFramesOntoMrpPoses(
             frames, mrpOnly, options, log, Note, ct,
             Path.GetFileName(folder.TrimEnd('\\', '/')) + "_raw_mrp",
-            imuDeltas, deskewLock, imuPerFrame, poseTimes);
+            imuDeltas, deskewLock, imuPerFrame, poseTimes, denseLocal);
         TryCompareToHdMapping(folder, result.Trajectory.ToList(), out double? refLen, out double? poseRmse, log);
         PointCloudProgress.Report(progress, result.Summary, 1, "assemble", 0);
 
-        return new AssembleResult
+        assembled = new AssembleResult
         {
             Cloud = result.Cloud,
             Trajectory = result.Trajectory,
@@ -1963,6 +2027,13 @@ public static partial class ContinuousScanAssembler
             MeanIcpRmse = 0,
             FirstLastGapMeters = result.FirstLastGapMeters
         };
+        }
+        finally
+        {
+            spill?.Dispose();
+        }
+
+        return assembled!;
     }
 
     /// <summary>
@@ -2128,9 +2199,13 @@ public static partial class ContinuousScanAssembler
         bool any = false;
         for (int f = 0; f < frames.Count; f++)
         {
-            var cloud = frames[f];
+            var cloud = CloudLazSpill.Current is not null ? EnsureRemeshFrame(frames, f) : frames[f];
             if (cloud is null || !cloud.HasTime || cloud.Time is null || cloud.Count < 1)
+            {
+                if (CloudLazSpill.Current is not null)
+                    DropOneFrame(frames, f);
                 continue;
+            }
             for (int i = 0; i < cloud.Count; i++)
             {
                 double t = cloud.Time[i];
@@ -2139,6 +2214,8 @@ public static partial class ContinuousScanAssembler
                 if (t > tMax) tMax = t;
                 any = true;
             }
+            if (CloudLazSpill.Current is not null)
+                DropOneFrame(frames, f);
         }
         return any && tMax > tMin;
     }
@@ -2162,6 +2239,107 @@ public static partial class ContinuousScanAssembler
         }
         timesSeconds = times;
         return true;
+    }
+
+    private sealed class DenseLocalTrajectory
+    {
+        public required double[] Times { get; init; }
+        public required PointCloudIcp.RigidTransform[] Poses { get; init; }
+    }
+
+    /// <summary>
+    /// HDM <c>trajectory_lio_N.csv</c> is the local motion of window N, starting at identity.
+    /// scan_lio is the raw window undistorted by <c>p' = T(t) · p</c> into that start frame.
+    /// </summary>
+    private static bool TryLoadDenseLocalTrajectories(
+        string mrpPath, int expectedCount, out DenseLocalTrajectory?[] trajectories)
+    {
+        trajectories = Array.Empty<DenseLocalTrajectory?>();
+        if (string.IsNullOrWhiteSpace(mrpPath) || expectedCount < 2) return false;
+        string? dir = Path.GetDirectoryName(mrpPath);
+        if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return false;
+        var loaded = new DenseLocalTrajectory?[expectedCount];
+        int ok = 0;
+        for (int i = 0; i < expectedCount; i++)
+        {
+            string csv = Path.Combine(dir, $"trajectory_lio_{i}.csv");
+            if (!File.Exists(csv)) continue;
+            if (!TryReadDenseLocalTrajectory(csv, out var traj)) continue;
+            loaded[i] = traj;
+            ok++;
+        }
+        if (ok < expectedCount) return false;
+        trajectories = loaded;
+        return true;
+    }
+
+    private static bool TryReadDenseLocalTrajectory(string csvPath, out DenseLocalTrajectory traj)
+    {
+        traj = null!;
+        var times = new List<double>();
+        var poses = new List<PointCloudIcp.RigidTransform>();
+        foreach (var line in File.ReadLines(csvPath))
+        {
+            string trim = line.Trim();
+            if (trim.Length == 0) continue;
+            if (trim.StartsWith("timestamp", StringComparison.OrdinalIgnoreCase)) continue;
+            var parts = trim.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 13) continue;
+            if (!double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double rawT))
+                continue;
+            double[] row = new double[12];
+            bool parsed = true;
+            for (int k = 0; k < 12; k++)
+            {
+                if (!double.TryParse(parts[k + 1], NumberStyles.Float, CultureInfo.InvariantCulture, out row[k]))
+                {
+                    parsed = false;
+                    break;
+                }
+            }
+            if (!parsed) continue;
+            times.Add(rawT * 1e-9);
+            poses.Add(PointCloudIcp.RigidTransform.FromMatrixRows(
+                [row[0], row[1], row[2], row[3]],
+                [row[4], row[5], row[6], row[7]],
+                [row[8], row[9], row[10], row[11]]));
+        }
+        if (times.Count < 2) return false;
+        traj = new DenseLocalTrajectory { Times = times.ToArray(), Poses = poses.ToArray() };
+        return true;
+    }
+
+    private static bool TryDeskewWithDenseLocalTrajectory(PointCloudBuffer cloud, DenseLocalTrajectory traj)
+    {
+        if (cloud.Count < 1 || !cloud.HasTime || cloud.Time is null || traj.Times.Length < 2)
+            return false;
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            var pose = NearestDensePose(traj, cloud.Time[i]);
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
+            pose.Apply(x, y, z, out double ox, out double oy, out double oz);
+            cloud.X[i] = (float)(ox - cloud.OriginX);
+            cloud.Y[i] = (float)(oy - cloud.OriginY);
+            cloud.Z[i] = (float)(oz - cloud.OriginZ);
+        }
+        return true;
+    }
+
+    private static PointCloudIcp.RigidTransform NearestDensePose(DenseLocalTrajectory traj, double t)
+    {
+        var times = traj.Times;
+        int lo = 0, hi = times.Length - 1;
+        if (t <= times[0]) return traj.Poses[0];
+        if (t >= times[hi]) return traj.Poses[hi];
+        while (hi - lo > 1)
+        {
+            int mid = (lo + hi) >> 1;
+            if (times[mid] <= t) lo = mid;
+            else hi = mid;
+        }
+        return Math.Abs(times[lo] - t) <= Math.Abs(times[hi] - t) ? traj.Poses[lo] : traj.Poses[hi];
     }
 
     private static bool TryReadFirstTrajectoryTimestampSeconds(string csvPath, out double tSec)
@@ -2211,25 +2389,21 @@ public static partial class ContinuousScanAssembler
                 new List<int>()));
         }
 
-        bool originSet = false;
         for (int f = 0; f < frames.Count; f++)
         {
             ct.ThrowIfCancellationRequested();
-            var fr = frames[f];
+            var fr = EnsureRemeshFrame(frames, f);
             if (fr is null || fr.Count == 0 || !fr.HasTime || fr.Time is null) continue;
-            if (!originSet)
-            {
-                for (int b = 0; b < buckets.Count; b++)
-                    buckets[b].Cloud.SetOrigin(fr.OriginX, fr.OriginY, fr.OriginZ);
-                originSet = true;
-            }
+            // LoadSync stores Origin at the first kept return, which is not the sensor.
+            // Copy sensor-frame coordinates (Origin+local). Local-only copies inherit the
+            // first file's origin and shift every later window.
             for (int p = 0; p < fr.Count; p++)
             {
                 double t = fr.Time[p];
                 int node = PoseNodeIndexForTime(t, poseTimes!);
                 var bucket = buckets[node];
-                bucket.Cloud.AddLocalPoint(
-                    fr.X[p], fr.Y[p], fr.Z[p],
+                bucket.Cloud.AddWorldPoint(
+                    fr.OriginX + fr.X[p], fr.OriginY + fr.Y[p], fr.OriginZ + fr.Z[p],
                     fr.HasIntensity ? fr.Intensity[p] : 0f,
                     fr.R[p], fr.G[p], fr.B[p],
                     t);
@@ -2238,6 +2412,8 @@ public static partial class ContinuousScanAssembler
                 if (!bucket.Frames.Contains(f))
                     bucket.Frames.Add(f);
             }
+            if (CloudLazSpill.Current is not null)
+                DropOneFrame(frames, f);
         }
 
         for (int i = 0; i < nMrp; i++)
@@ -2245,6 +2421,7 @@ public static partial class ContinuousScanAssembler
             var cloud = buckets[i].Cloud;
             if (cloud.Count == 0) continue;
             cloud.Trim();
+            RebaseCloudToSensorOrigin(cloud);
             EnsureRemeshTimeChannel(cloud);
             int majority = 0, bestN = -1;
             for (int f = 0; f < buckets[i].SrcCount.Length; f++)
@@ -2262,6 +2439,28 @@ public static partial class ContinuousScanAssembler
         }
 
         return windows.Count > 0;
+    }
+
+    /// <summary>
+    /// Deskew and MRP placement treat local XYZ as sensor-frame. AddWorldPoint leaves
+    /// Origin on the first return, so fold Origin back into local and pin Origin at 0.
+    /// </summary>
+    private static void RebaseCloudToSensorOrigin(PointCloudBuffer cloud)
+    {
+        if (cloud.Count == 0) return;
+        double ox = cloud.OriginX, oy = cloud.OriginY, oz = cloud.OriginZ;
+        if (Math.Abs(ox) < 1e-9 && Math.Abs(oy) < 1e-9 && Math.Abs(oz) < 1e-9)
+        {
+            cloud.SetOrigin(0, 0, 0);
+            return;
+        }
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            cloud.X[i] = (float)(cloud.X[i] + ox);
+            cloud.Y[i] = (float)(cloud.Y[i] + oy);
+            cloud.Z[i] = (float)(cloud.Z[i] + oz);
+        }
+        cloud.SetOrigin(0, 0, 0);
     }
 
     /// <summary>Last MRP pose whose time is not after the point (HDM node starts at first pose).</summary>
@@ -2323,7 +2522,8 @@ public static partial class ContinuousScanAssembler
         IReadOnlyList<PointCloudIcp.RigidTransform>? imuDeltas = null,
         DeskewLock? deskewLock = null,
         IReadOnlyList<List<ImuSample>?>? imuPerFrame = null,
-        IReadOnlyList<double>? mrpPoseTimesSeconds = null)
+        IReadOnlyList<double>? mrpPoseTimesSeconds = null,
+        IReadOnlyList<DenseLocalTrajectory?>? denseLocal = null)
     {
         var lockParams = deskewLock ?? DeskewLock.HdmSafeDefault;
         if (frames.Count == 0)
@@ -2340,15 +2540,25 @@ public static partial class ContinuousScanAssembler
 
         for (int i = 0; i < frames.Count; i++)
         {
-            if (frames[i] is { Count: > 1 } frNorm)
+            var loaded = EnsureRemeshFrame(frames, i);
+            if (loaded is { Count: > 1 } frNorm)
             {
                 DropRemeshPointsWithoutGpsTime(frNorm);
                 NormalizeLidarStampTime(frNorm, frameIndexHint: i, inventFromIndex: false);
             }
+            if (CloudLazSpill.Current is { } normSpill && loaded is { Count: > 0 })
+            {
+                normSpill.SaveFrame(i, loaded);
+                DropOneFrame(frames, i);
+            }
         }
 
-        mrpPoseTimesSeconds = ResolveMrpPoseTimesSeconds(
-            mrpPath: null, frames, mrpPoses.Count, mrpPoseTimesSeconds);
+        if (!(CloudLazSpill.Current is not null
+              && IsUsablePoseTimeList(mrpPoseTimesSeconds, mrpPoses.Count)))
+        {
+            mrpPoseTimesSeconds = ResolveMrpPoseTimesSeconds(
+                mrpPath: null, frames, mrpPoses.Count, mrpPoseTimesSeconds);
+        }
         msg(DescribeMrpPoseTimeSource(LastMrpPoseTimeSource));
 
         var primaryWindows = new List<PointCloudBuffer>();
@@ -2377,7 +2587,7 @@ public static partial class ContinuousScanAssembler
             for (int i = 0; i < frames.Count; i++)
             {
                 ct.ThrowIfCancellationRequested();
-                var fr = frames[i];
+                var fr = EnsureRemeshFrame(frames, i);
                 if (fr is null || fr.Count == 0) continue;
                 List<PointCloudBuffer> parts;
                 if (options.SkipWindowSplit)
@@ -2405,6 +2615,8 @@ public static partial class ContinuousScanAssembler
                     primaryWindows.Add(parts[p]);
                     primarySourceFrame.Add(i);
                 }
+                if (CloudLazSpill.Current is not null)
+                    DropOneFrame(frames, i);
             }
 
             if (primaryWindows.Count == 0)
@@ -2430,6 +2642,9 @@ public static partial class ContinuousScanAssembler
 
         if (primaryWindows.Count == 0)
             throw new InvalidOperationException("Remesh RAW×MRP: puste okna po split.");
+
+        if (CloudLazSpill.Current is not null)
+            DropFramePoints(frames);
 
         int nPri = primaryWindows.Count;
         var windowPoses = new List<PointCloudIcp.RigidTransform>(nPri);
@@ -2462,19 +2677,31 @@ public static partial class ContinuousScanAssembler
             nPri = primaryWindows.Count;
         }
 
+        if (CloudLazSpill.Current is { } windowSpill)
+        {
+            for (int p = 0; p < primaryWindows.Count; p++)
+            {
+                windowSpill.SaveWindow(p, primaryWindows[p]);
+                primaryWindows[p] = new PointCloudBuffer { Name = primaryWindows[p].Name, ScannerKind = ScannerKind.Mls };
+            }
+            msg($"RAW×MRP RAM: okna zapisane jako tymczasowe LAZ ({primaryWindows.Count}).");
+        }
+
         // Deskew HDM IMU-dense |Δt|≤0.01s (0.8.70); spray after; rigid First/MRP place.
         var merge = MergeWorldByRemeshHybrid(
             primaryWindows, primarySourceFrame, windowPoses, mrpPoses,
-            cloudName, log, msg, ct, imuDeltas, lockParams, imuPerFrame, imuPerPrimary);
+            cloudName, log, msg, ct, imuDeltas, lockParams, imuPerFrame, imuPerPrimary, denseLocal);
         NoteCloudTrajBound(merge.Poses, log, msg);
 
-        var cleaned = CleanRemeshUnifiedCloud(merge.Cloud, merge.Poses, msg, lockParams);
-        merge = new PrimaryMergeResult
+        string? preClean = Environment.GetEnvironmentVariable("GEOAPP_REMESH_PRE_CLEAN");
+        if (!string.IsNullOrWhiteSpace(preClean))
         {
-            Cloud = cleaned,
-            Poses = merge.Poses,
-            Trajectory = merge.Trajectory
-        };
+            Directory.CreateDirectory(Path.GetDirectoryName(preClean)!);
+            PointCloudLazIo.SaveLazSync(merge.Cloud, preClean, compress: true);
+            msg($"RAW×MRP pre-clean: {merge.Cloud.Count:N0} pkt → {preClean}");
+        }
+
+        msg($"RAW×MRP: chmura bez czyszczenia, pkt={merge.Cloud.Count:N0}. Czyszczenie remeshu jest ręczne w zakładce Czyszczenie.");
 
         double pathLen = TrajectoryLength(merge.Trajectory);
         double flGap = LioSlamPipeline.FirstLastGapMeters(merge.Poses);
@@ -2511,7 +2738,8 @@ public static partial class ContinuousScanAssembler
         IReadOnlyList<PointCloudIcp.RigidTransform>? imuDeltas = null,
         DeskewLock? deskewLock = null,
         IReadOnlyList<List<ImuSample>?>? imuPerFrame = null,
-        IReadOnlyList<List<ImuSample>?>? imuPerPrimary = null)
+        IReadOnlyList<List<ImuSample>?>? imuPerPrimary = null,
+        IReadOnlyList<DenseLocalTrajectory?>? denseLocal = null)
     {
         var lockParams = deskewLock ?? DeskewLock.HdmSafeDefault;
         var world = new PointCloudBuffer { Name = name, ScannerKind = ScannerKind.Mls };
@@ -2533,6 +2761,8 @@ public static partial class ContinuousScanAssembler
         {
             ct.ThrowIfCancellationRequested();
             var cloud = primaryWindows[p];
+            if ((cloud is null || cloud.Count == 0) && CloudLazSpill.Current is { } spillWin)
+                cloud = spillWin.LoadWindow(p);
             if (cloud is null || cloud.Count == 0 || p >= windowPoses.Count) continue;
 
             var poseMid = p < windowPoses.Count ? windowPoses[p] : mrpPoses[MapPrimaryIndexToMrp(p, nPri, nMrp)];
@@ -2549,7 +2779,27 @@ public static partial class ContinuousScanAssembler
             else if (imuPerFrame is not null && src >= 0 && src < imuPerFrame.Count)
                 imu = imuPerFrame[src];
 
-            var mode = DeskewPrimaryWithLockedParams(cloud, mrpPoses, midIdx, lockParams, imu);
+            float[]? dbgX = null, dbgY = null, dbgZ = null;
+            if (midIdx is 48 or 97)
+            {
+                dbgX = (float[])cloud.X.Clone();
+                dbgY = (float[])cloud.Y.Clone();
+                dbgZ = (float[])cloud.Z.Clone();
+            }
+            bool usedDenseLocal = denseLocal is not null
+                && midIdx >= 0 && midIdx < denseLocal.Count
+                && denseLocal[midIdx] is { } localTraj
+                && TryDeskewWithDenseLocalTrajectory(cloud, localTraj);
+            DeskewApplyMode mode = usedDenseLocal
+                ? DeskewApplyMode.DenseForward
+                : DeskewPrimaryWithLockedParams(cloud, mrpPoses, midIdx, lockParams, imu);
+            if (dbgX is not null && dbgY is not null && dbgZ is not null && cloud.Count == dbgX.Length)
+            {
+                MeanMaxDisplacement(dbgX, dbgY, dbgZ, cloud, out double meanDisp, out double maxDisp);
+                Console.WriteLine(
+                    $"DESKEWDBG mid={midIdx} mode={mode} origin {cloud.OriginX:F3} {cloud.OriginY:F3} {cloud.OriginZ:F3} " +
+                    $"n={cloud.Count} meanDisp={meanDisp:F3} maxDisp={maxDisp:F3}");
+            }
             var stats = LastDeskewAssignStats;
             if (mode == DeskewApplyMode.ImuDense)
             {
@@ -2565,14 +2815,18 @@ public static partial class ContinuousScanAssembler
                 fallbackLerp += stats.Lerped;
             }
 
-            var thinned = CleanRemeshPrimarySpray(cloud);
-            if (!ReferenceEquals(thinned, cloud))
-            {
-                cloud = thinned;
-                sprayCleaned++;
-            }
-
             PointCloudProcessingPipeline.AppendTransformedPublic(world, cloud, poseRefPlace);
+            string? dumpMid = Environment.GetEnvironmentVariable("GEOAPP_REMESH_DUMP_MID");
+            if (dumpMid is not null
+                && int.TryParse(dumpMid, out int dumpIdx)
+                && midIdx == dumpIdx)
+            {
+                string dumpPath = Path.Combine(
+                    Path.GetTempPath(),
+                    $"geoapp-mid-{dumpIdx}-deskewed.laz");
+                PointCloudLazIo.SaveLazSync(cloud, dumpPath, compress: true);
+                Console.WriteLine($"DUMPMID mid={dumpIdx} n={cloud.Count} origin {cloud.OriginX:F3} {cloud.OriginY:F3} {cloud.OriginZ:F3} -> {dumpPath}");
+            }
             rigidN++;
 
             expectedPts += cloud.Count;
@@ -3437,7 +3691,8 @@ public static partial class ContinuousScanAssembler
         IReadOnlyList<ImuSample>? imuSamples = null)
     {
         midIdx = Math.Clamp(midIdx, 0, mrpPoses.Count - 1);
-        if (!lockParams.ApplyDeskew)
+        if (!lockParams.ApplyDeskew
+            || string.Equals(Environment.GetEnvironmentVariable("GEOAPP_REMESH_FORCE_RIGID"), "1", StringComparison.Ordinal))
             return DeskewApplyMode.Rigid;
 
         int n = cloud.Count;
@@ -4568,7 +4823,6 @@ public static partial class ContinuousScanAssembler
             ScannerKind = parts[from].ScannerKind,
             SourcePath = parts[from].SourcePath
         };
-        dst.SetOrigin(parts[from].OriginX, parts[from].OriginY, parts[from].OriginZ);
         dst.EnsureCapacity((int)Math.Min(n, int.MaxValue));
         bool needCls = false, needTime = false;
         for (int i = from; i < to; i++)
@@ -4583,8 +4837,8 @@ public static partial class ContinuousScanAssembler
             var src = parts[i];
             for (int p = 0; p < src.Count; p++)
             {
-                dst.AddLocalPoint(
-                    src.X[p], src.Y[p], src.Z[p],
+                dst.AddWorldPoint(
+                    src.OriginX + src.X[p], src.OriginY + src.Y[p], src.OriginZ + src.Z[p],
                     src.Intensity[p], src.R[p], src.G[p], src.B[p],
                     needTime && src.HasTime && src.Time is not null ? src.Time[p] : null,
                     needCls && src.HasClassification && src.Classification is not null
@@ -4593,6 +4847,7 @@ public static partial class ContinuousScanAssembler
             }
         }
         dst.Trim();
+        RebaseCloudToSensorOrigin(dst);
         return dst;
     }
 
@@ -4818,6 +5073,45 @@ public static partial class ContinuousScanAssembler
             && cleaned.Count < cloud.Count)
             return cleaned;
         return cloud;
+    }
+
+    static PointCloudBuffer EnsureRemeshFrame(IReadOnlyList<PointCloudBuffer> frames, int index)
+    {
+        var current = index >= 0 && index < frames.Count ? frames[index] : null;
+        if (current is { Count: > 0 })
+            return current;
+        if (CloudLazSpill.Current is { } spill && frames is IList<PointCloudBuffer> list
+            && index >= 0 && index < list.Count)
+        {
+            var loaded = spill.LoadFrame(index);
+            loaded.ScannerKind = ScannerKind.Mls;
+            list[index] = loaded;
+            return loaded;
+        }
+        return current ?? new PointCloudBuffer();
+    }
+
+    static void DropOneFrame(IReadOnlyList<PointCloudBuffer> frames, int index)
+    {
+        if (frames is IList<PointCloudBuffer> list && index >= 0 && index < list.Count)
+            list[index] = new PointCloudBuffer { Name = list[index]?.Name ?? "frame", ScannerKind = ScannerKind.Mls };
+    }
+
+    static void DropFramePoints(IReadOnlyList<PointCloudBuffer> frames)
+    {
+        for (int i = 0; i < frames.Count; i++)
+            DropOneFrame(frames, i);
+    }
+
+    static void ReloadSpilledFrames(PointCloudBuffer[] frames)
+    {
+        if (CloudLazSpill.Current is not { } spill) return;
+        for (int i = 0; i < frames.Length; i++)
+        {
+            if (frames[i] is { Count: > 0 }) continue;
+            frames[i] = spill.LoadFrame(i);
+            frames[i].ScannerKind = ScannerKind.Mls;
+        }
     }
 
     /// <summary>
