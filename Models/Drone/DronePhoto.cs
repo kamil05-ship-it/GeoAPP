@@ -55,6 +55,8 @@ public sealed class DronePhoto
     /// <summary>Id rozpoznanego presetu kalibracji (katalog kamer), null jeśli nieznany.</summary>
     public string? CameraPresetId { get; set; }
     public string? CameraPresetName { get; set; }
+    /// <summary>Pola zdjęcia, z których rozpoznano preset, np. EXIF Make=DJI, Model=FC300S.</summary>
+    public string? CameraPresetSource { get; set; }
     public DroneImagingKind ImagingKind { get; set; } = DroneImagingKind.Rgb;
     /// <summary>true gdy kalibracja pochodzi z presetu (nie tylko z surowego EXIF).</summary>
     public bool CalibrationFromPreset { get; set; }
@@ -95,6 +97,8 @@ public sealed class DronePhoto
             }
             if (FocalLengthMm is double f && SensorWidthMm is double sw)
                 return $"f={f:0.##} mm · sensor {sw:0.##} mm (EXIF)";
+            if (FocalLengthMm is double fOnly)
+                return $"f={fOnly:0.##} mm (EXIF)";
             return "brak kalibracji";
         }
     }

@@ -123,6 +123,7 @@ public static class DroneCameraPresetDetector
 
         photo.CameraPresetId = preset.Id;
         photo.CameraPresetName = preset.DisplayName;
+        photo.CameraPresetSource = DescribeMatchFields(photo, preset);
         photo.ImagingKind = preset.ImagingKind;
         photo.CalibrationFromPreset = true;
         if (!string.IsNullOrWhiteSpace(preset.BandSummary))
@@ -230,7 +231,10 @@ public static class DroneCameraPresetDetector
         }
 
         if (preset is not null)
+        {
             ApplyCalibration(photo, preset, forceOverwrite);
+            photo.CameraPresetSource = DescribeMatchFields(photo, preset);
+        }
 
         // Kanał MS (filename / preset) — po kalibracji
         if (photo.ImagingKind == DroneImagingKind.Multispectral
@@ -314,6 +318,33 @@ public static class DroneCameraPresetDetector
             return pixelMm * altitudeAglM / photo.FocalLengthMm.Value * 100.0;
         }
         return 0;
+    }
+
+    public static string DescribeMatchFields(DronePhoto photo, DroneCameraPreset preset)
+    {
+        var parts = new List<string>();
+        AddFieldHit(parts, "Make", photo.Make, preset);
+        AddFieldHit(parts, "Model", photo.Model, preset);
+        AddFieldHit(parts, "LensModel", photo.LensModel, preset);
+        AddFieldHit(parts, "XmpCameraModel", photo.XmpCameraModel, preset);
+        if (parts.Count == 0)
+            return "EXIF/XMP";
+        return string.Join(", ", parts);
+    }
+
+    private static void AddFieldHit(List<string> parts, string field, string? value, DroneCameraPreset preset)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return;
+        string hay = Normalize(value);
+        foreach (string token in preset.MatchTokens)
+        {
+            string t = Normalize(token);
+            if (t.Length == 0) continue;
+            if (!TokenHit(hay, t) && !TokenHit(Normalize($"{preset.Vendor} {value}"), t))
+                continue;
+            parts.Add($"{field}={value.Trim()}");
+            return;
+        }
     }
 
     private static bool ShouldReplaceEstimatedSensor(DronePhoto photo, DroneCameraPreset preset)

@@ -2,6 +2,27 @@ Nazwy innych programów w repozytorium:
 • README, UI, komentarze i Changelog bez porównań do innych programów
 • Źródła FOSS z linkami GitHub: [HDMapping](https://github.com/MapsHD/HDMapping), [QGIS](https://github.com/qgis/QGIS), [ACadSharp](https://github.com/DomCR/ACadSharp) i pozostałe biblioteki w README
 
+Nowości w wersji 0.8.94:
+• Po ortofoto Drony klasyfikuje roślinność istniejącym klasyfikatorem skanera i pokazuje tylko tę klasę
+• Zwykłe RGB bierze roślinność z pasm RGB; klasyfikator skanera dostaje próbki ortofoto jako chmurę z wysokością DSM
+• Po wczytaniu zapisanej sesji Dense znów widzi wyrównanie i może zbudować ortofoto z roślinnością
+• Domyślna komórka Dense Medium schodzi do 1 m, gdy siatka nalotu się mieści
+• Wersja 0.8.94
+
+Nowości w wersji 0.8.93:
+• Drony: ostrość ortofoto wybiera się poziomem niska, średnia, wysoka albo rzeczywista
+• Rzeczywista jest blisko GSD zdjęcia; gdy raster nie mieści się w RAM, powstaje najgęstszy poziom, który się mieści
+• Ortofoto nie bierze już komórki dense ograniczonej do 2 m
+• High nie zostawia ortofoto z dziurami po filtrze widoczności: kolor idzie z wypełnionej wysokości
+• Po Dense GeoAPP pokazuje ortofoto w wybranym poziomie i kładzie ten sam raster na mapie, bez maski wycinającej zdjęcie
+• Fit na mapie obejmuje zasięg podkładu ortofoto, także gdy nie ma footprintów zdjęć
+• Drony rozpoznaje kamerę DJI FC300S z EXIF Model oraz L1D-20c przy Make=Hasselblad
+• Po wczytaniu sesji brakujący preset kamery jest ponownie wykrywany z pól zdjęcia
+• Gdy preset jest nieznany, Drony bierze ogniskową i sensor z danych zdjęcia
+• Panel kalibracji na prawdziwym nalocie nie nadpisuje EXIF syntetyczną szachownicą
+• GCP CSV z longitude/latitude wchodzi do ENU zdjęć; cele naziemne wykrywa zwarty znacznik przy rzucie GCP
+• Wersja 0.8.93
+
 Nowości w wersji 0.8.92:
 • Drony: nadir używa osi zdjęcia zgodnych z headingiem, więc promienie pary mogą się przeciąć
 • Yaw kamery jest korygowany z triangulacji pary, w tym o 180° gdy pas zapisuje zdjęcie odwrotnie do gimbala

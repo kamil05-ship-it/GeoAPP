@@ -36,9 +36,12 @@ public static class DroneGcpImporter
             || h.Contains("geo", StringComparison.OrdinalIgnoreCase));
 
         int iId = IndexOf(header, "id", "name", "nr", "gcp");
-        int iX = IndexOf(header, "geo_x", "x", "e", "east", "y_geo"); // PL often X=north
-        int iY = IndexOf(header, "geo_y", "y", "n", "north", "x_geo");
+        int iLon = IndexOf(header, "longitude", "lon", "lng");
+        int iLat = IndexOf(header, "latitude", "lat");
+        int iX = IndexOf(header, "geo_x", "x", "east", "y_geo"); // PL often X=north
+        int iY = IndexOf(header, "geo_y", "y", "north", "x_geo");
         int iZ = IndexOf(header, "geo_z", "z", "h", "height", "alt", "elevation");
+        bool geographic = iLon >= 0 && iLat >= 0;
         int iCheck = IndexOf(header, "check", "is_check", "checkpoint", "cp");
         int iWeight = IndexOf(header, "weight", "w");
         int iNote = IndexOf(header, "note", "notes", "remark");
@@ -59,9 +62,23 @@ public static class DroneGcpImporter
             if (cols.Length < 4) continue;
             string id = (iId >= 0 && iId < cols.Length ? cols[iId] : cols[0]).Trim();
             if (string.IsNullOrWhiteSpace(id)) continue;
-            if (!TryD(cols, iX >= 0 ? iX : 1, out double x)) continue;
-            if (!TryD(cols, iY >= 0 ? iY : 2, out double y)) continue;
-            if (!TryD(cols, iZ >= 0 ? iZ : 3, out double z)) continue;
+            double x, y, z;
+            double? lat = null, lon = null;
+            if (geographic)
+            {
+                if (!TryD(cols, iLon, out double lonV) || !TryD(cols, iLat, out double latV)) continue;
+                lon = lonV;
+                lat = latV;
+                x = lonV;
+                y = latV;
+                if (!TryD(cols, iZ >= 0 ? iZ : 3, out z)) continue;
+            }
+            else
+            {
+                if (!TryD(cols, iX >= 0 ? iX : 1, out x)) continue;
+                if (!TryD(cols, iY >= 0 ? iY : 2, out y)) continue;
+                if (!TryD(cols, iZ >= 0 ? iZ : 3, out z)) continue;
+            }
 
             bool isCheck = false;
             if (iCheck >= 0 && iCheck < cols.Length)
@@ -81,6 +98,8 @@ public static class DroneGcpImporter
                 GeoX = x,
                 GeoY = y,
                 GeoZ = z,
+                LatitudeDeg = lat,
+                LongitudeDeg = lon,
                 Weight = w <= 0 ? 1 : w,
                 IsCheckPoint = isCheck,
                 Note = note
@@ -96,6 +115,27 @@ public static class DroneGcpImporter
             list.Add(gcp);
         }
         return list;
+    }
+
+    /// <summary>CSV z longitude/latitude → ENU kamer (X=wschód, Y=północ, Z=wysokość względem początku GNSS).</summary>
+    public static int AssignGeographicToPhotoEnu(IList<DroneGcp> gcps, IReadOnlyList<DronePhoto> photos)
+    {
+        var frame = GnssLocalFrame.FromPhotos(photos);
+        if (frame is null) return 0;
+        int n = 0;
+        foreach (var gcp in gcps)
+        {
+            if (gcp.LatitudeDeg is not double lat || gcp.LongitudeDeg is not double lon)
+                continue;
+            if (Math.Abs(gcp.GeoX - lon) > 1e-6 || Math.Abs(gcp.GeoY - lat) > 1e-6)
+                continue;
+            var (e, north, u) = frame.ToEnu(lat, lon, gcp.GeoZ);
+            gcp.GeoX = e;
+            gcp.GeoY = north;
+            gcp.GeoZ = u;
+            n++;
+        }
+        return n;
     }
 
     /// <summary>Import pomiarów: gcp_id,photo|filename,u,v</summary>
@@ -213,7 +253,7 @@ public static class DroneGcpImporter
             string h = header[i].Trim().Trim('"').ToLowerInvariant();
             foreach (string n in names)
             {
-                if (h.Contains(n, StringComparison.Ordinal)) return i;
+                if (n.Length >= 3 && h.Contains(n, StringComparison.Ordinal)) return i;
             }
         }
         return -1;

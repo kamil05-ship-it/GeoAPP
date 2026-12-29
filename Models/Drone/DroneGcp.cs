@@ -11,6 +11,10 @@ public sealed class DroneGcp
     public double GeoX { get; set; }
     public double GeoY { get; set; }
     public double GeoZ { get; set; }
+    /// <summary>Szerokość z CSV geograficznego, zanim GCP trafi do ENU zdjęć.</summary>
+    public double? LatitudeDeg { get; set; }
+    /// <summary>Długość z CSV geograficznego, zanim GCP trafi do ENU zdjęć.</summary>
+    public double? LongitudeDeg { get; set; }
     /// <summary>Lokalne XYZ w układzie wyrównania (ENU / SfM) — z triangulacji lub importu.</summary>
     public double? LocalX { get; set; }
     public double? LocalY { get; set; }

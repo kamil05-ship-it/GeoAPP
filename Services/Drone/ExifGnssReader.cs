@@ -104,10 +104,8 @@ public static class ExifGnssReader
             if (photo.FocalLengthMm is > 0 && photo.FocalLength35mm is > 0 && photo.WidthPx > 0)
             {
                 photo.SensorWidthMm = 36.0 * photo.FocalLengthMm.Value / photo.FocalLength35mm.Value;
-            }
-            else if (photo.FocalLengthMm is > 0)
-            {
-                photo.SensorWidthMm = 13.2;
+                if (photo.HeightPx > 0)
+                    photo.SensorHeightMm = photo.SensorWidthMm * photo.HeightPx / photo.WidthPx;
             }
 
             // Preset kalibracji kamery (+ MS / AQ) — po estymacji EXIF, żeby mógł nadpisać sensor

@@ -24,6 +24,8 @@ public static class DroneCameraOptics
         }
         if (photo.FocalLength35mm is > 0)
             return widthPx * (photo.FocalLength35mm.Value / 36.0);
+        if (photo.FocalLengthMm is > 0 && photo.PixelPitchUm is > 0)
+            return photo.FocalLengthMm.Value / (photo.PixelPitchUm.Value / 1000.0) * widthPx / Math.Max(1, photo.WidthPx);
         return widthPx * 0.9;
     }
 
