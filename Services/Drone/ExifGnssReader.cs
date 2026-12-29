@@ -159,6 +159,12 @@ public static class ExifGnssReader
                     photo.GnssSource = string.IsNullOrEmpty(photo.GnssSource) ? "XMP DJI" : photo.GnssSource + "+XMP";
                 }
 
+                TryAssignXmpDouble(xmp, "RelativeAltitude", v => photo.RelativeAltitudeM = v);
+                TryAssignXmpDouble(xmp, "GimbalYawDegree", v => photo.GimbalYawDeg = v);
+                TryAssignXmpDouble(xmp, "GimbalPitchDegree", v => photo.GimbalPitchDeg = v);
+                TryAssignXmpDouble(xmp, "GimbalRollDegree", v => photo.GimbalRollDeg = v);
+                TryAssignXmpDouble(xmp, "FlightYawDegree", v => photo.FlightYawDeg = v);
+
                 string? droneModel = TryXmpString(xmp, "http://www.dji.com/drone-dji/1.0/", "DroneModel")
                                      ?? TryXmpString(xmp, "drone-dji:", "DroneModel");
                 if (!string.IsNullOrWhiteSpace(droneModel))
@@ -188,6 +194,16 @@ public static class ExifGnssReader
         {
             return null;
         }
+    }
+
+    private static void TryAssignXmpDouble(XmpCore.IXmpMeta xmp, string prop, Action<double> assign)
+    {
+        string? raw = TryXmpString(xmp, "http://www.dji.com/drone-dji/1.0/", prop)
+                      ?? TryXmpString(xmp, "drone-dji:", prop);
+        if (raw is null) return;
+        if (double.TryParse(raw.Trim().TrimStart('+'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v)
+            && double.IsFinite(v))
+            assign(v);
     }
 
     private static void BuildStatusNotes(DronePhoto photo)

@@ -204,6 +204,7 @@ public static class DroneDenseReconstruction
         PointCloudProgress.Report(progress, "Ortofoto…", 0.8, "dense");
         // Keep bitmaps until after ortho so cells can re-project photos (not just dense RGB).
         var ortho = BuildOrtho(dsm, dense, aligned, photos, bitmaps);
+        int bitmapCount = bitmaps.Count;
         foreach (var kv in bitmaps) kv.Value.Dispose();
         bitmaps.Clear();
 
@@ -223,7 +224,7 @@ public static class DroneDenseReconstruction
         report.AppendLine($"Seed Z: {seed.Source}");
         report.AppendLine(
             $"Photo-consistency Z: tried={photoConsTried} nudged={photoConsNudged}" +
-            (bitmaps.Count < 2 ? " (brak ≥2 bitmap — skip)" : ""));
+            (bitmapCount < 2 ? " (brak ≥2 bitmap — skip)" : ""));
         report.AppendLine($"Dense: {denseCount:N0} pkt · grunt (ASPRS 2): {groundN:N0} ({cls.GroundFraction:P0})");
         report.AppendLine($"DSM: H {dsm.MinH:F2}…{dsm.MaxH:F2} m · DTM: H {dtm.MinH:F2}…{dtm.MaxH:F2} m");
         report.AppendLine($"Orto: {ortho.Width}×{ortho.Height} px · GSD≈{ortho.PixelSizeX:F3} m · {ortho.Source}");

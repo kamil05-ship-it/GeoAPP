@@ -34,6 +34,13 @@ public sealed class DronePhoto
     public double? LatitudeDeg { get; set; }
     public double? LongitudeDeg { get; set; }
     public double? AltitudeM { get; set; }
+    /// <summary>Wysokość względna AGL z XMP, gdy jest w pliku.</summary>
+    public double? RelativeAltitudeM { get; set; }
+    /// <summary>Yaw gimbala w stopniach, 0 = północ, dodatni zgodnie z ruchem wskazówek.</summary>
+    public double? GimbalYawDeg { get; set; }
+    public double? GimbalPitchDeg { get; set; }
+    public double? GimbalRollDeg { get; set; }
+    public double? FlightYawDeg { get; set; }
     public string? GnssSource { get; set; }
     public string? Make { get; set; }
     public string? Model { get; set; }

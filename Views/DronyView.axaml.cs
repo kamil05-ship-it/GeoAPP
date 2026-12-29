@@ -28,6 +28,7 @@ public partial class DronyView : UserControl
             Viewport.InvalidateVisual();
         };
         Viewport.OverlayText = "Drony — sparse / kamery / GCP (orbit · pan · zoom)";
+        Vm.AttachViewport();
     }
 
     private async void ImportPhotos_Click(object? sender, RoutedEventArgs e)
