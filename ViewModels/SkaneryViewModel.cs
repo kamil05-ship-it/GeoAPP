@@ -541,6 +541,7 @@ public partial class SkaneryViewModel : ViewModelBase
 
             if (merged is not null)
             {
+                RememberImportedScans(cloudPaths);
                 await SetRawCloudAsync(merged, ct).ConfigureAwait(true);
                 if (pendingContinuousFolder is not null)
                 {
@@ -2697,6 +2698,8 @@ public partial class SkaneryViewModel : ViewModelBase
         {
             AppendLog("Detekcja skanera: " + ex.Message);
         }
+
+        RefreshScanPhotos();
     }
 
     [RelayCommand]

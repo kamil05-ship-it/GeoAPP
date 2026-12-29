@@ -2,6 +2,12 @@ Nazwy innych programów w repozytorium:
 • README, UI, komentarze i Changelog bez porównań do innych programów
 • Źródła FOSS z linkami GitHub: [HDMapping](https://github.com/MapsHD/HDMapping), [QGIS](https://github.com/qgis/QGIS), [ACadSharp](https://github.com/DomCR/ACadSharp) i pozostałe biblioteki w README
 
+Nowości w wersji 0.8.96:
+• Gdy skan nie ma zdjęć, w RGB / AI można dołączyć jedno zdjęcie 360° i pokolorować chmurę z tej panoramy
+• Z panoramy typowo 6–7 zdjęć GeoAPP składa jedno equirectangular 360° i dołącza je do skanu
+• Import szuka zdjęć obok pliku skanu; przycisk Dołącz 360 jest aktywny tylko gdy skan nie ma zdjęć
+• Wersja 0.8.96
+
 Nowości w wersji 0.8.94:
 • Po ortofoto Drony klasyfikuje roślinność istniejącym klasyfikatorem skanera i pokazuje tylko tę klasę
 • Zwykłe RGB bierze roślinność z pasm RGB; klasyfikator skanera dostaje próbki ortofoto jako chmurę z wysokością DSM

@@ -312,6 +312,38 @@ public partial class SkaneryView : UserControl
             await Vm.ColorizeTlsFromPanoramaAsync(path);
     }
 
+    private async void AttachScan360_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Dołącz zdjęcie 360° do skanu bez zdjęć",
+            AllowMultiple = false,
+            FileTypeFilter = [PanoramaType, new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }]
+        });
+        string? path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+            await Vm.AttachScanPanoramaAsync(path);
+    }
+
+    private async void StitchScan360_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var top = TopLevel.GetTopLevel(this);
+        if (top is null) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Panorama 6–7 zdjęć → jedno 360°",
+            AllowMultiple = true,
+            FileTypeFilter = [PanoramaType, ImageryType, new FilePickerFileType("Wszystkie") { Patterns = ["*.*"] }]
+        });
+        string[] paths = files.Select(f => f.TryGetLocalPath()).Where(p => !string.IsNullOrWhiteSpace(p)).Cast<string>().ToArray();
+        if (paths.Length > 0)
+            await Vm.StitchPanoramaAndAttachAsync(paths);
+    }
+
     private async void ColorizeMls_Click(object? sender, RoutedEventArgs e)
     {
         if (Vm is null) return;
