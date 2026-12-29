@@ -11,6 +11,13 @@ public sealed class DrawingLayer
     public int DrawOrder { get; set; }
     public DrawingGeometryKind GeometryKind { get; set; } = DrawingGeometryKind.Mixed;
     public DrawingStyle Style { get; set; } = new();
+    /// <summary>Przezroczystość warstwy 0…1.</summary>
+    public double Opacity { get; set; } = 1.0;
+    public LayerRendererMode RendererMode { get; set; } = LayerRendererMode.SingleSymbol;
+    /// <summary>Pole atrybutu dla renderera kategoryzowanego / stopniowanego.</summary>
+    public string RendererField { get; set; } = "";
+    public int GraduatedClasses { get; set; } = 5;
+    public bool ShowLabels { get; set; }
     /// <summary>Opcjonalny folder / grupa warstw.</summary>
     public string? GroupId { get; set; }
     public string? GroupName { get; set; }
@@ -30,6 +37,11 @@ public sealed class DrawingLayer
         DrawOrder = DrawOrder,
         GeometryKind = GeometryKind,
         Style = Style.Clone(),
+        Opacity = Opacity,
+        RendererMode = RendererMode,
+        RendererField = RendererField,
+        GraduatedClasses = GraduatedClasses,
+        ShowLabels = ShowLabels,
         GroupId = GroupId,
         GroupName = GroupName,
         IsProjectPointsLayer = IsProjectPointsLayer,

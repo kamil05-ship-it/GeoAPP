@@ -11,7 +11,7 @@ namespace GeoAPP.Services.Drawing;
 /// <summary>
 /// Konwersja plików CAD: DWG↔DXF (ACadSharp, cross-platform) oraz DWG/DXF → GeoJSON/SHP
 /// (przez podzbiór geometrii obsługiwany przez moduł Rysowanie).
-/// Nie wymaga zewnętrznego AutoCAD / ODA — ACadSharp czyta i zapisuje DWG natywnie.
+/// Nie wymaga zewnętrznego CAD  — ACadSharp czyta i zapisuje DWG natywnie.
 /// </summary>
 public static class DrawingCadFileConverter
 {
@@ -85,7 +85,7 @@ public static class DrawingCadFileConverter
             targetPath,
             label,
             count,
-            $"Wersja AutoCAD: {version} (ACadSharp, bez zewnętrznego CAD).");
+            $"Wersja DXF/DWG: {version} (ACadSharp, bez zewnętrznego CAD).");
     }
 
     private static ConversionResult ConvertCadToVector(

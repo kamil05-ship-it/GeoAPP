@@ -84,7 +84,7 @@ public partial class DronyViewModel : ViewModelBase
     [ObservableProperty] private string _radiometricSummary = "";
     [ObservableProperty] private string _postFlightSummary = "";
     [ObservableProperty] private string _calibPanelSummary = "";
-    [ObservableProperty] private string _metashapeGapsSummary = "";
+    [ObservableProperty] private string _photoGapsSummary = "";
     [ObservableProperty] private string _reportText = "";
     [ObservableProperty] private string _sessionSummary = "Brak sesji";
     [ObservableProperty] private string _cameraPresetSummary = "Kamera: —";
@@ -108,7 +108,7 @@ public partial class DronyViewModel : ViewModelBase
     [ObservableProperty] private string _hoveredPhotoLabel = "";
     [ObservableProperty] private Bitmap? _hoveredPhotoThumbnail;
     [ObservableProperty] private string _methodHint =
-        "Po dense: produkty + Pix4D/MS gaps (depth QA, seam, scale bars, gradual, image QA, survey PDF).";
+        "Po dense: produkty + QA fotogrametrii (depth QA, seam, scale bars, gradual, image QA, survey PDF).";
     [ObservableProperty] private int _gpsTrackCount;
     [ObservableProperty] private string _gpsTrackSummary = "";
     [ObservableProperty] private double _gpsTimeOffsetSeconds;
@@ -1447,9 +1447,9 @@ public partial class DronyViewModel : ViewModelBase
             return;
         }
 
-        var report = DroneMetashapeGapTools.BuildDepthQualityReport(_cameras, _sparsePoints);
+        var report = DronePhotoGapTools.BuildDepthQualityReport(_cameras, _sparsePoints);
         _lastDepthQa = report;
-        MetashapeGapsSummary = report.Summary;
+        PhotoGapsSummary = report.Summary;
         ReportText = report.ReportText;
         StatusText = report.Summary;
         AppendLog(StatusText);
@@ -1465,11 +1465,11 @@ public partial class DronyViewModel : ViewModelBase
             return;
         }
 
-        var result = DroneMetashapeGapTools.FeatherOrthoSeams(ortho, featherRadiusPx: 3);
+        var result = DronePhotoGapTools.FeatherOrthoSeams(ortho, featherRadiusPx: 3);
         _lastSeamline = result;
         if (result.Success && result.Ortho is not null && _lastDense is not null)
             _lastDense.Ortho = result.Ortho;
-        MetashapeGapsSummary = result.Summary;
+        PhotoGapsSummary = result.Summary;
         ReportText = result.Summary;
         StatusText = result.Summary;
         AppendLog(StatusText);
@@ -1492,16 +1492,16 @@ public partial class DronyViewModel : ViewModelBase
                 bars.Add(($"BAR-{a.Id}-{b.Id}", a.Id, b.Id, known));
             }
             report = bars.Count > 0
-                ? DroneMetashapeGapTools.EvaluateScaleBars(_gcps, bars)
-                : DroneMetashapeGapTools.EvaluateScaleBarsDemo();
+                ? DronePhotoGapTools.EvaluateScaleBars(_gcps, bars)
+                : DronePhotoGapTools.EvaluateScaleBarsDemo();
         }
         else
         {
-            report = DroneMetashapeGapTools.EvaluateScaleBarsDemo();
+            report = DronePhotoGapTools.EvaluateScaleBarsDemo();
         }
 
         _lastScaleBars = report;
-        MetashapeGapsSummary = report.Summary;
+        PhotoGapsSummary = report.Summary;
         ReportText = report.ReportText;
         StatusText = report.Summary;
         AppendLog(StatusText);
@@ -1516,7 +1516,7 @@ public partial class DronyViewModel : ViewModelBase
             return;
         }
 
-        var result = DroneMetashapeGapTools.GradualSelection(
+        var result = DronePhotoGapTools.GradualSelection(
             _sparsePoints, _cameras, _photos, thresholdPx: 1.5, minTrackLength: 2);
         _lastGradual = result;
         if (result.Success)
@@ -1524,7 +1524,7 @@ public partial class DronyViewModel : ViewModelBase
             _sparsePoints = result.KeptSparse.ToList();
             foreach (var item in PhotoItems) item.RefreshLabels();
         }
-        MetashapeGapsSummary = result.Summary;
+        PhotoGapsSummary = result.Summary;
         ReportText = result.ReportText;
         StatusText = result.Summary;
         AppendLog(StatusText);
@@ -1539,13 +1539,13 @@ public partial class DronyViewModel : ViewModelBase
             return;
         }
 
-        var report = DroneMetashapeGapTools.AssessImageQuality(_photos);
+        var report = DronePhotoGapTools.AssessImageQuality(_photos);
         _lastImageQa = report;
-        int n = DroneMetashapeGapTools.ApplyImageQualityRejections(_photos, report);
+        int n = DronePhotoGapTools.ApplyImageQualityRejections(_photos, report);
         foreach (var item in PhotoItems) item.RefreshLabels();
-        MetashapeGapsSummary = report.Summary + (n > 0 ? $" · odrzucono={n}" : "");
+        PhotoGapsSummary = report.Summary + (n > 0 ? $" · odrzucono={n}" : "");
         ReportText = report.ReportText;
-        StatusText = MetashapeGapsSummary;
+        StatusText = PhotoGapsSummary;
         AppendLog(StatusText);
     }
 
@@ -1558,14 +1558,14 @@ public partial class DronyViewModel : ViewModelBase
         Directory.CreateDirectory(outDir);
 
         var depth = _lastDepthQa ?? (_sparsePoints.Count >= 10
-            ? DroneMetashapeGapTools.BuildDepthQualityReport(_cameras, _sparsePoints)
+            ? DronePhotoGapTools.BuildDepthQualityReport(_cameras, _sparsePoints)
             : null);
-        var scale = _lastScaleBars ?? DroneMetashapeGapTools.EvaluateScaleBarsDemo();
+        var scale = _lastScaleBars ?? DronePhotoGapTools.EvaluateScaleBarsDemo();
         var imageQa = _lastImageQa ?? (_photos.Count > 0
-            ? DroneMetashapeGapTools.AssessImageQuality(_photos)
+            ? DronePhotoGapTools.AssessImageQuality(_photos)
             : null);
 
-        var report = DroneMetashapeGapTools.BuildSurveyReport(
+        var report = DronePhotoGapTools.BuildSurveyReport(
             outDir,
             Path.GetFileNameWithoutExtension(_projectPath) ?? "GeoAPP",
             _lastAlignment,
@@ -1575,7 +1575,7 @@ public partial class DronyViewModel : ViewModelBase
             imageQa,
             _lastQa);
         _lastSurveyReport = report;
-        MetashapeGapsSummary = report.Summary;
+        PhotoGapsSummary = report.Summary;
         ReportText = report.ReportText;
         StatusText = report.Success
             ? $"{report.Summary} → {outDir}"
@@ -1584,7 +1584,7 @@ public partial class DronyViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void RunMetashapeGapsBundle()
+    private void RunPhotoGapsBundle()
     {
         if (_cameras.Count < 2 || _sparsePoints.Count < 10)
         {
@@ -1594,12 +1594,12 @@ public partial class DronyViewModel : ViewModelBase
 
         string outDir = string.IsNullOrWhiteSpace(_projectPath)
             ? Path.Combine(Path.GetTempPath(), "geoapp-ms-gaps")
-            : Path.Combine(_projectPath, "drone-metashape-gaps");
-        var log = DroneMetashapeGapTools.RunDemoBundle(
+            : Path.Combine(_projectPath, "drone-photo-gaps");
+        var log = DronePhotoGapTools.RunDemoBundle(
             _cameras, _sparsePoints, _photos, _lastDense?.Ortho, outDir, _lastAlignment, _lastGcp);
-        MetashapeGapsSummary = "MS-gaps bundle OK";
+        PhotoGapsSummary = "Pakiet QA fotogrametrii OK";
         ReportText = log;
-        StatusText = $"Pix4D/MS gaps → {outDir}";
+        StatusText = $"fotogrametria gaps → {outDir}";
         AppendLog(StatusText);
     }
 

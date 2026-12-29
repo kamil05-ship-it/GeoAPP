@@ -9,7 +9,7 @@ using GeoAPP.Services.PointCloud;
 namespace GeoAPP.Services.Drone;
 
 /// <summary>
-/// Multi-chunk merge-lite (wzorzec Metashape chunks): podział XY + Umeyama na overlap kamer/sparse.
+/// Multi-chunk merge-lite (wzorzec fotogrametria chunks): podział XY + Umeyama na overlap kamer/sparse.
 /// </summary>
 public static class DroneChunkMerge
 {

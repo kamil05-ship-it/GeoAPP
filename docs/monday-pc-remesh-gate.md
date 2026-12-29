@@ -21,7 +21,7 @@ dotnet run --project tools/Phase1Cycles -c Release -- --pc-scan-inventory
 
 Items without data stay `NEED_PC_OR_DATA`. Do not treat 0193 handheld as proof for vehicle, rail, boat, TLS, ALS, or photogrammetry.
 
-## 3. Finish HDM soft extract on F: (read-only)
+## 3. Finish MRP soft extract on F: (read-only)
 
 Finish the unfinished extract of algorithms/params only (no pirate-copy of binaries into the repo). Folders:
 
@@ -50,7 +50,7 @@ Record, for a few paired `lidarNNNN.laz` + `imuNNNN.csv`:
 - IMU `/1e9` vs lidar seconds: overlap? constant offset?
 - epoch: boot-relative vs Unix (`timestampUnix` if present)
 - whether any raw `gps_time` looks like nanoseconds
-- HDM gold `lio_result` version (`HDMapping_params_*.toml`) and whether gold looks like step1 or step2
+- gold sesja `lio_result` version (`HDMapping_params_*.toml` from [HDMapping](https://github.com/MapsHD/HDMapping)) and whether gold looks like step1 or step2
 - `scan_lio` `gps_time` units (expect nanoseconds)
 
 If the measurement disagrees with the 0.8.72–0.8.74 assumption (lidar seconds, IMU ns), change **only** unit/overlap conversion after that extract. Do not rewrite the deskew formula in the same pass.
@@ -76,7 +76,7 @@ dotnet run --project tools/Phase1Cycles -c Release -- --gate-0193-remesh --folde
 1. Command refuses `continousScanning_0194` / `0195` unless `--0193-verdict` points at a file with `status=PASS`.
 2. Remesh uses PreferRawMrpRemesh ON. Pose-graph / Hybrid is not the sharpness path.
 3. Verdict file is written as `status=PENDING_VISUAL` and `claim=NOT_PASS`.
-4. Judge overlay + whole-cloud sharpness vs HDM `scan_lio` (parking-wings, wing-wall, mid-wing, fullsite). Same bar as prior PC gates.
+4. Judge overlay + whole-cloud sharpness vs referencja `scan_lio` (parking-wings, wing-wall, mid-wing, fullsite). Same bar as prior PC gates.
 5. Optional second algorithm on the same raw folder:
 
 ```text

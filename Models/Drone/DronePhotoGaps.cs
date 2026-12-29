@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace GeoAPP.Models.Drone;
 
-/// <summary>Wynik raportu jakości map głębokości (wzorzec Metashape depth maps).</summary>
+/// <summary>Wynik raportu jakości map głębokości (wzorzec fotogrametria depth maps).</summary>
 public sealed class DroneDepthQualityReport
 {
     public bool Success { get; set; }
@@ -108,7 +108,7 @@ public sealed class DroneTiePointFilterResult
     public List<DroneSparsePoint> KeptSparse { get; set; } = new();
 }
 
-/// <summary>Raport survey-grade PDF/TXT Metashape-like.</summary>
+/// <summary>Raport survey-grade PDF/TXT własny.</summary>
 public sealed class DroneSurveyReportResult
 {
     public bool Success { get; set; }

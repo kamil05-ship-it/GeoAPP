@@ -19,7 +19,7 @@ public static class DgnPointReader
             string error = OSGeo.GDAL.Gdal.GetLastErrorMsg();
             throw new InvalidDataException(
                 string.IsNullOrWhiteSpace(error)
-                    ? "Nie można otworzyć pliku DGN. Obsługiwany jest format MicroStation DGN V7."
+                    ? "Nie można otworzyć pliku DGN. Obsługiwany jest format CAD DGN V7."
                     : $"Nie można otworzyć pliku DGN: {error}");
         }
 

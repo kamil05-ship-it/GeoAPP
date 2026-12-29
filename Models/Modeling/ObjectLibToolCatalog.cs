@@ -5,7 +5,7 @@ namespace GeoAPP.Models.Modeling;
 /// <summary>
 /// Fala ObjectLib / BIM / autowykrywanie / automodelowanie — 76 narzędzi Modelowanie 3D
 /// (70 baza + 6 tory/stal/podesty estradowe).
-/// Własna implementacja C# (inspiracja Revit/Metashape/QGIS — nie port 1:1).
+/// Własna implementacja C# (inspiracja BIM/fotogrametria/GIS — nie port 1:1).
 /// </summary>
 public enum ObjectLibToolId
 {

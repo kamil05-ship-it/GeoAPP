@@ -5,7 +5,7 @@ using GeoAPP.Models.Analysis;
 
 namespace GeoAPP.Services.Analysis;
 
-/// <summary>TPI / Roughness (wzór QGIS Terrain analysis) na HeightGrid.</summary>
+/// <summary>TPI / Roughness (wzór GIS Terrain analysis) na HeightGrid.</summary>
 public static class TerrainMorphometryService
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;

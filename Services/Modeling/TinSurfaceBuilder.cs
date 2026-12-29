@@ -12,7 +12,7 @@ namespace GeoAPP.Services.Modeling;
 
 /// <summary>
 /// Budowa TIN / siatki powierzchni z chmury, punktów lub DEM.
-/// Inspiracja Metashape/QGIS TIN — własna Delaunay lite, nie port.
+/// Inspiracja fotogrametria/GIS TIN — własna Delaunay lite, nie port.
 /// </summary>
 public static class TinSurfaceBuilder
 {

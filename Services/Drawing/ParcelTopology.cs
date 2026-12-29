@@ -7,7 +7,7 @@ namespace GeoAPP.Services.Drawing;
 
 /// <summary>
 /// Twardsza topologia działek przy zapisie: brak samoprzecięć + wspólne wierzchołki z sąsiadami
-/// (inspiracja ewidencji/CAD, nie port silnika topologii QGIS).
+/// (inspiracja ewidencji/CAD, nie port silnika topologii GIS).
 /// </summary>
 public static class ParcelTopology
 {

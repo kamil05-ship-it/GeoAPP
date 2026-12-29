@@ -7,7 +7,7 @@ using System.Text;
 namespace GeoAPP.Services;
 
 /// <summary>
-/// Analiza dokładnościowa w stylu WinKalk / C-Geo / Geonet:
+/// Analiza dokładnościowa w stylu obliczenia / układy współrzędnych:
 /// elipsy błędów z Qxx lub wzorów klasycznych, dokładność względna, mP, regiony ufności.
 /// </summary>
 public static class AccuracyAnalysisService

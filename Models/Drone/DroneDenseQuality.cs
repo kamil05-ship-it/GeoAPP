@@ -1,7 +1,7 @@
 namespace GeoAPP.Models.Drone;
 
 /// <summary>
-/// Poziomy jakości dense (wzorzec Metashape mild/medium/aggressive) — własne progi C#.
+/// Poziomy jakości dense (wzorzec fotogrametria mild/medium/aggressive) — własne progi C#.
 /// </summary>
 public enum DenseQualityTier
 {

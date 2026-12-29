@@ -254,7 +254,7 @@
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding RunSelectedCadMsToolCommand}"
-                                        ToolTip.Tip="Uruchom wybrane narzędzie CAD/MS/Revit (overnight)">
+                                        ToolTip.Tip="Uruchom wybrane narzędzie CAD (overnight)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="MS" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#80CBC4"/>
                                         <TextBlock Text="Narzędzie" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
@@ -262,7 +262,7 @@
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding RunAllCadMsToolsSmokeCommand}"
-                                        ToolTip.Tip="Smoke wszystkich narzędzi CAD/MS">
+                                        ToolTip.Tip="Smoke wszystkich narzędzi CAD">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="MS" FontSize="14" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#80CBC4"/>
                                         <TextBlock Text="Smoke MS" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
@@ -285,7 +285,7 @@
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Extra CAD · CAD/MS · ObjectLib" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Extra CAD · CAD · ObjectLib" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -436,7 +436,7 @@
                                       MinWidth="240" Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
                             <TextBlock Text="{Binding ExtraCadSummary}" Foreground="#FFE0B2" TextWrapping="Wrap" FontSize="11"/>
                             <TextBlock Text="{Binding ExtraCadResult}" Foreground="#FFCC80" TextWrapping="Wrap" FontSize="11"/>
-                            <TextBlock Text="CAD / MicroStation / Revit (overnight)" Foreground="#80CBC4" FontWeight="Bold"/>
+                            <TextBlock Text="CAD overnight" Foreground="#80CBC4" FontWeight="Bold"/>
                             <ComboBox ItemsSource="{Binding CadMsToolNames}"
                                       SelectedIndex="{Binding SelectedCadMsToolIndex}"
                                       MinWidth="240" Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>
@@ -475,7 +475,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <TextBlock Text="Inspiracja Metashape/ODM/QGIS TIN — własny pipeline, nie port 1:1."
+                            <TextBlock Text="TIN z chmury, punktów albo DEM — własny pipeline."
                                        Foreground="DimGray" TextWrapping="Wrap" FontSize="11" Margin="0,8,0,0"/>
                         </StackPanel>
                     </ctrl:CollapsibleSidePanel.Body>
@@ -485,7 +485,7 @@
 
         <Border Grid.Row="3" Background="#121212" BorderBrush="#333333" BorderThickness="0,1,0,0" Padding="10,6">
             <TextBlock Foreground="DimGray" FontSize="11"
-                       Text="Modelowanie 3D: chmura/DEM→TIN→AI→as-built→Extra CAD→CAD/MS→ObjectLib76 (BIM/IFC/detekcja/auto+tory/stal)→przekrój→ΔV→OBJ/PLY · modeling/ w .prj"/>
+                       Text="Modelowanie 3D: chmura/DEM→TIN→AI→as-built→Extra CAD→CAD→ObjectLib76 (BIM/IFC/detekcja/auto+tory/stal)→przekrój→ΔV→OBJ/PLY · modeling/ w .prj"/>
         </Border>
     </Grid>
 </UserControl>

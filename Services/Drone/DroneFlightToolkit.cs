@@ -11,7 +11,7 @@ using GeoAPP.Models.PointCloud;
 namespace GeoAPP.Services.Drone;
 
 /// <summary>
-/// Toolkit Drony — 24 narzędzia fotogrametrii (GSD/hull/scale-bar/ODM/ΔDSM…).
+/// Toolkit Drony — 24 narzędzia fotogrametrii (GSD/hull/scale-bar/fotogrametria/ΔDSM…).
 /// </summary>
 public static class DroneFlightToolkit
 {
@@ -63,8 +63,8 @@ public static class DroneFlightToolkit
                 DroneToolId.GnssQualitySummary => GnssQualitySummary(ctx),
                 DroneToolId.DisableOutsideAabb => DisableOutsideAabb(ctx),
                 DroneToolId.CameraModelGroupReport => CameraModelGroupReport(ctx),
-                DroneToolId.ExportCamerasBundler => ExportCamerasBundler(ctx),
-                DroneToolId.ExportCamerasOdm => ExportCamerasOdm(ctx),
+                DroneToolId.ExportCamerasBundle => ExportCamerasBundle(ctx),
+                DroneToolId.ExportCamerasJson => ExportCamerasJson(ctx),
                 DroneToolId.ScaleBarFromTwoGcps => ScaleBarFromTwoGcps(ctx),
                 DroneToolId.MarkerProjectionTable => MarkerProjectionTable(ctx),
                 DroneToolId.OptimizeCamerasGcpWeights => OptimizeCamerasGcpWeights(ctx),
@@ -373,10 +373,10 @@ public static class DroneFlightToolkit
             $"Cam groups: {groups.Count} (top={groups[0].Count()}).", sb.ToString());
     }
 
-    private static Result ExportCamerasBundler(Context ctx)
+    private static Result ExportCamerasBundle(Context ctx)
     {
         var cams = ctx.Cameras.Where(c => c.Aligned).ToList();
-        if (cams.Count == 0) return Fail(DroneToolId.ExportCamerasBundler, "Brak wyrównanych kamer.");
+        if (cams.Count == 0) return Fail(DroneToolId.ExportCamerasBundle, "Brak wyrównanych kamer.");
         string dir = ctx.ExportDir ?? Path.GetTempPath();
         Directory.CreateDirectory(dir);
         string path = Path.Combine(dir, "bundle_geoapp.out");
@@ -395,14 +395,14 @@ public static class DroneFlightToolkit
             sb.AppendLine($"{c.X.ToString(Inv)} {c.Y.ToString(Inv)} {c.Z.ToString(Inv)}");
         }
         File.WriteAllText(path, sb.ToString());
-        return Ok(DroneToolId.ExportCamerasBundler, $"Bundler: {cams.Count} kamer → {Path.GetFileName(path)}.",
+        return Ok(DroneToolId.ExportCamerasBundle, $"eksport kamer: {cams.Count} kamer → {Path.GetFileName(path)}.",
             path: path);
     }
 
-    private static Result ExportCamerasOdm(Context ctx)
+    private static Result ExportCamerasJson(Context ctx)
     {
         var cams = ctx.Cameras.Where(c => c.Aligned).ToList();
-        if (cams.Count == 0) return Fail(DroneToolId.ExportCamerasOdm, "Brak wyrównanych kamer.");
+        if (cams.Count == 0) return Fail(DroneToolId.ExportCamerasJson, "Brak wyrównanych kamer.");
         string dir = ctx.ExportDir ?? Path.GetTempPath();
         Directory.CreateDirectory(dir);
         string path = Path.Combine(dir, "odm_cameras_geoapp.json");
@@ -424,7 +424,7 @@ public static class DroneFlightToolkit
         sb.AppendLine("  ]");
         sb.AppendLine("}");
         File.WriteAllText(path, sb.ToString());
-        return Ok(DroneToolId.ExportCamerasOdm, $"ODM cams JSON: {cams.Count} → {Path.GetFileName(path)}.",
+        return Ok(DroneToolId.ExportCamerasJson, $"fotogrametria cams JSON: {cams.Count} → {Path.GetFileName(path)}.",
             path: path);
     }
 

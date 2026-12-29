@@ -14,7 +14,7 @@ public sealed class BimLevel
     public string Notes { get; set; } = "";
 }
 
-/// <summary>Kotwy CRS: Survey Point + Project Base Point (wzorzec Revit, nie port).</summary>
+/// <summary>Kotwy CRS: Survey Point + Project Base Point (wzorzec BIM, nie port).</summary>
 public sealed class CrsAnchorSet
 {
     public string CrsCode { get; set; } = "EPSG:2180";

@@ -11,7 +11,7 @@ namespace GeoAPP.Services.Drone;
 
 /// <summary>
 /// Indeksy spektralne (NDVI / NDRE / GNDVI / SAVI / OSAVI / EVI / SR) na stosie pasm MS.
-/// GeoAPP C# — nie 1:1 Metashape.
+/// GeoAPP C# — nie 1:1 fotogrametria.
 /// </summary>
 public static class DroneMsIndexService
 {

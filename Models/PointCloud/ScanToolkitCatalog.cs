@@ -4,7 +4,7 @@ namespace GeoAPP.Models.PointCloud;
 
 /// <summary>
 /// Fala narzędzi Skanery 3D (chmury MLS/ALS/TLS) — poza pipeline LIO/SLAM/klasyfikacją.
-/// Własna C#; wzorce CloudCompare / PDAL / HDMapping, nie port 1:1.
+/// Własna C#; wzorce chmura punktów / PDAL / sesja FOSS, nie port 1:1.
 /// </summary>
 public enum ScanToolId
 {
@@ -74,7 +74,7 @@ public static class ScanToolkitCatalog
         new(ScanToolId.ColorByIntensity, "Intensity RGB", "Intensywność → skala szarości RGB"),
         new(ScanToolId.ExtentCovarianceReport, "Extent/PCA", "AABB + osie PCA kowariancji"),
         new(ScanToolId.SectionSlabExtract, "Section slab", "Cienki przekrój (slab) → chmura"),
-        new(ScanToolId.PoseGraphGlobalLite, "Pose-graph lite", "Wygładzenie trajektorii (g2o-lite)"),
+        new(ScanToolId.PoseGraphGlobalLite, "Pose-graph lite", "Wygładzenie trajektorii (pose-graph-lite)"),
         new(ScanToolId.ImuPriorLioRefineLite, "IMU LIO lite", "Doprecyzowanie LIO prior IMU (lite)"),
         new(ScanToolId.WindowReflectionDenoise, "Okna / odbicia", "Usuń duchy za fasadą (glass bounce)"),
         new(ScanToolId.ClipTooHigh, "Za wysoko", "Obetnij punkty powyżej HAG / linii Z"),

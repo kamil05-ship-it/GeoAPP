@@ -8,7 +8,7 @@ using GeoAPP.Services.Drawing;
 
 namespace GeoAPP.Services.Analysis;
 
-/// <summary>Field calculator lite — P, L, $x, $y (jak Field calculator QGIS MVP).</summary>
+/// <summary>Field calculator lite — P, L, $x, $y (jak Field calculator GIS MVP).</summary>
 public static class FieldCalculatorService
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;

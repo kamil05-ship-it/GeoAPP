@@ -226,11 +226,11 @@ if (Has(args, "--gate-0193-remesh") || Has(args, "--compare-0193-algos"))
         return 2;
     }
 
-    Console.WriteLine("RAW×MRP remesh, PreferRawMrpRemesh ON, before any global refine. Visual bar vs HDM scan_lio.");
+    Console.WriteLine("RAW×MRP remesh, PreferRawMrpRemesh ON, before any global refine. Visual bar vs referencja scan_lio.");
     var remesh = ContinuousScanAssembler.AssembleSync(gateFolder, new ContinuousScanAssembler.AssembleOptions
     {
         PreferRawMrpRemesh = true,
-        AssembleFromHdMappingPoses = false,
+        AssembleFromSessionPoses = false,
         MaxFrames = 0,
         EveryNthPoint = 1,
         MaxPointsPerFrame = 0,
@@ -246,7 +246,7 @@ if (Has(args, "--gate-0193-remesh") || Has(args, "--compare-0193-algos"))
         var hybrid = ContinuousScanAssembler.AssembleSync(gateFolder, new ContinuousScanAssembler.AssembleOptions
         {
             PreferRawMrpRemesh = false,
-            AssembleFromHdMappingPoses = false,
+            AssembleFromSessionPoses = false,
             MaxFrames = 0,
             EveryNthPoint = 1,
             MaxPointsPerFrame = 0,
@@ -316,9 +316,9 @@ static int RunMid360ProfileCheck()
 
     var opts = new ContinuousScanAssembler.AssembleOptions();
     if (Math.Abs(opts.MinRangeMeters - 0.3) > 1e-12)
-        return Fail($"HDM XY inner filter must stay 0.3 m, got {opts.MinRangeMeters}");
+        return Fail($"XY inner filter must stay 0.3 m, got {opts.MinRangeMeters}");
     if (Math.Abs(opts.MaxRangeMeters - 70) > 1e-12)
-        return Fail($"HDM XY outer filter must stay 70 m, got {opts.MaxRangeMeters}");
+        return Fail($"XY outer filter must stay 70 m, got {opts.MaxRangeMeters}");
 
     // Synthetic Mandeye IMU fixture: same step as deskew / LIO walks.
     long t0 = 1_700_000_000_000_000_000L;
@@ -373,7 +373,7 @@ static int RunDeskewStampTests()
     ContinuousScanAssembler.NormalizeLidarStampsToHdmSecondsPublic(nsCloud);
     if (Math.Abs(nsCloud.Time![0] - 12.0) > 1e-6 || Math.Abs(nsCloud.Time[39] - (12.0 + 39 * 0.002)) > 1e-6)
     {
-        Console.WriteLine($"FAIL: ns lidar stamps must convert to HDM seconds, got {nsCloud.Time[0]} .. {nsCloud.Time[39]}");
+        Console.WriteLine($"FAIL: ns lidar stamps must convert to sekundy, got {nsCloud.Time[0]} .. {nsCloud.Time[39]}");
         return 61;
     }
 
@@ -505,7 +505,7 @@ static int RunDeskewStampTests()
     Console.WriteLine($"First→Next no-IMU maxErr={errNoImu:F4}");
     if (errNoImu > 0.12)
     {
-        Console.WriteLine("FAIL: First→Next deskew drifted from HDM local wall");
+        Console.WriteLine("FAIL: First→Next deskew drifted from układ lokalny wall");
         return 69;
     }
     var noImuStats = ContinuousScanAssembler.LastDeskewAssignStats;
@@ -2126,7 +2126,7 @@ static int RunPcMeasureHooksTests()
         }
         if (!extracted.GoldVersionNote.Contains("HDMapping_params", StringComparison.OrdinalIgnoreCase))
         {
-            Console.WriteLine("FAIL: gold HDM params file must be listed");
+            Console.WriteLine("FAIL: gold sesja params file must be listed");
             return 98;
         }
 
@@ -2234,10 +2234,10 @@ if (Has(args, "--lio-slam-catalog"))
         Console.WriteLine("FAIL: default ★ must stay Hybrid + PoseGraphBatch");
         return 3;
     }
-    if (PipelineMethodCatalog.LeicaLio.LioId != LioMethodId.LeicaLikeMls ||
-        PipelineMethodCatalog.LeicaSlam.SlamId != SlamMethodId.LeicaRegisterStyle)
+    if (PipelineMethodCatalog.SurveyLio.LioId != LioMethodId.SurveyMls ||
+        PipelineMethodCatalog.SurveySlam.SlamId != SlamMethodId.SurveyPairwiseStyle)
     {
-        Console.WriteLine("FAIL: Leica preset wiring");
+        Console.WriteLine("FAIL: Survey preset wiring");
         return 4;
     }
 
@@ -2267,12 +2267,12 @@ if (Has(args, "--lio-slam-catalog"))
     var pairs = new (LioMethodId lio, SlamMethodId slam, string tag)[]
     {
         (LioMethodId.GeoAppHybrid, SlamMethodId.PoseGraphBatch, "default"),
-        (LioMethodId.LeicaLikeMls, SlamMethodId.LeicaRegisterStyle, "leica"),
-        (LioMethodId.HdMappingLi0Style, SlamMethodId.MultiSessionHdmStyle, "hdm"),
-        (LioMethodId.PointLioStyle, SlamMethodId.PoseGraphGnssAware, "point+gnss"),
-        (LioMethodId.DlioStyle, SlamMethodId.None, "dlio-odo"),
-        (LioMethodId.FasterLioVoxelMapStyle, SlamMethodId.SoftProximityLoops, "faster"),
-        (LioMethodId.GenZIcpStyle, SlamMethodId.GlobalIcpRefine, "genz")
+        (LioMethodId.SurveyMls, SlamMethodId.SurveyPairwiseStyle, "survey"),
+        (LioMethodId.Li0ContinuousStyle, SlamMethodId.MultiSessionStyle, "li0"),
+        (LioMethodId.DenseLocalMapLioStyle, SlamMethodId.PoseGraphGnssAware, "point+gnss"),
+        (LioMethodId.AdaptiveScanToMapStyle, SlamMethodId.None, "dlio-odo"),
+        (LioMethodId.CoarseVoxelMapStyle, SlamMethodId.SoftProximityLoops, "faster"),
+        (LioMethodId.AdaptiveP2pIcpStyle, SlamMethodId.GlobalIcpRefine, "genz")
     };
 
     foreach (var (lio, slam, tag) in pairs)
@@ -2289,16 +2289,16 @@ if (Has(args, "--lio-slam-catalog"))
         }
     }
 
-    var leicaProf = LioOdometryProfile.For(LioMethodId.LeicaLikeMls);
+    var leicaProf = LioOdometryProfile.For(LioMethodId.SurveyMls);
     var hybridProf = LioOdometryProfile.For(LioMethodId.GeoAppHybrid);
     if (leicaProf.ImuBlend <= hybridProf.ImuBlend && leicaProf.MotionDamping <= hybridProf.MotionDamping)
     {
-        Console.WriteLine("FAIL: Leica-like profile must differ (higher IMU blend / damping) from Hybrid");
+        Console.WriteLine("FAIL: Survey MLS profile must differ (higher IMU blend / damping) from Hybrid");
         return 6;
     }
     if (leicaProf.TargetChunkPoints >= hybridProf.TargetChunkPoints)
     {
-        Console.WriteLine("FAIL: Leica-like should use shorter keyframes than Hybrid");
+        Console.WriteLine("FAIL: Survey MLS should use shorter keyframes than Hybrid");
         return 7;
     }
 
@@ -2314,8 +2314,8 @@ if (Has(args, "--lio-slam-catalog"))
     var offOpts = new ContinuousScanAssembler.AssembleOptions
     {
         PreferRawMrpRemesh = false,
-        Lio = LioMethodId.LeicaLikeMls,
-        Slam = SlamMethodId.LeicaRegisterStyle
+        Lio = LioMethodId.SurveyMls,
+        Slam = SlamMethodId.SurveyPairwiseStyle
     };
     if (ContinuousScanAssembler.ShouldRemeshRawOntoMrp(offOpts, 10, 20))
     {
@@ -2331,14 +2331,14 @@ if (Has(args, "--lio-slam-catalog"))
     var hdmForce = new ContinuousScanAssembler.AssembleOptions
     {
         PreferRawMrpRemesh = true,
-        AssembleFromHdMappingPoses = true
+        AssembleFromSessionPoses = true
     };
     if (ContinuousScanAssembler.ShouldRemeshRawOntoMrp(hdmForce, 10, 20))
     {
-        Console.WriteLine("FAIL: explicit HDM compose must not take RAW×MRP remesh gate");
+        Console.WriteLine("FAIL: explicit compose sesji must not take RAW×MRP remesh gate");
         return 12;
     }
-    Console.WriteLine("PreferRawMrpRemesh gate OK (default remesh / OFF→LIO / HDM compose skip)");
+    Console.WriteLine("PreferRawMrpRemesh gate OK (default remesh / OFF→LIO / compose sesji skip)");
 
     // live GPS track → PG+GNSS soft-pull (arc pairing when times are local-relative)
     var gps = new List<GpsTrackSample>();
@@ -2391,9 +2391,9 @@ if (Has(args, "--lio-auto-select"))
         return 3;
     }
     var recLeica = LioMethodAdvisor.Recommend(leicaHit);
-    if (recLeica.Pair.Lio != LioMethodId.LeicaLikeMls)
+    if (recLeica.Pair.Lio != LioMethodId.SurveyMls)
     {
-        Console.WriteLine("FAIL: BLK2GO should recommend LeicaLikeMls");
+        Console.WriteLine("FAIL: BLK2GO should recommend SurveyMls");
         return 4;
     }
     Console.WriteLine($"detect path: {leicaHit.Preset.DisplayName} → {recLeica.Pair.Label} (score={leicaHit.Score})");
@@ -2404,7 +2404,7 @@ if (Has(args, "--lio-auto-select"))
     var hdmRec = LioMethodAdvisor.Recommend(
         hdmHit ?? new ScannerDeviceHit
         {
-            Preset = ScannerDeviceCatalog.FindById("hdmapping-continuous")!,
+            Preset = ScannerDeviceCatalog.FindById("continuous-scan-session")!,
             Score = 20,
             Evidence = "smoke",
             InferredKind = ScannerKind.Mls
@@ -2467,7 +2467,7 @@ if (Has(args, "--imu-layout"))
     {
         // Classic: t ax ay az gx gy gz — az≈1g, gz mały (rad/s)
         string classic = Path.Combine(dir, "imu_classic.csv");
-        // HDM Livox continuousScanning: t gx gy gz ax ay az — col6≈1g (jak 0193), gz≈0
+        // sesja Livox continuousScanning: t gx gy gz ax ay az — col6≈1g (jak 0193), gz≈0
         string hdm = Path.Combine(dir, "imu_hdm.csv");
         var sbC = new StringBuilder();
         var sbH = new StringBuilder();
@@ -2503,7 +2503,7 @@ if (Has(args, "--imu-layout"))
         }
         if (orderH != ContinuousScanAssembler.ImuCsvColumnOrder.GyroThenAccel)
         {
-            Console.WriteLine("FAIL: HDM-style CSV must detect GyroThenAccel (accel = |mean|≈g)");
+            Console.WriteLine("FAIL: sesja CSV must detect GyroThenAccel (accel = |mean|≈g)");
             return 3;
         }
 
@@ -2527,7 +2527,7 @@ if (Has(args, "--imu-layout"))
         }
         if (Math.Abs(yawC - yawH) > 0.01)
         {
-            Console.WriteLine("FAIL: classic vs HDM prior yaw should match after remap");
+            Console.WriteLine("FAIL: classic vs referencja prior yaw should match after remap");
             return 6;
         }
 
@@ -2587,7 +2587,7 @@ if (Has(args, "--imu-layout"))
             return 10;
         }
 
-        // Nested lio_result_0 (jak HDM step1) + JSON refLen — Find musi widzieć MRP w subdir
+        // Nested lio_result_0 (jak sesja step1) + JSON refLen — Find musi widzieć MRP w subdir
         string nestedRoot = Path.Combine(dir, "scan_session");
         string lio0 = Path.Combine(nestedRoot, "lio_result_0");
         Directory.CreateDirectory(lio0);
@@ -2598,7 +2598,7 @@ if (Has(args, "--imu-layout"))
         File.WriteAllText(Path.Combine(lio0, "HDMapping_results_test.json"),
             "{\"total_length_calculated\": 1197.6}");
         string? nested = ContinuousScanAssembler.FindSessionPosesMrp(nestedRoot);
-        double? refL = ContinuousScanAssembler.TryReadHdMappingRefLength(nestedRoot);
+        double? refL = ContinuousScanAssembler.TryReadSessionRefLength(nestedRoot);
         Console.WriteLine($"nested MRP={Path.GetFileName(nested)} refL={refL}");
         if (nested is null || refL is null || Math.Abs(refL.Value - 1197.6) > 0.01)
         {
@@ -2612,18 +2612,18 @@ if (Has(args, "--imu-layout"))
             return 13;
         }
 
-        // Bundle resolve for explicit HDM button / --hdm-mrp-assemble — NOT auto Składaj hijack.
+        // Bundle resolve for explicit session button / --hdm-mrp-assemble — NOT auto Składaj hijack.
         File.WriteAllBytes(Path.Combine(lio0, "scan_lio_0.laz"), [0]);
         File.WriteAllBytes(Path.Combine(lio0, "scan_lio_1.laz"), [0]);
         File.WriteAllBytes(Path.Combine(lio0, "scan_lio_2.laz"), [0]);
-        // Parent also has raw lidar* → Składaj default = raw path (AssembleFromHdMappingPoses=false).
+        // Parent also has raw lidar* → Składaj default = raw path (AssembleFromSessionPoses=false).
         File.WriteAllBytes(Path.Combine(nestedRoot, "lidar_0.laz"), [0]);
         File.WriteAllBytes(Path.Combine(nestedRoot, "lidar_1.laz"), [0]);
-        if (!ContinuousScanAssembler.TryResolveHdMappingPoseBundle(nestedRoot, out string bundlePoses, out string bundleLaz)
+        if (!ContinuousScanAssembler.TryResolveSessionPoseBundle(nestedRoot, out string bundlePoses, out string bundleLaz)
             || !bundlePoses.EndsWith("session_poses.mrp", StringComparison.OrdinalIgnoreCase)
             || !string.Equals(bundleLaz, lio0, StringComparison.OrdinalIgnoreCase))
         {
-            Console.WriteLine($"FAIL: TryResolveHdMappingPoseBundle got poses={bundlePoses} laz={bundleLaz}");
+            Console.WriteLine($"FAIL: TryResolveSessionPoseBundle got poses={bundlePoses} laz={bundleLaz}");
             return 14;
         }
         var regPoses = ContinuousScanAssembler.LoadPosesReg(bundlePoses);
@@ -2632,9 +2632,9 @@ if (Has(args, "--imu-layout"))
             Console.WriteLine($"FAIL: LoadPosesReg(session_poses.mrp) count={regPoses.Count}");
             return 15;
         }
-        Console.WriteLine($"HDM bundle OK (explicit only): {Path.GetFileName(bundlePoses)} n={regPoses.Count}");
+        Console.WriteLine($"sesja bundle OK (explicit only): {Path.GetFileName(bundlePoses)} n={regPoses.Count}");
 
-        // Hybrid★ raw profile: CT-split + denser chunks (HDM-like), not LI0* default.
+        // Hybrid★ raw profile: CT-split + denser chunks (korytarz), not LI0* default.
         var hybrid = LioOdometryProfile.For(LioMethodId.GeoAppHybrid);
         if (!hybrid.ContinuousTimeSplit || hybrid.TargetChunkPoints > 20_000)
         {
@@ -3163,8 +3163,8 @@ if (Has(args, "--render-top"))
 
 if (Has(args, "--hdm-mrp-assemble"))
 {
-    // Real 0193: use HDM session_poses.mrp + scan_lio_* (no re-LIO) → unified cloud.
-    Console.WriteLine($"HDM MRP pose-assemble smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
+    // Real 0193: use sesja session_poses.mrp + scan_lio_* (no re-LIO) → unified cloud.
+    Console.WriteLine($"sesja MRP pose-assemble smoke — {DateTime.Now:yyyy-MM-dd HH:mm:ss} Europe/Warsaw");
     string folder = Arg(args, "--folder",
         @"F:\New folder (2)\Skany poskladane\11.12.2025\13.20-14.20\continousScanning_0193");
     string hdmOutDir = Arg(args, "--out", Path.Combine(Path.GetTempPath(), "geoapp-hdm-mrp-out"));
@@ -3174,30 +3174,30 @@ if (Has(args, "--hdm-mrp-assemble"))
         Console.WriteLine("SKIP: folder missing " + folder);
         return 0;
     }
-    if (!ContinuousScanAssembler.TryResolveHdMappingPoseBundle(folder, out string posesPath, out string lazDir))
+    if (!ContinuousScanAssembler.TryResolveSessionPoseBundle(folder, out string posesPath, out string lazDir))
     {
-        Console.WriteLine("FAIL: no HDM pose bundle under " + folder);
+        Console.WriteLine("FAIL: no sesja pose bundle under " + folder);
         return 2;
     }
     Console.WriteLine($"bundle poses={posesPath}");
     Console.WriteLine($"bundle lazDir={lazDir}");
     var opts = new ContinuousScanAssembler.AssembleOptions
     {
-        AssembleFromHdMappingPoses = true,
+        AssembleFromSessionPoses = true,
         MaxFrames = 0,
-        // HDM path forces every=1 / max=∞ internally; --every only for override experiments.
+        // ścieżka sesji forces every=1 / max=∞ internally; --every only for override experiments.
         EveryNthPoint = int.TryParse(Arg(args, "--every", "1"), out int ev) ? Math.Max(1, ev) : 1,
         MaxPointsPerFrame = 0
     };
     var result = ContinuousScanAssembler.AssembleSync(folder, opts, new Progress<string>(m =>
     {
-        if (m.Contains("HDMapping", StringComparison.Ordinal) || m.Contains("assemble:", StringComparison.Ordinal)
+        if (m.Contains("sesja FOSS", StringComparison.Ordinal) || m.Contains("assemble:", StringComparison.Ordinal)
             || m.Contains("Wykryto", StringComparison.Ordinal))
             Console.WriteLine(m);
     }), default);
     Console.WriteLine(result.Summary);
     Console.WriteLine($"XY={result.Cloud.Bounds.SizeX:F1}×{result.Cloud.Bounds.SizeY:F1} gap={result.FirstLastGapMeters:F3} L={result.TrajectoryLengthMeters:F1}");
-    // HDM traj span ~306×85 — cloud should be similar corridor, not fat ghost blob (~400×170+).
+    // trajektoria sesji span ~306×85 — cloud should be similar corridor, not fat ghost blob (~400×170+).
     double aspect = Math.Min(result.Cloud.Bounds.SizeX, result.Cloud.Bounds.SizeY)
                     / Math.Max(1e-9, Math.Max(result.Cloud.Bounds.SizeX, result.Cloud.Bounds.SizeY));
     if (result.FramesUsed < 100 || result.Cloud.Count < 50_000)
@@ -3205,7 +3205,7 @@ if (Has(args, "--hdm-mrp-assemble"))
         Console.WriteLine($"FAIL: too few frames/pts frames={result.FramesUsed} pts={result.Cloud.Count}");
         return 3;
     }
-    // Kryterium vs HDM results JSON (L) — nie hardcode 0193≈1198 (Amic 0194≈1834, Poli 0195≠).
+    // Kryterium vs referencja results JSON (L) — nie hardcode 0193≈1198 (Amic 0194≈1834, Poli 0195≠).
     double refLen = 0;
     try
     {
@@ -3227,7 +3227,7 @@ if (Has(args, "--hdm-mrp-assemble"))
     double lenTol = Math.Max(40.0, refLen * 0.08);
     if (Math.Abs(result.TrajectoryLengthMeters - refLen) > lenTol)
     {
-        Console.WriteLine($"FAIL: L={result.TrajectoryLengthMeters:F1} vs HDM ref={refLen:F1} (tol±{lenTol:F0})");
+        Console.WriteLine($"FAIL: L={result.TrajectoryLengthMeters:F1} vs referencja ref={refLen:F1} (tol±{lenTol:F0})");
         return 4;
     }
     // Gap: closed loop ~few m; open/hard routes (Amic) can be tens of m — cap vs 3% L.
@@ -3373,8 +3373,8 @@ if (Has(args, "--closed-loop-pin"))
         return 9;
     }
 
-    // Duża luka jak po rigid HDM (~292 m): pre-merge ★ pin w odometrii NIE domyka (maxGap≤120).
-    // 0.8.33: survey close (HDM pull/★) na pozach PRZED merge → remesh LAZ tymi pozami (bound + closed).
+    // Duża luka jak po rigid sesja (~292 m): pre-merge ★ pin w odometrii NIE domyka (maxGap≤120).
+    // 0.8.33: survey close (MRP pull/★) na pozach PRZED merge → remesh LAZ tymi pozami (bound + closed).
     var posesBig = new List<PointCloudIcp.RigidTransform>();
     var trajBig = new List<TrajectoryPose>();
     var chunksBig = new List<PointCloudBuffer>();
@@ -3554,7 +3554,7 @@ if (Has(args, "--closed-loop-pin"))
     double aspect1 = min1 / Math.Max(maj1, 1e-6);
     double gapShape = LioSlamPipeline.FirstLastGapMeters(posesShape);
     bool sawShapeLog = logShape.Any(l =>
-        l.Contains("HDM shape morph", StringComparison.OrdinalIgnoreCase));
+        l.Contains("MRP shape morph", StringComparison.OrdinalIgnoreCase));
     bool sawDenseLock = logShape.Any(l =>
         l.Contains("pose-lock", StringComparison.OrdinalIgnoreCase)
         && !l.Contains("dense pose-lock OFF", StringComparison.OrdinalIgnoreCase));
@@ -3562,12 +3562,12 @@ if (Has(args, "--closed-loop-pin"))
         l.Contains("mild-pull", StringComparison.OrdinalIgnoreCase)
         || l.Contains("dense pose-lock OFF", StringComparison.OrdinalIgnoreCase));
     bool sawBadArcPull = logShape.Any(l =>
-        (l.Contains("Survey HDM arc-pull", StringComparison.OrdinalIgnoreCase)
+        (l.Contains("Survey MRP arc-pull", StringComparison.OrdinalIgnoreCase)
          && l.Contains("w=0.85", StringComparison.OrdinalIgnoreCase))
         || l.Contains("cross-track shrink", StringComparison.OrdinalIgnoreCase)
         || l.Contains("MLS cross-track", StringComparison.OrdinalIgnoreCase));
     Console.WriteLine(
-        $"HDM mild shape aspect {aspect0:F2}→{aspect1:F2} major {maj0:F0}→{maj1:F0} " +
+        $"sesja mild shape aspect {aspect0:F2}→{aspect1:F2} major {maj0:F0}→{maj1:F0} " +
         $"gap={gapShape:F3} log={sawShapeLog} mild={sawMild} denseLock={sawDenseLock} badPull={sawBadArcPull}");
     if (!sawShapeLog || sawBadArcPull)
     {
@@ -3585,7 +3585,7 @@ if (Has(args, "--closed-loop-pin"))
         return 21;
     }
 
-    // 0.8.69: deskew polarity = HDM First→Next full-span (T_ref^{-1}*T(u)*p), not mid-halfScale.
+    // 0.8.69: deskew polarity = First→Next full-span (T_ref^{-1}*T(u)*p), not mid-halfScale.
     {
         // Poses: prev @ x=0, ref/first @ x=2, next @ x=4. Wall at world x=10.
         var deskewMrp = new List<PointCloudIcp.RigidTransform>
@@ -3598,7 +3598,7 @@ if (Has(args, "--closed-loop-pin"))
         var poseRef = deskewMrp[midPose];
         var poseNext = deskewMrp[midPose + 1];
         // Raw: sensor at T(u)=lerp(First, Next); p_sensor = T(u)^{-1}*p_world.
-        // Deskew must recover First^{-1}*p_world (HDM scan_lio local).
+        // Deskew must recover First^{-1}*p_world (scan_lio local).
         var raw = new PointCloudBuffer { Name = "deskew_wall", ScannerKind = ScannerKind.Mls };
         raw.EnableTimeChannel();
         var truthLocal = new List<(double x, double y, double z)>();
@@ -3631,11 +3631,11 @@ if (Has(args, "--closed-loop-pin"))
             if (e > maxErr) maxErr = e;
         }
         Console.WriteLine($"Deskew polarity unit: maxErr={maxErr:F4} firstErr={midErr:F4} pts={raw.Count}");
-        // Discrete index_pose leaves ~½ traj-step residual (HDM uses denser IMU stamps).
+        // Discrete index_pose leaves ~½ traj-step residual (sesja uses denser IMU stamps).
         if (maxErr > 0.12 || midErr > 0.05)
         {
             Console.WriteLine(
-                "FAIL: deskew polarity — expected First^{-1}*T(u)*p recovers wall in HDM local");
+                "FAIL: deskew polarity — expected First^{-1}*T(u)*p recovers wall in układ lokalny");
             return 41;
         }
         // Inverse polarity must NOT pass.
@@ -3716,7 +3716,7 @@ if (Has(args, "--closed-loop-pin"))
         if (Math.Abs(locked.MotionScale - 1.0) > 1e-9)
         {
             Console.WriteLine(
-                $"FAIL: LockDeskew scale must be 1.0 (HDM, no scale grid), got {locked.MotionScale}");
+                $"FAIL: LockDeskew scale must be 1.0 (no scale grid), got {locked.MotionScale}");
             return 45;
         }
         if (locked.MeanScanLioRmse is double lr && lr > 0.05)
@@ -3769,7 +3769,7 @@ if (Has(args, "--closed-loop-pin"))
                 $"FAIL: 0.8.69 must not lock rigid* when CT scored, got {lockedNear.Describe()}");
             return 51;
         }
-        Console.WriteLine("Deskew lock A/B OK (HDM First→Next ×1.0; forceCT; shift-robust)");
+        Console.WriteLine("Deskew lock A/B OK (First→Next ×1.0; forceCT; shift-robust)");
 
         // 0.8.70: |Δt|≤0.01s index_pose — sparse times still recover wall when stamps align.
         var rawDt = CloneForDeskewAb(rawAb);
@@ -3827,7 +3827,7 @@ if (Has(args, "--closed-loop-pin"))
     for (int i = 0; i < 16; i++)
     {
         double t = i / 15.0;
-        // Corridor ~400×180 with mid-route wing bulge (HDM-like).
+        // Corridor ~400×180 with mid-route wing bulge (korytarz).
         double x = 200 * Math.Sin(t * 2 * Math.PI);
         double y = 90 * (1 - Math.Cos(t * 2 * Math.PI));
         if (t > 0.25 && t < 0.40) x += 40;
@@ -4101,8 +4101,8 @@ if (Has(args, "--rmse-inf-guard"))
     var pairs = new (LioMethodId lio, SlamMethodId slam, string tag)[]
     {
         (LioMethodId.GeoAppHybrid, SlamMethodId.PoseGraphBatch, "hybrid"),
-        (LioMethodId.HdMappingLi0Style, SlamMethodId.MultiSessionHdmStyle, "hdm"),
-        (LioMethodId.LeicaLikeMls, SlamMethodId.LeicaRegisterStyle, "leica")
+        (LioMethodId.Li0ContinuousStyle, SlamMethodId.MultiSessionStyle, "li0"),
+        (LioMethodId.SurveyMls, SlamMethodId.SurveyPairwiseStyle, "survey")
     };
 
     foreach (var (lio, slam, tag) in pairs)
@@ -4134,7 +4134,7 @@ if (Has(args, "--rmse-inf-guard"))
         }
         if (res.LogLines.Any(l => l.StartsWith("Global refine", StringComparison.Ordinal) ||
                                   l.StartsWith("Loop closure:", StringComparison.Ordinal) ||
-                                  l.StartsWith("REGISTER pairwise", StringComparison.Ordinal) ||
+                                  l.StartsWith("Survey pairwise", StringComparison.Ordinal) ||
                                   l.StartsWith("Hierarchia blok", StringComparison.Ordinal)))
         {
             Console.WriteLine("FAIL: " + tag + " applied broken SLAM refine despite Inf odometry");
@@ -4418,18 +4418,18 @@ if (mode.Equals("assemble", StringComparison.OrdinalIgnoreCase))
         continuous, opts, new SyncStringProgress(m => L("  " + m)), default);
     L(assemble.Summary);
     foreach (var line in assemble.Log.Where(l =>
-                 l.Contains("HDM soft", StringComparison.OrdinalIgnoreCase)
+                 l.Contains("MRP soft", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("cross-track", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("soft-scale", StringComparison.OrdinalIgnoreCase)
-                 || l.Contains("HDMapping results", StringComparison.OrdinalIgnoreCase)
+                 || l.Contains("Session results", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("Trajektoria extent", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("Closed-loop first", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("Traj-only", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("traj-only", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("Survey close", StringComparison.OrdinalIgnoreCase)
-                 || l.Contains("Survey HDM", StringComparison.OrdinalIgnoreCase)
+                 || l.Contains("Survey MRP", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("SurveyPreMerge", StringComparison.OrdinalIgnoreCase)
-                 || l.Contains("HDM shape morph", StringComparison.OrdinalIgnoreCase)
+                 || l.Contains("MRP shape morph", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("Cloud↔traj", StringComparison.OrdinalIgnoreCase)
                  || l.Contains("Cloud merge", StringComparison.OrdinalIgnoreCase)))
         L("  log: " + line);

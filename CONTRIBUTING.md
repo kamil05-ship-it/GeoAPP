@@ -22,7 +22,8 @@ dotnet run --project tools/DroneSmoke -c Release
 ## Scope and design
 
 - Prefer small, reviewable PRs that match an existing checklist / version track (`0.0.x` calc, `0.1.x` drawing, `0.2.x` analyses, `0.3.x` scanning, `0.4.x` drones, …).
-- Desktop GIS/CAD/photogrammetry products (QGIS, C-Geo, Metashape, ODM, …) are **function patterns**, not 1:1 ports.
+- Implement GIS, CAD and photogrammetry functions in GeoAPP C#. Do not port another desktop product 1:1.
+- FOSS sources GeoAPP used or was inspired by are listed in [README.md](README.md) with GitHub links.
 - Keep Polish UI copy consistent with neighbouring modules.
 - Do not commit secrets, API keys, or personal survey datasets.
 

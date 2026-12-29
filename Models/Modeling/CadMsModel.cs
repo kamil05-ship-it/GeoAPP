@@ -4,14 +4,14 @@ using GeoAPP.Models.Drawing;
 
 namespace GeoAPP.Models.Modeling;
 
-/// <summary>Stan narzędzi CAD/MS overnight (niezależny od ExtraCad / BIM-lite).</summary>
+/// <summary>Stan narzędzi CAD overnight (niezależny od ExtraCad / BIM-lite).</summary>
 public sealed class CadMsModel
 {
     public const int CurrentSchemaVersion = 1;
 
     public int SchemaVersion { get; set; } = CurrentSchemaVersion;
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
-    public string Name { get; set; } = "CAD/MS overnight";
+    public string Name { get; set; } = "CAD overnight";
     public string CrsCode { get; set; } = "EPSG:2180";
 
     public List<MapVertex> Fence { get; set; } = new();

@@ -10,7 +10,7 @@ using OSGeo.OGR;
 namespace GeoAPP.Services.Analysis;
 
 /// <summary>
-/// Bufory wokół P/L/A (jak QGIS Buffer) — odległość + tryb dwustronny / jednostronny dla linii.
+/// Bufory wokół P/L/A ( Buffer) — odległość + tryb dwustronny / jednostronny dla linii.
 /// Jednostronny: własny offset polilinii (lewa/prawa normalna), nie port GEOS single-sided.
 /// </summary>
 public static class SpatialBufferService
@@ -18,7 +18,7 @@ public static class SpatialBufferService
     public const int DefaultQuadrantSegments = 8;
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-    /// <summary>Strona bufora względem kierunku linii (jak QGIS „End cap / Side”).</summary>
+    /// <summary>Strona bufora względem kierunku linii ( „End cap / Side”).</summary>
     public enum BufferSide
     {
         /// <summary>Obie strony (klasyczny Buffer).</summary>
@@ -137,7 +137,7 @@ public static class SpatialBufferService
     }
 
     /// <summary>
-    /// Jednostronny bufor linii: poligon = oryginał + offset w lewo/prawo (jak QGIS single-sided, własna geometria).
+    /// Jednostronny bufor linii: poligon = oryginał + offset w lewo/prawo ( single-sided, własna geometria).
     /// </summary>
     private static Geometry? TryOneSidedLineBuffer(Geometry geom, double distanceMeters, bool left)
     {

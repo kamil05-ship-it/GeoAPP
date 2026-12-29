@@ -9,7 +9,7 @@ namespace GeoAPP.Services.Analysis;
 
 /// <summary>
 /// Interpolacja TIN (Delaunay + barycentric) oraz natural-neighbor lite (IDW ważeń lokalnych) —
-/// jak Interpolation → TIN / Natural Neighbor w QGIS (MVP).
+/// jak Interpolation → TIN / Natural Neighbor w GIS (MVP).
 /// </summary>
 public static class TinInterpolationService
 {

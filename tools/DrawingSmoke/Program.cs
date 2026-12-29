@@ -439,11 +439,11 @@ string hatchRound = Path.Combine(dir, "szafur_hatch_roundtrip.dxf");
     }
 }
 
-// —— SHP/GeoJSON ↔ szafury (EWMAPA/EWS heurystyki + round-trip → DXF HATCH) ——
+// —— SHP/GeoJSON ↔ szafury (szafury heurystyki + round-trip → DXF HATCH) ——
 if (!DrawingSzafurService.LooksLikeSzafurLayer("Szafurami"))
     Fail("LooksLikeSzafurLayer Szafurami");
 if (!DrawingSzafurService.LooksLikeSzafurLayer("Szrafury"))
-    Fail("LooksLikeSzafurLayer Szrafury (EWMAPA)");
+    Fail("LooksLikeSzafurLayer Szrafury");
 if (!DrawingSzafurService.LooksLikeSzafurLayer("szrafura_budynki"))
     Fail("LooksLikeSzafurLayer szrafura_*");
 if (DrawingSzafurService.LooksLikeSzafurLayer("Jezdnia"))
@@ -456,7 +456,7 @@ if (DrawingSzafurService.TryDetectSzafurFromImport(
         "Dzialki", null,
         new Dictionary<string, string> { ["kind"] = "Parcel" }, null, out _))
     Fail("Parcel nie powinien być szafurą");
-Log("OK heurystyki EWMAPA/EWS szafury");
+Log("OK heurystyki szafury szafury");
 
 string ewmapaGj = Path.Combine(dir, "ewmapa_szrafury.geojson");
 File.WriteAllText(ewmapaGj, """
@@ -487,7 +487,7 @@ if (ewEnts.Count(DrawingSzafurService.IsSzafur) < 1)
     Fail("GeoJSON Szrafury bez szafury");
 if (ewParcels.Count < 1)
     Fail("GeoJSON Dzialki nie zostało działką");
-Log($"OK GeoJSON EWMAPA Szrafury→szafur + działka (ents={ewEnts.Count}, parcels={ewParcels.Count})");
+Log($"OK GeoJSON Szrafury→szafur + działka (ents={ewEnts.Count}, parcels={ewParcels.Count})");
 
 string shpDir = Path.Combine(dir, "shp_szafur");
 Directory.CreateDirectory(shpDir);
@@ -548,7 +548,7 @@ string shpToDxf = Path.Combine(dir, "szafur_from_shp.dxf");
     Log("OK SHP→szafur→DXF HATCH");
 }
 
-// Plik o nazwie EWMAPA bez pól — sama nazwa pliku
+// Plik o nazwie mapy bez pól — sama nazwa pliku
 string ewShpName = Path.Combine(dir, "Szrafury.geojson");
 File.WriteAllText(ewShpName, """
 {

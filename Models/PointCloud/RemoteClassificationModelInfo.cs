@@ -16,7 +16,7 @@ public static class ClassificationModelAdapters
     public const string OnnxRuntimeBridge = "onnx-runtime-bridge";
 
     /// <summary>
-    /// Model torch / TensorRT (np. Autoware FRNet). Cache wag + bridge GeoAPP;
+    /// Model torch (np. FRNet). Cache wag + bridge GeoAPP;
     /// pełny inference poza procesem (torch/TRT).
     /// </summary>
     public const string TorchBridge = "torch-bridge";

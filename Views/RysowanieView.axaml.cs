@@ -280,6 +280,11 @@ public partial class RysowanieView : UserControl
     private void LayerVisibility_Click(object? sender, RoutedEventArgs e) =>
         Vm?.RequestMapInvalidate();
 
+    private void SingleRend_Click(object? sender, RoutedEventArgs e) => Vm?.ApplySingleRenderer();
+    private void CatRend_Click(object? sender, RoutedEventArgs e) => Vm?.ApplyCategorizedRenderer();
+    private void GradRend_Click(object? sender, RoutedEventArgs e) => Vm?.ApplyGraduatedRenderer();
+    private void Labels_Click(object? sender, RoutedEventArgs e) => Vm?.ToggleLayerLabels();
+
     private void Paper_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (Vm is null || sender is not ComboBox cb) return;
@@ -635,21 +640,21 @@ public partial class RysowanieView : UserControl
         catch (Exception ex) { ShowStatus(ex.Message); }
     }
 
-    private async void ImportTurboMap_Click(object? sender, RoutedEventArgs e)
+    private async void ImportTmx_Click(object? sender, RoutedEventArgs e)
     {
         if (Vm is null) return;
-        string? path = await PickOpenAsync(["tmx", "txt", "csv", "dat", "pkt", "kcd"], "TurboMAP");
+        string? path = await PickOpenAsync(["tmx", "txt", "csv", "dat", "pkt", "kcd"], "TMX");
         if (path is null) return;
-        try { Vm.ImportTurboMap(path); ShowStatus(Vm.StatusMessage); }
+        try { Vm.ImportTmx(path); ShowStatus(Vm.StatusMessage); }
         catch (Exception ex) { ShowStatus(ex.Message); }
     }
 
-    private async void ExportTurboMap_Click(object? sender, RoutedEventArgs e)
+    private async void ExportTmx_Click(object? sender, RoutedEventArgs e)
     {
         if (Vm is null) return;
-        string? path = await PickSaveAsync("wymiana_turbomap.tmx", ["tmx", "txt", "csv"]);
+        string? path = await PickSaveAsync("wymiana.tmx", ["tmx", "txt", "csv"]);
         if (path is null) return;
-        try { Vm.ExportTurboMap(path); ShowStatus(Vm.StatusMessage); }
+        try { Vm.ExportTmx(path); ShowStatus(Vm.StatusMessage); }
         catch (Exception ex) { ShowStatus(ex.Message); }
     }
 

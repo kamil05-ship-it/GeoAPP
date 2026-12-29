@@ -119,20 +119,20 @@ public static class LioMethodAdvisor
         switch (rec.Kind)
         {
             case ScannerKind.Tls:
-                Add(LioMethodId.LeicaLikeMls, SlamMethodId.LeicaRegisterStyle);
+                Add(LioMethodId.SurveyMls, SlamMethodId.SurveyPairwiseStyle);
                 Add(LioMethodId.GicpPointToPlane, SlamMethodId.HierarchicalMultiView);
-                Add(LioMethodId.GenZIcpStyle, SlamMethodId.GlobalIcpRefine);
+                Add(LioMethodId.AdaptiveP2pIcpStyle, SlamMethodId.GlobalIcpRefine);
                 break;
             case ScannerKind.Als:
                 Add(LioMethodId.NdtLite, SlamMethodId.GlobalIcpRefine);
-                Add(LioMethodId.KissIcpStyle, SlamMethodId.SoftProximityLoops);
-                Add(LioMethodId.DlioStyle, SlamMethodId.None);
+                Add(LioMethodId.VoxelIcpStyle, SlamMethodId.SoftProximityLoops);
+                Add(LioMethodId.AdaptiveScanToMapStyle, SlamMethodId.None);
                 break;
             default:
-                Add(LioMethodId.HdMappingLi0Style, SlamMethodId.MultiSessionHdmStyle);
-                Add(LioMethodId.PointLioStyle, SlamMethodId.PoseGraphBatch);
-                Add(LioMethodId.FasterLioVoxelMapStyle, SlamMethodId.SoftProximityLoops);
-                Add(LioMethodId.LeicaLikeMls, SlamMethodId.LeicaRegisterStyle);
+                Add(LioMethodId.Li0ContinuousStyle, SlamMethodId.MultiSessionStyle);
+                Add(LioMethodId.DenseLocalMapLioStyle, SlamMethodId.PoseGraphBatch);
+                Add(LioMethodId.CoarseVoxelMapStyle, SlamMethodId.SoftProximityLoops);
+                Add(LioMethodId.SurveyMls, SlamMethodId.SurveyPairwiseStyle);
                 break;
         }
 

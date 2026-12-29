@@ -106,6 +106,7 @@ public partial class AnalizyPrzestrzenneViewModel : ViewModelBase
             StatusMessage = "Brak otwartego projektu — otwórz/zapisz projekt, aby analizować rysunek i punkty.";
             SummaryText = "Brak danych.";
             RebuildLayerOptions();
+            RefreshDisplayLists();
             RequestMapInvalidate();
             return;
         }
@@ -127,6 +128,7 @@ public partial class AnalizyPrzestrzenneViewModel : ViewModelBase
                 $"Wczytano rysunek: {Document.Entities.Count} obiektów, {Document.Parcels.Count} działek, {ProjectPoints.Count} punktów.";
             SummaryText = StatusMessage;
             RebuildLayerOptions();
+            RefreshDisplayLists();
             FitToContent();
         }
         catch (Exception ex)
@@ -134,6 +136,7 @@ public partial class AnalizyPrzestrzenneViewModel : ViewModelBase
             Document = DrawingDocument.CreateDefault();
             StatusMessage = $"Nie udało się wczytać danych projektu: {ex.Message}";
             SummaryText = StatusMessage;
+            RefreshDisplayLists();
         }
 
         RequestMapInvalidate();
@@ -537,6 +540,8 @@ public partial class AnalizyPrzestrzenneViewModel : ViewModelBase
     }
 
     private void RequestMapInvalidate() => MapInvalidated?.Invoke(this, EventArgs.Empty);
+
+    public void RequestMapInvalidatePublic() => RequestMapInvalidate();
 
     private static string ToolHint(AnalysisToolMode mode) => mode switch
     {

@@ -1,20 +1,20 @@
 ---
 name: cad-drawing
-description: "Edits, inspects, imports and exports GeoAPP drawings. Covers layers, snap, DXF/DWG via ACadSharp, layer mapping, version save-down, unit and coordinate checks, and map plot to PDF. Use when the user works on Rysowanie, DXF, DWG, hatches, parcels, or CAD exchange. AutoCAD is a capability reference only."
+description: "Edits, inspects, imports and exports GeoAPP drawings. Covers layers, snap, DXF/DWG via [ACadSharp](https://github.com/DomCR/ACadSharp), layer mapping, version save-down, unit and coordinate checks, and map plot to PDF. Use when the user works on Rysowanie, DXF, DWG, hatches, parcels, or CAD exchange."
 ---
 
 # GeoAPP drawing and CAD exchange
 
-AutoCAD layer, DXF and plot workflows are UX references. GeoAPP drawing lives in `DrawingDocument` and C# services. Read and write DXF/DWG with ACadSharp. Do not drive AutoCAD, AutoLISP, `accoreconsole`, COM, ezdxf, LibreCAD, QCAD or ODA File Converter.
+GeoAPP drawing lives in `DrawingDocument` and C# services. Read and write DXF/DWG with [ACadSharp](https://github.com/DomCR/ACadSharp). Do not drive an external CAD desktop, CAD plugins, COM automation, or a separate DWG converter.
 
-Stack: `Models/Drawing`, `Services/Drawing`, ACadSharp (`DxfReader`, `DwgReader`, `DxfWriter`, `DwgWriter`). Drawing entities: point, line, polyline, arc, circle, rectangle, polygon, text, dimension, symbol. Hatches import as szafury via `DrawingSzafurService`. Project CRS defaults to `EPSG:2180`. Lengths on the map are metres.
+Stack: `Models/Drawing`, `Services/Drawing`, [ACadSharp](https://github.com/DomCR/ACadSharp) (`DxfReader`, `DwgReader`, `DxfWriter`, `DwgWriter`). Drawing entities: point, line, polyline, arc, circle, rectangle, polygon, text, dimension, symbol. Hatches import as szafury via `DrawingSzafurService`. Project CRS defaults to `EPSG:2180`. Lengths on the map are metres.
 
 ## Before editing or exchanging
 
 Agree, then record:
 
 - purpose: map edit, CAD round-trip, or analysis input
-- format and version from `CadExportVersions` (default AC1032 / AutoCAD 2018). DWG writer does not support AC1021; that version is DXF only
+- format and version from `CadExportVersions` (default AC1032 / DXF/DWG 2018). DWG writer does not support AC1021; that version is DXF only
 - units: GeoAPP map units are metres. A millimetre drawing that lands 1000× off is a unit error, not a scale to hide
 - coordinates: `DrawingDocument.CrsCode` and one known point versus project points
 - layer mapping: `DrawingLayerMapping` / import mapping UI
@@ -44,6 +44,6 @@ Edit on the map through `Rysowanie` tools: `SnapEngine`, `DrawingUndoStack`, lay
 
 ## Do not
 
-- Load AutoCAD .NET plugins, IFoxCAD, or Autodesk `acad-dotnet` templates.
+- Load CAD plugins or vendor CAD templates.
 - Convert DWG through an external CAD just because a rejected skill preferred that path.
 - Rescale geometry to "fix" units without finding the unit mismatch.

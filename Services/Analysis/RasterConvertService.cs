@@ -10,7 +10,7 @@ using OSGeo.OGR;
 namespace GeoAPP.Services.Analysis;
 
 /// <summary>
-/// QGIS-like Rasterize / Polygonize / Warp DEM (Faza 2 P0) — HeightGrid + OGR, nie GDAL Processing.
+/// GIS-like Rasterize / Polygonize / Warp DEM (Faza 2 P0) — HeightGrid + OGR, nie GDAL Processing.
 /// </summary>
 public static class RasterConvertService
 {
@@ -268,7 +268,7 @@ public static class RasterConvertService
         }
     }
 
-    /// <summary>Wypełnienie dziur NoData średnią sąsiadów (Metashape-like hole fill lite).</summary>
+    /// <summary>Wypełnienie dziur NoData średnią sąsiadów (własny hole fill lite).</summary>
     public static HeightGrid FillHoles(HeightGrid source, int iterations = 3)
     {
         int iter = Math.Clamp(iterations, 1, 12);

@@ -13,7 +13,7 @@ namespace GeoAPP.Services.PointCloud;
 /// Jasny adapter dla publicznych modeli ONNX / torch z hubów OSS.
 /// <para>
 /// Pełny inference FKAConv/SphereFormer wymaga hierarchy FPS+KNN + ONNX Runtime;
-/// Autoware FRNet wymaga frustum projection + TensorRT. GeoAPP nie portuje tych
+/// FRNet wymaga frustum projection + akceleracji GPU. GeoAPP nie portuje tych
 /// pipeline'ów 1:1 — zamiast tego: cache wag + mapa etykiet→ASPRS + klasyfikacja
 /// Hybrid★ (udoskonalenie GeoAPP) z etykietami zgodnymi z kartą modelu.
 /// </para>
@@ -71,7 +71,7 @@ public static class OssClassificationBridge
                 "ONNX Runtime bridge: wagi w cache; pełny graf wymaga preprocessingu (FPS+KNN / voxel) " +
                 "z model.onnx.meta.json. Inference w GeoAPP: Hybrid★ + mapa etykiet→ASPRS (nie port 1:1).",
             ClassificationModelAdapters.TorchBridge =>
-                "Torch/TensorRT bridge: wagi w cache; pełny inference poza procesem (Autoware FRNet frustum+TRT). " +
+                "Torch bridge: wagi w cache; pełny inference poza procesem (FRNet frustum+GPU). " +
                 "Inference w GeoAPP: Hybrid★ + mapa etykiet→ASPRS (nie port 1:1).",
             _ => "Natywny adapter GeoAPP."
         };
@@ -221,7 +221,7 @@ public static class OssClassificationBridge
             return;
         }
 
-        // YAML Autoware — wyciągnij linie z nazwami klas (best-effort)
+        // YAML sidecar — wyciągnij linie z nazwami klas (best-effort)
         foreach (var line in text.Split('\n'))
         {
             string t = line.Trim();

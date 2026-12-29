@@ -31,7 +31,7 @@ public partial class SkaneryViewModel : ViewModelBase
     private List<GroundControlPoint> _gcps = new();
     private List<TlsSurveyTarget> _tlsTargets = new();
     private List<TrajectoryPose> _lastTrajectory = new();
-    private bool _lastAssembleFromHdMapping;
+    private bool _lastAssembleFromSessionPoses;
     private List<GpsTrackSample> _gpsTrack = new();
     private ClassificationModel? _userModel;
     private IReadOnlyList<ClassificationModel>? _specialistPack;
@@ -98,9 +98,9 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private string _fineTuneSummary = "";
     [ObservableProperty] private string _projectScanSummary = "";
     [ObservableProperty] private string _methodHint =
-        "★ Hybrid LIO + Pose-graph. Nowe: Point-LIO*/DLIO*/Faster-LIO*/GenZ*/HDM LI0*/Leica-like · Multi-session/REGISTER/PG+GNSS. Źródła: MapsHD/HDMapping.";
+        "★ Hybrid LIO + Pose-graph. Nowe: Dense LIO*/Adaptive LIO*/Coarse voxel*/P2P*/LI0*/Survey MLS · Multi-session/pairwise/PG+GNSS. Źródło FOSS: https://github.com/MapsHD/HDMapping";
     [ObservableProperty] private string _lioSlamToolbarCaption =
-        $"Pipeline LIO / SLAM ({PipelineMethodCatalog.LioMethods.Count} LIO · {PipelineMethodCatalog.SlamMethods.Count} SLAM · ★ zalecane · ◎ Leica · HDM LI0*)";
+        $"Pipeline LIO / SLAM ({PipelineMethodCatalog.LioMethods.Count} LIO · {PipelineMethodCatalog.SlamMethods.Count} SLAM · ★ zalecane · ◎ Survey · LI0*)";
     [ObservableProperty] private string _computeBackendLabel =
         PointCloudCompute.BackendName + " · " + PointCloudCompute.HipInstallHintShort;
     [ObservableProperty] private ClassificationMethodOption _selectedClassificationMethod = ClassificationMethodCatalog.Default;
@@ -224,9 +224,9 @@ public partial class SkaneryViewModel : ViewModelBase
         string slam = slamOpt.Description ?? "";
         string cls = SelectedClassificationMethod?.Description ?? "";
         bool best = lioOpt.IsRecommended && slamOpt.IsRecommended;
-        bool leica = lioOpt.LioId == LioMethodId.LeicaLikeMls || slamOpt.SlamId == SlamMethodId.LeicaRegisterStyle;
+        bool leica = lioOpt.LioId == LioMethodId.SurveyMls || slamOpt.SlamId == SlamMethodId.SurveyPairwiseStyle;
         string badge = best ? "★ Zestaw zalecany (najlepsza jakość domyślna)."
-            : leica ? "◎ Ścieżka Leica-like (survey) — inna niż ★ Hybrid."
+            : leica ? "◎ Ścieżka Survey MLS (survey) — inna niż ★ Hybrid."
             : $"Aktywne: {lioOpt.ShortLabel} + {slamOpt.ShortLabel}";
 
         string profileLine = "";
@@ -241,7 +241,7 @@ public partial class SkaneryViewModel : ViewModelBase
         }
 
         string sources =
-            "\nŹródła: MapsHD/HDMapping (LI0, pose-graph, multi_session, hd_mapper) · LO/LIO benchmark SoftwareX 35 (2026) 102822 — własne profile C#, nie port 1:1.";
+            "\nŹródła: źródło FOSS (LI0, pose-graph, multi_session, hd_mapper) · LO/LIO benchmark SoftwareX 35 (2026) 102822 — własne profile C#, nie port 1:1.";
         string probeHint = ProbeBestLioMethod
             ? $"\nProbe→apply ON: metryka mean ICP RMSE (good≤{LioMethodAdvisor.GoodRmseMeters:F2} m) na podzbiorze → zwycięzca na pełne skany."
             : "\nProbe→apply OFF — używana wybrana / auto-wykryta metoda (bez oceny kandydatów).";
@@ -433,7 +433,7 @@ public partial class SkaneryViewModel : ViewModelBase
         {
             pendingContinuousFolder = continuousFolder;
             LastAssembleFolder = continuousFolder;
-            _lastAssembleFromHdMapping = false;
+            _lastAssembleFromSessionPoses = false;
             CanReassembleLast = Directory.Exists(continuousFolder);
             AssembleSummary = "";
             PipelineSummary = "";
@@ -451,7 +451,7 @@ public partial class SkaneryViewModel : ViewModelBase
             // Zwykły import — nie trzymaj starego folderu continuous (Przetwórz ≠ Składaj).
             LastAssembleFolder = "";
             CanReassembleLast = false;
-            _lastAssembleFromHdMapping = false;
+            _lastAssembleFromSessionPoses = false;
             ManualAlignFrames.Clear();
             SelectedManualFrameA = null;
             SelectedManualFrameB = null;
@@ -580,13 +580,13 @@ public partial class SkaneryViewModel : ViewModelBase
                 "Przetwórz: continuousScanning (surowy import) → składanie LIO z lidar+IMU" +
                 (ProbeBestLioMethod ? " (Probe→best)." : "."));
             StatusText = "Przetwórz → Składanie continuousScanning…";
-            await AssembleContinuousFolderAsync(LastAssembleFolder, _lastAssembleFromHdMapping)
+            await AssembleContinuousFolderAsync(LastAssembleFolder, _lastAssembleFromSessionPoses)
                 .ConfigureAwait(true);
             return;
         }
 
         // Po Składaj chmura jest już w układzie world. ProbeMlsCloud/RunMls bez IMU na takiej
-        // chmurze kończy ≥1/3 ICP Inf → RefineRejected → FAIL→Składaj dla Hybrid/Leica/HDM
+        // chmurze kończy ≥1/3 ICP Inf → RefineRejected → FAIL→Składaj dla Hybrid/survey/LI0
         // i Probe→best (ten sam assemble). Prawdziwa zmiana metody = składanie z lidar+IMU.
         if (fromAssemble
             && !string.IsNullOrWhiteSpace(LastAssembleFolder)
@@ -598,7 +598,7 @@ public partial class SkaneryViewModel : ViewModelBase
                     ? " (Probe→best na klatkach continuous, nie na world MLS)."
                     : " (wybrany LIO/SLAM)."));
             StatusText = "Przetwórz → Ponów składanie…";
-            await AssembleContinuousFolderAsync(LastAssembleFolder, _lastAssembleFromHdMapping)
+            await AssembleContinuousFolderAsync(LastAssembleFolder, _lastAssembleFromSessionPoses)
                 .ConfigureAwait(true);
             return;
         }
@@ -728,7 +728,7 @@ public partial class SkaneryViewModel : ViewModelBase
 
     /// <summary>
     /// Top-down jak FLAI/MANUAL: tylko Budynek (czerwony) + Pojazd (zielony), bez gruntu/traj.
-    /// Gdy chmura to surowy HDM/assemble (klasa 0/1) — najpierw Auto klasa.
+    /// Gdy chmura to surowy sesja/assemble (klasa 0/1) — najpierw Auto klasa.
     /// </summary>
     [RelayCommand]
     private async Task ShowBuildingsAndCarsTopViewAsync()
@@ -743,7 +743,7 @@ public partial class SkaneryViewModel : ViewModelBase
         if (!PointCloudClassifier.HasSemanticClassification(cloud))
         {
             AppendLog(
-                "Widok budynki+auta: chmura bez semantyki (jak HDM scan_lio / assemble klasa 0) — uruchamiam Auto klasę…");
+                "Widok budynki+auta: chmura bez semantyki (jak scan_lio / assemble klasa 0) — uruchamiam Auto klasę…");
             StatusText = "Klasyfikacja przed widokiem budynki+auta…";
             await ClassifyAutoAsync().ConfigureAwait(true);
             cloud = GetActiveCloudForModeling();
@@ -803,21 +803,21 @@ public partial class SkaneryViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void ApplyLeicaLikePreset()
+    private void ApplySurveyPreset()
     {
-        SelectedLioMethod = PipelineMethodCatalog.LeicaLio;
-        SelectedSlamMethod = PipelineMethodCatalog.LeicaSlam;
+        SelectedLioMethod = PipelineMethodCatalog.SurveyLio;
+        SelectedSlamMethod = PipelineMethodCatalog.SurveySlam;
         AssemblePreferRawMrpRemesh = false;
-        AppendLog("Preset Leica-like: Leica-like MLS + Leica REGISTER-like (≠ ★ Hybrid) · RAW×MRP OFF.");
+        AppendLog("Preset Survey MLS: Survey MLS + Survey pairwise refine (≠ ★ Hybrid) · RAW×MRP OFF.");
     }
 
     [RelayCommand]
-    private void ApplyHdMappingLi0Preset()
+    private void ApplyLi0Preset()
     {
-        SelectedLioMethod = PipelineMethodCatalog.FindLio(LioMethodId.HdMappingLi0Style);
-        SelectedSlamMethod = PipelineMethodCatalog.FindSlam(SlamMethodId.MultiSessionHdmStyle);
+        SelectedLioMethod = PipelineMethodCatalog.FindLio(LioMethodId.Li0ContinuousStyle);
+        SelectedSlamMethod = PipelineMethodCatalog.FindSlam(SlamMethodId.MultiSessionStyle);
         AssemblePreferRawMrpRemesh = false;
-        AppendLog("Preset HDMapping: LI0* + Multi-session (MapsHD/HDMapping) · RAW×MRP OFF.");
+        AppendLog("Preset sesja FOSS: LI0* + Multi-session (źródło FOSS) · RAW×MRP OFF.");
     }
 
     public async Task ImportGcpFileAsync(string path)
@@ -1413,10 +1413,10 @@ public partial class SkaneryViewModel : ViewModelBase
     {
         if (string.IsNullOrWhiteSpace(LastAssembleFolder) || !Directory.Exists(LastAssembleFolder))
         {
-            StatusText = "AI wszystko: brak folderu continuous (Składaj raw / HDM).";
+            StatusText = "AI wszystko: brak folderu continuous (Składaj raw / sesja).";
             return;
         }
-        if (_lastTrajectory.Count < 20 && !_lastAssembleFromHdMapping)
+        if (_lastTrajectory.Count < 20 && !_lastAssembleFromSessionPoses)
         {
             StatusText = "AI wszystko: najpierw jedno Składaj (trajektoria).";
             return;
@@ -1436,8 +1436,8 @@ public partial class SkaneryViewModel : ViewModelBase
             }
             else
             {
-                // HDM / brak traj w VM — pary z MRP
-                if (!ContinuousScanAssembler.TryResolveHdMappingPoseBundle(
+                // sesja / brak traj w VM — pary z MRP
+                if (!ContinuousScanAssembler.TryResolveSessionPoseBundle(
                         LastAssembleFolder, out string posesPath, out _))
                 {
                     StatusText = "AI wszystko: brak traj i brak session_poses.mrp.";
@@ -2356,7 +2356,7 @@ public partial class SkaneryViewModel : ViewModelBase
         await ClassifyAutoAsync().ConfigureAwait(true);
     }
 
-    public async Task AssembleContinuousFolderAsync(string folder, bool fromHdMappingPoses = false)
+    public async Task AssembleContinuousFolderAsync(string folder, bool fromSessionPoses = false)
     {
         if (IsBusy) return;
         _processCts?.Cancel();
@@ -2381,14 +2381,14 @@ public partial class SkaneryViewModel : ViewModelBase
 
             await DetectScannerFromPathAsync(folder).ConfigureAwait(true);
 
-            AppendLog(fromHdMappingPoses
-                ? "Składaj: explicit HDM compose (scan_lio × session_poses.mrp) — referencja, nie cel jakości."
+            AppendLog(fromSessionPoses
+                ? "Składaj: explicit compose sesji (scan_lio × session_poses.mrp) — referencja, nie cel jakości."
                 : AssemblePreferRawMrpRemesh
                     ? "Składaj RAW: lidar*.laz → gdy session_poses.mrp: remesh×MRP (1:1 MRP dense-CT×1.25 + mid-fuse + radial-collapse); inaczej wybrany LIO/SLAM. Bez auto scan_lio compose."
                     : "Składaj RAW: PreferRawMrpRemesh=OFF → zawsze wybrany LIO/SLAM (MRP ignorowany dla odometrii).");
 
-            bool preferRemesh = AssemblePreferRawMrpRemesh && !fromHdMappingPoses;
-            if (ProbeBestLioMethod && !fromHdMappingPoses)
+            bool preferRemesh = AssemblePreferRawMrpRemesh && !fromSessionPoses;
+            if (ProbeBestLioMethod && !fromSessionPoses)
             {
                 var rec = CurrentRecommendation();
                 IReadOnlyList<GpsTrackSample>? gpsProbe =
@@ -2420,14 +2420,14 @@ public partial class SkaneryViewModel : ViewModelBase
                 : 0;
             var opts = new ContinuousScanAssembler.AssembleOptions
             {
-                // 0 = wszystkie pliki (pełna trasa jak HDM). Stary cap 200 ucinał 0193 ~1198 m → L≈300–600.
+                // 0 = wszystkie pliki (pełna trasa jak sesja). Stary cap 200 ucinał 0193 ~1198 m → L≈300–600.
                 MaxFrames = AssembleMaxFrames <= 0 ? 0 : Math.Clamp(AssembleMaxFrames, 2, 10_000),
                 EveryNthPoint = Math.Max(1, AssembleEveryNth),
                 MaxPointsPerFrame = 35_000,
                 Lio = lioId,
                 Slam = slamId,
                 UseImuPrior = true,
-                AssembleFromHdMappingPoses = fromHdMappingPoses,
+                AssembleFromSessionPoses = fromSessionPoses,
                 PreferRawMrpRemesh = preferRemesh,
                 ImuMaxCorrectionAngleDeg = imuAngle,
                 ClosedLoop = AssembleClosedLoop,
@@ -2460,7 +2460,7 @@ public partial class SkaneryViewModel : ViewModelBase
             var result = await ContinuousScanAssembler.AssembleAsync(folder, opts, progress, ct).ConfigureAwait(true);
             LastAssembleFolder = folder;
             RefreshManualAlignFrames();
-            _lastAssembleFromHdMapping = fromHdMappingPoses;
+            _lastAssembleFromSessionPoses = fromSessionPoses;
             CanReassembleLast = Directory.Exists(folder);
             _processedCloud = result.Cloud;
             _rawCloud = result.Cloud;
@@ -2530,7 +2530,7 @@ public partial class SkaneryViewModel : ViewModelBase
             return;
         }
         AppendLog($"Ponowne składanie: {LastAssembleFolder} (IMU gate {(AssembleImuAngleGateEnabled ? $"{AssembleImuMaxAngleDeg:0}°" : "off")}).");
-        await AssembleContinuousFolderAsync(LastAssembleFolder, _lastAssembleFromHdMapping).ConfigureAwait(true);
+        await AssembleContinuousFolderAsync(LastAssembleFolder, _lastAssembleFromSessionPoses).ConfigureAwait(true);
     }
 
     partial void OnCanReassembleLastChanged(bool value) => ReassembleLastCommand.NotifyCanExecuteChanged();

@@ -258,26 +258,38 @@ public sealed class MapCanvasControl : Control
 
         foreach (DrawingLayer layer in vm.OrderedVisibleLayers())
         {
-            if (layer.IsProjectPointsLayer)
+            using (context.PushOpacity(Math.Clamp(layer.Opacity, 0, 1)))
             {
-                DrawProjectPoints(context, vp, layer, vm);
-                continue;
-            }
+                if (layer.IsProjectPointsLayer)
+                {
+                    DrawProjectPoints(context, vp, layer, vm);
+                    continue;
+                }
 
-            if (vm.Document.PreviewPointsOnly)
-                continue;
+                if (vm.Document.PreviewPointsOnly)
+                    continue;
 
-            foreach (DrawingEntity entity in vm.Document.Entities)
-            {
-                if (entity.LayerId != layer.Id) continue;
-                // Punkty projektu (linked) pokazuj także w pełnym CAD
-                DrawEntity(context, vp, entity, layer.Style, entity.IsSelected);
-            }
+                foreach (DrawingEntity entity in vm.Document.Entities)
+                {
+                    if (entity.LayerId != layer.Id) continue;
+                    DrawingStyle style = LayerDisplayService.ResolveStyle(layer, entity);
+                    // Punkty projektu (linked) pokazuj także w pełnym CAD
+                    DrawEntity(context, vp, entity, style, entity.IsSelected);
+                    string? label = LayerDisplayService.LabelFor(layer, entity);
+                    if (!string.IsNullOrWhiteSpace(label) && entity.Vertices.Count > 0)
+                    {
+                        Point s = vp.WorldToScreen(entity.Vertices[0]);
+                        var ft = new FormattedText(label, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                            new Typeface("Segoe UI"), 10, Brushes.White);
+                        context.DrawText(ft, new Point(s.X + 4, s.Y - 12));
+                    }
+                }
 
-            foreach (DrawingParcel parcel in vm.Document.Parcels)
-            {
-                if (parcel.LayerId != layer.Id) continue;
-                DrawParcel(context, vp, parcel, layer.Style);
+                foreach (DrawingParcel parcel in vm.Document.Parcels)
+                {
+                    if (parcel.LayerId != layer.Id) continue;
+                    DrawParcel(context, vp, parcel, layer.Style);
+                }
             }
         }
 

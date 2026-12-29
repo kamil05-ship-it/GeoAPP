@@ -3,6 +3,7 @@
              xmlns:vm="using:GeoAPP.ViewModels"
              xmlns:ctrl="using:GeoAPP.Views.Controls"
              xmlns:analysis="using:GeoAPP.Models.Analysis"
+             xmlns:drawing="using:GeoAPP.Models.Drawing"
              x:Class="GeoAPP.Views.AnalizyPrzestrzenneView"
              x:DataType="vm:AnalizyPrzestrzenneViewModel">
 
@@ -21,12 +22,134 @@
                 <ToggleButton Content="Overnight" IsChecked="{Binding IsToolbarOvernight, Mode=TwoWay}" Padding="12,6"/>
                 <ToggleButton Content="Atrybuty" IsChecked="{Binding IsToolbarAtrybuty, Mode=TwoWay}" Padding="12,6"/>
                 <ToggleButton Content="Wyniki" IsChecked="{Binding IsToolbarWyniki, Mode=TwoWay}" Padding="12,6"/>
+                <ToggleButton Content="Wyświetlanie" IsChecked="{Binding IsToolbarWyswietlanie, Mode=TwoWay}" Padding="12,6"/>
             </StackPanel>
         </Border>
 
         <Border Grid.Row="1" Background="#18181A" BorderBrush="#333333" BorderThickness="0,0,0,1" Padding="5"
                 MaxHeight="148" MinHeight="96">
             <Grid>
+                <ScrollViewer IsVisible="{Binding IsToolbarWyswietlanie}" HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Disabled">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="Auto,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="Map2D_Click" ToolTip.Tip="Mapa 2D">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="2D" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Foreground="White"/>
+                                        <TextBlock Text="Mapa 2D" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="Map3D_Click" ToolTip.Tip="Mapa 3D z DEM">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="3D" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Mapa 3D" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="HistDem_Click" ToolTip.Tip="Histogram DEM">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Hst" FontSize="16" HorizontalAlignment="Center" Foreground="#FFD54F"/>
+                                        <TextBlock Text="Hist. DEM" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="HistVec_Click" ToolTip.Tip="Histogram pola warstwy">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Hv" FontSize="16" HorizontalAlignment="Center" Foreground="#FFD54F"/>
+                                        <TextBlock Text="Hist. pole" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="CatRend_Click" ToolTip.Tip="Renderer kategoryzowany">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Kat" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Kategorie" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="GradRend_Click" ToolTip.Tip="Renderer stopniowany">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Stp" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Klasy" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="SingleRend_Click" ToolTip.Tip="Jeden symbol">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="1s" FontSize="14" HorizontalAlignment="Center" Foreground="#CE93D8"/>
+                                        <TextBlock Text="Symbol" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0" Click="Labels_Click" ToolTip.Tip="Etykiety warstwy">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Aa" FontSize="14" HorizontalAlignment="Center" Foreground="#90CAF9"/>
+                                        <TextBlock Text="Etykiety" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Wyświetlanie mapy" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+                    <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
+                        <Grid RowDefinitions="Auto,Auto">
+                            <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
+                                <Button Width="68" Height="64" Background="Transparent" BorderThickness="0" Click="SlopeRas_Click" ToolTip.Tip="Raster nachylenia">
+                                    <StackPanel Spacing="2"><TextBlock Text="Slp" FontSize="13" HorizontalAlignment="Center" Foreground="#A5D6A7"/><TextBlock Text="Slope" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/></StackPanel>
+                                </Button>
+                                <Button Width="68" Height="64" Background="Transparent" BorderThickness="0" Click="FillSink_Click" ToolTip.Tip="Wypełnij zagłębienia DEM">
+                                    <StackPanel Spacing="2"><TextBlock Text="Sink" FontSize="12" HorizontalAlignment="Center" Foreground="#A5D6A7"/><TextBlock Text="Sinks" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/></StackPanel>
+                                </Button>
+                                <Button Width="68" Height="64" Background="Transparent" BorderThickness="0" Click="Viewshed_Click" ToolTip.Tip="Viewshed z kursora / punktu">
+                                    <StackPanel Spacing="2"><TextBlock Text="Vis" FontSize="13" HorizontalAlignment="Center" Foreground="#A5D6A7"/><TextBlock Text="Widok" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/></StackPanel>
+                                </Button>
+                                <Button Width="68" Height="64" Background="Transparent" BorderThickness="0" Click="Proximity_Click" ToolTip.Tip="Raster odległości">
+                                    <StackPanel Spacing="2"><TextBlock Text="Prx" FontSize="13" HorizontalAlignment="Center" Foreground="#A5D6A7"/><TextBlock Text="Proxim." FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/></StackPanel>
+                                </Button>
+                                <Button Width="68" Height="64" Background="Transparent" BorderThickness="0" Click="LineDens_Click" ToolTip.Tip="Gęstość linii">
+                                    <StackPanel Spacing="2"><TextBlock Text="Dns" FontSize="13" HorizontalAlignment="Center" Foreground="#A5D6A7"/><TextBlock Text="Gęstość" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/></StackPanel>
+                                </Button>
+                                <Button Width="68" Height="64" Background="Transparent" BorderThickness="0" Click="Dbscan_Click" ToolTip.Tip="DBSCAN">
+                                    <StackPanel Spacing="2"><TextBlock Text="Db" FontSize="13" HorizontalAlignment="Center" Foreground="#FFCC80"/><TextBlock Text="DBSCAN" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/></StackPanel>
+                                </Button>
+                                <Button Width="68" Height="64" Background="Transparent" BorderThickness="0" Click="PixPoly_Click" ToolTip.Tip="Piksele rastra na poligony">
+                                    <StackPanel Spacing="2"><TextBlock Text="Px□" FontSize="13" HorizontalAlignment="Center" Foreground="#FFCC80"/><TextBlock Text="PixPoly" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/></StackPanel>
+                                </Button>
+                                <Button Width="68" Height="64" Background="Transparent" BorderThickness="0" Click="ZonalHist_Click" ToolTip.Tip="Histogram strefowy">
+                                    <StackPanel Spacing="2"><TextBlock Text="ZH" FontSize="13" HorizontalAlignment="Center" Foreground="#FFCC80"/><TextBlock Text="Zonal H" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/></StackPanel>
+                                </Button>
+                                <Button Width="68" Height="64" Background="Transparent" BorderThickness="0" Click="TopoCol_Click" ToolTip.Tip="Kolorowanie topologiczne">
+                                    <StackPanel Spacing="2"><TextBlock Text="Tc" FontSize="13" HorizontalAlignment="Center" Foreground="#FFCC80"/><TextBlock Text="Topo kol." FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/></StackPanel>
+                                </Button>
+                                <Button Width="68" Height="64" Background="Transparent" BorderThickness="0" Click="Unique_Click" ToolTip.Tip="Unikalne wartości pola">
+                                    <StackPanel Spacing="2"><TextBlock Text="Unq" FontSize="13" HorizontalAlignment="Center" Foreground="#90CAF9"/><TextBlock Text="Unique" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/></StackPanel>
+                                </Button>
+                                <Button Width="68" Height="64" Background="Transparent" BorderThickness="0" Click="Nni_Click" ToolTip.Tip="Nearest neighbour index">
+                                    <StackPanel Spacing="2"><TextBlock Text="NN" FontSize="13" HorizontalAlignment="Center" Foreground="#90CAF9"/><TextBlock Text="NNI" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/></StackPanel>
+                                </Button>
+                                <Button Width="68" Height="64" Background="Transparent" BorderThickness="0" Click="ShortLn_Click" ToolTip.Tip="Najkrótsza linia między warstwami">
+                                    <StackPanel Spacing="2"><TextBlock Text="ShL" FontSize="13" HorizontalAlignment="Center" Foreground="#90CAF9"/><TextBlock Text="Shortest" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/></StackPanel>
+                                </Button>
+                                <Button Width="68" Height="64" Background="Transparent" BorderThickness="0" Click="PtSurf_Click" ToolTip.Tip="Punkt na powierzchni">
+                                    <StackPanel Spacing="2"><TextBlock Text="PoS" FontSize="13" HorizontalAlignment="Center" Foreground="#90CAF9"/><TextBlock Text="Pt surf" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/></StackPanel>
+                                </Button>
+                                <Button Width="68" Height="64" Background="Transparent" BorderThickness="0" Click="InterpLn_Click" ToolTip.Tip="Punkt na linii w zadanej odległości">
+                                    <StackPanel Spacing="2"><TextBlock Text="IpL" FontSize="13" HorizontalAlignment="Center" Foreground="#90CAF9"/><TextBlock Text="Interp" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/></StackPanel>
+                                </Button>
+                                <Button Width="68" Height="64" Background="Transparent" BorderThickness="0" Click="Substr_Click" ToolTip.Tip="Wycinek linii">
+                                    <StackPanel Spacing="2"><TextBlock Text="Sub" FontSize="13" HorizontalAlignment="Center" Foreground="#90CAF9"/><TextBlock Text="Substring" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/></StackPanel>
+                                </Button>
+                                <Button Width="68" Height="64" Background="Transparent" BorderThickness="0" Click="Rhr_Click" ToolTip.Tip="Right-hand rule">
+                                    <StackPanel Spacing="2"><TextBlock Text="RHR" FontSize="12" HorizontalAlignment="Center" Foreground="#90CAF9"/><TextBlock Text="RHR" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/></StackPanel>
+                                </Button>
+                                <Button Width="68" Height="64" Background="Transparent" BorderThickness="0" Click="Rescale_Click" ToolTip.Tip="Przeskaluj raster 0–255">
+                                    <StackPanel Spacing="2"><TextBlock Text="Rsc" FontSize="12" HorizontalAlignment="Center" Foreground="#A5D6A7"/><TextBlock Text="Rescale" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/></StackPanel>
+                                </Button>
+                                <Button Width="68" Height="64" Background="Transparent" BorderThickness="0" Click="RoundRas_Click" ToolTip.Tip="Zaokrąglij raster">
+                                    <StackPanel Spacing="2"><TextBlock Text="Rnd" FontSize="12" HorizontalAlignment="Center" Foreground="#A5D6A7"/><TextBlock Text="Round" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/></StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <TextBlock Grid.Row="1" Text="Przetwarzanie" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+                </ScrollViewer>
                 <StackPanel IsVisible="{Binding IsToolbarWidok}" Orientation="Horizontal" Spacing="10">
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="Auto,Auto">
@@ -201,7 +324,7 @@
                                     </StackPanel>
                                 </Button>
                                 <Button Width="56" Height="64" Background="Transparent" BorderThickness="0"
-                                        Click="Poles_Click" ToolTip.Tip="Pole niedostępności (max. odległość do granicy — jak QGIS/Polylabel)">
+                                        Click="Poles_Click" ToolTip.Tip="Pole niedostępności (max. odległość do granicy — max. odległość do granicy)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="◎●" FontSize="14" HorizontalAlignment="Center" Foreground="#F06292"/>
                                         <TextBlock Text="Pole" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
@@ -291,7 +414,7 @@
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <TextBlock Text="Strona" FontSize="10" Foreground="Gray" VerticalAlignment="Center"
-                                                   ToolTip.Tip="Dla linii: dwustronny / lewa / prawa (jak QGIS Buffer side)"/>
+                                                   ToolTip.Tip="Dla linii: dwustronny / lewa / prawa (lewa / prawa / dwustronny)"/>
                                         <ComboBox Width="110" SelectedIndex="{Binding BufferSideIndex}" FontSize="11">
                                             <ComboBoxItem Content="Dwustronny"/>
                                             <ComboBoxItem Content="Lewa"/>
@@ -395,7 +518,7 @@
                         <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="4">
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
-                                        Click="LayerStats_Click" ToolTip.Tip="Statystyki wybranej warstwy (jak Basic statistics QGIS)">
+                                        Click="LayerStats_Click" ToolTip.Tip="Statystyki wybranej warstwy (statystyki warstwy)">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="Σ" FontSize="20" HorizontalAlignment="Center" Foreground="#4FC3F7"/>
                                         <TextBlock Text="Statystyki" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
@@ -423,7 +546,7 @@
                                     </StackPanel>
                                 </Button>
                                 <Button Width="64" Height="64" Background="Transparent" BorderThickness="0"
-                                        Click="Zonal_Click" ToolTip.Tip="Zonal statistics — H w poligonach/działkach (jak QGIS)">
+                                        Click="Zonal_Click" ToolTip.Tip="Zonal statistics — H w poligonach/działkach ()">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="▦" FontSize="18" HorizontalAlignment="Center" Foreground="#FFCC80"/>
                                         <TextBlock Text="Zonal" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
@@ -764,7 +887,7 @@
                         <Grid RowDefinitions="Auto,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
                                 <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
-                                        Click="HexGrid_Click" ToolTip.Tip="Siatka heksagonalna (jak QGIS Create grid hex)">
+                                        Click="HexGrid_Click" ToolTip.Tip="Siatka heksagonalna ( Create grid hex)">
                                     <StackPanel Spacing="1">
                                         <TextBlock Text="⬡" FontSize="16" HorizontalAlignment="Center" Foreground="#7E57C2"/>
                                         <TextBlock Text="Hex" FontSize="9" Foreground="LightGray" HorizontalAlignment="Center"/>
@@ -2287,7 +2410,7 @@
                                               HorizontalScrollBarVisibility="Auto"
                                               VerticalAlignment="Top">
                                 <StackPanel VerticalAlignment="Top" Margin="4,0,0,0" Spacing="2" MinWidth="160">
-                                    <TextBlock Text="Overnight QGIS (scroll)" FontSize="10" Foreground="#90A4AE"/>
+                                    <TextBlock Text="Overnight analizy (scroll)" FontSize="10" Foreground="#90A4AE"/>
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="Hex r" FontSize="9" Foreground="Gray" VerticalAlignment="Center"/>
                                         <NumericUpDown MinWidth="84" Minimum="0.1" Maximum="1000000" Increment="1"
@@ -2684,7 +2807,7 @@
                                 </StackPanel>
                                 </ScrollViewer>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Overnight — QGIS A–Z…BA" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Overnight — analizy A–Z…BA" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -2778,7 +2901,7 @@
                                     </StackPanel>
                                 </Button>
                                 <Button Width="48" Height="64" Background="Transparent" BorderThickness="0"
-                                        Click="HoleFill_Click" ToolTip.Tip="Fill DEM NoData holes (Metashape-like lite)">
+                                        Click="HoleFill_Click" ToolTip.Tip="Fill DEM NoData holes">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="⊡" FontSize="16" HorizontalAlignment="Center" Foreground="#80CBC4"/>
                                         <TextBlock Text="HFill" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
@@ -2897,12 +3020,45 @@
             </Grid>
         </Border>
 
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" MinHeight="220" VerticalAlignment="Stretch">
-            <Border Grid.Column="0" Background="#1A2430" VerticalAlignment="Stretch" HorizontalAlignment="Stretch">
-                <ctrl:AnalysisMapCanvasControl x:Name="MapCanvas" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"/>
+        <Grid Grid.Row="2" ColumnDefinitions="200,*,Auto" MinHeight="220" VerticalAlignment="Stretch">
+            <Border Grid.Column="0" Background="#141416" BorderBrush="#333" BorderThickness="0,0,1,0" Padding="8">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Warstwy" FontWeight="Bold" Foreground="White" Margin="0,0,0,8"/>
+                    <CheckBox DockPanel.Dock="Top" Content="DEM na mapie" IsChecked="{Binding ShowDemOverlay}" Margin="0,0,0,8"/>
+                    <TextBlock DockPanel.Dock="Top" Text="Pole renderera" Foreground="Gray" FontSize="11"/>
+                    <TextBox DockPanel.Dock="Top" Text="{Binding RendererField}" Margin="0,0,0,6"/>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="6" Margin="0,0,0,8">
+                        <TextBlock Text="3D Z×" Foreground="Gray" FontSize="11" VerticalAlignment="Center"/>
+                        <NumericUpDown Width="80" Minimum="0.2" Maximum="20" Increment="0.2" Value="{Binding TerrainExaggeration}"/>
+                    </StackPanel>
+                    <ListBox ItemsSource="{Binding LayerItems}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="drawing:DrawingLayerListItem">
+                                <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,2">
+                                    <CheckBox IsChecked="{Binding IsVisible}" Click="AnalysisLayerVisibility_Click"/>
+                                    <StackPanel Grid.Column="1" Margin="6,0">
+                                        <TextBlock Text="{Binding Name}" Foreground="White"/>
+                                        <TextBlock FontSize="10" Foreground="Gray" Text="{Binding GeometryLabel}"/>
+                                        <Slider Minimum="0" Maximum="1" Value="{Binding Opacity}" Height="16"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="2" Width="14" Height="14" CornerRadius="2"
+                                            Background="{Binding StrokeColor}"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+            <Border Grid.Column="1" Background="#1A2430" VerticalAlignment="Stretch" HorizontalAlignment="Stretch">
+                <Grid>
+                    <ctrl:AnalysisMapCanvasControl x:Name="MapCanvas" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
+                                                   IsVisible="{Binding IsMap2D}"/>
+                    <ctrl:TerrainMap3DControl x:Name="Map3D" VerticalAlignment="Stretch" HorizontalAlignment="Stretch"
+                                              IsVisible="{Binding IsMap3D}"/>
+                </Grid>
             </Border>
 
-            <ctrl:CollapsibleSidePanel Grid.Column="1" Title="Wyniki analiz" ExpandedWidth="340"
+            <ctrl:CollapsibleSidePanel Grid.Column="2" Title="Wyniki analiz" ExpandedWidth="340"
                                        PanelBackground="#141416">
                 <ctrl:CollapsibleSidePanel.Body>
                 <DockPanel>
@@ -2910,6 +3066,18 @@
                         <TextBlock Text="{Binding CrsText}" Foreground="Gray" FontSize="11"/>
                         <TextBlock Text="{Binding ScaleText}" Foreground="Gray" FontSize="11"/>
                         <TextBlock Text="{Binding SummaryText}" TextWrapping="Wrap" Foreground="#FFD54F" FontSize="12"/>
+                        <ctrl:HistogramChartControl Height="110" Bins="{Binding HistogramBins}" Title="{Binding HistogramTitle}"/>
+                        <TextBlock Text="Legenda" Foreground="#90CAF9" FontWeight="Bold"/>
+                        <ItemsControl ItemsSource="{Binding LegendItems}" MaxHeight="90">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="drawing:LayerLegendItem">
+                                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,1">
+                                        <Border Width="12" Height="12" Background="{Binding Color}" CornerRadius="2"/>
+                                        <TextBlock Text="{Binding Label}" Foreground="LightGray" FontSize="11"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                         <TextBlock Text="Makra" Foreground="#FFCC80" FontWeight="Bold"/>
                         <ComboBox ItemsSource="{Binding MacroNames}" SelectedItem="{Binding SelectedMacroName}"
                                   MinWidth="220" Background="#1E1E1E" Foreground="White" BorderBrush="#333333"/>

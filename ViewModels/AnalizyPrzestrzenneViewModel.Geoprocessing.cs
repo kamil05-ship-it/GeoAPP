@@ -85,6 +85,7 @@ public partial class AnalizyPrzestrzenneViewModel
                      ?? LayerOptions.FirstOrDefault();
         OverlayLayer = LayerOptions.FirstOrDefault(l => l.Id == keepOv && l.Id != InputLayer?.Id)
                        ?? LayerOptions.FirstOrDefault(l => l.Id != InputLayer?.Id);
+        RefreshDisplayLists();
     }
 
     public void RunBuffer() => RunGeoprocessing(GeoprocessingOp.Buffer);

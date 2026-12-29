@@ -10,7 +10,7 @@ using GeoAPP.Models.Drone;
 namespace GeoAPP.Services.Drone;
 
 /// <summary>
-/// Import parametrów kalibracji kamery z pliku drona / OpenCV / Agisoft / GeoAPP JSON.
+/// Import parametrów kalibracji kamery z pliku drona / kalibracja / kalibracja / GeoAPP JSON.
 /// </summary>
 public static class DroneCameraCalibFileReader
 {
@@ -147,7 +147,7 @@ public static class DroneCameraCalibFileReader
                     panel.FocalLengthMm = mat[0]; // fx px stored; convert later if sensor known
                     panel.PrincipalPointXPx = mat.Count > 2 ? mat[2] : null;
                     panel.PrincipalPointYPx = mat.Count > 5 ? mat[5] : null;
-                    panel.Notes = $"OpenCV fx_px={mat[0].ToString("F2", Inv)} fy_px={(mat.Count > 4 ? mat[4] : mat[0]).ToString("F2", Inv)}";
+                    panel.Notes = $"kalibracja fx_px={mat[0].ToString("F2", Inv)} fy_px={(mat.Count > 4 ? mat[4] : mat[0]).ToString("F2", Inv)}";
                 }
             }
 
@@ -205,7 +205,7 @@ public static class DroneCameraCalibFileReader
             var doc = XDocument.Parse(text);
             var panel = new DroneCameraCalibrationPanelState { Source = "file-xml:" + Path.GetFileName(path) };
 
-            // Agisoft / Metashape-like: <calibration> <f> <cx> <cy> <k1>…
+            // kalibracja / własny: <calibration> <f> <cx> <cy> <k1>…
             string? F(params string[] names)
             {
                 foreach (string n in names)

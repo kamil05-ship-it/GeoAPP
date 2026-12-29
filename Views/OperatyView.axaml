@@ -213,7 +213,7 @@
                                 </Button>
                                 <Button Width="96" Height="64" Background="Transparent" BorderThickness="0"
                                         Command="{Binding ComposeAsBuiltMapCommand}"
-                                        ToolTip.Tip="Mapa powykonawcza + szafury ewMAPA-like">
+                                        ToolTip.Tip="Mapa powykonawcza + szafury mapa-like">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="▦" FontSize="18" HorizontalAlignment="Center" Foreground="#A5D6A7"/>
                                         <TextBlock Text="Powykon.+sz." FontSize="10" Foreground="#A5D6A7" HorizontalAlignment="Center"/>

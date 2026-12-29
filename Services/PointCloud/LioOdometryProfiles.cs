@@ -37,7 +37,7 @@ public readonly struct LioOdometryProfile
             ImuBlend = 0.7,
             MotionDamping = 0
         },
-        LioMethodId.KissIcpStyle => new LioOdometryProfile
+        LioMethodId.VoxelIcpStyle => new LioOdometryProfile
         {
             Id = id,
             ScanToMap = true,
@@ -52,7 +52,7 @@ public readonly struct LioOdometryProfile
             ImuBlend = 0.75,
             MotionDamping = 0.05
         },
-        LioMethodId.FastLioStyle => new LioOdometryProfile
+        LioMethodId.DenseMapLioStyle => new LioOdometryProfile
         {
             Id = id,
             ScanToMap = true,
@@ -66,7 +66,7 @@ public readonly struct LioOdometryProfile
             ImuBlend = 0.9,
             MotionDamping = 0.08
         },
-        LioMethodId.CtIcpStyle => new LioOdometryProfile
+        LioMethodId.ContinuousTimeIcpStyle => new LioOdometryProfile
         {
             Id = id,
             ScanToMap = true,
@@ -123,7 +123,7 @@ public readonly struct LioOdometryProfile
             ImuBlend = 0.8,
             MotionDamping = 0
         },
-        LioMethodId.PointLioStyle => new LioOdometryProfile
+        LioMethodId.DenseLocalMapLioStyle => new LioOdometryProfile
         {
             Id = id,
             ScanToMap = true,
@@ -138,7 +138,7 @@ public readonly struct LioOdometryProfile
             ImuBlend = 0.92,
             MotionDamping = 0.12
         },
-        LioMethodId.DlioStyle => new LioOdometryProfile
+        LioMethodId.AdaptiveScanToMapStyle => new LioOdometryProfile
         {
             Id = id,
             ScanToMap = true,
@@ -153,7 +153,7 @@ public readonly struct LioOdometryProfile
             ImuBlend = 0.88,
             MotionDamping = 0.06
         },
-        LioMethodId.FasterLioVoxelMapStyle => new LioOdometryProfile
+        LioMethodId.CoarseVoxelMapStyle => new LioOdometryProfile
         {
             Id = id,
             ScanToMap = true,
@@ -167,7 +167,7 @@ public readonly struct LioOdometryProfile
             ImuBlend = 0.85,
             MotionDamping = 0.04
         },
-        LioMethodId.GenZIcpStyle => new LioOdometryProfile
+        LioMethodId.AdaptiveP2pIcpStyle => new LioOdometryProfile
         {
             Id = id,
             ScanToMap = true,
@@ -182,7 +182,7 @@ public readonly struct LioOdometryProfile
             ImuBlend = 0.75,
             MotionDamping = 0.05
         },
-        LioMethodId.HdMappingLi0Style => new LioOdometryProfile
+        LioMethodId.Li0ContinuousStyle => new LioOdometryProfile
         {
             Id = id,
             ScanToMap = true,
@@ -198,7 +198,7 @@ public readonly struct LioOdometryProfile
             ImuBlend = 0.95,
             MotionDamping = 0.15
         },
-        LioMethodId.LeicaLikeMls => new LioOdometryProfile
+        LioMethodId.SurveyMls => new LioOdometryProfile
         {
             Id = id,
             ScanToMap = true,
@@ -209,12 +209,12 @@ public readonly struct LioOdometryProfile
             LocalMapMaxPoints = 150_000,
             LocalMapVoxel = 0.18,
             AdaptiveVoxel = true,
-            // krótkie keyframe’y = wysoki overlap jak w survey MLS / REGISTER
+            // krótkie keyframe’y = wysoki overlap jak w survey MLS
             TargetChunkPoints = 14_000,
             ImuBlend = 0.97,
             MotionDamping = 0.28
         },
-        _ => new LioOdometryProfile // GeoAppHybrid ★ — bliżej HDM LI0 (CT-split, gęstsze okna ~5 s)
+        _ => new LioOdometryProfile // GeoAppHybrid ★ — bliżej sesja LI0 (CT-split, gęstsze okna ~5 s)
         {
             Id = LioMethodId.GeoAppHybrid,
             ScanToMap = true,
@@ -226,7 +226,7 @@ public readonly struct LioOdometryProfile
             LocalMapVoxel = 0.20,
             AdaptiveVoxel = true,
             ContinuousTimeSplit = true,
-            // HDM scan_lio ≈ 5 s / chunk; gęstsze TargetChunk → więcej okien jak 98 lidar→~194 poses
+            // scan_lio ≈ 5 s / chunk; gęstsze TargetChunk → więcej okien jak 98 lidar→~194 poses
             TargetChunkPoints = 18_000,
             ImuBlend = 0.93,
             MotionDamping = 0.12

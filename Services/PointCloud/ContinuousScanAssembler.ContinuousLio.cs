@@ -263,7 +263,7 @@ public static partial class ContinuousScanAssembler
         var merged = MergeFramesByTrack(frames, track, "continuous_assembled");
         NoteCloudTrajBound(stepPoses, log, msg);
 
-        TryCompareToHdMapping(folder ?? "", traj, out double? refLen, out double? poseRmse, log);
+        TryCompareToSessionRef(folder ?? "", traj, out double? refLen, out double? poseRmse, log);
         double pathLen = TrajectoryLength(traj);
         double firstLastGap = LioSlamPipeline.FirstLastGapMeters(stepPoses);
         double avgRmse = rmseN > 0 ? rmseSum / rmseN : 0;
@@ -273,7 +273,7 @@ public static partial class ContinuousScanAssembler
             $"GeoAPP continuous LIO ({lioOpt.ShortLabel}+{slamOpt.ShortLabel}): pliki={frames.Length}, " +
             $"kroki={steps.Count}, IMU poz={traj.Count}, pkt={merged.Count:N0}, L≈{pathLen:F1} m, " +
             $"ICP RMSE≈{avgRmse:F3} m, first↔last≈{firstLastGap:F3} m, pętla={options.ClosedLoop}" +
-            (refLen is double rl ? $", HDMapping L≈{rl:F1} m" : "") +
+            (refLen is double rl ? $", sesja FOSS L≈{rl:F1} m" : "") +
             (poseRmse is double pr ? $", ΔL-step RMSE≈{pr:F3} m" : "");
         msg(summary);
         PointCloudProgress.Report(progress, summary, 1, "assemble", 0);
@@ -421,7 +421,7 @@ public static partial class ContinuousScanAssembler
             // Slow blend (~12 s walking, ~3 s still at 200 Hz). A 0.25 s one read step
             // acceleration as tilt and overwrote the gyro and lidar attitude.
             // Continuous AHRS: gyro every sample, accel pitch/roll whenever |a|≈1 g.
-            // Other LIO stacks (HDMapping Fusion/Madgwick/VQF, FAST-LIO) do the same;
+            // Other LIO stacks (sesja FOSS Fusion/Madgwick/VQF, dense LIO) do the same;
             // they do not wait for a full stop before using the accelerometer.
             if (nearGravity && gyroMag < 0.80
                 && TryEstimateImuPitchRoll(live.Recent, live.NegZ, out double pA, out double rA))

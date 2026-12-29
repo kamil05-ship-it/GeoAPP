@@ -155,7 +155,7 @@ jobs:
           Path("release-notes.md").write_text(
               text + "\n\n### Pobieranie\n"
               "- **Windows x64:** `GeoAPP-win-x64.zip` — rozpakuj i uruchom `GeoAPP.exe` (launcher; runtime w `bin/`)\n"
-              "- **Windows ARM64 (Snapdragon):** `GeoAPP-win-arm64.zip` — natywny ARM64; iGPU OpenCL/DX12; GDAL GIS → paczka x64 pod Prism\n"
+              "- **Windows ARM64 (Snapdragon):** `GeoAPP-win-arm64.zip` — natywny ARM64; iGPU OpenCL/DX12; [GDAL](https://github.com/OSGeo/gdal) GIS → paczka x64 pod Prism\n"
               "- **Linux x64:** `GeoAPP-linux-x64.tar.gz` — rozpakuj i uruchom `./GeoAPP` (launcher; runtime w `bin/`)\n"
               "\nW korzeniu archiwum: launcher + `README-URUCHOM.txt`; biblioteki/native/config w `bin/`.\n"
               "Buildy są self-contained (nie wymagają instalacji .NET).\n"

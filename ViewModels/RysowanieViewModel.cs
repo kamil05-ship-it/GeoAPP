@@ -50,6 +50,7 @@ public partial class RysowanieViewModel : ViewModelBase
     public MapViewport Viewport { get; } = new();
     public DrawingDocument Document { get; private set; } = DrawingDocument.CreateDefault();
     public ObservableCollection<DrawingLayerListItem> LayerItems { get; } = new();
+    public ObservableCollection<LayerLegendItem> LegendItems { get; } = new();
     public ObservableCollection<SurveyPoint> ProjectPoints { get; } = new();
     public ObservableCollection<DrawingLayerMapping> ImportMappings { get; } = new();
 
@@ -459,12 +460,64 @@ public partial class RysowanieViewModel : ViewModelBase
         }
     }
 
+    private string _rendererField = "ObjectCode";
+    public string RendererField
+    {
+        get => _rendererField;
+        set => SetProperty(ref _rendererField, value ?? "");
+    }
+
+    public void ApplySingleRenderer() => ApplyRenderer(LayerRendererMode.SingleSymbol);
+    public void ApplyCategorizedRenderer() => ApplyRenderer(LayerRendererMode.Categorized);
+    public void ApplyGraduatedRenderer() => ApplyRenderer(LayerRendererMode.Graduated);
+
+    public void ToggleLayerLabels()
+    {
+        DrawingLayer? layer = Document.Layers.FirstOrDefault(l => l.Id == Document.ActiveLayerId);
+        if (layer is null) return;
+        layer.ShowLabels = !layer.ShowLabels;
+        StatusMessage = layer.ShowLabels ? $"Etykiety: {layer.Name}" : $"Etykiety wyłączone: {layer.Name}";
+        RequestMapInvalidate();
+    }
+
+    private void ApplyRenderer(LayerRendererMode mode)
+    {
+        DrawingLayer? layer = Document.Layers.FirstOrDefault(l => l.Id == Document.ActiveLayerId)
+                              ?? Document.Layers.FirstOrDefault();
+        if (layer is null) return;
+        layer.RendererMode = mode;
+        layer.RendererField = RendererField;
+        RebuildLegend();
+        StatusMessage = $"Renderer {mode}: {layer.Name}";
+        RequestMapInvalidate();
+    }
+
+    private void RebuildLegend()
+    {
+        LegendItems.Clear();
+        foreach (DrawingLayer layer in Document.Layers.Where(l => l.IsVisible).OrderBy(l => l.DrawOrder))
+        {
+            foreach (LayerLegendItem item in LayerDisplayService.BuildLegend(Document, layer))
+                LegendItems.Add(item);
+        }
+    }
+
     private void RebuildLayerItems()
     {
         LayerItems.Clear();
         foreach (DrawingLayer layer in Document.Layers.OrderByDescending(l => l.DrawOrder))
-            LayerItems.Add(new DrawingLayerListItem(layer));
+        {
+            var item = new DrawingLayerListItem(layer);
+            item.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(DrawingLayerListItem.Opacity) or nameof(DrawingLayerListItem.IsVisible))
+                    RequestMapInvalidate();
+            };
+            LayerItems.Add(item);
+        }
+
         MarkActiveLayer();
+        RebuildLegend();
     }
 
     private void MarkActiveLayer()

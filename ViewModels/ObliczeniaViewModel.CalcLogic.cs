@@ -82,7 +82,7 @@ public partial class ObliczeniaViewModel
     private string _domiarDeltaH = ""; public string DomiarDeltaH { get => _domiarDeltaH; set { if (SetProperty(ref _domiarDeltaH, value)) RecalculateDomiar(); } }
     private string _domiarChainShots = ""; public string DomiarChainShots { get => _domiarChainShots; set { if (SetProperty(ref _domiarChainShots, value)) RecalculateDomiar(); } }
     private bool _domiarChainIncremental;
-    /// <summary>true = Δl przyrostowe (WinKalk); false = l absolutne od A.</summary>
+    /// <summary>true = Δl przyrostowe (obliczenia); false = l absolutne od A.</summary>
     public bool DomiarChainIncremental
     {
         get => _domiarChainIncremental;

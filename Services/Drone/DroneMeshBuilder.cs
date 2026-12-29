@@ -66,7 +66,7 @@ public static class DroneMeshBuilder
 
     /// <summary>
     /// Cleanup mesh: degenerate triangles, spike vertices, tiny connected components.
-    /// Wzorzec Metashape gradual selection / close holes lite — własna heurystyka C#.
+    /// Wzorzec fotogrametria gradual selection / close holes lite — własna heurystyka C#.
     /// </summary>
     public static DroneMeshCleanupResult Cleanup(
         DroneMeshResult mesh,

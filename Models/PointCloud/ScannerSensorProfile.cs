@@ -36,7 +36,7 @@ public sealed class ScannerSensorProfile
     public double FovVerticalMinDeg { get; init; }
     public double FovVerticalMaxDeg { get; init; }
 
-    /// <summary>Datasheet blind zone. Not the HDMapping XY processing filter.</summary>
+    /// <summary>Datasheet blind zone. Not the sesja FOSS XY processing filter.</summary>
     public double BlindZoneMeters { get; init; }
     public double RangeAt10PercentReflectivityMeters { get; init; }
     public double RangeAt80PercentReflectivityMeters { get; init; }

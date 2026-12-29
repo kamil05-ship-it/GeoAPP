@@ -179,7 +179,7 @@ public static class PointCloudClassifier
 
     /// <summary>
     /// True gdy chmura ma semantykę urban (budynek/pojazd/…), nie tylko Created(0)/Unclassified(1)
-    /// jak surowy HDM <c>scan_lio_*</c> / assemble LAZ.
+    /// jak surowy sesja <c>scan_lio_*</c> / assemble LAZ.
     /// </summary>
     public static bool HasSemanticClassification(PointCloudBuffer? cloud, int minSemanticPoints = 50)
     {

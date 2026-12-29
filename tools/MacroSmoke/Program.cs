@@ -309,7 +309,7 @@ var rawOnly = new PointCloudBuffer();
 for (int i = 0; i < 80; i++)
     rawOnly.AddWorldPoint(i * 0.1, 0, 100, intensity: 50f, classification: AsprsClassification.Created);
 if (PointCloudClassifier.HasSemanticClassification(rawOnly))
-    throw new Exception("HasSemanticClassification should be false for Created-only (HDM scan_lio style)");
+    throw new Exception("HasSemanticClassification should be false for Created-only (scan_lio style)");
 var urban = new PointCloudBuffer();
 for (int i = 0; i < 40; i++)
     urban.AddWorldPoint(i * 0.2, 1, 102, intensity: 200f, classification: AsprsClassification.Building);

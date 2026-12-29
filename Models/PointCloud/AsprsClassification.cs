@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace GeoAPP.Models.PointCloud;
 
-/// <summary>ASPRS LAS classification codes (common subset) + TerraScan / GeoAPP urban aliases.</summary>
+/// <summary>ASPRS LAS classification codes (common subset) + referencja klas / GeoAPP urban aliases.</summary>
 public static class AsprsClassification
 {
     public const byte Created = 0;
@@ -25,7 +25,7 @@ public static class AsprsClassification
     public const byte TransmissionTower = 15;
     public const byte Bridge = 17;
     public const byte HighNoise = 18;
-    /// <summary>TerraScan / GeoAPP MLS: pojazdy (często klasa 19 w CAR_* LAZ).</summary>
+    /// <summary>referencja klas / GeoAPP MLS: pojazdy (często klasa 19 w CAR_* LAZ).</summary>
     public const byte Vehicle = 19;
     /// <summary>GeoAPP user (64+): chodnik — obok RoadSurface(11).</summary>
     public const byte Sidewalk = 64;
