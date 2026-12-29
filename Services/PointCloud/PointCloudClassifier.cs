@@ -1459,6 +1459,7 @@ public static partial class PointCloudClassifier
         }
         var demGrow = BuildMinZDem(cloud, Math.Max(0.5, cellSize));
         GrowVehiclesFromNeighbors(cloud, demGrow, ct);
+        SplitLongVehicleRows(cloud, ct);
         FilterSingleClassClusters(cloud, AsprsClassification.Vehicle, ClusterKind.Vehicle, ct, cell: 0.40);
         KeepOnlyClass(cloud, AsprsClassification.Vehicle);
 

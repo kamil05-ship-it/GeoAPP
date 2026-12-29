@@ -44,7 +44,12 @@ public static partial class PointCloudClassifier
         ReclaimClusters(cloud, dem, ClusterKind.Pole, AsprsClassification.Pole, ct);
         ReclaimClusters(cloud, dem, ClusterKind.Vehicle, AsprsClassification.Vehicle, ct);
         RelabelVehicleBlobs(cloud, dem, ct);
+        byte[] beforeCars = (byte[])cloud.Classification.Clone();
+        ReclaimLowVegetationCars(cloud, dem, ct);
         GrowVehiclesFromNeighbors(cloud, dem, ct);
+        DropNewRoofSlabVehicles(cloud, beforeCars, ct);
+        ReclaimClusters(cloud, dem, ClusterKind.Pole, AsprsClassification.Pole, ct);
+        DropPolePointsOffShaft(cloud, ct);
     }
 
     private static Result ClassifyFencesOnly(
@@ -72,6 +77,7 @@ public static partial class PointCloudClassifier
         var dem = BuildMinZDem(cloud, Math.Max(0.5, cellSize));
         ReclaimClusters(cloud, dem, ClusterKind.Pole, AsprsClassification.Pole, ct);
         FilterSingleClassClusters(cloud, AsprsClassification.Pole, ClusterKind.Pole, ct);
+        DropPolePointsOffShaft(cloud, ct);
         KeepOnlyClass(cloud, AsprsClassification.Pole);
         return Finish(cloud, existing, "Tylko słupy (reszta Unclassified)");
     }
@@ -296,6 +302,7 @@ public static partial class PointCloudClassifier
         }
 
         var clusters = BuildClusters(cloud, dem, Candidate, 0.40, ct);
+        var shaftGrid = BuildXyGrid(cloud, 0.50);
         foreach (var c in clusters)
         {
             if (!ClusterMatches(c, ClusterKind.Vehicle, cloud)) continue;
@@ -303,6 +310,8 @@ public static partial class PointCloudClassifier
             {
                 byte cur = cloud.Classification[i];
                 if (cur is AsprsClassification.Vehicle)
+                    continue;
+                if (cur is AsprsClassification.Pole && PolePointHasShaft(cloud, i, shaftGrid, 0.50))
                     continue;
                 if (cur is AsprsClassification.Fence or AsprsClassification.Person
                     or AsprsClassification.Pole or AsprsClassification.LowVegetation
@@ -348,6 +357,381 @@ public static partial class PointCloudClassifier
         {
             if (cloud.Classification[i] == AsprsClassification.Fence && !keep[i])
                 cloud.Classification[i] = AsprsClassification.Unclassified;
+        }
+    }
+
+    /// <summary>
+    /// Niska roślinność na aucie często zostaje poza klastrem Vehicle, bo sąsiad podnosi wysokość
+    /// albo rząd aut skleja się w blob szerszy niż jeden samochód.
+    /// </summary>
+    private static void ReclaimLowVegetationCars(PointCloudBuffer cloud, DemGrid dem, CancellationToken ct)
+    {
+        // Hybrid DEM ma komórkę ~2 m; HAG auta liczymy na drobniejszej siatce.
+        dem = BuildMinZDem(cloud, 0.5);
+        bool LowCarBand(int i)
+        {
+            if (cloud.Classification[i] != AsprsClassification.LowVegetation) return false;
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
+            if (!TrySampleDem(dem, x, y, out double gz)) return false;
+            double hag = z - gz;
+            return hag is >= 0.32 and <= 2.40;
+        }
+
+        var clusters = BuildClusters(cloud, dem, LowCarBand, 0.40, ct);
+        foreach (var c in clusters)
+        {
+            ct.ThrowIfCancellationRequested();
+            if ((VehicleClusterLooksLikeCar(cloud, c) || LowVegClusterLooksLikeCarSide(cloud, c))
+                && ClusterHasCarSides(cloud, dem, c))
+            {
+                foreach (int i in c.Indices)
+                    cloud.Classification[i] = AsprsClassification.Vehicle;
+                continue;
+            }
+            SplitAndReclaimCarRow(cloud, dem, c);
+        }
+
+        AttachLowVegCarSides(cloud, dem, ct);
+    }
+
+    private static bool LowVegClusterLooksLikeCarSide(PointCloudBuffer cloud, ClusterStat c)
+    {
+        if (c.Height is < 0.45 or > 2.20) return false;
+        if (c.MeanHag is < 0.35 or > 1.85) return false;
+        if (c.MaxHag > 2.35) return false;
+        if (!TryFencePca(cloud, c, out double length, out double thickness, out double linearity))
+            return false;
+        double width = 2.0 * thickness;
+        return length is >= 3.4 and <= 6.6
+            && width is >= 0.28 and <= 0.72
+            && linearity >= 0.90
+            && c.Count >= 80;
+    }
+
+    private static void SplitAndReclaimCarRow(PointCloudBuffer cloud, DemGrid dem, ClusterStat c)
+    {
+        if (c.MeanHag is < 0.35 or > 2.05) return;
+        if (c.MaxHag > 2.75) return;
+        if (!TryFenceAxis(cloud, c, out double dirX, out double dirY,
+                out _, out _, out _, out _,
+                out double length, out double thickness, out _))
+            return;
+        double width = 2.0 * thickness;
+        if (width is < 0.70 or > 8.0) return;
+        if (length is < 6.5 or > 28) return;
+        if (!ClusterHasCarSides(cloud, dem, c)) return;
+
+        // Rząd aut bokiem: długa oś to rząd, szerokość ≈ długość auta.
+        // Auta zderzak w zderzak: szerokość zostaje szerokością auta.
+        double slice = width > 3.4 ? 2.25 : 5.0;
+        double sx = 0, sy = 0;
+        foreach (int i in c.Indices)
+        {
+            sx += cloud.OriginX + cloud.X[i];
+            sy += cloud.OriginY + cloud.Y[i];
+        }
+        double mx = sx / c.Count, my = sy / c.Count;
+        var bins = new Dictionary<int, List<int>>();
+        foreach (int i in c.Indices)
+        {
+            double t = (cloud.OriginX + cloud.X[i] - mx) * dirX + (cloud.OriginY + cloud.Y[i] - my) * dirY;
+            int bin = (int)Math.Floor(t / slice);
+            if (!bins.TryGetValue(bin, out var list))
+            {
+                list = [];
+                bins[bin] = list;
+            }
+            list.Add(i);
+        }
+
+        foreach (var sliceIdx in bins.Values)
+        {
+            if (sliceIdx.Count < 40) continue;
+            var part = MeasureCluster(cloud, dem, sliceIdx);
+            if ((VehicleClusterLooksLikeCar(cloud, part) || LowVegClusterLooksLikeCarSide(cloud, part))
+                && ClusterHasCarSides(cloud, dem, part))
+            {
+                foreach (int i in sliceIdx)
+                    cloud.Classification[i] = AsprsClassification.Vehicle;
+            }
+        }
+    }
+
+    private static void AttachLowVegCarSides(PointCloudBuffer cloud, DemGrid dem, CancellationToken ct)
+    {
+        bool LowCarBand(int i)
+        {
+            if (cloud.Classification[i] != AsprsClassification.LowVegetation) return false;
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
+            if (!TrySampleDem(dem, x, y, out double gz)) return false;
+            double hag = z - gz;
+            return hag is >= 0.32 and <= 2.40;
+        }
+
+        var clusters = BuildClusters(cloud, dem, LowCarBand, 0.40, ct);
+        foreach (var c in clusters)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!LowVegClusterLooksLikeCarSide(cloud, c)) continue;
+            if (!ClusterTouchesVehicle(cloud, c, 1.35)) continue;
+            foreach (int i in c.Indices)
+                cloud.Classification[i] = AsprsClassification.Vehicle;
+        }
+    }
+
+    private static bool ClusterTouchesVehicle(PointCloudBuffer cloud, ClusterStat c, double radius)
+    {
+        double r2 = radius * radius;
+        int step = Math.Max(1, c.Count / 40);
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            if (cloud.Classification[i] != AsprsClassification.Vehicle) continue;
+            double vx = cloud.OriginX + cloud.X[i];
+            double vy = cloud.OriginY + cloud.Y[i];
+            for (int k = 0; k < c.Indices.Count; k += step)
+            {
+                int j = c.Indices[k];
+                double dx = cloud.OriginX + cloud.X[j] - vx;
+                double dy = cloud.OriginY + cloud.Y[j] - vy;
+                if (dx * dx + dy * dy <= r2) return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool PolePointHasShaft(PointCloudBuffer cloud, int i) =>
+        PolePointHasShaft(cloud, i, BuildXyGrid(cloud, 0.50), 0.50);
+
+    private static bool PolePointHasShaft(
+        PointCloudBuffer cloud, int i, List<int>?[] grid, double cell)
+    {
+        var b = cloud.Bounds;
+        int w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);
+        int h = Math.Max(1, (int)Math.Ceiling((b.MaxY - b.MinY) / cell) + 1);
+        double x = cloud.OriginX + cloud.X[i];
+        double y = cloud.OriginY + cloud.Y[i];
+        double z = cloud.OriginZ + cloud.Z[i];
+        int ix = (int)((x - b.MinX) / cell);
+        int iy = (int)((y - b.MinY) / cell);
+        int up = 0;
+        for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            int nx = ix + dx, ny = iy + dy;
+            if ((uint)nx >= (uint)w || (uint)ny >= (uint)h) continue;
+            var list = grid[ny * w + nx];
+            if (list is null) continue;
+            foreach (int j in list)
+            {
+                double ddx = cloud.OriginX + cloud.X[j] - x;
+                double ddy = cloud.OriginY + cloud.Y[j] - y;
+                if (ddx * ddx + ddy * ddy > 0.45 * 0.45) continue;
+                double dz = cloud.OriginZ + cloud.Z[j] - z;
+                if (dz is > 0.55 and < 3.2 && ++up >= 2) return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<int>?[] BuildXyGrid(PointCloudBuffer cloud, double cell)
+    {
+        var b = cloud.Bounds;
+        int w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);
+        int h = Math.Max(1, (int)Math.Ceiling((b.MaxY - b.MinY) / cell) + 1);
+        var grid = new List<int>?[w * h];
+        if (w * (long)h > 3_500_000) return grid;
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            int ix = (int)((cloud.OriginX + cloud.X[i] - b.MinX) / cell);
+            int iy = (int)((cloud.OriginY + cloud.Y[i] - b.MinY) / cell);
+            if ((uint)ix >= (uint)w || (uint)iy >= (uint)h) continue;
+            (grid[iy * w + ix] ??= []).Add(i);
+        }
+        return grid;
+    }
+
+    /// <summary>
+    /// Auto ma boki: sporo punktów między 0,45 a 1,15 m nad gruntem.
+    /// Płyta dachu albo daszek ma prawie same punkty w jednej wysokości.
+    /// </summary>
+    private static bool ClusterHasCarSides(PointCloudBuffer cloud, DemGrid dem, ClusterStat c)
+    {
+        int side = 0, n = 0;
+        foreach (int i in c.Indices)
+        {
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
+            if (!TrySampleDem(dem, x, y, out double gz)) continue;
+            n++;
+            double hag = z - gz;
+            if (hag is >= 0.45 and < 1.15) side++;
+        }
+        return n > 0 && side >= Math.Max(8, (int)(0.12 * n));
+    }
+
+    /// <summary>
+    /// Nowo dopisany Pojazd, który jest samą płytą dachu, wraca do poprzedniej klasy.
+    /// Rząd aut z bokami zostaje.
+    /// </summary>
+    private static void DropNewRoofSlabVehicles(PointCloudBuffer cloud, byte[] before, CancellationToken ct)
+    {
+        var dem = BuildMinZDem(cloud, 0.5);
+        var clusters = BuildClusters(
+            cloud, dem, i => cloud.Classification[i] == AsprsClassification.Vehicle, 0.40, ct);
+        foreach (var c in clusters)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (ClusterHasCarSides(cloud, dem, c)) continue;
+            if (!TryFencePca(cloud, c, out double length, out double thickness, out double linearity))
+                continue;
+            double width = 2.0 * thickness;
+            bool slab = length > 8.2 || width > 3.4 || (linearity >= 0.95 && length > 6.0);
+            if (!slab) continue;
+            foreach (int i in c.Indices)
+            {
+                if (before[i] != AsprsClassification.Vehicle)
+                    cloud.Classification[i] = before[i];
+            }
+        }
+    }
+
+    /// <summary>
+    /// W klastrze słupa z wysokim trzonem zdejmij niskie punkty odsunięte od osi.
+    /// To punkty dachu auta przy słupie. Sam trzon zostaje.
+    /// </summary>
+    private static void DropPolePointsOffShaft(PointCloudBuffer cloud, CancellationToken ct)
+    {
+        var dem = BuildMinZDem(cloud, 0.5);
+        const double cell = 0.60;
+        var grid = BuildXyGrid(cloud, cell);
+        var b = cloud.Bounds;
+        int w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);
+        int h = Math.Max(1, (int)Math.Ceiling((b.MaxY - b.MinY) / cell) + 1);
+        var clusters = BuildClusters(
+            cloud, dem, i => cloud.Classification[i] == AsprsClassification.Pole, 0.32, ct);
+        foreach (var c in clusters)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (c.SpanXy <= 0.70) continue;
+            double ax = 0, ay = 0;
+            int shaft = 0;
+            foreach (int i in c.Indices)
+            {
+                double x = cloud.OriginX + cloud.X[i];
+                double y = cloud.OriginY + cloud.Y[i];
+                double z = cloud.OriginZ + cloud.Z[i];
+                if (!TrySampleDem(dem, x, y, out double gz)) continue;
+                if (z - gz <= 2.2) continue;
+                ax += x; ay += y; shaft++;
+            }
+            if (shaft < 2) continue;
+            ax /= shaft; ay /= shaft;
+            foreach (int i in c.Indices)
+            {
+                double x = cloud.OriginX + cloud.X[i];
+                double y = cloud.OriginY + cloud.Y[i];
+                double z = cloud.OriginZ + cloud.Z[i];
+                if (!TrySampleDem(dem, x, y, out double gz)) continue;
+                if (z - gz > 2.2) continue;
+                double dx = x - ax, dy = y - ay;
+                if (dx * dx + dy * dy <= 0.32 * 0.32) continue;
+                if (!HasWideNonPoleNeighborhood(cloud, grid, w, h, cell, i, x, y, z))
+                    continue;
+                cloud.Classification[i] = AsprsClassification.Unclassified;
+            }
+        }
+    }
+
+    private static bool HasWideNonPoleNeighborhood(
+        PointCloudBuffer cloud, List<int>?[] grid, int w, int h, double cell,
+        int i, double x, double y, double z)
+    {
+        var b = cloud.Bounds;
+        double minX = x, maxX = x, minY = y, maxY = y;
+        int near = 0;
+        int ix = (int)((x - b.MinX) / cell);
+        int iy = (int)((y - b.MinY) / cell);
+        for (int dy = -2; dy <= 2; dy++)
+        for (int dx = -2; dx <= 2; dx++)
+        {
+            int nx = ix + dx, ny = iy + dy;
+            if ((uint)nx >= (uint)w || (uint)ny >= (uint)h) continue;
+            var list = grid[ny * w + nx];
+            if (list is null) continue;
+            foreach (int j in list)
+            {
+                if (j == i || cloud.Classification[j] == AsprsClassification.Pole) continue;
+                double ddx = cloud.OriginX + cloud.X[j] - x;
+                double ddy = cloud.OriginY + cloud.Y[j] - y;
+                if (ddx * ddx + ddy * ddy > 1.2 * 1.2) continue;
+                if (Math.Abs(cloud.OriginZ + cloud.Z[j] - z) > 0.40) continue;
+                double xx = cloud.OriginX + cloud.X[j], yy = cloud.OriginY + cloud.Y[j];
+                if (xx < minX) minX = xx; if (xx > maxX) maxX = xx;
+                if (yy < minY) minY = yy; if (yy > maxY) maxY = yy;
+                near++;
+            }
+        }
+        return near >= 8 && Math.Max(maxX - minX, maxY - minY) > 0.70;
+    }
+
+    /// <summary>
+    /// Tylko pojazdy odrzuca klaster dłuższy niż jedno auto. Rząd z bokami tniemy na samochody.
+    /// </summary>
+    private static void SplitLongVehicleRows(PointCloudBuffer cloud, CancellationToken ct)
+    {
+        var dem = BuildMinZDem(cloud, 0.5);
+        var clusters = BuildClusters(
+            cloud, dem, i => cloud.Classification[i] == AsprsClassification.Vehicle, 0.40, ct);
+        foreach (var c in clusters)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!TryFenceAxis(cloud, c, out double dirX, out double dirY,
+                    out _, out _, out _, out _,
+                    out double length, out double thickness, out _))
+                continue;
+            if (length <= 8.2) continue;
+            double width = 2.0 * thickness;
+            if (!ClusterHasCarSides(cloud, dem, c)) continue;
+            if (width is < 0.70 or > 8.0) continue;
+            if (length > 28) continue;
+
+            double slice = width > 3.4 ? 2.25 : 5.0;
+            double sx = 0, sy = 0;
+            foreach (int i in c.Indices)
+            {
+                sx += cloud.OriginX + cloud.X[i];
+                sy += cloud.OriginY + cloud.Y[i];
+            }
+            double mx = sx / c.Count, my = sy / c.Count;
+            var bins = new Dictionary<int, List<int>>();
+            foreach (int i in c.Indices)
+            {
+                double t = (cloud.OriginX + cloud.X[i] - mx) * dirX + (cloud.OriginY + cloud.Y[i] - my) * dirY;
+                int bin = (int)Math.Floor(t / slice);
+                if (!bins.TryGetValue(bin, out var list))
+                {
+                    list = [];
+                    bins[bin] = list;
+                }
+                list.Add(i);
+            }
+
+            foreach (int i in c.Indices)
+                cloud.Classification[i] = AsprsClassification.Unclassified;
+            foreach (var sliceIdx in bins.Values)
+            {
+                if (sliceIdx.Count < 40) continue;
+                var part = MeasureCluster(cloud, dem, sliceIdx);
+                if (!VehicleClusterLooksLikeCar(cloud, part) || !ClusterHasCarSides(cloud, dem, part))
+                    continue;
+                foreach (int i in sliceIdx)
+                    cloud.Classification[i] = AsprsClassification.Vehicle;
+            }
         }
     }
 
@@ -693,7 +1077,7 @@ public static partial class PointCloudClassifier
             ct.ThrowIfCancellationRequested();
             byte c = cloud.Classification[i];
             if (c is not (AsprsClassification.LowVegetation or AsprsClassification.MediumVegetation
-                or AsprsClassification.Unclassified or AsprsClassification.Fence))
+                or AsprsClassification.Unclassified))
                 continue;
             double x = cloud.OriginX + cloud.X[i];
             double y = cloud.OriginY + cloud.Y[i];

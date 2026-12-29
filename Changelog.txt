@@ -10,6 +10,9 @@ Nowości w wersji 0.8.89:
 • Tylko płoty: linia w układzie własnym XY, sklejanie przerwanych odcinków, bez podstawy muru i bez boku auta
 • Pojazd: obrys w układzie własnym XY, żeby ukośne auta nie odpadały; dokleja sąsiednią niską roślinność
 • Tylko piesi: odrzuca fragment auta, który siedzi w większej masie o wysokości samochodu
+• Hybrid odzyskuje auta z niskiej roślinności, także rząd zaparkowanych samochodów i bok auta; płyta dachu bez boków nie staje się pojazdem
+• Tylko pojazdy: długi rząd aut tnie na kawałki wielkości samochodu, zamiast odrzucać cały rząd
+• Słup: przy wysokim trzonie zdejmuje niskie punkty odsunięte od osi, czyli dach auta przy słupie
 • Wersja 0.8.89
 
 Nowości w wersji 0.8.88:
