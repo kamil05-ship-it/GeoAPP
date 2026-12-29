@@ -86,6 +86,56 @@ public static partial class PointCloudClassifier
         return result;
     }
 
+    /// <summary>
+    /// Roślinność z pasm RGB albo z NDVI, gdy chmura ma kolor. Nie dodaje innych klas.
+    /// Używane na ortofoto z nalotu; klasyfikacja gruntu dense zostaje bez tej reguły.
+    /// </summary>
+    public static int MarkVegetationFromSensor(
+        PointCloudBuffer cloud,
+        float[]? ndvi = null,
+        CancellationToken ct = default)
+    {
+        if (cloud.Count == 0) return 0;
+        if (ndvi is null && !cloud.HasRgb) return 0;
+        cloud.EnableClassificationChannel();
+        int marked = 0;
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            if ((i & 0x3FFF) == 0) ct.ThrowIfCancellationRequested();
+            byte current = cloud.Classification[i];
+            if (IsVegetationClass(current)) continue;
+            if (!CanBecomeVegetation(current)) continue;
+            bool plant = ndvi is not null && i < ndvi.Length
+                ? ndvi[i] >= 0.30f
+                : LooksLikePlantRgb(cloud.R[i], cloud.G[i], cloud.B[i]);
+            if (!plant) continue;
+            cloud.Classification[i] = AsprsClassification.LowVegetation;
+            marked++;
+        }
+        return marked;
+    }
+
+    public static bool IsVegetationClass(byte code) =>
+        code is AsprsClassification.LowVegetation
+            or AsprsClassification.MediumVegetation
+            or AsprsClassification.HighVegetation;
+
+    private static bool CanBecomeVegetation(byte code) =>
+        code is AsprsClassification.Created
+            or AsprsClassification.Unclassified
+            or AsprsClassification.Ground
+            or AsprsClassification.RoadSurface
+            or AsprsClassification.Sidewalk;
+
+    public static bool LooksLikePlantRgb(byte r, byte g, byte b)
+    {
+        if (g < 28 || g <= r || g <= b) return false;
+        int sum = r + g + b;
+        if (sum < 40) return false;
+        // Excess-green share. Pale road and soil stay below this; lawn and canopy pass.
+        return (2 * g - r - b) / (double)sum >= 0.18;
+    }
+
     private static void Report(
         IProgress<string>? text,
         IProgress<PointCloudJobProgress>? job,

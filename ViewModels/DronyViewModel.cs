@@ -2023,10 +2023,14 @@ public partial class DronyViewModel : ViewModelBase
             _ = ShowSparseAsync(result.DenseCloud);
         if (result.Success && result.Ortho is not null)
         {
-            OrthoPreview = OrthoToBitmap(result.Ortho);
-            OrthoPreviewLabel =
-                $"Orto {result.OrthoLevelLabel} · {result.Ortho.Width}×{result.Ortho.Height} px · {result.OrthoPixelSizeM:F3} m";
+            var shown = result.VegetationOrtho ?? result.Ortho;
+            OrthoPreview = OrthoToBitmap(shown);
+            OrthoPreviewLabel = result.VegetationOrtho is not null
+                ? $"Orto {result.OrthoLevelLabel} · roślinność · {shown.Width}×{shown.Height} px · {result.OrthoPixelSizeM:F3} m"
+                : $"Orto {result.OrthoLevelLabel} · {result.Ortho.Width}×{result.Ortho.Height} px · {result.OrthoPixelSizeM:F3} m";
             IsOrthoPreviewVisible = OrthoPreview is not null;
+            if (!string.IsNullOrWhiteSpace(result.VegetationSummary))
+                AppendLog(result.VegetationSummary);
         }
     }
 
@@ -2035,9 +2039,12 @@ public partial class DronyViewModel : ViewModelBase
         if (result.Ortho is null) return;
         if (string.IsNullOrWhiteSpace(_projectPath) || !File.Exists(_projectPath))
             return;
-        await DroneProjectIntegration.PublishOrthoToDrawingAsync(_projectPath, result.Ortho, ct: ct)
+        var shown = result.VegetationOrtho ?? result.Ortho;
+        await DroneProjectIntegration.PublishOrthoToDrawingAsync(_projectPath, shown, ct: ct)
             .ConfigureAwait(true);
-        AppendLog($"Orto na mapie: {result.OrthoLevelLabel} · {result.Ortho.Width}×{result.Ortho.Height} px · {result.OrthoPixelSizeM:F3} m");
+        AppendLog(result.VegetationOrtho is not null
+            ? $"Orto z roślinnością na mapie: {result.OrthoLevelLabel} · {shown.Width}×{shown.Height} px · {result.OrthoPixelSizeM:F3} m"
+            : $"Orto na mapie: {result.OrthoLevelLabel} · {result.Ortho.Width}×{result.Ortho.Height} px · {result.OrthoPixelSizeM:F3} m");
     }
 
     [RelayCommand]
@@ -2078,6 +2085,25 @@ public partial class DronyViewModel : ViewModelBase
                 $"{session.LastAlignment.Method} · {session.LastAlignment.AlignedPhotoCount}/{session.LastAlignment.PhotoCount} · " +
                 $"sparse {session.LastAlignment.SparsePointCount}";
             ReportText = session.LastAlignment.ReportText;
+        }
+        int alignedCams = session.CameraPoses.Count(c => c.Aligned);
+        if (alignedCams >= 2 && session.SparsePoints.Count >= 20)
+        {
+            _lastAlignment = new DroneAlignmentResult
+            {
+                Success = true,
+                Method = session.LastAlignment?.Method ?? "sesja",
+                ReportText = session.LastAlignment?.ReportText ?? "",
+                PhotoCount = session.LastAlignment?.PhotoCount ?? session.Photos.Count,
+                AlignedPhotoCount = session.LastAlignment?.AlignedPhotoCount ?? alignedCams,
+                RejectedPairCount = session.LastAlignment?.RejectedPairCount ?? 0,
+                SparsePointCount = session.SparsePoints.Count,
+                MeanResidualPx = session.LastAlignment?.MeanResidualPx ?? 0,
+                CoverageRatio = session.LastAlignment?.CoverageRatio
+                    ?? (session.Photos.Count == 0 ? 0 : alignedCams / (double)session.Photos.Count),
+                Cameras = new List<DroneCameraPose>(session.CameraPoses),
+                SparsePoints = new List<DroneSparsePoint>(session.SparsePoints)
+            };
         }
         if (session.LastGcpGeoref is not null)
         {

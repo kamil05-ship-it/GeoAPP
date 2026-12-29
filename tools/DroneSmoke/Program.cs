@@ -495,6 +495,11 @@ if (dense.ReportText.IndexOf("Seed Z:", StringComparison.OrdinalIgnoreCase) < 0 
 if (dense.ReportText.IndexOf("Photo-consistency Z:", StringComparison.OrdinalIgnoreCase) < 0)
     throw new Exception("Dense report missing photo-consistency Z line.");
 Log("Dense seed + photo-consistency polish present in report");
+if (dense.VegetationOrtho is null || dense.ReportText.IndexOf("Roślinność na ortofoto", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("Dense missing vegetation overlay from the scanner classifier.");
+if (dense.ReportText.IndexOf("pasm RGB", StringComparison.OrdinalIgnoreCase) < 0)
+    throw new Exception("Vegetation report must say RGB bands for an ordinary RGB flight.");
+Log($"Vegetation overlay: samples={dense.VegetationSampleCount} px={dense.VegetationPixelCount}");
 
 string outDir = Path.Combine(dir, "products");
 var exported = await DroneProductExporter.ExportDenseAsync(dense, outDir);

@@ -65,6 +65,15 @@ public static class DroneProductExporter
             paths.Written.Add(tfw);
         }
 
+        if (products.VegetationOrtho is not null)
+        {
+            string png = Path.Combine(outputDirectory, "ortho-vegetation.png");
+            string tfw = Path.Combine(outputDirectory, "ortho-vegetation.pgw");
+            await WriteOrthoPngAsync(products.VegetationOrtho, png, tfw, ct).ConfigureAwait(false);
+            paths.Written.Add(png);
+            paths.Written.Add(tfw);
+        }
+
         return paths;
     }
 

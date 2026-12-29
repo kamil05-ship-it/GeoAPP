@@ -2,6 +2,13 @@ Nazwy innych programów w repozytorium:
 • README, UI, komentarze i Changelog bez porównań do innych programów
 • Źródła FOSS z linkami GitHub: [HDMapping](https://github.com/MapsHD/HDMapping), [QGIS](https://github.com/qgis/QGIS), [ACadSharp](https://github.com/DomCR/ACadSharp) i pozostałe biblioteki w README
 
+Nowości w wersji 0.8.94:
+• Po ortofoto Drony klasyfikuje roślinność istniejącym klasyfikatorem skanera i pokazuje tylko tę klasę
+• Zwykłe RGB bierze roślinność z pasm RGB; klasyfikator skanera dostaje próbki ortofoto jako chmurę z wysokością DSM
+• Po wczytaniu zapisanej sesji Dense znów widzi wyrównanie i może zbudować ortofoto z roślinnością
+• Domyślna komórka Dense Medium schodzi do 1 m, gdy siatka nalotu się mieści
+• Wersja 0.8.94
+
 Nowości w wersji 0.8.93:
 • Drony: ostrość ortofoto wybiera się poziomem niska, średnia, wysoka albo rzeczywista
 • Rzeczywista jest blisko GSD zdjęcia; gdy raster nie mieści się w RAM, powstaje najgęstszy poziom, który się mieści

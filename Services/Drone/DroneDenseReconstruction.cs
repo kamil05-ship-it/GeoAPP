@@ -78,7 +78,8 @@ public static class DroneDenseReconstruction
             minY = Math.Min(minY, c.Y - radius); maxY = Math.Max(maxY, c.Y + radius);
         }
         double span = Math.Max(maxX - minX, maxY - minY);
-        double baseCell = cellSizeMeters ?? Math.Clamp(span / 80.0, 0.25, 2.0);
+        // 1 m keeps Malaga-scale flights inside the Medium grid and gives ~1 m DTM coverage.
+        double baseCell = cellSizeMeters ?? Math.Clamp(span / 80.0, 0.25, 1.0);
         double cell = Math.Clamp(baseCell * settings.CellScale, 0.08, 8.0);
         minX -= cell * 2; maxX += cell * 2;
         minY -= cell * 2; maxY += cell * 2;
@@ -236,6 +237,10 @@ public static class DroneDenseReconstruction
             seed, aligned, photos, sparse, orthoDensity, progress, ct,
             out var orthoPlan);
 
+        PointCloudProgress.Report(progress, "Roślinność na ortofoto…", 0.9, "dense");
+        var vegetation = DroneOrthoVegetation.ClassifyAndOverlay(
+            ortho, dsm, dtm, dense, photos, progress, ct);
+
         var report = new StringBuilder();
         report.AppendLine("=== Produkty gęste (dense / DSM / DTM / orto) ===");
         report.AppendLine(PhotogrammetryProductQa.DenseMethodLabel(sgmMvs: false));
@@ -259,6 +264,7 @@ public static class DroneDenseReconstruction
             $"Orto poziom: {orthoPlan.BuiltLabel} · żądany {orthoPlan.RequestedLabel} {orthoPlan.RequestedPixelSizeM:F3} m · GSD zdjęcia {orthoPlan.PhotoGsdM:F3} m");
         report.AppendLine($"Orto: {ortho.Width}×{ortho.Height} px · komórka {ortho.PixelSizeX:F3} m · {ortho.Source}");
         report.AppendLine($"Klasyfikacja: {cls.Summary}");
+        report.AppendLine(vegetation.Summary);
 
         PointCloudProgress.Report(progress, "Dense OK", 1, "dense");
         return new DroneDenseProductResult
@@ -273,11 +279,15 @@ public static class DroneDenseReconstruction
             Dsm = dsm,
             Dtm = dtm,
             Ortho = ortho,
+            VegetationOrtho = vegetation.Overlay,
+            VegetationSampleCount = vegetation.VegetationSampleCount,
+            VegetationPixelCount = vegetation.VegetationPixelCount,
+            VegetationSummary = vegetation.Summary,
             OrthoPixelSizeM = ortho.PixelSizeX,
             OrthoLevelLabel = orthoPlan.BuiltLabel,
             OrthoRamLimited = orthoPlan.RamLimited,
             Summary =
-                $"Dense [{settings.Label}] {denseCount:N0} · DSM/DTM {cols}×{rows} @ {cell:F2} m · orto {orthoPlan.BuiltLabel} {ortho.Width}×{ortho.Height} @ {ortho.PixelSizeX:F3} m",
+                $"Dense [{settings.Label}] {denseCount:N0} · DSM/DTM {cols}×{rows} @ {cell:F2} m · orto {orthoPlan.BuiltLabel} {ortho.Width}×{ortho.Height} @ {ortho.PixelSizeX:F3} m · roślinność {vegetation.VegetationSampleCount:N0}",
             ReportText = report.ToString()
         };
     }
