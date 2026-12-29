@@ -70,7 +70,7 @@ public static class NdtAndTlsRegistration
             if (score < best) { best = score; bx = sx; by = sy; bz = 0; }
         }
         tx = bx; ty = by; tz = bz;
-        var seed = new PointCloudIcp.RigidTransform { Tx = tx, Ty = ty, Tz = tz, HasMatrix = true, R00 = 1, R11 = 1, R22 = 1, Rmse = best };
+        var seed = new PointCloudIcp.RigidTransform { Tx = tx, Ty = ty, Tz = tz, HasMatrix = true, R00 = 1, R11 = 1, R22 = 1, Rmse = 0 };
         var moved = PointCloudProcessingPipeline.TransformCopyPublic(source, seed);
         var icp = PointCloudIcp.Align(moved, target, maxIterations: 16, voxelSize: 0.3, pointToPlane: true,
             multiScale: true, trimmed: true, huber: true);
@@ -145,6 +145,27 @@ public static class NdtAndTlsRegistration
     public static double WeightedRmseNearFar(
         PointCloudBuffer wallNear, PointCloudBuffer wallFar, (double x, double y, double z) station) =>
         MeanPointWeight(wallFar, station) / Math.Max(1e-9, MeanPointWeight(wallNear, station));
+
+    public static int CountDistinctStations(PointCloudBuffer cloud)
+    {
+        if (!cloud.HasStation || cloud.Station is null || cloud.Count == 0)
+            return 0;
+        var set = new HashSet<ushort>();
+        for (int i = 0; i < cloud.Count; i++)
+            set.Add(cloud.Station[i]);
+        return set.Count;
+    }
+
+    /// <summary>
+    /// Import wielu plików TLS: gdy plik ma jeden identyfikator źródła (często 0),
+    /// nadaj numer stanowiska z kolejności pliku, żeby stacje nie zlały się w jedną.
+    /// </summary>
+    public static void StampImportStationIfCollapsed(PointCloudBuffer cloud, ushort stationId)
+    {
+        if (CountDistinctStations(cloud) > 1)
+            return;
+        cloud.FillStation(stationId);
+    }
 
     public static List<PointCloudBuffer> SplitStationsByImport(PointCloudBuffer cloud)
     {

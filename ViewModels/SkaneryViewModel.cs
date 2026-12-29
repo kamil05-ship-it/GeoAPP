@@ -30,6 +30,8 @@ public partial class SkaneryViewModel : ViewModelBase
     private ManualFineTuneTransform _fineTune = new();
     private List<GroundControlPoint> _gcps = new();
     private List<TlsSurveyTarget> _tlsTargets = new();
+    private List<(string Id, double A, double B, double H)> _tlsControls = new();
+    private List<TlsDiskTargetDetector.Hit> _detectedTlsHits = new();
     private List<TrajectoryPose> _lastTrajectory = new();
     private bool _lastAssembleFromSessionPoses;
     private List<GpsTrackSample> _gpsTrack = new();
@@ -87,6 +89,7 @@ public partial class SkaneryViewModel : ViewModelBase
     [ObservableProperty] private bool _showTrajectoryPath = true;
     [ObservableProperty] private int _gcpCount;
     [ObservableProperty] private int _tlsTargetCount;
+    [ObservableProperty] private string _detectedTlsSummary = "";
     [ObservableProperty] private string _georefSummary = "";
     [ObservableProperty] private int _gpsTrackCount;
     [ObservableProperty] private string _gpsTrackSummary = "";
@@ -522,6 +525,12 @@ public partial class SkaneryViewModel : ViewModelBase
                     ? PointCloudProcessingPipeline.DetectKind(cloud)
                     : SelectedScannerKind;
 
+                if (cloudPaths.Length > 1)
+                {
+                    NdtAndTlsRegistration.StampImportStationIfCollapsed(cloud, (ushort)fi);
+                    AppendLog($"Import TLS: {Path.GetFileName(path)} → stanowisko {fi} (kanał Station).");
+                }
+
                 if (merged is null)
                     merged = cloud;
                 else
@@ -841,10 +850,21 @@ public partial class SkaneryViewModel : ViewModelBase
         try
         {
             _tlsTargets = await PointCloudIo.LoadTlsTargetsCsvAsync(path).ConfigureAwait(true);
+            _tlsControls = new();
+            if (_tlsTargets.Count == 0)
+            {
+                _tlsControls = await PointCloudIo.LoadTlsControlListAsync(path).ConfigureAwait(true);
+                StatusText = _tlsControls.Count > 0
+                    ? $"Wczytano {_tlsControls.Count} punktów kontrolnych tarcz (bez XYZ skanera). Uruchom Wykryj tarcze."
+                    : "Plik tarcz nie zawiera pomiarów skanera ani listy kontrolnej.";
+            }
+            else
+            {
+                if (SelectedTlsMode == TlsRegistrationMode.IcpMultiView)
+                    SelectedTlsMode = TlsRegistrationMode.TargetsThenIcp;
+                StatusText = $"Wczytano {_tlsTargets.Count} pomiarów tarcz TLS.";
+            }
             TlsTargetCount = _tlsTargets.Count;
-            if (SelectedTlsMode == TlsRegistrationMode.IcpMultiView)
-                SelectedTlsMode = TlsRegistrationMode.TargetsThenIcp;
-            StatusText = $"Wczytano {TlsTargetCount} pomiarów tarcz TLS.";
             AppendLog(StatusText);
         }
         catch (Exception ex)
@@ -852,6 +872,89 @@ public partial class SkaneryViewModel : ViewModelBase
             StatusText = "Błąd tarcz TLS: " + ex.Message;
             AppendLog(StatusText);
         }
+    }
+
+    [RelayCommand]
+    private async Task DetectTlsTargetsAsync()
+    {
+        var cloud = ShowProcessed && _processedCloud is not null ? _processedCloud : _rawCloud;
+        if (cloud is null)
+        {
+            StatusText = "Najpierw zaimportuj chmurę TLS.";
+            return;
+        }
+        if (IsBusy) return;
+        _processCts?.Cancel();
+        _processCts = new CancellationTokenSource();
+        BeginJob(_processCts, out var ct);
+        try
+        {
+            var hits = await Task.Run(() => TlsDiskTargetDetector.DetectOnCloud(cloud), ct).ConfigureAwait(true);
+            var stations = NdtAndTlsRegistration.SplitStationsByImport(cloud);
+            if (stations.Count < 2)
+                stations = [cloud];
+            if (_tlsControls.Count > 0)
+            {
+                var guided = new List<TlsDiskTargetDetector.Hit>();
+                for (int s = 0; s < stations.Count; s++)
+                    guided.AddRange(TlsDiskTargetDetector.DetectNearControls(stations[s], _tlsControls, s));
+                if (guided.Count > 0)
+                    hits = guided;
+            }
+            _detectedTlsHits = hits;
+            _tlsTargets = hits.Count > 0
+                ? TlsDiskTargetDetector.MatchAcrossStations(hits)
+                : TlsDiskTargetDetector.DetectStations(stations);
+            if (_tlsControls.Count > 0)
+                TlsDiskTargetDetector.AttachControls(_tlsTargets, _tlsControls, cloud);
+            TlsTargetCount = _tlsTargets.Count;
+            DetectedTlsSummary = hits.Count == 0
+                ? "Wykrywanie tarcz: 0 dysków."
+                : $"Wykrywanie tarcz: {hits.Count} dysków · " + string.Join("; ", hits.Take(6).Select(h => h.Label));
+            if (_tlsTargets.Count >= 3 && SelectedTlsMode == TlsRegistrationMode.IcpMultiView)
+                SelectedTlsMode = TlsRegistrationMode.TargetsThenIcp;
+            StatusText = DetectedTlsSummary;
+            AppendLog(DetectedTlsSummary);
+            foreach (var h in hits)
+                AppendLog("  " + h.Label + $" @ {h.X:F3},{h.Y:F3},{h.Z:F3}");
+            if (hits.Count > 0)
+                await PreviewDetectedTargetAsync().ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Wykrywanie tarcz anulowane.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd wykrywania tarcz: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally
+        {
+            EndJob();
+        }
+    }
+
+    [RelayCommand]
+    private async Task PreviewDetectedTargetAsync()
+    {
+        var cloud = ShowProcessed && _processedCloud is not null ? _processedCloud : _rawCloud;
+        if (cloud is null || _detectedTlsHits.Count == 0)
+        {
+            StatusText = "Brak wykrytej tarczy do podglądu.";
+            return;
+        }
+        var hit = _detectedTlsHits[0];
+        var crop = TlsDiskTargetDetector.CropAround(cloud, hit.X, hit.Y, hit.Z, Math.Max(0.35, hit.RadiusMeters * 4));
+        if (crop.Count < 8)
+        {
+            StatusText = "Podgląd tarczy: za mało punktów w wycinku.";
+            return;
+        }
+        ShowProcessed = false;
+        await BuildOctreeAndShowAsync(crop, CancellationToken.None).ConfigureAwait(true);
+        StatusText = $"Podgląd tarczy {hit.Id}: {crop.Count:N0} pkt, r={hit.RadiusMeters:F3} m.";
+        AppendLog(StatusText);
     }
 
     public async Task ImportGpsTrackFileAsync(string path)

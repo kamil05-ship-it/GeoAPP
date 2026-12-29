@@ -97,11 +97,11 @@ public static class PointCloudProcessingPipeline
         if (!b.IsValid) return ScannerKind.Mls;
         double footprint = Math.Max(b.SizeX, b.SizeY);
         double height = b.SizeZ;
-        // ALS: duży footprint, mała wysokość względna chmury
-        if (footprint > 200 && height < footprint * 0.15)
+        // ALS: bardzo duży footprint i mała wysokość. TLS terenowy bywa > 200 m.
+        if (footprint > 500 && height < footprint * 0.12)
             return ScannerKind.Als;
-        // TLS: zwarta objętość / stacje
-        if (footprint < 80 && height > 2)
+        // TLS: brak czasu GPS — także stanowiska terenowe o footprint > 80 m.
+        if (height > 2)
             return ScannerKind.Tls;
         return ScannerKind.Mls;
     }
@@ -136,6 +136,15 @@ public static class PointCloudProcessingPipeline
 
         if (tlsMode is TlsRegistrationMode.Targets or TlsRegistrationMode.TargetsThenIcp)
         {
+            if (tlsTargets is null || tlsTargets.Count < 3)
+            {
+                var detected = TlsDiskTargetDetector.DetectStations(stations);
+                if (detected.Count >= 3)
+                {
+                    tlsTargets = detected;
+                    log.Add($"TLS tarcze: wykryto {detected.Count} pomiarów tarcz na chmurze.");
+                }
+            }
             if (tlsTargets is null || tlsTargets.Count < 3)
             {
                 log.Add("TLS tarcze: brak listy tarcz (≥3) — fallback ICP multi-view.");
@@ -279,8 +288,9 @@ public static class PointCloudProcessingPipeline
         world.Trim();
         world.RecalculateBounds();
 
+        string rmseText = rmseN > 0 ? (rmseSum / rmseN).ToString("F3") : "FAIL";
         string summary =
-            $"TLS multi-view + {slamOpt.ShortLabel}: {stations.Count} stacji, RMSE≈{(rmseN > 0 ? rmseSum / rmseN : 0):F3} m";
+            $"TLS multi-view + {slamOpt.ShortLabel}: {stations.Count} stacji, RMSE≈{rmseText} m";
         log.Add(summary);
         PointCloudProgress.Report(progress, summary, 1, "tls");
         return new PointCloudProcessingResult
@@ -289,7 +299,7 @@ public static class PointCloudProcessingPipeline
             Trajectory = trajectory,
             ScannerKind = ScannerKind.Tls,
             Summary = summary,
-            Rmse = rmseN > 0 ? rmseSum / rmseN : 0,
+            Rmse = rmseN > 0 ? rmseSum / rmseN : double.NaN,
             StationCount = stations.Count,
             LogLines = log,
             SlamMethod = slamMethod,

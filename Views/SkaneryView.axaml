@@ -231,10 +231,26 @@
                                     </StackPanel>
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
-                                        Click="ImportTlsTargets_Click" ToolTip.Tip="CSV tarcz TLS: id,station,scan_xyz[,control_xyz]">
+                                        Click="ImportTlsTargets_Click" ToolTip.Tip="CSV tarcz TLS: id,station,scan_xyz[,control_xyz] albo lista kontrolna id,a,b,h">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="◎" FontSize="18" HorizontalAlignment="Center"/>
                                         <TextBlock Text="Tarcze" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding DetectTlsTargetsCommand}"
+                                        ToolTip.Tip="Wykryj tarcze / dyski w chmurze i pokaż podgląd pierwszej tarczy">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="◉" FontSize="18" HorizontalAlignment="Center" Foreground="#FFE082"/>
+                                        <TextBlock Text="Wykryj" FontSize="10" Foreground="#FFE082" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding PreviewDetectedTargetCommand}"
+                                        ToolTip.Tip="Podgląd wycinka wykrytej tarczy">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="▣" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Podgląd" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
@@ -1212,6 +1228,7 @@
                         <TextBlock Text="{Binding DenoiseSummary}" Foreground="#FFE082" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding GcpCount, StringFormat=GCP: {0}}" Foreground="LightGray" FontSize="11"/>
                         <TextBlock Text="{Binding TlsTargetCount, StringFormat=Tarcze TLS: {0}}" Foreground="LightGray" FontSize="11"/>
+                        <TextBlock Text="{Binding DetectedTlsSummary}" Foreground="#FFE082" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="Fine-tune aktywny (cyjan=ref, pomarańcz=ruchoma)"
                                    Foreground="#FFB74D" FontSize="11"
                                    IsVisible="{Binding IsFineTuneMode}"/>

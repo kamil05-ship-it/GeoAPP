@@ -207,9 +207,10 @@ public static class TlsTargetAligner
             world.ScannerKind = ScannerKind.Tls;
         }
 
-        double meanRmse = rmseN > 0 ? rmseSum / rmseN : 0;
+        double meanRmse = rmseN > 0 ? rmseSum / rmseN : double.NaN;
+        string rmseText = rmseN > 0 ? meanRmse.ToString("F4") : "FAIL";
         string summary =
-            $"TLS tarcze: {stations.Count} stacji, {targets.Count} pomiarów, RMSE≈{meanRmse:F4} m" +
+            $"TLS tarcze: {stations.Count} stacji, {targets.Count} pomiarów, RMSE≈{rmseText} m" +
             (absolute.HasValue ? $", georef s={absolute.Value.Scale:F8}" : "");
         log.Add(summary);
         PointCloudProgress.Report(progress, summary, 1, "tls-targets");
