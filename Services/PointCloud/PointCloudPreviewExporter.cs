@@ -26,13 +26,14 @@ public static class PointCloudPreviewExporter
         height = Math.Max(64, height);
         engine.Camera.ViewportWidth = width;
         engine.Camera.ViewportHeight = height;
-        engine.Camera.Fit(engine.Cloud.Bounds);
+        engine.Camera.Fit(engine.Cloud.BoundsForFit());
         engine.MarkCameraDirty();
 
         byte[] bgra = RenderSoftware(
             engine.Cloud, engine.Octree, engine.Camera,
             width, height, engine.ColorMode, engine.MaxPointsPerFrame,
-            engine.EnableDisplayThinning ? Math.Max(1, engine.DisplayThinningN) : 1);
+            engine.EnableDisplayThinning ? Math.Max(1, engine.DisplayThinningN) : 1,
+            engine.PointSizePx);
 
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
         WritePng(outputPath, width, height, bgra);
@@ -78,7 +79,8 @@ public static class PointCloudPreviewExporter
         int height,
         PointCloudColorMode colorMode,
         int maxPoints,
-        int stride)
+        int stride,
+        int pointSizePx = 1)
     {
         var bgra = new byte[width * height * 4];
         var depth = new float[width * height];
@@ -103,6 +105,11 @@ public static class PointCloudPreviewExporter
         if (colorMode == PointCloudColorMode.Density)
             cloud.EnsureDensity();
 
+        float minI = 0, maxI = 1;
+        if (colorMode == PointCloudColorMode.Intensity && cloud.HasIntensity)
+            SampleIntensityRange(cloud, out minI, out maxI);
+        int radius = Math.Clamp(pointSizePx, 1, 12) / 2;
+
         for (int n = 0; n < count; n++)
         {
             int i = indices[n];
@@ -118,20 +125,60 @@ public static class PointCloudPreviewExporter
             if (depth[p] > 0 && z >= depth[p]) continue;
             depth[p] = z;
 
-            SamplePreviewColor(cloud, colorMode, i, wz, minZ, zRange, out byte r, out byte g, out byte b);
-
-            int o = p * 4;
-            bgra[o] = b;
-            bgra[o + 1] = g;
-            bgra[o + 2] = r;
-            bgra[o + 3] = 255;
+            SamplePreviewColor(cloud, colorMode, i, wz, minZ, zRange, minI, maxI, out byte r, out byte g, out byte b);
+            StampPoint(bgra, depth, width, height, px, py, z, radius, r, g, b);
         }
 
         return bgra;
     }
 
+    private static void SampleIntensityRange(PointCloudBuffer cloud, out float minI, out float maxI)
+    {
+        minI = float.PositiveInfinity;
+        maxI = float.NegativeInfinity;
+        int step = Math.Max(1, cloud.Count / 80_000);
+        for (int i = 0; i < cloud.Count; i += step)
+        {
+            float v = cloud.Intensity[i];
+            if (v < minI) minI = v;
+            if (v > maxI) maxI = v;
+        }
+        if (!float.IsFinite(minI) || !float.IsFinite(maxI) || maxI - minI < 1e-3f)
+        {
+            minI = 0;
+            maxI = 1;
+        }
+    }
+
+    private static void StampPoint(
+        byte[] bgra, float[] depth, int width, int height,
+        int px, int py, float z, int radius, byte r, byte g, byte b)
+    {
+        int r2 = radius * radius;
+        for (int dy = -radius; dy <= radius; dy++)
+        {
+            int y = py + dy;
+            if ((uint)y >= (uint)height) continue;
+            for (int dx = -radius; dx <= radius; dx++)
+            {
+                if (dx * dx + dy * dy > r2) continue;
+                int x = px + dx;
+                if ((uint)x >= (uint)width) continue;
+                int p = y * width + x;
+                if (depth[p] > 0 && z > depth[p]) continue;
+                depth[p] = z;
+                int o = p * 4;
+                bgra[o] = b;
+                bgra[o + 1] = g;
+                bgra[o + 2] = r;
+                bgra[o + 3] = 255;
+            }
+        }
+    }
+
     private static void SamplePreviewColor(
         PointCloudBuffer cloud, PointCloudColorMode colorMode, int i, double wz, double minZ, double zRange,
+        float minI, float maxI,
         out byte r, out byte g, out byte b)
     {
         switch (colorMode)
@@ -155,7 +202,7 @@ public static class PointCloudPreviewExporter
                 Discrete(cloud.ReturnNumber[i], out r, out g, out b);
                 return;
             case PointCloudColorMode.Intensity when cloud.HasIntensity:
-                Gray(cloud.Intensity[i] / 255f, out r, out g, out b);
+                Gray((cloud.Intensity[i] - minI) / Math.Max(1e-3f, maxI - minI), out r, out g, out b);
                 return;
             case PointCloudColorMode.GpsTime when cloud.HasTime && cloud.Time is not null:
                 Heat(0.5f, out r, out g, out b); // pełny zakres w silniku viewportu

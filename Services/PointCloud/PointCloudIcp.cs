@@ -224,7 +224,16 @@ public static class PointCloudIcp
 
         double cell = Math.Max(voxelSize * 2, 0.5);
         var grid = BuildGrid(dst, cell);
-        double tx = seed.Tx, ty = seed.Ty, tz = seed.Tz, yaw = seed.Yaw, pitch = seed.Pitch, roll = seed.Roll;
+        // Project-frame TLS sits millions of metres from 0. Rotate around the source origin,
+        // then convert the pivot-frame pose back to the world R|t that Apply expects.
+        double pivotX = source.OriginX, pivotY = source.OriginY, pivotZ = source.OriginZ;
+        var seedM = seed.HasMatrix
+            ? seed
+            : RigidTransform.FromYawPitchRoll(seed.Yaw, seed.Pitch, seed.Roll, seed.Tx, seed.Ty, seed.Tz);
+        double tx = seed.Tx + (seedM.R00 * pivotX + seedM.R01 * pivotY + seedM.R02 * pivotZ) - pivotX;
+        double ty = seed.Ty + (seedM.R10 * pivotX + seedM.R11 * pivotY + seedM.R12 * pivotZ) - pivotY;
+        double tz = seed.Tz + (seedM.R20 * pivotX + seedM.R21 * pivotY + seedM.R22 * pivotZ) - pivotZ;
+        double yaw = seed.Yaw, pitch = seed.Pitch, roll = seed.Roll;
         double lastRmse = double.PositiveInfinity;
         int iters = 0;
         bool useNative = GeoAppKernelsNative.IsEnabled;
@@ -295,8 +304,9 @@ public static class PointCloudIcp
                 double wx = src.OriginX + src.X[i];
                 double wy = src.OriginY + src.Y[i];
                 double wz = src.OriginZ + src.Z[i];
-                ApplyEuler(wx, wy, wz, curTx, curTy, curTz, curYaw, curPitch, curRoll, out double sx, out double sy, out double sz);
-                sxA[i] = sx; syA[i] = sy; szA[i] = sz;
+                ApplyEuler(wx - pivotX, wy - pivotY, wz - pivotZ, curTx, curTy, curTz, curYaw, curPitch, curRoll,
+                    out double sx, out double sy, out double sz);
+                sxA[i] = sx + pivotX; syA[i] = sy + pivotY; szA[i] = sz + pivotZ;
             });
 
             int[]? nnIdx = null;
@@ -430,7 +440,7 @@ public static class PointCloudIcp
                         if (horizontalBias)
                             w *= 0.25 + 0.75 * Math.Abs(rz);
                         double j0 = rx, j1 = ry, j2 = rz;
-                        double j3 = ry * sxA[i] - rx * syA[i]; // yaw
+                        double j3 = ry * (sxA[i] - pivotX) - rx * (syA[i] - pivotY); // yaw
                         AccumulateWeighted4(a4, b4, j0, j1, j2, j3, residual, w);
                     }
                     else
@@ -443,8 +453,8 @@ public static class PointCloudIcp
                             w = ar <= huberDelta ? 1.0 : huberDelta / Math.Max(ar, 1e-12);
                         }
                         // point-to-point planar: Tx,Ty,Tz + yaw cross terms in XY
-                        AccumulateWeighted4(a4, b4, 1, 0, 0, -syA[i], rx, w);
-                        AccumulateWeighted4(a4, b4, 0, 1, 0, sxA[i], ry, w);
+                        AccumulateWeighted4(a4, b4, 1, 0, 0, -(syA[i] - pivotY), rx, w);
+                        AccumulateWeighted4(a4, b4, 0, 1, 0, sxA[i] - pivotX, ry, w);
                         AccumulateWeighted4(a4, b4, 0, 0, 1, 0, rz, w);
                     }
                 }
@@ -478,11 +488,12 @@ public static class PointCloudIcp
                         if (horizontalBias)
                             w *= 0.25 + 0.75 * Math.Abs(rz);
                         double j0 = rx, j1 = ry, j2 = rz;
-                        double j3 = ry * sxA[i] - rx * syA[i];
+                        double lx = sxA[i] - pivotX, ly = syA[i] - pivotY, lz = szA[i] - pivotZ;
+                        double j3 = ry * lx - rx * ly;
                         // Pitch Jacobian: n·(∂p/∂pitch) = nx*sz − nz*sx. Swapped sign walked
                         // pitch the wrong way (Hillclimb B3 6-DOF diverge).
-                        double j4 = rx * szA[i] - rz * sxA[i];
-                        double j5 = rz * syA[i] - ry * szA[i];
+                        double j4 = rx * lz - rz * lx;
+                        double j5 = rz * ly - ry * lz;
                         AccumulateWeighted(a, b, j0, j1, j2, j3, j4, j5, residual, w);
                     }
                     else
@@ -494,7 +505,7 @@ public static class PointCloudIcp
                             double ar = Math.Sqrt(rx * rx + ry * ry + rz * rz);
                             w = ar <= huberDelta ? 1.0 : huberDelta / Math.Max(ar, 1e-12);
                         }
-                        AddPointToPointWeighted(a, b, sxA[i], syA[i], szA[i], rx, ry, rz, w);
+                        AddPointToPointWeighted(a, b, sxA[i] - pivotX, syA[i] - pivotY, szA[i] - pivotZ, rx, ry, rz, w);
                     }
                 }
 
@@ -526,11 +537,17 @@ public static class PointCloudIcp
         // Zero pairs → Inf so loop closure does not treat a miss as a perfect match.
         // A handful of pairs stays finite: unmatched points were dropped, the window continues.
         double outRmse = double.IsFinite(lastRmse) ? lastRmse : double.PositiveInfinity;
-        return new RigidTransform
+        double outPitch = planarMotion ? seed.Pitch : pitch;
+        double outRoll = planarMotion ? seed.Roll : roll;
+        var local = RigidTransform.FromYawPitchRoll(yaw, outPitch, outRoll, tx, ty, tz);
+        double worldTx = tx + pivotX - (local.R00 * pivotX + local.R01 * pivotY + local.R02 * pivotZ);
+        double worldTy = ty + pivotY - (local.R10 * pivotX + local.R11 * pivotY + local.R12 * pivotZ);
+        double worldTz = tz + pivotZ - (local.R20 * pivotX + local.R21 * pivotY + local.R22 * pivotZ);
+        return RigidTransform.FromMatrixRows(
+            [local.R00, local.R01, local.R02, worldTx],
+            [local.R10, local.R11, local.R12, worldTy],
+            [local.R20, local.R21, local.R22, worldTz]) with
         {
-            Tx = tx, Ty = ty, Tz = tz, Yaw = yaw,
-            Pitch = planarMotion ? seed.Pitch : pitch,
-            Roll = planarMotion ? seed.Roll : roll,
             Rmse = outRmse,
             Iterations = iters
         };

@@ -479,6 +479,34 @@ public static class PointCloudIo
         return list;
     }
 
+    /// <summary>
+    /// Lista kontrolna tarcz: id,a,b,h — bez współrzędnych skanera.
+    /// Kolejność osi dopasowuje się później do bbox chmury.
+    /// </summary>
+    public static async Task<List<(string Id, double A, double B, double H)>> LoadTlsControlListAsync(
+        string path, CancellationToken ct = default)
+    {
+        var list = new List<(string Id, double A, double B, double H)>();
+        await using var fs = File.OpenRead(path);
+        using var reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        string? line;
+        while ((line = await reader.ReadLineAsync(ct).ConfigureAwait(false)) is not null)
+        {
+            ct.ThrowIfCancellationRequested();
+            line = line.Trim();
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            var parts = SplitCsv(line);
+            if (parts.Length < 4) continue;
+            if (parts[0].Contains("id", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!TryD(parts[1], out double a) || !TryD(parts[2], out double b) || !TryD(parts[3], out double h))
+                continue;
+            if (int.TryParse(parts[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
+                continue;
+            list.Add((parts[0].Trim(), a, b, h));
+        }
+        return list;
+    }
+
     private static string[] SplitCsv(string line)
     {
         if (line.Contains(';') && !line.Contains(','))
