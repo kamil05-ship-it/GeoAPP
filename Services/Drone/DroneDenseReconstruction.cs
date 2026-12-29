@@ -26,10 +26,11 @@ public static class DroneDenseReconstruction
         double? cellSizeMeters = null,
         DenseQualityTier quality = DenseQualityTier.Medium,
         IProgress<PointCloudJobProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        DroneOrthoDensityLevel orthoDensity = DroneOrthoDensityLevel.Rzeczywista)
     {
         return await Task.Run(
-                () => Build(cameras, sparse, photos, cellSizeMeters, quality, progress, ct), ct)
+                () => Build(cameras, sparse, photos, cellSizeMeters, quality, progress, ct, orthoDensity), ct)
             .ConfigureAwait(false);
     }
 
@@ -40,7 +41,8 @@ public static class DroneDenseReconstruction
         double? cellSizeMeters = null,
         DenseQualityTier quality = DenseQualityTier.Medium,
         IProgress<PointCloudJobProgress>? progress = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        DroneOrthoDensityLevel orthoDensity = DroneOrthoDensityLevel.Rzeczywista)
     {
         var settings = DenseQualitySettings.For(quality);
         var aligned = cameras.Where(c => c.Aligned).ToList();
@@ -106,7 +108,7 @@ public static class DroneDenseReconstruction
                 ct.ThrowIfCancellationRequested();
                 if (string.IsNullOrWhiteSpace(photo.FilePath) || !System.IO.File.Exists(photo.FilePath))
                     continue;
-                var bmp = SKBitmap.Decode(photo.FilePath);
+                var bmp = DecodeScaled(photo.FilePath, 1280);
                 if (bmp is not null)
                     bitmaps[photo.Id] = bmp;
             }
@@ -226,11 +228,13 @@ public static class DroneDenseReconstruction
             dtm = MorphologicalGroundFromDsm(dsm);
 
         PointCloudProgress.Report(progress, "Ortofoto…", 0.8, "dense");
-        // Keep bitmaps until after ortho so cells can re-project photos (not just dense RGB).
-        var ortho = BuildOrtho(dsm, dense, aligned, photos, bitmaps);
         int bitmapCount = bitmaps.Count;
         foreach (var kv in bitmaps) kv.Value.Dispose();
         bitmaps.Clear();
+        // Ortho uses the filled height seed, not the High visibility holes, and its own pixel size.
+        var ortho = BuildOrthoAtDensity(
+            seed, aligned, photos, sparse, orthoDensity, progress, ct,
+            out var orthoPlan);
 
         var report = new StringBuilder();
         report.AppendLine("=== Produkty gęste (dense / DSM / DTM / orto) ===");
@@ -251,7 +255,9 @@ public static class DroneDenseReconstruction
             (bitmapCount < 2 ? " (brak ≥2 bitmap — skip)" : ""));
         report.AppendLine($"Dense: {denseCount:N0} pkt · grunt (ASPRS 2): {groundN:N0} ({cls.GroundFraction:P0})");
         report.AppendLine($"DSM: H {dsm.MinH:F2}…{dsm.MaxH:F2} m · DTM: H {dtm.MinH:F2}…{dtm.MaxH:F2} m");
-        report.AppendLine($"Orto: {ortho.Width}×{ortho.Height} px · GSD≈{ortho.PixelSizeX:F3} m · {ortho.Source}");
+        report.AppendLine(
+            $"Orto poziom: {orthoPlan.BuiltLabel} · żądany {orthoPlan.RequestedLabel} {orthoPlan.RequestedPixelSizeM:F3} m · GSD zdjęcia {orthoPlan.PhotoGsdM:F3} m");
+        report.AppendLine($"Orto: {ortho.Width}×{ortho.Height} px · komórka {ortho.PixelSizeX:F3} m · {ortho.Source}");
         report.AppendLine($"Klasyfikacja: {cls.Summary}");
 
         PointCloudProgress.Report(progress, "Dense OK", 1, "dense");
@@ -267,8 +273,11 @@ public static class DroneDenseReconstruction
             Dsm = dsm,
             Dtm = dtm,
             Ortho = ortho,
+            OrthoPixelSizeM = ortho.PixelSizeX,
+            OrthoLevelLabel = orthoPlan.BuiltLabel,
+            OrthoRamLimited = orthoPlan.RamLimited,
             Summary =
-                $"Dense [{settings.Label}] {denseCount:N0} · DSM/DTM {cols}×{rows} @ {cell:F2} m · orto {ortho.Width}×{ortho.Height}",
+                $"Dense [{settings.Label}] {denseCount:N0} · DSM/DTM {cols}×{rows} @ {cell:F2} m · orto {orthoPlan.BuiltLabel} {ortho.Width}×{ortho.Height} @ {ortho.PixelSizeX:F3} m",
             ReportText = report.ToString()
         };
     }
@@ -298,7 +307,8 @@ public static class DroneDenseReconstruction
                 TrackLength = 4
             });
         }
-        return Build(align.Cameras, sparse, photos, cellSizeMeters: 1.0, quality: quality);
+        return Build(align.Cameras, sparse, photos, cellSizeMeters: 1.0, quality: quality,
+            orthoDensity: DroneOrthoDensityLevel.Srednia);
     }
 
     /// <summary>
@@ -688,114 +698,140 @@ public static class DroneDenseReconstruction
         };
     }
 
-    private static DroneOrthoImage BuildOrtho(
-        HeightGrid dsm,
-        PointCloudBuffer dense,
+    private static DroneOrthoImage BuildOrthoAtDensity(
+        HeightGrid heights,
         IReadOnlyList<DroneCameraPose> cameras,
         IReadOnlyList<DronePhoto> photos,
-        IReadOnlyDictionary<string, SKBitmap> bitmaps)
+        IReadOnlyList<DroneSparsePoint> sparse,
+        DroneOrthoDensityLevel level,
+        IProgress<PointCloudJobProgress>? progress,
+        CancellationToken ct,
+        out DroneOrthoPlan plan)
     {
-        int w = dsm.Columns, h = dsm.Rows;
+        double maxX = heights.OriginX + heights.Columns * heights.CellSize;
+        double maxY = heights.OriginY + heights.Rows * heights.CellSize;
+        double gsd = DroneOrthoDensity.PhotoGsdM(cameras, photos, sparse);
+        if (gsd >= 0.049)
+            gsd = EstimateGsdFromCameras(cameras, photos, heights);
+        plan = DroneOrthoDensity.Plan(level, heights.OriginX, heights.OriginY, maxX, maxY, gsd);
+        int w = plan.Width, h = plan.Height;
+        double pix = plan.PixelSizeM;
         var rgba = new byte[w * h * 4];
-        var photoById = photos.ToDictionary(p => p.Id);
-        bool anyPhoto = bitmaps.Count > 0;
+        var best = new float[w * h];
+        Array.Fill(best, float.PositiveInfinity);
+        var photoById = photos
+            .Where(p => !string.IsNullOrWhiteSpace(p.Id))
+            .GroupBy(p => p.Id)
+            .ToDictionary(g => g.Key, g => g.First());
         int photoCells = 0;
-
-        // Seed from dense RGB (fallback / blend)
-        var rSum = new long[h, w];
-        var gSum = new long[h, w];
-        var bSum = new long[h, w];
-        var nSum = new int[h, w];
-        for (int i = 0; i < dense.Count; i++)
+        int camIndex = 0;
+        foreach (var cam in cameras)
         {
-            double x = dense.OriginX + dense.X[i];
-            double y = dense.OriginY + dense.Y[i];
-            int c = (int)Math.Floor((x - dsm.OriginX) / dsm.CellSize);
-            int r = (int)Math.Floor((y - dsm.OriginY) / dsm.CellSize);
-            if (c < 0 || r < 0 || c >= w || r >= h) continue;
-            rSum[r, c] += dense.R[i];
-            gSum[r, c] += dense.G[i];
-            bSum[r, c] += dense.B[i];
-            nSum[r, c]++;
-        }
+            ct.ThrowIfCancellationRequested();
+            camIndex++;
+            if (camIndex == 1 || camIndex % 8 == 0)
+                PointCloudProgress.Report(progress, $"Ortofoto {plan.BuiltLabel} {camIndex}/{cameras.Count}…", 0.82, "dense");
+            if (!photoById.TryGetValue(cam.PhotoId, out var photo)) continue;
+            if (string.IsNullOrWhiteSpace(photo.FilePath) || !System.IO.File.Exists(photo.FilePath)) continue;
+            using var bmp = DecodeScaled(photo.FilePath, plan.DecodeMaxSide);
+            if (bmp is null) continue;
 
-        for (int r = 0; r < h; r++)
-        for (int c = 0; c < w; c++)
-        {
-            int idx = (r * w + c) * 4;
-            if (!dsm.HasValue[r, c])
+            double agl = Math.Max(8.0, cam.Z - heights.MinH);
+            double radius = GroundFootprintRadiusM(photo, agl) + pix * 2;
+            int c0 = Math.Clamp((int)Math.Floor((cam.X - radius - heights.OriginX) / pix), 0, w - 1);
+            int c1 = Math.Clamp((int)Math.Ceiling((cam.X + radius - heights.OriginX) / pix), 0, w - 1);
+            int r0 = Math.Clamp((int)Math.Floor((cam.Y - radius - heights.OriginY) / pix), 0, h - 1);
+            int r1 = Math.Clamp((int)Math.Ceiling((cam.Y + radius - heights.OriginY) / pix), 0, h - 1);
+            for (int r = r0; r <= r1; r++)
+            for (int c = c0; c <= c1; c++)
             {
-                rgba[idx + 3] = 0;
-                continue;
-            }
-
-            double x = dsm.OriginX + c * dsm.CellSize;
-            double y = dsm.OriginY + r * dsm.CellSize;
-            double z = dsm.Values[r, c];
-
-            bool colored = false;
-            if (anyPhoto)
-            {
-                // Nearest-camera projection (ordinary ortho — no visibility test)
-                double bestDist = double.PositiveInfinity;
-                byte pr = 0, pg = 0, pb = 0;
-                foreach (var cam in cameras)
-                {
-                    if (!photoById.TryGetValue(cam.PhotoId, out var photo)) continue;
-                    if (!bitmaps.TryGetValue(cam.PhotoId, out var bmp)) continue;
-                    if (!DroneGcpBundle.ProjectToImage(cam, photo, x, y, z, out double u, out double v))
-                        continue;
-                    if (u < 0 || v < 0 || u >= photo.WidthPx || v >= photo.HeightPx) continue;
-                    double dist = Math.Sqrt((cam.X - x) * (cam.X - x) + (cam.Y - y) * (cam.Y - y));
-                    if (dist >= bestDist) continue;
-                    bestDist = dist;
-                    int iu = Math.Clamp((int)(u * bmp.Width / Math.Max(1, photo.WidthPx)), 0, bmp.Width - 1);
-                    int iv = Math.Clamp((int)(v * bmp.Height / Math.Max(1, photo.HeightPx)), 0, bmp.Height - 1);
-                    var col = bmp.GetPixel(iu, iv);
-                    pr = col.Red; pg = col.Green; pb = col.Blue;
-                    colored = true;
-                }
-                if (colored)
-                {
-                    rgba[idx] = pr;
-                    rgba[idx + 1] = pg;
-                    rgba[idx + 2] = pb;
-                    rgba[idx + 3] = 255;
-                    photoCells++;
-                }
-            }
-
-            if (!colored && nSum[r, c] > 0)
-            {
-                rgba[idx] = (byte)(rSum[r, c] / nSum[r, c]);
-                rgba[idx + 1] = (byte)(gSum[r, c] / nSum[r, c]);
-                rgba[idx + 2] = (byte)(bSum[r, c] / nSum[r, c]);
+                double x = heights.OriginX + (c + 0.5) * pix;
+                double y = heights.OriginY + (r + 0.5) * pix;
+                if (!TryHeight(heights, x, y, out double z)) continue;
+                if (!DroneGcpBundle.ProjectToImage(cam, photo, x, y, z, out double u, out double v))
+                    continue;
+                if (u < 0 || v < 0 || u >= photo.WidthPx || v >= photo.HeightPx) continue;
+                float dist = (float)Math.Sqrt((cam.X - x) * (cam.X - x) + (cam.Y - y) * (cam.Y - y));
+                int i = r * w + c;
+                if (dist >= best[i]) continue;
+                int iu = Math.Clamp((int)(u * bmp.Width / Math.Max(1, photo.WidthPx)), 0, bmp.Width - 1);
+                int iv = Math.Clamp((int)(v * bmp.Height / Math.Max(1, photo.HeightPx)), 0, bmp.Height - 1);
+                var col = bmp.GetPixel(iu, iv);
+                int idx = i * 4;
+                bool fresh = best[i] == float.PositiveInfinity;
+                rgba[idx] = col.Red;
+                rgba[idx + 1] = col.Green;
+                rgba[idx + 2] = col.Blue;
                 rgba[idx + 3] = 255;
-            }
-            else if (!colored)
-            {
-                double t = (dsm.Values[r, c] - dsm.MinH) / Math.Max(1e-6, dsm.MaxH - dsm.MinH);
-                rgba[idx] = (byte)(40 + 180 * t);
-                rgba[idx + 1] = (byte)(80 + 100 * (1 - t));
-                rgba[idx + 2] = (byte)(60 + 80 * t);
-                rgba[idx + 3] = 255;
+                best[i] = dist;
+                if (fresh) photoCells++;
             }
         }
 
         string source = photoCells > 0
-            ? $"ortofoto zwykłe ({photoCells} cells) + dense RGB fallback"
-            : "dense-RGB mosaic (ortofoto zwykłe)";
+            ? $"ortofoto zwykłe ({photoCells} px) · poziom {plan.BuiltLabel}"
+            : "brak zdjęć — ortofoto puste poza wysokością";
         return new DroneOrthoImage
         {
             Width = w,
             Height = h,
-            OriginX = dsm.OriginX,
-            OriginY = dsm.OriginY,
-            PixelSizeX = dsm.CellSize,
-            PixelSizeY = dsm.CellSize,
+            OriginX = heights.OriginX,
+            OriginY = heights.OriginY,
+            PixelSizeX = pix,
+            PixelSizeY = pix,
             Rgba = rgba,
             Source = source
         };
+    }
+
+    private static double EstimateGsdFromCameras(
+        IReadOnlyList<DroneCameraPose> cameras,
+        IReadOnlyList<DronePhoto> photos,
+        HeightGrid heights)
+    {
+        var photoById = photos.Where(p => !string.IsNullOrWhiteSpace(p.Id)).GroupBy(p => p.Id)
+            .ToDictionary(g => g.Key, g => g.First());
+        var samples = new List<double>();
+        foreach (var cam in cameras.Where(c => c.Aligned))
+        {
+            if (!photoById.TryGetValue(cam.PhotoId, out var photo)) continue;
+            if (photo.FocalLengthMm is not > 1 || photo.SensorWidthMm is not > 1 || photo.WidthPx < 2)
+                continue;
+            double agl = Math.Max(8.0, cam.Z - heights.MinH);
+            double gsd = agl * photo.SensorWidthMm.Value / photo.FocalLengthMm.Value / photo.WidthPx;
+            if (gsd > 0.002 && gsd < 1.0) samples.Add(gsd);
+        }
+        if (samples.Count == 0) return 0.05;
+        samples.Sort();
+        return samples[samples.Count / 2];
+    }
+
+    private static bool TryHeight(HeightGrid grid, double x, double y, out double z)
+    {
+        z = 0;
+        int c = (int)Math.Floor((x - grid.OriginX) / grid.CellSize);
+        int r = (int)Math.Floor((y - grid.OriginY) / grid.CellSize);
+        if (c < 0 || r < 0 || c >= grid.Columns || r >= grid.Rows) return false;
+        if (grid.HasValue[r, c] && double.IsFinite(grid.Values[r, c]))
+        {
+            z = grid.Values[r, c];
+            return true;
+        }
+        return grid.TrySample(x, y, out z);
+    }
+
+    private static SKBitmap? DecodeScaled(string path, int maxSide)
+    {
+        var full = SKBitmap.Decode(path);
+        if (full is null) return null;
+        int side = Math.Max(full.Width, full.Height);
+        if (side <= maxSide) return full;
+        double scale = maxSide / (double)side;
+        int w = Math.Max(1, (int)Math.Round(full.Width * scale));
+        int h = Math.Max(1, (int)Math.Round(full.Height * scale));
+        var resized = full.Resize(new SKImageInfo(w, h), new SKSamplingOptions(SKFilterMode.Linear));
+        full.Dispose();
+        return resized;
     }
 
     /// <summary>

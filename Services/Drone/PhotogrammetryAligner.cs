@@ -496,7 +496,7 @@ public static class PhotogrammetryAligner
             RejectedPairLabels = rejectedLabels
         };
         report += PhotogrammetryProductQa.AlignmentHonestyReport(
-            alignDraft, cameraParamSource: "EXIF/preset (szachownica nadpisuje)", bundleAdjustmentRan: true);
+            alignDraft, cameraParamSource: "EXIF/preset albo parametry zdjęcia", bundleAdjustmentRan: true);
         report += PhotogrammetryProductQa.GcpInBundleHonesty(gcpInBa: false) + Environment.NewLine;
 
         PointCloudProgress.Report(progress, "Wyrównanie Hybrid gotowe.", 1.0, "align");
@@ -659,7 +659,7 @@ public static class PhotogrammetryAligner
                 MeanResidualPx = meanResidual,
                 Cameras = cameras
             },
-            cameraParamSource: "EXIF/preset (szachownica nadpisuje)",
+            cameraParamSource: "EXIF/preset albo parametry zdjęcia",
             bundleAdjustmentRan: false);
 
         PointCloudProgress.Report(progress, "Wyrównanie relative gotowe.", 1.0, "align");

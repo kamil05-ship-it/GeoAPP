@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using GeoAPP.Models.Analysis;
@@ -148,19 +149,27 @@ public static class DroneProductExporter
         }
     }
 
+    public static SKBitmap OrthoToBitmap(DroneOrthoImage ortho, CancellationToken ct = default)
+    {
+        var info = new SKImageInfo(ortho.Width, ortho.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+        var bmp = new SKBitmap(info);
+        int stride = bmp.RowBytes;
+        var row = new byte[ortho.Width * 4];
+        IntPtr pixels = bmp.GetPixels();
+        for (int r = 0; r < ortho.Height; r++)
+        {
+            ct.ThrowIfCancellationRequested();
+            int srcRow = ortho.Height - 1 - r;
+            Buffer.BlockCopy(ortho.Rgba, srcRow * ortho.Width * 4, row, 0, row.Length);
+            Marshal.Copy(row, 0, pixels + r * stride, row.Length);
+        }
+        return bmp;
+    }
+
     public static async Task WriteOrthoPngAsync(
         DroneOrthoImage ortho, string pngPath, string worldPath, CancellationToken ct = default)
     {
-        using var bmp = new SKBitmap(ortho.Width, ortho.Height);
-        for (int r = 0; r < ortho.Height; r++)
-        for (int c = 0; c < ortho.Width; c++)
-        {
-            ct.ThrowIfCancellationRequested();
-            int i = (r * ortho.Width + c) * 4;
-            byte a = ortho.Rgba[i + 3];
-            bmp.SetPixel(c, ortho.Height - 1 - r,
-                new SKColor(ortho.Rgba[i], ortho.Rgba[i + 1], ortho.Rgba[i + 2], a));
-        }
+        using var bmp = OrthoToBitmap(ortho, ct);
         using var image = SKImage.FromBitmap(bmp);
         using var data = image.Encode(SKEncodedImageFormat.Png, 95);
         await using (var fs = File.OpenWrite(pngPath))

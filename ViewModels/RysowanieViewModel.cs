@@ -341,6 +341,13 @@ public partial class RysowanieViewModel : ViewModelBase
             verts.AddRange(e.Vertices);
         foreach (DrawingParcel p in Document.Parcels)
             verts.AddRange(p.Vertices);
+        if (Document.Raster.Enabled
+            && Document.Raster.MaxX > Document.Raster.MinX
+            && Document.Raster.MaxY > Document.Raster.MinY)
+        {
+            verts.Add(new MapVertex(Document.Raster.MinX, Document.Raster.MinY));
+            verts.Add(new MapVertex(Document.Raster.MaxX, Document.Raster.MaxY));
+        }
 
         if (DrawingGeometry.TryGetExtent(verts, out double minX, out double minY, out double maxX, out double maxY))
             Viewport.FitToExtent(minX, minY, maxX, maxY);

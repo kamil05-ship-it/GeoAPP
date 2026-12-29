@@ -34,6 +34,11 @@ public static class DroneCameraPresetCatalog
         var list = new List<DroneCameraPreset>
         {
             // —— DJI RGB ——
+            P("dji-fc300s", "DJI FC300S", "DJI", DroneImagingKind.Rgb,
+                tokens: ["fc300s"],
+                fl: 3.61, fl35: 20, sw: 6.5, sh: 3.66, pitch: 1.625, w: 4000, h: 2250,
+                rs: true, rsMs: 33, alt: 40,
+                notes: "EXIF Model=FC300S, 4000×2250, f≈3.61 mm, equiv. 20 mm."),
             P("dji-fc6310", "DJI Phantom 4 Pro (FC6310)", "DJI", DroneImagingKind.Rgb,
                 tokens: ["fc6310", "phantom 4 pro", "phantom4pro"],
                 fl: 8.8, fl35: 24, sw: 13.2, sh: 8.8, pitch: 2.41, w: 5472, h: 3648,

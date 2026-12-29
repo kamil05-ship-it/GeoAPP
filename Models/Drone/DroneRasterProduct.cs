@@ -20,6 +20,9 @@ public sealed class DroneDenseProductResult
     public HeightGrid? Dsm { get; set; }
     public HeightGrid? Dtm { get; set; }
     public DroneOrthoImage? Ortho { get; set; }
+    public double OrthoPixelSizeM { get; set; }
+    public string OrthoLevelLabel { get; set; } = "";
+    public bool OrthoRamLimited { get; set; }
 }
 
 public sealed class DroneOrthoImage

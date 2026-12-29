@@ -30,6 +30,45 @@ if (sequoia is null || sequoia.Id != "parrot-sequoia")
 var wingtra = DroneCameraPresetDetector.Match("Wingtra", "WingtraOne RX1R II");
 if (wingtra is null || wingtra.SensorWidthMm is not > 30)
     throw new Exception("Failed to detect Wingtra full-frame preset.");
+var fc300s = DroneCameraPresetDetector.Match("DJI", "FC300S", xmpCameraModel: "FC300S", focalLengthMm: 3.61);
+Log($"Detect FC300S → {fc300s?.Id} · {fc300s?.DisplayName}");
+if (fc300s is null || fc300s.Id != "dji-fc300s")
+    throw new Exception("Failed to detect DJI FC300S preset.");
+var brightonPhoto = new DronePhoto
+{
+    Make = "DJI",
+    Model = "FC300S",
+    XmpCameraModel = "FC300S",
+    WidthPx = 4000,
+    HeightPx = 2250,
+    FocalLengthMm = 3.61,
+    FocalLength35mm = 20,
+    SensorWidthMm = 6.498
+};
+DroneCameraPresetDetector.DetectAndApply(brightonPhoto);
+if (brightonPhoto.CameraPresetId != "dji-fc300s"
+    || brightonPhoto.CameraPresetSource is null
+    || !brightonPhoto.CameraPresetSource.Contains("Model=FC300S", StringComparison.Ordinal))
+    throw new Exception("FC300S detection did not record EXIF Model=FC300S.");
+var l1d = DroneCameraPresetDetector.Match("Hasselblad", "L1D-20c", xmpCameraModel: "Test_Pro", focalLengthMm: 10.26);
+Log($"Detect L1D-20c → {l1d?.Id} · {l1d?.DisplayName}");
+if (l1d is null || l1d.Id != "dji-l1d-20c")
+    throw new Exception("Failed to detect Hasselblad L1D-20c preset.");
+var malagaPhoto = new DronePhoto
+{
+    Make = "Hasselblad",
+    Model = "L1D-20c",
+    XmpCameraModel = "Test_Pro",
+    WidthPx = 5472,
+    HeightPx = 3648,
+    FocalLengthMm = 10.26,
+    FocalLength35mm = 28
+};
+DroneCameraPresetDetector.DetectAndApply(malagaPhoto);
+if (malagaPhoto.CameraPresetId != "dji-l1d-20c"
+    || malagaPhoto.CameraPresetSource is null
+    || !malagaPhoto.CameraPresetSource.Contains("Model=L1D-20c", StringComparison.Ordinal))
+    throw new Exception("L1D-20c detection did not record EXIF Model=L1D-20c.");
 
 // Enterprise / Matrice payloads (EXIF Model codes)
 var p1 = DroneCameraPresetDetector.Match("DJI", "ZenmuseP1", lensModel: "DJI DL 35mm F2.8 LS ASPH",
@@ -258,6 +297,46 @@ var imported = await DroneGcpImporter.LoadCsvAsync(gcpPath);
 Log($"GCP CSV import: {imported.Count}");
 if (imported.Count != gcps.Count)
     throw new Exception("GCP CSV count mismatch.");
+var geoCsv = DroneGcpImporter.ParseGcpCsv(
+[
+    "name;longitude;latitude;elevation",
+    "Point 1;-4.663110006;36.52372766;148.1333512"
+]);
+if (geoCsv.Count != 1 || geoCsv[0].LongitudeDeg is null || Math.Abs(geoCsv[0].LongitudeDeg!.Value + 4.663110006) > 1e-8)
+    throw new Exception("Geographic GCP CSV longitude/latitude parse failed.");
+var unknownCam = new DronePhoto
+{
+    Make = "Example",
+    Model = "UnknownCam",
+    WidthPx = 4000,
+    HeightPx = 3000,
+    FocalLengthMm = 4.2,
+    FocalLength35mm = 24
+};
+if (unknownCam.FocalLengthMm is > 0 && unknownCam.FocalLength35mm is > 0)
+    unknownCam.SensorWidthMm = 36.0 * unknownCam.FocalLengthMm.Value / unknownCam.FocalLength35mm.Value;
+double unknownFx = DroneCameraOptics.FocalPx(unknownCam, unknownCam.WidthPx);
+double expectFx = unknownCam.WidthPx * (24.0 / 36.0);
+if (Math.Abs(unknownFx - expectFx) > 1.0)
+    throw new Exception($"Unknown camera did not use photo focal data: fx={unknownFx}");
+Log($"Unknown camera photo params: sensor={unknownCam.SensorWidthMm:0.###} fx={unknownFx:0.##}");
+using (var soil = new SKBitmap(80, 80))
+{
+    soil.Erase(new SKColor(170, 150, 120));
+    if (DroneGroundTargetDetector.TryFindTarget(soil, 40, 40, 30, out _, out _))
+        throw new Exception("Ground target detector treated bare soil as a target.");
+}
+using (var mark = new SKBitmap(80, 80))
+{
+    mark.Erase(new SKColor(150, 140, 120));
+    for (int y = 34; y <= 46; y++)
+    for (int x = 48; x <= 60; x++)
+        mark.SetPixel(x, y, ((x + y) & 1) == 0 ? new SKColor(220, 40, 200) : new SKColor(245, 245, 245));
+    if (!DroneGroundTargetDetector.TryFindTarget(mark, 40, 40, 30, out double mu, out double mv)
+        || Math.Abs(mu - 54) > 3 || Math.Abs(mv - 40) > 3)
+        throw new Exception($"Ground target detector missed compact magenta mark at {mu:0.#},{mv:0.#}.");
+    Log($"Ground target detector: magenta mark {mu:0.#},{mv:0.#}");
+}
 
 var obsCsv = new StringBuilder();
 obsCsv.AppendLine("gcp_id,photo,u,v");

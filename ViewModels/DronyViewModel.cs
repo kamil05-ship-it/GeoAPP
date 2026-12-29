@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
+using SkiaSharp;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GeoAPP.Models.Drone;
@@ -59,6 +60,10 @@ public partial class DronyViewModel : ViewModelBase
     {
         "Preview", "Medium", "High"
     };
+    public ObservableCollection<string> OrthoDensityOptions { get; } = new()
+    {
+        "niska", "średnia", "wysoka", "rzeczywista"
+    };
     public ObservableCollection<DroneCameraPreset> KnownCameraPresets { get; } = new();
 
     public Action? RequestViewportRefresh { get; set; }
@@ -101,6 +106,10 @@ public partial class DronyViewModel : ViewModelBase
     [ObservableProperty] private string _planHeight = "90";
     [ObservableProperty] private string _planAlt = "80";
     [ObservableProperty] private int _selectedDenseQualityIndex = 1;
+    [ObservableProperty] private int _selectedOrthoDensityIndex = 3;
+    [ObservableProperty] private Bitmap? _orthoPreview;
+    [ObservableProperty] private bool _isOrthoPreviewVisible;
+    [ObservableProperty] private string _orthoPreviewLabel = "";
     [ObservableProperty] private int _selectedCameraPresetIndex;
     [ObservableProperty] private bool _isTrajectoryCleanMode;
     [ObservableProperty] private string _trajectoryCleanHint =
@@ -121,6 +130,14 @@ public partial class DronyViewModel : ViewModelBase
         0 => DenseQualityTier.Preview,
         2 => DenseQualityTier.High,
         _ => DenseQualityTier.Medium
+    };
+
+    public DroneOrthoDensityLevel SelectedOrthoDensity => SelectedOrthoDensityIndex switch
+    {
+        0 => DroneOrthoDensityLevel.Niska,
+        1 => DroneOrthoDensityLevel.Srednia,
+        2 => DroneOrthoDensityLevel.Wysoka,
+        _ => DroneOrthoDensityLevel.Rzeczywista
     };
 
     public DroneCameraPreset? SelectedCameraPreset =>
@@ -406,8 +423,11 @@ public partial class DronyViewModel : ViewModelBase
         {
             PointCloudProgress.Report(CreateProgress(), "Import GCP…", 0.3, "gcp");
             var gcps = await DroneGcpImporter.LoadCsvAsync(path, ct).ConfigureAwait(true);
+            int geoN = DroneGcpImporter.AssignGeographicToPhotoEnu(gcps, _photos);
             MergeGcps(gcps);
-            StatusText = $"Import GCP: {gcps.Count} (łącznie {_gcps.Count}).";
+            StatusText = geoN > 0
+                ? $"Import GCP: {gcps.Count} (łącznie {_gcps.Count}) · lon/lat → ENU zdjęć: {geoN}."
+                : $"Import GCP: {gcps.Count} (łącznie {_gcps.Count}).";
             AppendLog(StatusText);
             JobProgress = 1;
         }
@@ -514,6 +534,46 @@ public partial class DronyViewModel : ViewModelBase
     }
 
     [RelayCommand]
+    private async Task DetectGroundTargetsAsync()
+    {
+        if (IsBusy) return;
+        if (_gcps.Count == 0)
+        {
+            StatusText = "Najpierw zaimportuj GCP.";
+            return;
+        }
+        if (_cameras.Count == 0 && _lastAlignment?.Cameras.Count > 0)
+            _cameras = new List<DroneCameraPose>(_lastAlignment.Cameras);
+        if (_cameras.Count == 0)
+        {
+            StatusText = "Najpierw wyrównaj zdjęcia (kamery).";
+            return;
+        }
+
+        BeginJob(out var ct);
+        try
+        {
+            PointCloudProgress.Report(CreateProgress(), "Wykrywanie celów naziemnych…", 0.3, "gcp-detect");
+            int n = await Task.Run(
+                () => DroneGroundTargetDetector.Detect(_gcps, _cameras, _photos), ct).ConfigureAwait(true);
+            RefreshGcpItems();
+            StatusText = $"Cele naziemne: {n} pomiarów na zdjęciach.";
+            AppendLog(StatusText);
+            JobProgress = 1;
+        }
+        catch (OperationCanceledException)
+        {
+            StatusText = "Wykrywanie celów anulowane.";
+        }
+        catch (Exception ex)
+        {
+            StatusText = "Błąd wykrywania celów: " + ex.Message;
+            AppendLog(StatusText);
+        }
+        finally { EndJob(); }
+    }
+
+    [RelayCommand]
     private async Task GeorefGcpAsync()
     {
         if (IsBusy) return;
@@ -529,6 +589,8 @@ public partial class DronyViewModel : ViewModelBase
             StatusText = "Najpierw wyrównaj zdjęcia (kamery).";
             return;
         }
+
+        DroneGcpImporter.AssignGeographicToPhotoEnu(_gcps, _photos);
 
         BeginJob(out var ct);
         try
@@ -650,12 +712,15 @@ public partial class DronyViewModel : ViewModelBase
         {
             var progress = CreateProgress();
             var result = await DroneDenseReconstruction.BuildAsync(
-                _cameras, _sparsePoints, _photos, cellSizeMeters: null, SelectedDenseQuality, progress, ct)
+                _cameras, _sparsePoints, _photos, cellSizeMeters: null, SelectedDenseQuality, progress, ct,
+                orthoDensity: SelectedOrthoDensity)
                 .ConfigureAwait(true);
             ct.ThrowIfCancellationRequested();
             ApplyDenseResult(result);
             StatusText = result.Success ? result.Summary : "Dense nieudane — zobacz raport.";
             AppendLog(StatusText);
+            if (result.Success && result.Ortho is not null)
+                await ShowAssembledOrthoAsync(result, ct).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -790,8 +855,6 @@ public partial class DronyViewModel : ViewModelBase
             string? orthoPath = null;
             if (_lastDense?.Ortho is not null)
             {
-                // opcjonalna maska wody/ciemnych przed publikacją
-                DroneOrthoMask.ApplyColorMask(_lastDense.Ortho);
                 orthoPath = await DroneProjectIntegration.PublishOrthoToDrawingAsync(
                     _projectPath, _lastDense.Ortho, ct: ct).ConfigureAwait(true);
             }
@@ -1634,28 +1697,15 @@ public partial class DronyViewModel : ViewModelBase
                 return;
             }
 
-            using var bmp = DroneChessboardCalibration.CreateSyntheticBoard();
-            var detect = DroneChessboardCalibration.DetectFromBitmap(bmp);
-            if (!detect.Success)
-            {
-                var expected = DroneChessboardCalibration.ExpectedCornersPx(640, 480, 9, 6, 40);
-                detect = DroneChessboardCalibration.FromManualMarks(expected, 9, 6, 0.05);
-            }
-            int w = _photos[0].WidthPx > 0 ? _photos[0].WidthPx : 640;
-            int h = _photos[0].HeightPx > 0 ? _photos[0].HeightPx : 480;
-            var solve = DroneChessboardCalibration.SolveIntrinsics(
-                [detect], w, h, sensorWidthMm: panel.SensorWidthMm ?? 13.2);
-            if (solve.Success)
-                panel = DroneCameraCalibrationPanel.Merge(panel, solve.Panel);
-
-            int n = DroneCameraCalibrationPanel.ApplyToPhotos(panel, _photos);
+            int n = DroneCameraCalibrationPanel.ApplyToPhotos(panel, _photos, markManual: false);
             foreach (var item in PhotoItems) item.RefreshLabels();
             RefreshCameraPresetSummary();
+            SelectPresetInCombo(DominantPresetId());
             _lastCalibPanel = panel;
             CalibPanelSummary = panel.SummaryLabel + extra;
-            ReportText = DroneCameraCalibrationPanel.BuildReport(panel, solve.RmsReprojPx, n)
-                         + Environment.NewLine + detect.Summary
-                         + Environment.NewLine + solve.Summary;
+            ReportText = DroneCameraCalibrationPanel.BuildReport(panel, rmsPx: null, n)
+                         + Environment.NewLine
+                         + "Szachownica syntetyczna nie nadpisuje kalibracji z danych zdjęcia.";
             StatusText = $"Panel kalibracji → {n} zdjęć · {panel.SummaryLabel}{extra}";
             AppendLog(StatusText);
         }
@@ -1759,11 +1809,15 @@ public partial class DronyViewModel : ViewModelBase
         SessionSummary =
             $"{PhotoCount} zdjęć · EXIF={ExifCount} · GNSS={GnssCount} · GCP={GcpCount} · preset={PresetHitCount}";
         RefreshTrajectoryMarkers();
+        DroneGcpImporter.AssignGeographicToPhotoEnu(_gcps, _photos);
+        if (_gcps.Count > 0)
+            RefreshGcpItems();
     }
 
     private void SetGcps(List<DroneGcp> gcps)
     {
         _gcps = gcps;
+        DroneGcpImporter.AssignGeographicToPhotoEnu(_gcps, _photos);
         RefreshGcpItems();
     }
 
@@ -1781,6 +1835,8 @@ public partial class DronyViewModel : ViewModelBase
                 existing.GeoX = g.GeoX;
                 existing.GeoY = g.GeoY;
                 existing.GeoZ = g.GeoZ;
+                existing.LatitudeDeg = g.LatitudeDeg;
+                existing.LongitudeDeg = g.LongitudeDeg;
                 existing.Weight = g.Weight;
                 existing.IsCheckPoint = g.IsCheckPoint;
                 existing.Note = g.Note;
@@ -1812,6 +1868,18 @@ public partial class DronyViewModel : ViewModelBase
         PresetHitCount = _photos.Count(p => !string.IsNullOrWhiteSpace(p.CameraPresetId));
     }
 
+    private void RedetectMissingCameraPresets()
+    {
+        foreach (var photo in _photos)
+        {
+            if (photo.CalibrationManuallyOverridden) continue;
+            if (!string.IsNullOrWhiteSpace(photo.CameraPresetId)
+                && !string.IsNullOrWhiteSpace(photo.CameraPresetSource))
+                continue;
+            DroneCameraPresetDetector.DetectAndApply(photo);
+        }
+    }
+
     private string? DominantPresetId()
     {
         return _photos
@@ -1822,9 +1890,35 @@ public partial class DronyViewModel : ViewModelBase
             .FirstOrDefault();
     }
 
+    private string DescribeUnknownCameraFromPhotos()
+    {
+        var sample = _photos.FirstOrDefault(p =>
+            p.FocalLengthMm is > 0 || !string.IsNullOrWhiteSpace(p.Model) || !string.IsNullOrWhiteSpace(p.Make));
+        if (sample is null)
+            return "Kamera: nierozpoznana · brak parametrów w zdjęciu";
+
+        var parts = new List<string> { "Kamera: nierozpoznana" };
+        if (!string.IsNullOrWhiteSpace(sample.Make) || !string.IsNullOrWhiteSpace(sample.Model))
+            parts.Add($"Make={sample.Make ?? "—"} Model={sample.Model ?? "—"}");
+        if (sample.FocalLengthMm is double f)
+            parts.Add($"f={f:0.##} mm");
+        if (sample.FocalLength35mm is double f35)
+            parts.Add($"equiv {f35:0.#} mm");
+        if (sample.SensorWidthMm is double sw)
+            parts.Add($"sensor {sw:0.##} mm");
+        if (sample.WidthPx > 0 && sample.HeightPx > 0)
+            parts.Add($"{sample.WidthPx}×{sample.HeightPx}");
+        parts.Add("parametry ze zdjęcia");
+        return string.Join(" · ", parts);
+    }
+
     private void SelectPresetInCombo(string? presetId)
     {
-        if (string.IsNullOrWhiteSpace(presetId)) return;
+        if (string.IsNullOrWhiteSpace(presetId))
+        {
+            SelectedCameraPresetIndex = -1;
+            return;
+        }
         for (int i = 0; i < KnownCameraPresets.Count; i++)
         {
             if (KnownCameraPresets[i].Id.Equals(presetId, StringComparison.OrdinalIgnoreCase))
@@ -1843,7 +1937,8 @@ public partial class DronyViewModel : ViewModelBase
         string aircraftPart = string.IsNullOrWhiteSpace(aircraft) ? "" : $" · płatowiec: {aircraft}";
         if (withPreset.Count == 0)
         {
-            CameraPresetSummary = "Kamera: nierozpoznana (wybierz z listy)" + aircraftPart;
+            CameraPresetSummary = DescribeUnknownCameraFromPhotos() + aircraftPart;
+            SelectedCameraPresetIndex = -1;
             return;
         }
 
@@ -1861,6 +1956,8 @@ public partial class DronyViewModel : ViewModelBase
             sample.FocalLengthMm is double f && sample.SensorWidthMm is double sw
                 ? $"f={f:0.##} mm · sensor {sw:0.##} mm"
                 : "kalibracja";
+        if (!string.IsNullOrWhiteSpace(sample.CameraPresetSource))
+            calib += $" · z {sample.CameraPresetSource}";
         string extra = "";
         if (ms > 0) extra += $" · MS={ms}";
         if (msBands > 0) extra += $" · kanały={msBands}";
@@ -1924,6 +2021,49 @@ public partial class DronyViewModel : ViewModelBase
             ReportText = result.ReportText;
         if (result.Success && result.DenseCloud is not null)
             _ = ShowSparseAsync(result.DenseCloud);
+        if (result.Success && result.Ortho is not null)
+        {
+            OrthoPreview = OrthoToBitmap(result.Ortho);
+            OrthoPreviewLabel =
+                $"Orto {result.OrthoLevelLabel} · {result.Ortho.Width}×{result.Ortho.Height} px · {result.OrthoPixelSizeM:F3} m";
+            IsOrthoPreviewVisible = OrthoPreview is not null;
+        }
+    }
+
+    private async Task ShowAssembledOrthoAsync(DroneDenseProductResult result, CancellationToken ct)
+    {
+        if (result.Ortho is null) return;
+        if (string.IsNullOrWhiteSpace(_projectPath) || !File.Exists(_projectPath))
+            return;
+        await DroneProjectIntegration.PublishOrthoToDrawingAsync(_projectPath, result.Ortho, ct: ct)
+            .ConfigureAwait(true);
+        AppendLog($"Orto na mapie: {result.OrthoLevelLabel} · {result.Ortho.Width}×{result.Ortho.Height} px · {result.OrthoPixelSizeM:F3} m");
+    }
+
+    [RelayCommand]
+    private void ShowCloudPreview()
+    {
+        IsOrthoPreviewVisible = false;
+    }
+
+    [RelayCommand]
+    private void ShowOrthoPreview()
+    {
+        if (OrthoPreview is not null)
+            IsOrthoPreviewVisible = true;
+    }
+
+    private static Bitmap? OrthoToBitmap(DroneOrthoImage ortho)
+    {
+        if (ortho.Width < 1 || ortho.Height < 1 || ortho.Rgba.Length < ortho.Width * ortho.Height * 4)
+            return null;
+        using var bmp = GeoAPP.Services.Drone.DroneProductExporter.OrthoToBitmap(ortho);
+        using var image = SKImage.FromBitmap(bmp);
+        using var data = image.Encode(SKEncodedImageFormat.Png, 90);
+        using var ms = new MemoryStream();
+        data.SaveTo(ms);
+        ms.Position = 0;
+        return new Bitmap(ms);
     }
 
     private void ApplySession(DroneFlightSession session)
@@ -1957,6 +2097,7 @@ public partial class DronyViewModel : ViewModelBase
             var cloud = PhotogrammetryAligner.ToSparseCloud(session.SparsePoints, "session-sparse");
             _ = ShowSparseAsync(cloud);
         }
+        RedetectMissingCameraPresets();
         RefreshCameraPresetSummary();
         SelectPresetInCombo(session.CameraPresetId ?? DominantPresetId());
         SessionSummary =
