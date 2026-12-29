@@ -1775,13 +1775,19 @@ public partial class SkaneryViewModel : ViewModelBase
             string urbanHint = methodId switch
             {
                 ClassificationMethodId.GeoAppHybrid or ClassificationMethodId.EigenGeometric
-                    => " · urban: grunt/chodnik/pojazd/płot/roślinność/drzewa/budynek",
+                    => " · urban: grunt/chodnik/pojazd/płot/słup/pieszy/roślinność/drzewa/budynek",
                 ClassificationMethodId.SpecialistEnsemble
                     => " · one-class F1≥90%: grunt/pojazd/niska roślinność/drzewa/budynek/chodnik/płot",
                 ClassificationMethodId.TreesOnly
                     => " · tylko ASPRS 5 (Tree); reszta Unclassified",
                 ClassificationMethodId.VehiclesOnly
                     => " · tylko ASPRS 19 (Pojazd); reszta Unclassified",
+                ClassificationMethodId.FencesOnly
+                    => " · tylko ASPRS 13 (Płot); reszta Unclassified",
+                ClassificationMethodId.PolesOnly
+                    => " · tylko klasa 65 (Słup); reszta Unclassified",
+                ClassificationMethodId.PeopleOnly
+                    => " · tylko klasa 66 (Pieszy); reszta Unclassified",
                 _ => ""
             };
             ClassificationSummary = result.Summary + urbanHint;

@@ -26,4 +26,10 @@ public enum ClassificationMethodId
     TreesOnly = 10,
     /// <summary>Tylko pojazdy (ASPRS 19): reszta → Unclassified. One-class + HAG/zwartość mask.</summary>
     VehiclesOnly = 11,
+    /// <summary>Tylko płoty (ASPRS 13): reszta → Unclassified.</summary>
+    FencesOnly = 12,
+    /// <summary>Tylko słupy (GeoAPP 65): reszta → Unclassified.</summary>
+    PolesOnly = 13,
+    /// <summary>Tylko piesi w ruchu / osoby (GeoAPP 66): reszta → Unclassified.</summary>
+    PeopleOnly = 14,
 }

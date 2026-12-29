@@ -32,7 +32,7 @@ public sealed class PointCloudCamera
         Near = Math.Clamp(Distance * 0.0005, 0.01, Math.Max(0.05, Distance * 0.01));
     }
 
-    /// <summary>Orto z góry (nadir): Pitch≈max, Yaw=0 — czysty top-down jak FLAI/MANUAL map.</summary>
+    /// <summary>Orto z góry (nadir): Pitch≈max, Yaw=0 — czysty top-down map.</summary>
     public void FitTopDown(PointCloudBounds bounds, double padding = 1.35)
     {
         Fit(bounds, padding);

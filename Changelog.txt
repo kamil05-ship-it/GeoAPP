@@ -2,6 +2,19 @@ Nazwy innych programów w repozytorium:
 • README, UI, komentarze i Changelog bez porównań do innych programów
 • Źródła FOSS z linkami GitHub: [HDMapping](https://github.com/MapsHD/HDMapping), [QGIS](https://github.com/qgis/QGIS), [ACadSharp](https://github.com/DomCR/ACadSharp) i pozostałe biblioteki w README
 
+Nowości w wersji 0.8.89:
+• Klasyfikacja LAZ: zapis LAS 1.4 gdy klasa > 31, więc chodnik, słup i pieszy wracają po zapisie
+• Tylko drzewa / tylko pojazdy: fallback Hybrid + filtr klastrów, żeby oznaczać wybrany obiekt, nie fasadę
+• Hybrid odzyskuje zwarte auta oraz dodaje klasy słup (65) i pieszy (66)
+• Metody tylko płoty, tylko słupy, tylko piesi
+• Tylko płoty: linia w układzie własnym XY, sklejanie przerwanych odcinków, bez podstawy muru i bez boku auta
+• Pojazd: obrys w układzie własnym XY, żeby ukośne auta nie odpadały; dokleja sąsiednią niską roślinność
+• Tylko piesi: odrzuca fragment auta, który siedzi w większej masie o wysokości samochodu
+• Hybrid odzyskuje auta z niskiej roślinności, także rząd zaparkowanych samochodów i bok auta; płyta dachu bez boków nie staje się pojazdem
+• Tylko pojazdy: długi rząd aut tnie na kawałki wielkości samochodu, zamiast odrzucać cały rząd
+• Słup: przy wysokim trzonie zdejmuje niskie punkty odsunięte od osi, czyli dach auta przy słupie
+• Wersja 0.8.89
+
 Nowości w wersji 0.8.88:
 • Analizy i Rysowanie: przezroczystość warstw, renderer jeden symbol / kategorie / klasy, etykiety i legenda
 • Histogram DEM i pola warstwy na panelu wyników; DEM jako podkład koloru albo hillshade na mapie 2D

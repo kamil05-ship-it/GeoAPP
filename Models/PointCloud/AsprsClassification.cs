@@ -29,6 +29,11 @@ public static class AsprsClassification
     public const byte Vehicle = 19;
     /// <summary>GeoAPP user (64+): chodnik — obok RoadSurface(11).</summary>
     public const byte Sidewalk = 64;
+    /// <summary>GeoAPP user: słup / latarnia (pionowy, mały przekrój XY).</summary>
+    public const byte Pole = 65;
+    /// <summary>GeoAPP user: pieszy, w tym osoba w ruchu na skanie MLS.</summary>
+    public const byte Person = 66;
+    public const byte MovingPerson = Person;
 
     public static readonly IReadOnlyList<ClassificationPaletteItem> Palette =
     [
@@ -46,12 +51,14 @@ public static class AsprsClassification
         new(Bridge, "Most", 200, 160, 40),
         new(HighNoise, "Szum wysoki", 255, 120, 0),
         new(Vehicle, "Pojazd", 30, 200, 220),
+        new(Pole, "Słup", 180, 180, 200),
+        new(Person, "Pieszy", 255, 160, 40),
     ];
 
     /// <summary>Klasy docelowe urban MLS (metryki F1).</summary>
     public static readonly IReadOnlyList<byte> UrbanTargetClasses =
     [
-        Ground, Vehicle, LowVegetation, HighVegetation, Building, Sidewalk, Fence
+        Ground, Vehicle, LowVegetation, HighVegetation, Building, Sidewalk, Fence, Pole, Person
     ];
 
     public static (byte R, byte G, byte B) ColorFor(byte code)

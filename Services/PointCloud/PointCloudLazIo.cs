@@ -199,8 +199,8 @@ public static class PointCloudLazIo
                     var pt = zip.get_point_pointer();
                     float intensity = pt.intensity;
                     byte cls = pt.classification;
-                    if (pt.extended_classification != 0 && header.point_data_format >= 6)
-                        cls = pt.extended_classification;
+                    if (header.point_data_format >= 6)
+                        cls = pt.extended_classification != 0 ? pt.extended_classification : pt.classification;
 
                     byte r = 200, g = 200, b = 200;
                     if (pt.rgb is { Length: >= 3 })
@@ -257,10 +257,21 @@ public static class PointCloudLazIo
         var zip = laszip.create();
         var header = zip.get_header_pointer();
         header.setDefault();
+        bool needLas14 = NeedsExtendedClassification(cloud);
         header.version_major = 1;
-        header.version_minor = 2;
-        header.point_data_format = 1;
-        header.point_data_record_length = 28;
+        header.version_minor = needLas14 ? (byte)4 : (byte)2;
+        if (needLas14)
+        {
+            header.header_size = 375;
+            header.offset_to_point_data = 375;
+            header.point_data_format = cloud.HasRgb ? (byte)7 : (byte)6;
+            header.point_data_record_length = cloud.HasRgb ? (ushort)36 : (ushort)30;
+        }
+        else
+        {
+            header.point_data_format = 1;
+            header.point_data_record_length = 28;
+        }
         header.x_scale_factor = 0.001;
         header.y_scale_factor = 0.001;
         header.z_scale_factor = 0.001;
@@ -302,7 +313,10 @@ public static class PointCloudLazIo
                 zip.set_coordinates(coords);
                 var pt = zip.get_point_pointer();
                 pt.intensity = (ushort)Math.Clamp(cloud.Intensity[i], 0, 65535);
-                pt.classification = cloud.HasClassification ? cloud.Classification[i] : AsprsClassification.Unclassified;
+                byte cls = cloud.HasClassification ? cloud.Classification[i] : AsprsClassification.Unclassified;
+                pt.classification = cls;
+                if (needLas14)
+                    pt.extended_classification = cls;
                 if (cloud.HasTime && cloud.Time is not null)
                     pt.gps_time = cloud.Time[i];
                 err = zip.write_point();
@@ -313,7 +327,7 @@ public static class PointCloudLazIo
             // Ustawiamy licznik i bbox ręcznie; bez update_inventory.
             uint n = (uint)Math.Min(Math.Max(cloud.Count, 0), uint.MaxValue);
             header.number_of_point_records = n;
-            header.extended_number_of_point_records = 0; // LAS 1.2 → legacy field
+            header.extended_number_of_point_records = needLas14 ? n : 0;
             if (cloud.Bounds.IsValid)
             {
                 header.min_x = cloud.Bounds.MinX;
@@ -331,4 +345,16 @@ public static class PointCloudLazIo
     }
 
     private static byte ToByteColor(ushort v) => (byte)(v > 255 ? v >> 8 : v);
+
+    /// <summary>LAS 1.2 stores classification in 5 bits; codes 32+ need LAS 1.4.</summary>
+    private static bool NeedsExtendedClassification(PointCloudBuffer cloud)
+    {
+        if (!cloud.HasClassification) return false;
+        for (int i = 0; i < cloud.Count; i++)
+        {
+            if (cloud.Classification[i] > 31)
+                return true;
+        }
+        return false;
+    }
 }
