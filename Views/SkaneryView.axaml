@@ -940,6 +940,23 @@
                                         <TextBlock Text="TLS 360" FontSize="10" Foreground="#FFCC80" HorizontalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button Width="84" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="AttachScan360_Click"
+                                        IsEnabled="{Binding CanAttachScan360}"
+                                        ToolTip.Tip="Gdy skan nie ma zdjęć: dołącz jedno zdjęcie 360° (equirectangular)">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🌐" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Dołącz 360" FontSize="10" Foreground="#FFCC80" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="84" Height="64" Background="Transparent" BorderThickness="0"
+                                        Click="StitchScan360_Click"
+                                        ToolTip.Tip="Złóż jedno zdjęcie 360° z panoramy 6–7 ujęć i dołącz do skanu">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="🧩" FontSize="18" HorizontalAlignment="Center"/>
+                                        <TextBlock Text="Złóż 360" FontSize="10" Foreground="#FFE082" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
                                         Click="ColorizeMls_Click"
                                         ToolTip.Tip="MLS: 360/MP4 wzdłuż trajektorii (auto czas/poza)">
@@ -1031,7 +1048,7 @@
                                           Foreground="LightGray" VerticalAlignment="Center"
                                           ToolTip.Tip="Ręczny tryb: equirectangular 360 vs perspektywiczny"/>
                             </StackPanel>
-                            <TextBlock Grid.Row="1" Text="Koloryzacja RGB · AI video→chmura (eksperymentalne)" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
+                            <TextBlock Grid.Row="1" Text="Koloryzacja RGB · 360 skanu · AI video→chmura (eksperymentalne)" Foreground="Gray" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,2"/>
                         </Grid>
                     </Border>
 
@@ -1219,6 +1236,7 @@
                         <TextBlock Text="{Binding AssembleSummary}" Foreground="#80CBC4" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding TrajectoryPoseCount, StringFormat=Pose trajektorii: {0}}" Foreground="#FFE082" FontSize="12"/>
                         <TextBlock Text="{Binding RgbColorizeSummary}" Foreground="#80DEEA" TextWrapping="Wrap" FontSize="11"/>
+                        <TextBlock Text="{Binding ScanPhotoSummary}" Foreground="#FFCC80" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding SceneAiCatalogSummary}" Foreground="#EF9A9A" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding SceneAiLicenseSummary}" Foreground="#FFCDD2" TextWrapping="Wrap" FontSize="10"/>
                         <TextBlock Text="{Binding SelectedSceneAiModel.StatusText, StringFormat=Scene AI cache: {0}}"
