@@ -439,8 +439,12 @@ public static class PointCloudDenoise
         int w = Math.Max(1, (int)Math.Ceiling((b.MaxX - b.MinX) / cell) + 1);
         int h = Math.Max(1, (int)Math.Ceiling((b.MaxY - b.MinY) / cell) + 1);
         var count = new int[w * h];
-        var sumZ = new double[w * h];
+        var elevated = new int[w * h];
+        var minZ = new double[w * h];
+        var maxZ = new double[w * h];
         var maxHag = new double[w * h];
+        Array.Fill(minZ, double.PositiveInfinity);
+        Array.Fill(maxZ, double.NegativeInfinity);
         for (int i = 0; i < cloud.Count; i++)
         {
             ct.ThrowIfCancellationRequested();
@@ -452,17 +456,26 @@ public static class PointCloudDenoise
             if ((uint)ix >= (uint)w || (uint)iy >= (uint)h) continue;
             int idx = iy * w + ix;
             count[idx]++;
-            sumZ[idx] += z;
+            if (z < minZ[idx]) minZ[idx] = z;
+            if (z > maxZ[idx]) maxZ[idx] = z;
             if (TrySample(dem, x, y, out double gz))
-                maxHag[idx] = Math.Max(maxHag[idx], z - gz);
+            {
+                double hag = z - gz;
+                maxHag[idx] = Math.Max(maxHag[idx], hag);
+                if (hag >= 0.8) elevated[idx]++;
+            }
         }
 
         var isFacade = new bool[w * h];
         for (int idx = 0; idx < count.Length; idx++)
         {
-            // Dense vertical shell: many points + HAG in building band
-            if (count[idx] >= 12 && maxHag[idx] is >= 1.5 and <= 40)
-                isFacade[idx] = true;
+            // Vertical wall: dense, tall, and mostly above ground.
+            // A ground cell with a few interior ghosts must stay non-facade,
+            // otherwise those ghosts label their own cell as wall and survive.
+            if (count[idx] < 12 || maxHag[idx] is < 1.5 or > 40) continue;
+            if (maxZ[idx] - minZ[idx] < 1.5) continue;
+            if (elevated[idx] < 8 || elevated[idx] < count[idx] * 0.30) continue;
+            isFacade[idx] = true;
         }
 
         // Mild planarity proxy unused when no PCA — density+HAG is enough for glass bounce
@@ -553,11 +566,33 @@ public static class PointCloudDenoise
             var list = buckets[idx];
             if (list is null || list.Count == 0) continue;
             list.Sort();
-            int k = Math.Clamp((int)(list.Count * percentile), 0, list.Count - 1);
-            minZ[idx] = list[k];
+            minZ[idx] = EstimateGroundZ(list, percentile);
             has[idx] = true;
         }
         return new DemGrid { OriginX = b.MinX, OriginY = b.MinY, Cell = cell, W = w, H = h, MinZ = minZ, Has = has };
+    }
+
+    /// <summary>
+    /// Ground is the lowest dense Z layer in the cell. A 20th percentile of every
+    /// return sits on the wall when the cell is mostly facade, and then the
+    /// below-ground clip deletes the real ground under that wall.
+    /// Isolated low spikes stay below this layer and can still be clipped.
+    /// </summary>
+    static double EstimateGroundZ(List<float> sorted, double percentile)
+    {
+        int n = sorted.Count;
+        int fallback = Math.Clamp((int)(n * percentile), 0, n - 1);
+        int need = Math.Max(4, (int)Math.Ceiling(n * 0.04));
+        if (need > n) return sorted[fallback];
+        const float layer = 0.30f;
+        for (int a = 0; a < n; a++)
+        {
+            int b = a;
+            while (b + 1 < n && sorted[b + 1] <= sorted[a] + layer) b++;
+            if (b - a + 1 >= need)
+                return sorted[a];
+        }
+        return sorted[fallback];
     }
 
     internal static bool TrySample(DemGrid dem, double x, double y, out double z)
