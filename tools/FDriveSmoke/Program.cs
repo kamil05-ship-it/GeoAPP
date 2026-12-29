@@ -1664,6 +1664,39 @@ if (args.Any(a => a.Equals("--denoise-smoke", StringComparison.OrdinalIgnoreCase
     if (r.TooHighRemoved < 10)
         throw new Exception("expected too-high removals");
 
+    // Window ghosts behind a facade must actually be removed. A density+maxHAG
+    // mask labels the ghost cell as wall, so the old cleaner dropped nothing.
+    var building = new PointCloudBuffer { Name = "window-building" };
+    building.SetOrigin(0, 0, 0);
+    for (int ix = 0; ix <= 40; ix++)
+    for (int iy = 0; iy <= 32; iy++)
+        building.AddWorldPoint(ix * 0.25, iy * 0.25, 0.05, intensity: 80);
+    for (int i = 0; i < 4000; i++)
+    {
+        double x = rng.NextDouble() * 10;
+        double z = 1.0 + rng.NextDouble() * 3.2;
+        building.AddWorldPoint(x, 0, z, intensity: 90);
+        building.AddWorldPoint(x, 8, z, intensity: 90);
+        building.AddWorldPoint(0, rng.NextDouble() * 8, z, intensity: 90);
+        building.AddWorldPoint(10, rng.NextDouble() * 8, z, intensity: 90);
+    }
+    int ghost0 = building.Count;
+    // Isolated interior ghosts: >0.5 m apart so each stays under the neighbor cap.
+    for (int gx = 0; gx < 8; gx++)
+    for (int gy = 0; gy < 5; gy++)
+        building.AddWorldPoint(2.2 + gx * 0.7, 2.0 + gy * 0.7, 1.6, intensity: 3);
+    int ghosts = building.Count - ghost0;
+    var winR = PointCloudDenoise.Run(building, new PointCloudDenoiseOptions
+    {
+        EnableWindowReflection = true,
+        WindowReflectionDepthMeters = 4.0,
+        WindowMaxNeighbors = 4,
+        RemovePoints = true
+    });
+    Log($"window-synth ghosts={ghosts} removed={winR.WindowReflectionRemoved} after={winR.Cloud.Count}");
+    if (winR.WindowReflectionRemoved < ghosts / 2)
+        throw new Exception($"window cleaning expected to drop interior ghosts, got {winR.WindowReflectionRemoved}/{ghosts}");
+
     // Object / NMPT-buffer: dense roof slab + sparse noise above
     var roof = new PointCloudBuffer { Name = "nmpt-roof" };
     roof.SetOrigin(0, 0, 0);
