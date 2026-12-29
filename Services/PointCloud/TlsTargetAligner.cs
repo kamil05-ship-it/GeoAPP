@@ -75,35 +75,32 @@ public static class TlsTargetAligner
             }
 
             var pairs = MatchTargets(stTargets, anchorTargets);
-            if (pairs.Count < 3)
+            int refIndex = 0;
+            if (i > 1 && byStation.TryGetValue(i - 1, out var prevTargets))
             {
-                // spróbuj z poprzednim stanowiskiem
-                if (byStation.TryGetValue(i - 1, out var prevTargets))
+                var localPairs = MatchTargets(stTargets, prevTargets);
+                if (localPairs.Count > pairs.Count)
                 {
-                    var localPairs = MatchTargets(stTargets, prevTargets);
-                    if (localPairs.Count >= 3)
-                    {
-                        var localXf = UmeyamaSimilarity3D.Fit(localPairs, allowScale: false);
-                        poses[i] = ComposeSimilarity(poses[i - 1], localXf);
-                        rmseSum += localXf.Rmse;
-                        rmseN++;
-                        log.Add($"TLS {i}: tarcze→prev RMSE={localXf.Rmse:F4} m, n={localPairs.Count}");
-                        trajectory.Add(poses[i].ToApproximatePose($"tls_tgt_{i}"));
-                        continue;
-                    }
+                    pairs = localPairs;
+                    refIndex = i - 1;
                 }
-                log.Add($"TLS {i}: mniej niż 3 wspólne tarcze — identity.");
+            }
+            if (pairs.Count == 0)
+            {
+                log.Add($"TLS {i}: brak wspólnej tarczy — identity.");
                 poses[i] = poses[0];
                 trajectory.Add(poses[i].ToApproximatePose($"tls_tgt_{i}_weak"));
                 continue;
             }
 
-            var xf = UmeyamaSimilarity3D.Fit(pairs, allowScale: false);
-            poses[i] = xf; // bezpośrednio do kotwicy 0
+            var xf = FitSharedTargets(pairs);
+            poses[i] = refIndex == 0 ? xf : ComposeSimilarity(poses[refIndex], xf);
             rmseSum += xf.Rmse;
             rmseN++;
-            log.Add($"TLS {i}: tarcze→anchor RMSE={xf.Rmse:F4} m, n={pairs.Count}");
-            trajectory.Add(xf.ToApproximatePose($"tls_tgt_{i}"));
+            string how = pairs.Count >= 3 ? "rigid" : pairs.Count == 2 ? "oś 2 tarcz" : "przesunięcie 1 tarczy";
+            string dest = refIndex == 0 ? "anchor" : "prev";
+            log.Add($"TLS {i}: tarcze→{dest} {how} RMSE={xf.Rmse:F4} m, n={pairs.Count}");
+            trajectory.Add(poses[i].ToApproximatePose($"tls_tgt_{i}"));
         }
 
         // złóż chmurę
@@ -209,8 +206,18 @@ public static class TlsTargetAligner
 
         double meanRmse = rmseN > 0 ? rmseSum / rmseN : double.NaN;
         string rmseText = rmseN > 0 ? meanRmse.ToString("F4") : "FAIL";
+        int maxShared = 0;
+        for (int a = 0; a < stations.Count; a++)
+        for (int b = a + 1; b < stations.Count; b++)
+        {
+            if (!byStation.TryGetValue(a, out var ta) || !byStation.TryGetValue(b, out var tb)) continue;
+            maxShared = Math.Max(maxShared, MatchTargets(tb, ta).Count);
+        }
+        string sharedNote = maxShared >= 3
+            ? ""
+            : $", max wspólnych tarcz={maxShared} (rigid 3D wymaga 3)";
         string summary =
-            $"TLS tarcze: {stations.Count} stacji, {targets.Count} pomiarów, RMSE≈{rmseText} m" +
+            $"TLS tarcze: {stations.Count} stacji, {targets.Count} pomiarów, RMSE≈{rmseText} m{sharedNote}" +
             (absolute.HasValue ? $", georef s={absolute.Value.Scale:F8}" : "");
         log.Add(summary);
         PointCloudProgress.Report(progress, summary, 1, "tls-targets");
@@ -300,6 +307,86 @@ public static class TlsTargetAligner
         }
 
         return (stations, targets);
+    }
+
+    /// <summary>
+    /// ≥3 wspólne tarcze: rigid Umeyama. 2: oś między tarczami, roll z +Z.
+    /// 1: samo przesunięcie. ICP polish domyka pozostałe stopnie swobody.
+    /// </summary>
+    private static SimilarityTransform3D FitSharedTargets(List<UmeyamaSimilarity3D.Pair> pairs)
+    {
+        if (pairs.Count >= 3)
+            return UmeyamaSimilarity3D.Fit(pairs, allowScale: false);
+        if (pairs.Count == 2)
+            return AlignTwoTargets(pairs[0], pairs[1]);
+        var p = pairs[0];
+        return new SimilarityTransform3D
+        {
+            Scale = 1,
+            Tx = p.Tx - p.Sx, Ty = p.Ty - p.Sy, Tz = p.Tz - p.Sz,
+            R00 = 1, R11 = 1, R22 = 1,
+            Rmse = 0, PairCount = 1, AllowScale = false
+        };
+    }
+
+    private static SimilarityTransform3D AlignTwoTargets(UmeyamaSimilarity3D.Pair a, UmeyamaSimilarity3D.Pair b)
+    {
+        BuildBasis(b.Sx - a.Sx, b.Sy - a.Sy, b.Sz - a.Sz, out var s);
+        BuildBasis(b.Tx - a.Tx, b.Ty - a.Ty, b.Tz - a.Tz, out var d);
+        // R = D * S^T
+        double r00 = d[0] * s[0] + d[1] * s[1] + d[2] * s[2];
+        double r01 = d[0] * s[3] + d[1] * s[4] + d[2] * s[5];
+        double r02 = d[0] * s[6] + d[1] * s[7] + d[2] * s[8];
+        double r10 = d[3] * s[0] + d[4] * s[1] + d[5] * s[2];
+        double r11 = d[3] * s[3] + d[4] * s[4] + d[5] * s[5];
+        double r12 = d[3] * s[6] + d[4] * s[7] + d[5] * s[8];
+        double r20 = d[6] * s[0] + d[7] * s[1] + d[8] * s[2];
+        double r21 = d[6] * s[3] + d[7] * s[4] + d[8] * s[5];
+        double r22 = d[6] * s[6] + d[7] * s[7] + d[8] * s[8];
+        double tx = a.Tx - (r00 * a.Sx + r01 * a.Sy + r02 * a.Sz);
+        double ty = a.Ty - (r10 * a.Sx + r11 * a.Sy + r12 * a.Sz);
+        double tz = a.Tz - (r20 * a.Sx + r21 * a.Sy + r22 * a.Sz);
+        double e0 = Dist(r00 * a.Sx + r01 * a.Sy + r02 * a.Sz + tx, r10 * a.Sx + r11 * a.Sy + r12 * a.Sz + ty, r20 * a.Sx + r21 * a.Sy + r22 * a.Sz + tz, a.Tx, a.Ty, a.Tz);
+        double e1 = Dist(r00 * b.Sx + r01 * b.Sy + r02 * b.Sz + tx, r10 * b.Sx + r11 * b.Sy + r12 * b.Sz + ty, r20 * b.Sx + r21 * b.Sy + r22 * b.Sz + tz, b.Tx, b.Ty, b.Tz);
+        return new SimilarityTransform3D
+        {
+            Scale = 1, Tx = tx, Ty = ty, Tz = tz,
+            R00 = r00, R01 = r01, R02 = r02,
+            R10 = r10, R11 = r11, R12 = r12,
+            R20 = r20, R21 = r21, R22 = r22,
+            Rmse = 0.5 * (e0 + e1), PairCount = 2, AllowScale = false
+        };
+    }
+
+    private static void BuildBasis(double vx, double vy, double vz, out double[] m)
+    {
+        double len = Math.Sqrt(vx * vx + vy * vy + vz * vz);
+        if (len < 1e-9) { vx = 1; vy = 0; vz = 0; len = 1; }
+        vx /= len; vy /= len; vz /= len;
+        // e3 = e1 × Z, or e1 × X if the baseline is vertical
+        double cx = vy * 1 - vz * 0;
+        double cy = vz * 0 - vx * 1;
+        double cz = vx * 0 - vy * 0;
+        double cl = Math.Sqrt(cx * cx + cy * cy + cz * cz);
+        if (cl < 1e-8)
+        {
+            cx = vy * 0 - vz * 0;
+            cy = vz * 1 - vx * 0;
+            cz = vx * 0 - vy * 1;
+            cl = Math.Sqrt(cx * cx + cy * cy + cz * cz);
+        }
+        cx /= cl; cy /= cl; cz /= cl;
+        // e2 = e3 × e1
+        double bx = cy * vz - cz * vy;
+        double by = cz * vx - cx * vz;
+        double bz = cx * vy - cy * vx;
+        m = [vx, bx, cx, vy, by, cy, vz, bz, cz];
+    }
+
+    private static double Dist(double x, double y, double z, double x2, double y2, double z2)
+    {
+        double dx = x - x2, dy = y - y2, dz = z - z2;
+        return Math.Sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     private static List<UmeyamaSimilarity3D.Pair> MatchTargets(
