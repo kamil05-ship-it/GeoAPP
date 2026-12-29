@@ -60,14 +60,38 @@ public static class DroneDenseReconstruction
             minX = Math.Min(minX, c.X); maxX = Math.Max(maxX, c.X);
             minY = Math.Min(minY, c.Y); maxY = Math.Max(maxY, c.Y);
         }
+        // Ground footprint reaches past the camera track. Keep the grid on what the photos see.
+        var groundSamples = sparse.Where(p => p.TrackLength >= 2).Select(p => p.Z).OrderBy(z => z).ToList();
+        double groundZ = groundSamples.Count == 0 ? 0 : groundSamples[groundSamples.Count / 2];
+        var photoByIdForExtent = photos
+            .Where(p => !string.IsNullOrWhiteSpace(p.Id))
+            .GroupBy(p => p.Id)
+            .ToDictionary(g => g.Key, g => g.First());
+        foreach (var c in aligned)
+        {
+            if (!photoByIdForExtent.TryGetValue(c.PhotoId, out var photo)) continue;
+            double agl = Math.Max(8.0, c.Z - groundZ);
+            double radius = GroundFootprintRadiusM(photo, agl);
+            minX = Math.Min(minX, c.X - radius); maxX = Math.Max(maxX, c.X + radius);
+            minY = Math.Min(minY, c.Y - radius); maxY = Math.Max(maxY, c.Y + radius);
+        }
         double span = Math.Max(maxX - minX, maxY - minY);
         double baseCell = cellSizeMeters ?? Math.Clamp(span / 80.0, 0.25, 2.0);
         double cell = Math.Clamp(baseCell * settings.CellScale, 0.08, 8.0);
         minX -= cell * 2; maxX += cell * 2;
         minY -= cell * 2; maxY += cell * 2;
 
-        int cols = Math.Clamp((int)Math.Ceiling((maxX - minX) / cell) + 1, 8, settings.MaxGridSide);
-        int rows = Math.Clamp((int)Math.Ceiling((maxY - minY) / cell) + 1, 8, settings.MaxGridSide);
+        int needCols = Math.Max(8, (int)Math.Ceiling((maxX - minX) / cell) + 1);
+        int needRows = Math.Max(8, (int)Math.Ceiling((maxY - minY) / cell) + 1);
+        if (needCols > settings.MaxGridSide || needRows > settings.MaxGridSide)
+        {
+            double grow = Math.Max(needCols, needRows) / (double)settings.MaxGridSide;
+            cell *= grow;
+            needCols = Math.Max(8, (int)Math.Ceiling((maxX - minX) / cell) + 1);
+            needRows = Math.Max(8, (int)Math.Ceiling((maxY - minY) / cell) + 1);
+        }
+        int cols = Math.Clamp(needCols, 8, settings.MaxGridSide);
+        int rows = Math.Clamp(needRows, 8, settings.MaxGridSide);
 
         // IDW height surface from sparse (DSM seed)
         PointCloudProgress.Report(progress, $"Dense MVS-lite (nie SGM/MVS) {cols}×{rows}…", 0.15, "dense");
@@ -204,6 +228,7 @@ public static class DroneDenseReconstruction
         PointCloudProgress.Report(progress, "Ortofoto…", 0.8, "dense");
         // Keep bitmaps until after ortho so cells can re-project photos (not just dense RGB).
         var ortho = BuildOrtho(dsm, dense, aligned, photos, bitmaps);
+        int bitmapCount = bitmaps.Count;
         foreach (var kv in bitmaps) kv.Value.Dispose();
         bitmaps.Clear();
 
@@ -223,7 +248,7 @@ public static class DroneDenseReconstruction
         report.AppendLine($"Seed Z: {seed.Source}");
         report.AppendLine(
             $"Photo-consistency Z: tried={photoConsTried} nudged={photoConsNudged}" +
-            (bitmaps.Count < 2 ? " (brak ≥2 bitmap — skip)" : ""));
+            (bitmapCount < 2 ? " (brak ≥2 bitmap — skip)" : ""));
         report.AppendLine($"Dense: {denseCount:N0} pkt · grunt (ASPRS 2): {groundN:N0} ({cls.GroundFraction:P0})");
         report.AppendLine($"DSM: H {dsm.MinH:F2}…{dsm.MaxH:F2} m · DTM: H {dtm.MinH:F2}…{dtm.MaxH:F2} m");
         report.AppendLine($"Orto: {ortho.Width}×{ortho.Height} px · GSD≈{ortho.PixelSizeX:F3} m · {ortho.Source}");
@@ -291,6 +316,8 @@ public static class DroneDenseReconstruction
         double inv = 1.0 / Math.Max(cell * 3, 1e-6);
         foreach (var p in sparse)
         {
+            // TrackLength 1 is a camera marker at flight height, not a ground observation.
+            if (p.TrackLength < 2) continue;
             int bx = (int)Math.Floor(p.X * inv);
             int by = (int)Math.Floor(p.Y * inv);
             var key = (bx, by);
@@ -326,6 +353,29 @@ public static class DroneDenseReconstruction
                 }
             }
             if (neighBuf.Count < 2 || wSum <= 0) continue;
+
+            // A triangulated point several metres below its neighbours is a bad intersection, not ground.
+            if (neighBuf.Count >= 6)
+            {
+                var zSort = new double[neighBuf.Count];
+                for (int i = 0; i < neighBuf.Count; i++) zSort[i] = neighBuf[i].Z;
+                Array.Sort(zSort);
+                double zMid = zSort[zSort.Length / 2];
+                int keptN = 0;
+                wSum = 0;
+                zSum = 0;
+                for (int i = 0; i < neighBuf.Count; i++)
+                {
+                    if (neighBuf[i].Z < zMid - 3.0) continue;
+                    neighBuf[keptN++] = neighBuf[i];
+                    double w = 1.0 / (neighBuf[i].D2 + 1e-3);
+                    wSum += w;
+                    zSum += w * neighBuf[i].Z;
+                }
+                if (keptN < 2 || wSum <= 0) continue;
+                if (keptN < neighBuf.Count)
+                    neighBuf.RemoveRange(keptN, neighBuf.Count - keptN);
+            }
 
             double zIdw = zSum / wSum;
             double zMed;
@@ -383,6 +433,18 @@ public static class DroneDenseReconstruction
             else
                 z = 0.55 * zMed + 0.45 * zIdw;
 
+            // On a locally flat patch, follow the lower triangulated points. High matches on shrubs lift the median.
+            if (neighBuf.Count >= 6)
+            {
+                var zs = new double[neighBuf.Count];
+                for (int i = 0; i < neighBuf.Count; i++) zs[i] = neighBuf[i].Z;
+                Array.Sort(zs);
+                double zLow = zs[zs.Length / 5];
+                double zHigh = zs[zs.Length * 4 / 5];
+                if (zHigh - zLow < 2.2 && z - zLow > 0.35)
+                    z = 0.15 * z + 0.85 * zLow;
+            }
+
             values[r, c] = z;
             has[r, c] = true;
             if (z < minH) minH = z;
@@ -407,6 +469,64 @@ public static class DroneDenseReconstruction
             filled++;
             if (values[r, c] < minH) minH = values[r, c];
             if (values[r, c] > maxH) maxH = values[r, c];
+        }
+
+        // Close wider gaps: a 1 m coverage test fails when a photographed cell has no seed.
+        for (int pass = 0; pass < 8; pass++)
+        {
+            int added = 0;
+            for (int r = 1; r < rows - 1; r++)
+            for (int c = 1; c < cols - 1; c++)
+            {
+                if (has[r, c]) continue;
+                int n = 0;
+                double s = 0;
+                if (has[r - 1, c]) { s += values[r - 1, c]; n++; }
+                if (has[r + 1, c]) { s += values[r + 1, c]; n++; }
+                if (has[r, c - 1]) { s += values[r, c - 1]; n++; }
+                if (has[r, c + 1]) { s += values[r, c + 1]; n++; }
+                if (n < 2) continue;
+                values[r, c] = s / n;
+                has[r, c] = true;
+                added++;
+                filled++;
+                if (values[r, c] < minH) minH = values[r, c];
+                if (values[r, c] > maxH) maxH = values[r, c];
+            }
+            if (added == 0) break;
+        }
+
+        // Fill only from nearby seeds. A single roof cell must not paint the rest of the grid.
+        for (int pass = 0; pass < 8; pass++)
+        {
+            var addR = new List<int>();
+            var addC = new List<int>();
+            var addZ = new List<double>();
+            for (int r = 0; r < rows; r++)
+            for (int c = 0; c < cols; c++)
+            {
+                if (has[r, c]) continue;
+                var zs = new List<double>(9);
+                for (int rr = Math.Max(0, r - 2); rr <= Math.Min(rows - 1, r + 2); rr++)
+                for (int cc = Math.Max(0, c - 2); cc <= Math.Min(cols - 1, c + 2); cc++)
+                {
+                    if (rr == r && cc == c) continue;
+                    if (has[rr, cc]) zs.Add(values[rr, cc]);
+                }
+                if (zs.Count < 4) continue;
+                zs.Sort();
+                addR.Add(r); addC.Add(c); addZ.Add(zs[zs.Count / 2]);
+            }
+            if (addR.Count == 0) break;
+            for (int i = 0; i < addR.Count; i++)
+            {
+                int r = addR[i], c = addC[i];
+                values[r, c] = addZ[i];
+                has[r, c] = true;
+                filled++;
+                if (addZ[i] < minH) minH = addZ[i];
+                if (addZ[i] > maxH) maxH = addZ[i];
+            }
         }
 
         if (!double.IsFinite(minH)) { minH = 0; maxH = 1; }
@@ -730,6 +850,7 @@ public static class DroneDenseReconstruction
         double best = double.PositiveInfinity;
         foreach (var p in sparse)
         {
+            if (p.TrackLength < 2) continue;
             double d = (p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y);
             if (d < best)
             {
@@ -737,6 +858,18 @@ public static class DroneDenseReconstruction
                 r = p.R; g = p.G; b = p.B;
             }
         }
+    }
+
+    private static double GroundFootprintRadiusM(DronePhoto photo, double aglM)
+    {
+        double focal = photo.FocalLengthMm ?? 0;
+        double sensorW = photo.SensorWidthMm ?? 0;
+        double sensorH = photo.SensorHeightMm ?? (sensorW > 0 ? sensorW * 0.75 : 0);
+        if (focal < 1 || sensorW < 1)
+            return Math.Clamp(aglM * 0.75, 12, 120);
+        double halfW = aglM * (sensorW * 0.5) / focal;
+        double halfH = aglM * (sensorH * 0.5) / focal;
+        return Math.Clamp(Math.Sqrt(halfW * halfW + halfH * halfH), 12, 160);
     }
 
     private static bool InsideSparseFootprint(

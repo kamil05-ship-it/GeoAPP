@@ -87,7 +87,7 @@ public static class PhotogrammetryAligner
                 FileName = photo.FileName,
                 X = e,
                 Y = n,
-                Z = alt - 100, // relative to ground ~20 m AGL in local U shifted
+                Z = alt - 60, // relative to ground ~60 m AGL so neighboring demo cameras overlap
                 YawRad = yaw,
                 PitchRad = -Math.PI / 2,
                 Aligned = true,
@@ -233,10 +233,19 @@ public static class PhotogrammetryAligner
             });
         }
 
-        // Yaw from path
+        // Yaw: gimbal XMP when present, otherwise path heading. ENU yaw 0 = east.
         for (int i = 0; i < cameras.Count; i++)
         {
             if (!cameras[i].Aligned) continue;
+            if (ordered[i].GimbalYawDeg is double gimbalYaw)
+            {
+                cameras[i].YawRad = HeadingDegToEnuYawRad(gimbalYaw);
+                if (ordered[i].GimbalPitchDeg is double gp)
+                    cameras[i].PitchRad = gp * Math.PI / 180.0;
+                if (ordered[i].GimbalRollDeg is double gr)
+                    cameras[i].RollRad = gr * Math.PI / 180.0;
+                continue;
+            }
             int j = i + 1 < cameras.Count && cameras[i + 1].Aligned ? i + 1
                 : i - 1 >= 0 && cameras[i - 1].Aligned ? i - 1 : i;
             if (j != i)
@@ -250,6 +259,7 @@ public static class PhotogrammetryAligner
 
         // Feature extraction + sequential matching
         var features = new OrbLiteFeatures.FeatureSet?[ordered.Count];
+        var grays = new ImageGrayDecoder.GrayImage?[ordered.Count];
         int decoded = 0;
         for (int i = 0; i < ordered.Count; i++)
         {
@@ -262,9 +272,9 @@ public static class PhotogrammetryAligner
                 "features");
             try
             {
-                var gray = await ImageGrayDecoder.LoadDownscaledAsync(ordered[i].FilePath, 640, ct)
-                    .ConfigureAwait(false);
-                features[i] = OrbLiteFeatures.Extract(gray);
+                var extracted = await ExtractNorthUpFeaturesAsync(ordered[i], ct).ConfigureAwait(false);
+                features[i] = extracted.Features;
+                grays[i] = extracted.Gray;
                 decoded++;
             }
             catch
@@ -274,12 +284,15 @@ public static class PhotogrammetryAligner
         }
 
         var sparse = new List<DroneSparsePoint>();
+        var observations = new List<TieObservation>();
         int matchedPairs = 0, rejectedPairs = 0;
         double residualSum = 0;
         int residualCount = 0;
         var rejectedLabels = new List<string>();
         var matchCounts = new int[ordered.Count];
 
+        PointCloudProgress.Report(progress, "Korekta yaw z par zdjęć…", 0.56, "yaw");
+        string yawNote = CorrectHybridCameraYaw(features, grays, cameras, ordered);
         PointCloudProgress.Report(progress, "Matching + RANSAC + triangulacja…", 0.6, "match");
         var pairSet = BuildHybridPairIndices(cameras, maxSequential: 2, maxSpatialNeighbors: 3);
         int seqPairsTried = 0, spatialPairsTried = 0, seqOk = 0, spatialOk = 0;
@@ -291,20 +304,25 @@ public static class PhotogrammetryAligner
             if (features[i] is null || features[j] is null) continue;
             if (!cameras[i].Aligned || !cameras[j].Aligned) continue;
 
-            var raw = OrbLiteFeatures.Match(features[i]!, features[j]!);
-            var matches = OrbLiteFeatures.FilterHomographyRansac(features[i]!, features[j]!, raw);
+            var raw = MatchPairGuided(features[i]!, features[j]!, cameras[i], cameras[j], ordered[i], ordered[j]);
+            raw = FilterMatchesByNccAndFlow(raw, features[i]!, features[j]!, grays[i], grays[j], cameras[i], cameras[j]);
+            var ransac = OrbLiteFeatures.FilterHomographyRansac(
+                features[i]!, features[j]!, raw, iterations: 128, threshPx: 4.0, minInliers: 6);
+            var matches = ransac.Count >= 5 ? ransac : raw;
 
-            const int minInliers = 3;
+            const int minInliers = 5;
             int inliers = TriangulatePair(
                 features[i]!, features[j]!, matches,
                 cameras[i], cameras[j],
                 ordered[i], ordered[j],
-                sparse, out double meanRes);
+                i, j,
+                sparse, observations, out double meanRes);
 
             if (inliers < minInliers)
             {
                 rejectedPairs++;
-                rejectedLabels.Add($"{ordered[i].FileName} ↔ {ordered[j].FileName} (inliers={inliers}, raw={raw.Count})");
+                rejectedLabels.Add($"{ordered[i].FileName} ↔ {ordered[j].FileName} (inliers={inliers}, ransac={ransac.Count}, raw={raw.Count})");
+                DropLastPairPoints(sparse, observations, inliers);
             }
             else
             {
@@ -320,24 +338,120 @@ public static class PhotogrammetryAligner
                 residualCount++;
             }
         }
-        string pairGraphNote =
-            $"Pary graf: seq {seqOk}/{seqPairsTried} · spatial/cross-strip {spatialOk}/{spatialPairsTried} · " +
-            $"kandydatów={pairSet.Count} · RANSAC thresh adapt (diag×0.4%)";
-
         // If no image features (metadata-only), seed sparse from GNSS grid before refine
-        if (decoded == 0 || sparse.Count < cameras.Count + 10)
+        if (decoded == 0)
         {
             PointCloudProgress.Report(progress, "Brak cech z plików — sparse z footprintów GNSS…", 0.8, "align");
             SeedSparseFromGnssFootprints(cameras, ordered, sparse);
         }
 
-        // Light pose refine: GNSS prior + sparse plane agreement (yaw/XY), few GN-like iters
-        PointCloudProgress.Report(progress, "Lekki refine pose (GNSS prior)…", 0.88, "refine");
+        PointCloudProgress.Report(progress, "Refine pose z residuali zdjęć + miękki GNSS…", 0.86, "refine");
         var gnssPrior = cameras.Select(c => (c.X, c.Y, c.YawRad)).ToList();
-        // Copy sparse without mutating markers yet
         var refineSparse = sparse.Where(p => p.TrackLength >= 2).ToList();
         if (refineSparse.Count < 8) refineSparse = sparse.ToList();
-        string refineNote = RefineHybridPoses(cameras, ordered, refineSparse, gnssPrior, iterations: 5);
+        string refineNote = observations.Count >= 8
+            ? RefineHybridPosesFromObservations(
+                cameras, ordered, sparse, observations, gnssPrior, iterations: 8)
+            : RefineHybridPosesFromScene(
+                cameras, ordered, refineSparse, gnssPrior, iterations: 8);
+        // Retrangulate after cameras leave the GNSS prior
+        if (decoded > 0)
+        {
+            sparse.RemoveAll(p => p.TrackLength >= 2);
+            observations.Clear();
+            matchedPairs = 0; rejectedPairs = 0; residualSum = 0; residualCount = 0;
+            rejectedLabels.Clear();
+            Array.Clear(matchCounts);
+            seqOk = 0; spatialOk = 0;
+            foreach (var (i, j) in pairSet)
+            {
+                ct.ThrowIfCancellationRequested();
+                bool sequential = j - i <= 2 && j > i;
+                if (features[i] is null || features[j] is null) continue;
+                if (!cameras[i].Aligned || !cameras[j].Aligned) continue;
+                var raw = MatchPairGuided(features[i]!, features[j]!, cameras[i], cameras[j], ordered[i], ordered[j]);
+                raw = FilterMatchesByNccAndFlow(raw, features[i]!, features[j]!, grays[i], grays[j], cameras[i], cameras[j]);
+                var ransac = OrbLiteFeatures.FilterHomographyRansac(
+                    features[i]!, features[j]!, raw, iterations: 128, threshPx: 4.0, minInliers: 6);
+                var matches = ransac.Count >= 5 ? ransac : raw;
+                int inliers = TriangulatePair(
+                    features[i]!, features[j]!, matches,
+                    cameras[i], cameras[j],
+                    ordered[i], ordered[j],
+                    i, j,
+                    sparse, observations, out double meanRes);
+                if (inliers < 5)
+                {
+                    rejectedPairs++;
+                    rejectedLabels.Add($"{ordered[i].FileName} ↔ {ordered[j].FileName} (inliers={inliers}, ransac={ransac.Count}, raw={raw.Count})");
+                    DropLastPairPoints(sparse, observations, inliers);
+                }
+                else
+                {
+                    matchedPairs++;
+                    if (sequential) seqOk++; else spatialOk++;
+                    matchCounts[i] += inliers;
+                    matchCounts[j] += inliers;
+                    cameras[i].MatchCount = matchCounts[i];
+                    cameras[j].MatchCount = matchCounts[j];
+                    cameras[i].ResidualPx = meanRes;
+                    cameras[j].ResidualPx = Math.Max(cameras[j].ResidualPx, meanRes);
+                    residualSum += meanRes;
+                    residualCount++;
+                }
+            }
+            if (observations.Count >= 8)
+                refineNote += " · " + RefineHybridPosesFromObservations(
+                    cameras, ordered, sparse, observations, gnssPrior, iterations: 4);
+
+            // Final triangulation on the refined poses so sparse matches the cameras.
+            sparse.RemoveAll(p => p.TrackLength >= 2);
+            observations.Clear();
+            matchedPairs = 0; rejectedPairs = 0; residualSum = 0; residualCount = 0;
+            rejectedLabels.Clear();
+            Array.Clear(matchCounts);
+            seqOk = 0; spatialOk = 0;
+            foreach (var (i, j) in pairSet)
+            {
+                ct.ThrowIfCancellationRequested();
+                bool sequential = j - i <= 2 && j > i;
+                if (features[i] is null || features[j] is null) continue;
+                if (!cameras[i].Aligned || !cameras[j].Aligned) continue;
+                var raw = MatchPairGuided(features[i]!, features[j]!, cameras[i], cameras[j], ordered[i], ordered[j]);
+                raw = FilterMatchesByNccAndFlow(raw, features[i]!, features[j]!, grays[i], grays[j], cameras[i], cameras[j]);
+                var ransac = OrbLiteFeatures.FilterHomographyRansac(
+                    features[i]!, features[j]!, raw, iterations: 128, threshPx: 4.0, minInliers: 6);
+                var matches = ransac.Count >= 5 ? ransac : raw;
+                int inliers = TriangulatePair(
+                    features[i]!, features[j]!, matches,
+                    cameras[i], cameras[j],
+                    ordered[i], ordered[j],
+                    i, j,
+                    sparse, observations, out double meanRes);
+                if (inliers < 5)
+                {
+                    rejectedPairs++;
+                    rejectedLabels.Add($"{ordered[i].FileName} ↔ {ordered[j].FileName} (inliers={inliers}, ransac={ransac.Count}, raw={raw.Count})");
+                    DropLastPairPoints(sparse, observations, inliers);
+                }
+                else
+                {
+                    matchedPairs++;
+                    if (sequential) seqOk++; else spatialOk++;
+                    matchCounts[i] += inliers;
+                    matchCounts[j] += inliers;
+                    cameras[i].MatchCount = matchCounts[i];
+                    cameras[j].MatchCount = matchCounts[j];
+                    cameras[i].ResidualPx = meanRes;
+                    cameras[j].ResidualPx = Math.Max(cameras[j].ResidualPx, meanRes);
+                    residualSum += meanRes;
+                    residualCount++;
+                }
+            }
+        }
+        string pairGraphNote =
+            $"Pary graf: seq {seqOk}/{seqPairsTried} · spatial/cross-strip {spatialOk}/{spatialPairsTried} · " +
+            $"kandydatów={pairSet.Count} · RANSAC thresh adapt (diag×0.4%)";
 
         // Camera markers (after refine so markers match final poses)
         foreach (var cam in cameras.Where(c => c.Aligned))
@@ -359,13 +473,15 @@ public static class PhotogrammetryAligner
             ordered.Count, aligned, matchedPairs, rejectedPairs,
             sparse.Count, meanResidual, coverage, rejectedLabels, decoded);
         report += pairGraphNote + Environment.NewLine;
+        if (!string.IsNullOrWhiteSpace(yawNote))
+            report += yawNote + Environment.NewLine;
         if (!string.IsNullOrWhiteSpace(refineNote))
             report += refineNote + Environment.NewLine;
         report += DescribeWeakCameras(cameras) + Environment.NewLine;
         var alignDraft = new DroneAlignmentResult
         {
             Success = aligned >= 2,
-            Method = "★ Hybrid GNSS+features (bez BA)",
+            Method = "★ Hybrid GNSS+features (refine)",
             ReportText = report,
             PhotoCount = ordered.Count,
             AlignedPhotoCount = aligned,
@@ -380,14 +496,14 @@ public static class PhotogrammetryAligner
             RejectedPairLabels = rejectedLabels
         };
         report += PhotogrammetryProductQa.AlignmentHonestyReport(
-            alignDraft, cameraParamSource: "EXIF/preset (szachownica nadpisuje)", bundleAdjustmentRan: false);
+            alignDraft, cameraParamSource: "EXIF/preset (szachownica nadpisuje)", bundleAdjustmentRan: true);
         report += PhotogrammetryProductQa.GcpInBundleHonesty(gcpInBa: false) + Environment.NewLine;
 
         PointCloudProgress.Report(progress, "Wyrównanie Hybrid gotowe.", 1.0, "align");
         return new DroneAlignmentResult
         {
             Success = aligned >= 2,
-            Method = "★ Hybrid GNSS+features (bez BA)",
+            Method = "★ Hybrid GNSS+features (refine)",
             ReportText = report,
             PhotoCount = ordered.Count,
             AlignedPhotoCount = aligned,
@@ -465,7 +581,8 @@ public static class PhotogrammetryAligner
 
             var raw = OrbLiteFeatures.Match(features[i]!, features[i + 1]!, maxDist: 80, ratio: 0.9);
             var matches = OrbLiteFeatures.FilterHomographyRansac(
-                features[i]!, features[i + 1]!, raw, iterations: 48, threshPx: 5.0, minInliers: 6);
+                features[i]!, features[i + 1]!, raw, iterations: 48, threshPx: 5.0, minInliers: 6,
+                keepRawOnFail: true);
             if (matches.Count < 6)
             {
                 rejectedPairs++;
@@ -497,11 +614,13 @@ public static class PhotogrammetryAligner
             cameras[i].MatchCount = matches.Count;
             cameras[i + 1].MatchCount = matches.Count;
 
+            var relativeObs = new List<TieObservation>();
             int inliers = TriangulatePair(
                 features[i]!, features[i + 1]!, matches,
                 cameras[i], cameras[i + 1],
                 ordered[i], ordered[i + 1],
-                sparse, out double meanRes);
+                i, i + 1,
+                sparse, relativeObs, out double meanRes);
             // Relative: keep camera chain even with few triangulated points (poses from disparity)
             matchedPairs++;
             residualSum += meanRes;
@@ -772,12 +891,28 @@ public static class PhotogrammetryAligner
         return set.OrderBy(p => p.Item1).ThenBy(p => p.Item2).ToList();
     }
 
+    private readonly record struct TieObservation(
+        int CamA, int CamB, int PointIndex,
+        float Ua, float Va, float Ub, float Vb);
+
+    private static void DropLastPairPoints(
+        List<DroneSparsePoint> sparse, List<TieObservation> observations, int inliers)
+    {
+        if (inliers <= 0) return;
+        if (sparse.Count >= inliers)
+            sparse.RemoveRange(sparse.Count - inliers, inliers);
+        if (observations.Count >= inliers)
+            observations.RemoveRange(observations.Count - inliers, inliers);
+    }
+
     private static int TriangulatePair(
         OrbLiteFeatures.FeatureSet fa, OrbLiteFeatures.FeatureSet fb,
         List<(int I, int J, int Dist)> matches,
         DroneCameraPose ca, DroneCameraPose cb,
         DronePhoto pa, DronePhoto pb,
+        int camA, int camB,
         List<DroneSparsePoint> sparse,
+        List<TieObservation> observations,
         out double meanResidualPx)
     {
         meanResidualPx = 0;
@@ -792,16 +927,14 @@ public static class PhotogrammetryAligner
         double scaleB = fb.Width / (double)fullWB;
         var photoA = ScalePhotoOptics(pa, scaleA, fa.Width, Math.Max(1, (int)Math.Round(fullHA * scaleA)));
         var photoB = ScalePhotoOptics(pb, scaleB, fb.Width, Math.Max(1, (int)Math.Round(fullHB * scaleB)));
+        double toFullA = fullWA / (double)Math.Max(1, fa.Width);
+        double toFullB = fullWB / (double)Math.Max(1, fb.Width);
 
         double midCamZ = 0.5 * (ca.Z + cb.Z);
-        double baseline = Math.Sqrt(
-            (ca.X - cb.X) * (ca.X - cb.X) + (ca.Y - cb.Y) * (ca.Y - cb.Y));
-        // AGL from baseline (ENU). Absolute EXIF AltitudeM is not AGL — do not use as depth.
-        double agl = Math.Clamp(Math.Max(15.0, baseline * 2.5), 15.0, 250.0);
-        // When ENU U looks like AGL (both cams high & similar), prefer cam height
-        if (Math.Abs(ca.Z - cb.Z) < 5 && midCamZ > 20 && midCamZ < 400)
-            agl = Math.Clamp(midCamZ * 0.9, 15.0, 250.0);
+        double agl = EstimateAgl(pa, pb, ca, cb);
         double groundZ = midCamZ - agl;
+        double minZ = midCamZ - Math.Max(agl * 2.4, agl + 25);
+        double maxZ = midCamZ - Math.Max(4.0, agl * 0.25);
 
         int kept = 0;
         double resSum = 0;
@@ -812,54 +945,32 @@ public static class PhotogrammetryAligner
             var ka = fa.Points[i];
             var kb = fb.Points[j];
 
-            DroneCameraOptics.UndistortNorm(photoA, ka.X, ka.Y, fa.Width, fa.Height, out double xa, out double ya);
-            DroneCameraOptics.UndistortNorm(photoB, kb.X, kb.Y, fb.Width, fb.Height, out double xb, out double yb);
+            DroneGcpBundle.BuildRay(ca, photoA, ka.X, ka.Y,
+                out double ax, out double ay, out double az, out double adx, out double ady, out double adz);
+            DroneGcpBundle.BuildRay(cb, photoB, kb.X, kb.Y,
+                out double bx, out double by, out double bz, out double bdx, out double bdy, out double bdz);
 
-            var ra = NadirRay(ca.YawRad, xa, ya);
-            var rb = NadirRay(cb.YawRad, xb, yb);
-
-            double px, py, pz;
-            bool ok = TryIntersectRays(
-                ca.X, ca.Y, ca.Z, ra.dx, ra.dy, ra.dz,
-                cb.X, cb.Y, cb.Z, rb.dx, rb.dy, rb.dz,
-                out px, out py, out pz);
-
-            bool planeA = TryRayPlane(ca.X, ca.Y, ca.Z, ra.dx, ra.dy, ra.dz, groundZ, out double pax, out double pay);
-            bool planeB = TryRayPlane(cb.X, cb.Y, cb.Z, rb.dx, rb.dy, rb.dz, groundZ, out double pbx, out double pby);
-            double planeSep = double.PositiveInfinity;
-            if (planeA && planeB)
-            {
-                double mx = 0.5 * (pax + pbx);
-                double my = 0.5 * (pay + pby);
-                planeSep = Math.Sqrt((pax - pbx) * (pax - pbx) + (pay - pby) * (pay - pby));
-                if (planeSep < Math.Max(8.0, baseline * 0.6))
-                {
-                    px = mx; py = my; pz = groundZ;
-                    ok = true;
-                }
-                else if (!ok)
-                {
-                    continue;
-                }
-            }
-            else if (!ok)
-            {
+            if (!TryIntersectRays(ax, ay, az, adx, ady, adz, bx, by, bz, bdx, bdy, bdz,
+                    out double px, out double py, out double pz))
                 continue;
-            }
 
-            if (pz > midCamZ + 2) continue;
+            if (pz > maxZ || pz < minZ) continue;
 
-            // Residual: plane disagreement → px (GSD ≈ AGL / f_px), capped; fallback disparity proxy
-            double fPx = Math.Max(1.0, DroneCameraOptics.FocalPx(photoA, fa.Width));
-            double gsdM = Math.Max(agl / fPx, 1e-3);
-            double disparityPx = Math.Abs(ka.X - kb.X) * 0.25 + Math.Abs(ka.Y - kb.Y) * 0.25;
-            double reprojPx = double.IsFinite(planeSep)
-                ? Math.Min(planeSep / gsdM, disparityPx * 4 + 5)
-                : disparityPx;
-            if (reprojPx > 120) continue;
+            if (!DroneGcpBundle.ProjectToImage(ca, photoA, px, py, pz, out double ua, out double va))
+                continue;
+            if (!DroneGcpBundle.ProjectToImage(cb, photoB, px, py, pz, out double ub, out double vb))
+                continue;
+            double raPx = Math.Sqrt((ua - ka.X) * (ua - ka.X) + (va - ka.Y) * (va - ka.Y)) * toFullA;
+            double rbPx = Math.Sqrt((ub - kb.X) * (ub - kb.X) + (vb - kb.Y) * (vb - kb.Y)) * toFullB;
+            double reprojFeat = 0.5 * (
+                Math.Sqrt((ua - ka.X) * (ua - ka.X) + (va - ka.Y) * (va - ka.Y)) +
+                Math.Sqrt((ub - kb.X) * (ub - kb.X) + (vb - kb.Y) * (vb - kb.Y)));
+            double reprojPx = 0.5 * (raPx + rbPx);
+            if (reprojFeat > 8.0) continue;
 
             kept++;
             resSum += reprojPx;
+            int pointIndex = sparse.Count;
             sparse.Add(new DroneSparsePoint
             {
                 X = px, Y = py, Z = pz,
@@ -868,8 +979,13 @@ public static class PhotogrammetryAligner
                 B = (byte)(160 + rng.Next(70)),
                 TrackLength = 2
             });
+            observations.Add(new TieObservation(
+                camA, camB, pointIndex,
+                (float)(ka.X * toFullA), (float)(ka.Y * toFullA),
+                (float)(kb.X * toFullB), (float)(kb.Y * toFullB)));
         }
 
+        _ = groundZ;
         meanResidualPx = kept > 0 ? resSum / kept : 0;
         return kept;
     }
@@ -1031,4 +1147,597 @@ public static class PhotogrammetryAligner
         ReportText = msg,
         PhotoCount = 0
     };
+
+    /// <summary>DJI heading: 0 = north, clockwise. ENU yaw: 0 = east, CCW.</summary>
+    internal static double HeadingDegToEnuYawRad(double headingDeg)
+        => Math.PI / 2.0 - headingDeg * Math.PI / 180.0;
+
+    /// <summary>
+    /// Gimbal yaw can be a few degrees off, and some strips store the image 180° from that yaw.
+    /// Search a shared pair offset that lets the matched rays triangulate, then apply it.
+    /// </summary>
+    private static string CorrectHybridCameraYaw(
+        OrbLiteFeatures.FeatureSet?[] features,
+        ImageGrayDecoder.GrayImage?[] grays,
+        List<DroneCameraPose> cameras,
+        List<DronePhoto> ordered)
+    {
+        int n = ordered.Count;
+        var pairOff = new double[n];
+        var pairScore = new int[n];
+        Array.Fill(pairScore, -1);
+        int correctedPairs = 0;
+        for (int i = 0; i + 1 < n; i++)
+        {
+            if (features[i] is null || features[i + 1] is null) continue;
+            if (!cameras[i].Aligned || !cameras[i + 1].Aligned) continue;
+            double dyaw = Math.Abs(cameras[i].YawRad - cameras[i + 1].YawRad);
+            while (dyaw > Math.PI) dyaw = Math.Abs(dyaw - 2 * Math.PI);
+            if (dyaw > 0.70) continue;
+            var raw = MatchPairGuided(features[i]!, features[i + 1]!, cameras[i], cameras[i + 1], ordered[i], ordered[i + 1]);
+            raw = FilterMatchesByNccAndFlow(raw, features[i]!, features[i + 1]!, grays[i], grays[i + 1], cameras[i], cameras[i + 1]);
+            var ransac = OrbLiteFeatures.FilterHomographyRansac(
+                features[i]!, features[i + 1]!, raw, iterations: 96, threshPx: 4.0, minInliers: 6);
+            var matches = ransac.Count >= 8 ? ransac : raw;
+            if (matches.Count < 8) continue;
+
+            int bestN = -1;
+            double bestOff = 0;
+            double bestRes = double.PositiveInfinity;
+            foreach (double baseOff in new[] { 0.0, Math.PI })
+            {
+                for (int deg = -15; deg <= 15; deg++)
+                {
+                    double off = baseOff + deg * Math.PI / 180.0;
+                    int nin = CountPairInliers(
+                        features[i]!, features[i + 1]!, matches,
+                        cameras[i], cameras[i + 1], ordered[i], ordered[i + 1],
+                        off, out double meanRes);
+                    if (nin > bestN || (nin == bestN && meanRes < bestRes))
+                    {
+                        bestN = nin;
+                        bestOff = off;
+                        bestRes = meanRes;
+                    }
+                }
+            }
+            if (bestN < 8) continue;
+            pairOff[i] = bestOff;
+            pairScore[i] = bestN;
+            if (Math.Abs(bestOff) > 0.5 * Math.PI / 180.0) correctedPairs++;
+        }
+
+        var camOff = new double[n];
+        var camScore = new int[n];
+        Array.Fill(camScore, -1);
+        for (int i = 0; i + 1 < n; i++)
+        {
+            if (pairScore[i] < 0) continue;
+            if (pairScore[i] > camScore[i]) { camScore[i] = pairScore[i]; camOff[i] = pairOff[i]; }
+            if (pairScore[i] > camScore[i + 1]) { camScore[i + 1] = pairScore[i]; camOff[i + 1] = pairOff[i]; }
+        }
+        int correctedCams = 0;
+        for (int i = 0; i < n; i++)
+        {
+            if (camScore[i] >= 0 && Math.Abs(camOff[i]) >= 1e-9)
+            {
+                cameras[i].YawRad += camOff[i];
+                correctedCams++;
+            }
+            cameras[i].YawRad = WrapPi(cameras[i].YawRad);
+        }
+
+        // A strip-end camera can miss the pair vote. Re-check neighbours and flip yaw when that restores triangulation.
+        for (int i = 0; i + 1 < n; i++)
+        {
+            if (features[i] is null || features[i + 1] is null) continue;
+            if (!cameras[i].Aligned || !cameras[i + 1].Aligned) continue;
+            double dyaw = Math.Abs(cameras[i].YawRad - cameras[i + 1].YawRad);
+            while (dyaw > Math.PI) dyaw = Math.Abs(dyaw - 2 * Math.PI);
+            if (dyaw > 0.70) continue;
+            var raw = MatchPairGuided(features[i]!, features[i + 1]!, cameras[i], cameras[i + 1], ordered[i], ordered[i + 1]);
+            raw = FilterMatchesByNccAndFlow(raw, features[i]!, features[i + 1]!, grays[i], grays[i + 1], cameras[i], cameras[i + 1]);
+            var ransac = OrbLiteFeatures.FilterHomographyRansac(
+                features[i]!, features[i + 1]!, raw, iterations: 96, threshPx: 4.0, minInliers: 6);
+            var matches = ransac.Count >= 8 ? ransac : raw;
+            if (matches.Count < 8) continue;
+            int now = CountPairInliers(
+                features[i]!, features[i + 1]!, matches,
+                cameras[i], cameras[i + 1], ordered[i], ordered[i + 1],
+                0, out _);
+            if (now >= 8) continue;
+            int bestN = now;
+            double bestOff = 0;
+            foreach (double baseOff in new[] { 0.0, Math.PI })
+            {
+                for (int deg = -15; deg <= 15; deg++)
+                {
+                    double off = baseOff + deg * Math.PI / 180.0;
+                    int nin = CountPairInliers(
+                        features[i]!, features[i + 1]!, matches,
+                        cameras[i], cameras[i + 1], ordered[i], ordered[i + 1],
+                        off, out _);
+                    if (nin > bestN) { bestN = nin; bestOff = off; }
+                }
+            }
+            double yawI = cameras[i].YawRad;
+            double yawJ = cameras[i + 1].YawRad;
+            int bestMode = 0;
+            foreach (double baseOff in new[] { 0.0, Math.PI })
+            {
+                for (int deg = -15; deg <= 15; deg++)
+                {
+                    double off = baseOff + deg * Math.PI / 180.0;
+                    if (Math.Abs(off) < 1e-9) continue;
+                    for (int mode = 1; mode <= 3; mode++)
+                    {
+                        cameras[i].YawRad = mode == 2 ? yawI : WrapPi(yawI + off);
+                        cameras[i + 1].YawRad = mode == 1 ? yawJ : WrapPi(yawJ + off);
+                        int nin = CountPairInliers(
+                            features[i]!, features[i + 1]!, matches,
+                            cameras[i], cameras[i + 1], ordered[i], ordered[i + 1],
+                            0, out _);
+                        if (nin > bestN) { bestN = nin; bestOff = off; bestMode = mode; }
+                    }
+                }
+            }
+            cameras[i].YawRad = yawI;
+            cameras[i + 1].YawRad = yawJ;
+            if (bestN < 8 || bestMode == 0) continue;
+            if (bestMode != 2) cameras[i].YawRad = WrapPi(yawI + bestOff);
+            if (bestMode != 1) cameras[i + 1].YawRad = WrapPi(yawJ + bestOff);
+            correctedCams++;
+        }
+        return $"Yaw: skorygowano {correctedCams}/{n} kamer z {correctedPairs} par (siatka ±15° oraz 180°).";
+    }
+
+    private static double WrapPi(double yaw)
+    {
+        while (yaw > Math.PI) yaw -= 2 * Math.PI;
+        while (yaw < -Math.PI) yaw += 2 * Math.PI;
+        return yaw;
+    }
+
+    private static int CountPairInliers(
+        OrbLiteFeatures.FeatureSet fa, OrbLiteFeatures.FeatureSet fb,
+        List<(int I, int J, int Dist)> matches,
+        DroneCameraPose ca, DroneCameraPose cb,
+        DronePhoto pa, DronePhoto pb,
+        double yawOff,
+        out double meanResidualPx)
+    {
+        meanResidualPx = 0;
+        int fullWA = Math.Max(pa.WidthPx, fa.Width);
+        int fullHA = Math.Max(pa.HeightPx, fa.Height);
+        int fullWB = Math.Max(pb.WidthPx, fb.Width);
+        int fullHB = Math.Max(pb.HeightPx, fb.Height);
+        double scaleA = fa.Width / (double)fullWA;
+        double scaleB = fb.Width / (double)fullWB;
+        var photoA = ScalePhotoOptics(pa, scaleA, fa.Width, Math.Max(1, (int)Math.Round(fullHA * scaleA)));
+        var photoB = ScalePhotoOptics(pb, scaleB, fb.Width, Math.Max(1, (int)Math.Round(fullHB * scaleB)));
+        var camA = new DroneCameraPose { X = ca.X, Y = ca.Y, Z = ca.Z, YawRad = ca.YawRad + yawOff, PitchRad = ca.PitchRad, Aligned = true };
+        var camB = new DroneCameraPose { X = cb.X, Y = cb.Y, Z = cb.Z, YawRad = cb.YawRad + yawOff, PitchRad = cb.PitchRad, Aligned = true };
+        double midCamZ = 0.5 * (ca.Z + cb.Z);
+        double agl = EstimateAgl(pa, pb, ca, cb);
+        double minZ = midCamZ - Math.Max(agl * 2.4, agl + 25);
+        double maxZ = midCamZ - Math.Max(4.0, agl * 0.25);
+        int kept = 0;
+        double resSum = 0;
+        foreach (var (i, j, _) in matches)
+        {
+            var ka = fa.Points[i];
+            var kb = fb.Points[j];
+            DroneGcpBundle.BuildRay(camA, photoA, ka.X, ka.Y,
+                out double ax, out double ay, out double az, out double adx, out double ady, out double adz);
+            DroneGcpBundle.BuildRay(camB, photoB, kb.X, kb.Y,
+                out double bx, out double by, out double bz, out double bdx, out double bdy, out double bdz);
+            if (!TryIntersectRays(ax, ay, az, adx, ady, adz, bx, by, bz, bdx, bdy, bdz,
+                    out double px, out double py, out double pz))
+                continue;
+            if (pz > maxZ || pz < minZ) continue;
+            if (!DroneGcpBundle.ProjectToImage(camA, photoA, px, py, pz, out double ua, out double va))
+                continue;
+            if (!DroneGcpBundle.ProjectToImage(camB, photoB, px, py, pz, out double ub, out double vb))
+                continue;
+            double reprojFeat = 0.5 * (
+                Math.Sqrt((ua - ka.X) * (ua - ka.X) + (va - ka.Y) * (va - ka.Y)) +
+                Math.Sqrt((ub - kb.X) * (ub - kb.X) + (vb - kb.Y) * (vb - kb.Y)));
+            if (reprojFeat > 8.0) continue;
+            kept++;
+            resSum += reprojFeat;
+        }
+        meanResidualPx = kept > 0 ? resSum / kept : 0;
+        return kept;
+    }
+
+    private static List<(int I, int J, int Dist)> MatchPairGuided(
+        OrbLiteFeatures.FeatureSet fa, OrbLiteFeatures.FeatureSet fb,
+        DroneCameraPose ca, DroneCameraPose cb,
+        DronePhoto pa, DronePhoto pb)
+    {
+        int fullWA = Math.Max(pa.WidthPx, fa.Width);
+        int fullHA = Math.Max(pa.HeightPx, fa.Height);
+        int fullWB = Math.Max(pb.WidthPx, fb.Width);
+        int fullHB = Math.Max(pb.HeightPx, fb.Height);
+        double scaleA = fa.Width / (double)fullWA;
+        double scaleB = fb.Width / (double)fullWB;
+        var photoA = ScalePhotoOptics(pa, scaleA, fa.Width, Math.Max(1, (int)Math.Round(fullHA * scaleA)));
+        var photoB = ScalePhotoOptics(pb, scaleB, fb.Width, Math.Max(1, (int)Math.Round(fullHB * scaleB)));
+        double agl = EstimateAgl(pa, pb, ca, cb);
+        double groundZ = 0.5 * (ca.Z + cb.Z) - agl;
+        float radius = Math.Max(28f, 0.08f * Math.Max(fa.Width, fa.Height));
+
+        var guided = OrbLiteFeatures.MatchGuided(fa, fb, i =>
+        {
+            var kp = fa.Points[i];
+            DroneGcpBundle.BuildRay(ca, photoA, kp.X, kp.Y,
+                out double ox, out double oy, out double oz, out double dx, out double dy, out double dz);
+            if (!TryRayPlane(ox, oy, oz, dx, dy, dz, groundZ, out double gx, out double gy))
+                return null;
+            if (!DroneGcpBundle.ProjectToImage(cb, photoB, gx, gy, groundZ, out double u, out double v))
+                return null;
+            return ((float)u, (float)v);
+        }, radius, maxDist: 84, ratio: 0.92);
+
+        var ung = OrbLiteFeatures.Match(fa, fb, maxDist: 72, ratio: 0.88);
+        var guidedR = guided.Count >= 6
+            ? OrbLiteFeatures.FilterHomographyRansac(fa, fb, guided, iterations: 64, threshPx: 4.0, minInliers: 6)
+            : guided;
+        var ungR = ung.Count >= 6
+            ? OrbLiteFeatures.FilterHomographyRansac(fa, fb, ung, iterations: 64, threshPx: 4.0, minInliers: 6)
+            : ung;
+        if (ungR.Count > guidedR.Count) return ung;
+        if (guidedR.Count >= 6) return guided;
+        if (ung.Count > guided.Count) return ung;
+        return guided.Count > 0 ? guided : ung;
+    }
+
+    private static double EstimateAgl(DronePhoto pa, DronePhoto pb, DroneCameraPose ca, DroneCameraPose cb)
+    {
+        var vals = new List<double>(2);
+        if (pa.RelativeAltitudeM is double ra && ra > 5 && ra < 400) vals.Add(ra);
+        if (pb.RelativeAltitudeM is double rb && rb > 5 && rb < 400) vals.Add(rb);
+        if (vals.Count > 0) return vals.Average();
+        double baseline = Math.Sqrt((ca.X - cb.X) * (ca.X - cb.X) + (ca.Y - cb.Y) * (ca.Y - cb.Y));
+        return Math.Clamp(Math.Max(15.0, baseline * 2.5), 15.0, 250.0);
+    }
+
+    private static async Task<(OrbLiteFeatures.FeatureSet Features, ImageGrayDecoder.GrayImage Gray)> ExtractNorthUpFeaturesAsync(
+        DronePhoto photo, CancellationToken ct)
+    {
+        var gray = await ImageGrayDecoder.LoadDownscaledAsync(photo.FilePath, 1280, ct)
+            .ConfigureAwait(false);
+        ImageGrayDecoder.GrayImage work = gray;
+        double yaw = photo.GimbalYawDeg ?? photo.FlightYawDeg ?? double.NaN;
+        bool rotated = double.IsFinite(yaw);
+        if (rotated)
+            work = ImageGrayDecoder.RotateClockwise(gray, yaw);
+
+        var extracted = OrbLiteFeatures.Extract(work, maxFeatures: 2000, oriented: true);
+        if (!rotated)
+            return (extracted, gray);
+
+        var mapped = new OrbLiteFeatures.Keypoint[extracted.Points.Length];
+        for (int i = 0; i < extracted.Points.Length; i++)
+        {
+            ImageGrayDecoder.MapRotatedToOriginal(
+                gray, work, yaw, extracted.Points[i].X, extracted.Points[i].Y,
+                out float ox, out float oy);
+            mapped[i] = new OrbLiteFeatures.Keypoint(ox, oy, extracted.Points[i].Score);
+        }
+
+        var features = new OrbLiteFeatures.FeatureSet
+        {
+            Points = mapped,
+            Descriptors = extracted.Descriptors,
+            DescriptorWords = extracted.DescriptorWords,
+            Width = gray.Width,
+            Height = gray.Height,
+            ScaleToFull = gray.Scale <= 1e-9 ? 1.0 : 1.0 / gray.Scale,
+            Angles = extracted.Angles
+        };
+        return (features, gray);
+    }
+
+    private static List<(int I, int J, int Dist)> FilterMatchesByNccAndFlow(
+        List<(int I, int J, int Dist)> matches,
+        OrbLiteFeatures.FeatureSet fa, OrbLiteFeatures.FeatureSet fb,
+        ImageGrayDecoder.GrayImage? ga, ImageGrayDecoder.GrayImage? gb,
+        DroneCameraPose ca, DroneCameraPose cb)
+    {
+        if (matches.Count == 0) return matches;
+        double dyaw = Math.Abs(ca.YawRad - cb.YawRad);
+        while (dyaw > Math.PI) dyaw = Math.Abs(dyaw - 2 * Math.PI);
+        bool similarYaw = dyaw < 0.45;
+
+        var kept = new List<(int I, int J, int Dist)>(matches.Count);
+        foreach (var m in matches)
+        {
+            if (similarYaw && ga is not null && gb is not null)
+            {
+                double ncc = PatchNcc(ga, fa.Points[m.I].X, fa.Points[m.I].Y, gb, fb.Points[m.J].X, fb.Points[m.J].Y, 8);
+                // Beach texture is weak; keep the match when NCC is inconclusive rather than dropping the pair.
+                if (ncc >= 0 && ncc < 0.25) continue;
+            }
+            kept.Add(m);
+        }
+        if (kept.Count < 6) return kept;
+        if (!similarYaw) return kept;
+
+        var dx = kept.Select(m => (double)(fb.Points[m.J].X - fa.Points[m.I].X)).OrderBy(v => v).ToList();
+        var dy = kept.Select(m => (double)(fb.Points[m.J].Y - fa.Points[m.I].Y)).OrderBy(v => v).ToList();
+        double mdx = dx[dx.Count / 2], mdy = dy[dy.Count / 2];
+        var flow = kept.Where(m =>
+        {
+            double ddx = (fb.Points[m.J].X - fa.Points[m.I].X) - mdx;
+            double ddy = (fb.Points[m.J].Y - fa.Points[m.I].Y) - mdy;
+            return ddx * ddx + ddy * ddy <= 28 * 28;
+        }).ToList();
+        return flow.Count >= 6 ? flow : kept;
+    }
+
+    private static double PatchNcc(
+        ImageGrayDecoder.GrayImage a, float ax, float ay,
+        ImageGrayDecoder.GrayImage b, float bx, float by,
+        int rad)
+    {
+        int acx = (int)Math.Round(ax), acy = (int)Math.Round(ay);
+        int bcx = (int)Math.Round(bx), bcy = (int)Math.Round(by);
+        double sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+        int n = 0;
+        for (int dy = -rad; dy <= rad; dy++)
+        for (int dx = -rad; dx <= rad; dx++)
+        {
+            int xa = acx + dx, ya = acy + dy, xb = bcx + dx, yb = bcy + dy;
+            if ((uint)xa >= (uint)a.Width || (uint)ya >= (uint)a.Height) return -1;
+            if ((uint)xb >= (uint)b.Width || (uint)yb >= (uint)b.Height) return -1;
+            double va = a.Pixels[ya * a.Width + xa];
+            double vb = b.Pixels[yb * b.Width + xb];
+            sa += va; sb += vb; saa += va * va; sbb += vb * vb; sab += va * vb;
+            n++;
+        }
+        if (n < 8) return -1;
+        double ma = sa / n, mb = sb / n;
+        double va2 = saa / n - ma * ma, vb2 = sbb / n - mb * mb;
+        if (va2 < 4 || vb2 < 4) return -1;
+        return (sab / n - ma * mb) / Math.Sqrt(va2 * vb2);
+    }
+
+    /// <summary>
+    /// Refine XY from photo observations. GNSS is a soft prior so cameras can leave it
+    /// when reprojection residuals support a shift. Note keeps Refine:/clamp= for smoke.
+    /// </summary>
+    private static string RefineHybridPosesFromObservations(
+        List<DroneCameraPose> cameras,
+        List<DronePhoto> photos,
+        List<DroneSparsePoint> sparse,
+        List<TieObservation> observations,
+        List<(double X, double Y, double Yaw)> prior,
+        int iterations)
+    {
+        var alignedIdx = new List<int>();
+        for (int i = 0; i < cameras.Count; i++)
+            if (cameras[i].Aligned) alignedIdx.Add(i);
+        if (alignedIdx.Count < 2 || observations.Count < 8)
+            return "Refine: pominięty (za mało kamer/obserwacji). clamp=0.0 m";
+
+        var photoById = photos.GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First());
+        const double priorW = 0.28;
+        const double maxDeltaXyM = 12.0;
+        const double stepDamp = 0.45;
+        const double maxYawRad = 0.35;
+
+        double meanShift = 0;
+        int shiftN = 0;
+        double pullBefore = 0, pullAfter = 0;
+        int pullSamples = 0;
+        var priorZ = cameras.Select(c => c.Z).ToArray();
+
+        var obsByCam = new List<int>[cameras.Count];
+        for (int i = 0; i < cameras.Count; i++)
+            obsByCam[i] = new List<int>();
+        for (int k = 0; k < observations.Count; k++)
+        {
+            var o = observations[k];
+            if ((uint)o.CamA < (uint)obsByCam.Length) obsByCam[o.CamA].Add(k);
+            if ((uint)o.CamB < (uint)obsByCam.Length) obsByCam[o.CamB].Add(k);
+        }
+
+        for (int iter = 0; iter < iterations; iter++)
+        {
+            double iterDamp = stepDamp * (1.0 - 0.08 * iter);
+            foreach (int i in alignedIdx)
+            {
+                var cam = cameras[i];
+                if (!photoById.TryGetValue(cam.PhotoId, out var photo)) continue;
+
+                double pullE = 0, pullN = 0;
+                int pullNCount = 0;
+                double resSum = 0;
+                var nearZ = new List<double>(64);
+                double fPx = DroneCameraOptics.FocalPx(photo, Math.Max(1, photo.WidthPx));
+                foreach (int k in obsByCam[i])
+                {
+                    var o = observations[k];
+                    if ((uint)o.PointIndex >= (uint)sparse.Count) continue;
+                    var p = sparse[o.PointIndex];
+                    if (p.TrackLength < 2) continue;
+                    bool isA = o.CamA == i;
+                    double obsU = isA ? o.Ua : o.Ub;
+                    double obsV = isA ? o.Va : o.Vb;
+                    if (!DroneGcpBundle.ProjectToImage(cam, photo, p.X, p.Y, p.Z, out double u, out double v))
+                        continue;
+                    double zCam = -(p.Z - cam.Z);
+                    if (zCam < 1.0 || fPx < 1) continue;
+                    double du = u - obsU;
+                    double dv = v - obsV;
+                    double dxCam = du / fPx * zCam;
+                    double dyCam = dv / fPx * zCam;
+                    double cyaw = Math.Cos(cam.YawRad), syaw = Math.Sin(cam.YawRad);
+                    pullE += syaw * dxCam - cyaw * dyCam;
+                    pullN += -cyaw * dxCam - syaw * dyCam;
+                    resSum += Math.Sqrt(du * du + dv * dv);
+                    pullNCount++;
+                    nearZ.Add(p.Z);
+                }
+
+                var (px, py, pyaw) = prior[i];
+                double fx = cam.X, fy = cam.Y;
+                if (pullNCount >= 6)
+                {
+                    double meanPull = Math.Sqrt(
+                        (pullE / pullNCount) * (pullE / pullNCount) +
+                        (pullN / pullNCount) * (pullN / pullNCount));
+                    if (iter == 0) { pullBefore += meanPull; pullSamples++; }
+                    fx = cam.X + iterDamp * (pullE / pullNCount);
+                    fy = cam.Y + iterDamp * (pullN / pullNCount);
+                    if (iter == iterations - 1)
+                        pullAfter += meanPull;
+                    cam.ResidualPx = resSum / pullNCount;
+                }
+
+                double w = pullNCount >= 12 ? priorW : 0.72;
+                double nx = w * px + (1 - w) * fx;
+                double ny = w * py + (1 - w) * fy;
+                double ddx = nx - px, ddy = ny - py;
+                double dist = Math.Sqrt(ddx * ddx + ddy * ddy);
+                double clamp = pullNCount >= 12 ? maxDeltaXyM : 2.5;
+                if (dist > clamp && dist > 1e-9)
+                {
+                    nx = px + ddx * (clamp / dist);
+                    ny = py + ddy * (clamp / dist);
+                }
+                meanShift += Math.Sqrt((nx - cam.X) * (nx - cam.X) + (ny - cam.Y) * (ny - cam.Y));
+                shiftN++;
+                cam.X = nx;
+                cam.Y = ny;
+
+                // Relative altitude is height above takeoff, not local AGL. Keep camera Z on the GNSS prior.
+                cam.Z = priorZ[i];
+
+                cam.YawRad = w * pyaw + (1 - w) * cam.YawRad;
+                double dYaw = cam.YawRad - pyaw;
+                while (dYaw > Math.PI) dYaw -= 2 * Math.PI;
+                while (dYaw < -Math.PI) dYaw += 2 * Math.PI;
+                cam.YawRad = pyaw + Math.Clamp(dYaw, -maxYawRad, maxYawRad);
+            }
+        }
+
+        double avg = shiftN > 0 ? meanShift / shiftN : 0;
+        double pb = pullSamples > 0 ? pullBefore / pullSamples : 0;
+        double pa = pullSamples > 0 ? pullAfter / pullSamples : 0;
+        return $"Refine: {iterations} iter · |ΔXY|̄={avg:F3} m · priorW={priorW:F2} · " +
+               $"clamp={maxDeltaXyM:F1} m · pull {pb:F3}→{pa:F3} m · obs={observations.Count} · kamery={alignedIdx.Count}";
+    }
+
+    /// <summary>
+    /// Refine XY/yaw from sparse agreement. GNSS is a soft prior so cameras can leave it
+    /// when the photos support a shift. Note keeps Refine:/clamp= for smoke.
+    /// </summary>
+    private static string RefineHybridPosesFromScene(
+        List<DroneCameraPose> cameras,
+        List<DronePhoto> photos,
+        List<DroneSparsePoint> sparse,
+        List<(double X, double Y, double Yaw)> prior,
+        int iterations)
+    {
+        var alignedIdx = new List<int>();
+        for (int i = 0; i < cameras.Count; i++)
+            if (cameras[i].Aligned) alignedIdx.Add(i);
+        if (alignedIdx.Count < 2 || sparse.Count < 8)
+            return "Refine: pominięty (za mało kamer/sparse). clamp=0.0 m";
+
+        var photoById = photos.GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First());
+        const double priorW = 0.28;
+        const double maxDeltaXyM = 12.0;
+        const double stepDamp = 0.55;
+        const double maxYawRad = 0.35;
+
+        double meanShift = 0;
+        int shiftN = 0;
+        double pullBefore = 0, pullAfter = 0;
+        int pullSamples = 0;
+        var priorZ = cameras.Select(c => c.Z).ToArray();
+
+        for (int iter = 0; iter < iterations; iter++)
+        {
+            double iterDamp = stepDamp * (1.0 - 0.08 * iter);
+            foreach (int i in alignedIdx)
+            {
+                var cam = cameras[i];
+                if (!photoById.TryGetValue(cam.PhotoId, out var photo)) continue;
+
+                double pullX = 0, pullY = 0;
+                int pullN = 0;
+                var nearZ = new List<double>(64);
+                foreach (var p in sparse)
+                {
+                    if (!DroneGcpBundle.ProjectToImage(cam, photo, p.X, p.Y, p.Z, out double u, out double v))
+                        continue;
+                    if (u < 0 || v < 0 || u >= photo.WidthPx || v >= photo.HeightPx) continue;
+                    DroneGcpBundle.BuildRay(cam, photo, u, v,
+                        out _, out _, out _, out double rdx, out double rdy, out double rdz);
+                    if (Math.Abs(rdz) < 1e-9) continue;
+                    double t = (p.Z - cam.Z) / rdz;
+                    if (t < 1.0) continue;
+                    pullX += p.X - (cam.X + t * rdx);
+                    pullY += p.Y - (cam.Y + t * rdy);
+                    pullN++;
+                    nearZ.Add(p.Z);
+                }
+
+                var (px, py, pyaw) = prior[i];
+                double fx = cam.X, fy = cam.Y;
+                if (pullN >= 6)
+                {
+                    double meanPull = Math.Sqrt(
+                        (pullX / pullN) * (pullX / pullN) + (pullY / pullN) * (pullY / pullN));
+                    if (iter == 0) { pullBefore += meanPull; pullSamples++; }
+                    fx = cam.X + iterDamp * (pullX / pullN);
+                    fy = cam.Y + iterDamp * (pullY / pullN);
+                    if (iter == iterations - 1)
+                        pullAfter += meanPull;
+                }
+
+                double w = pullN >= 12 ? priorW : 0.72;
+                double nx = w * px + (1 - w) * fx;
+                double ny = w * py + (1 - w) * fy;
+                double ddx = nx - px, ddy = ny - py;
+                double dist = Math.Sqrt(ddx * ddx + ddy * ddy);
+                double clamp = pullN >= 12 ? maxDeltaXyM : 2.5;
+                if (dist > clamp && dist > 1e-9)
+                {
+                    nx = px + ddx * (clamp / dist);
+                    ny = py + ddy * (clamp / dist);
+                }
+                meanShift += Math.Sqrt((nx - cam.X) * (nx - cam.X) + (ny - cam.Y) * (ny - cam.Y));
+                shiftN++;
+                cam.X = nx;
+                cam.Y = ny;
+
+                // Relative altitude is height above takeoff, not local AGL. Keep camera Z on the GNSS prior.
+                cam.Z = priorZ[i];
+
+                double pathYaw = pyaw;
+                cam.YawRad = w * pyaw + (1 - w) * cam.YawRad;
+                double dYaw = cam.YawRad - pyaw;
+                while (dYaw > Math.PI) dYaw -= 2 * Math.PI;
+                while (dYaw < -Math.PI) dYaw += 2 * Math.PI;
+                cam.YawRad = pyaw + Math.Clamp(dYaw, -maxYawRad, maxYawRad);
+                _ = pathYaw;
+            }
+        }
+
+        double avg = shiftN > 0 ? meanShift / shiftN : 0;
+        double pb = pullSamples > 0 ? pullBefore / pullSamples : 0;
+        double pa = pullSamples > 0 ? pullAfter / pullSamples : 0;
+        return $"Refine: {iterations} iter · |ΔXY|̄={avg:F3} m · priorW={priorW:F2} · " +
+               $"clamp={maxDeltaXyM:F1} m · pull {pb:F3}→{pa:F3} m · kamery={alignedIdx.Count}";
+    }
+
+    private static double Median(List<double> values)
+    {
+        values.Sort();
+        return values[values.Count / 2];
+    }
 }

@@ -27,22 +27,34 @@ public static class OrbLiteFeatures
         public required int Width { get; init; }
         public required int Height { get; init; }
         public required double ScaleToFull { get; init; }
+        public float[]? Angles { get; init; }
     }
 
     private static readonly (int Dx, int Dy)[] BriefPattern = BuildBriefPattern(256);
 
-    public static FeatureSet Extract(ImageGrayDecoder.GrayImage img, int maxFeatures = 1200)
+    public static FeatureSet Extract(ImageGrayDecoder.GrayImage img, int maxFeatures = 1200, bool oriented = false)
     {
         const int words = 4; // 256 bit
-        if (TryExtractNative(img, maxFeatures, words, out var nativeSet))
+        if (!oriented && TryExtractNative(img, maxFeatures, words, out var nativeSet))
             return nativeSet;
 
         var corners = DetectHarris(img.Pixels, img.Width, img.Height, maxFeatures);
         int n = corners.Count;
         var desc = new ulong[n * words];
+        var angles = oriented ? new float[n] : null;
         for (int i = 0; i < n; i++)
         {
-            ComputeBrief(img.Pixels, img.Width, img.Height, corners[i].X, corners[i].Y, desc, i * words);
+            float ang = 0;
+            if (oriented)
+            {
+                ang = IntensityAngle(img.Pixels, img.Width, img.Height, corners[i].X, corners[i].Y);
+                angles![i] = ang;
+                ComputeBriefOriented(img.Pixels, img.Width, img.Height, corners[i].X, corners[i].Y, ang, desc, i * words);
+            }
+            else
+            {
+                ComputeBrief(img.Pixels, img.Width, img.Height, corners[i].X, corners[i].Y, desc, i * words);
+            }
         }
 
         return new FeatureSet
@@ -52,7 +64,8 @@ public static class OrbLiteFeatures
             DescriptorWords = words,
             Width = img.Width,
             Height = img.Height,
-            ScaleToFull = img.Scale <= 1e-9 ? 1.0 : 1.0 / img.Scale
+            ScaleToFull = img.Scale <= 1e-9 ? 1.0 : 1.0 / img.Scale,
+            Angles = angles
         };
     }
 
@@ -94,6 +107,49 @@ public static class OrbLiteFeatures
         return true;
     }
 
+    /// <summary>
+    /// Matching z oknem wokół predykcji GNSS/nadir. Kandydat musi leżeć blisko przewidywanego piksela w B.
+    /// </summary>
+    public static List<(int I, int J, int Dist)> MatchGuided(
+        FeatureSet a, FeatureSet b,
+        Func<int, (float X, float Y)?> predictB,
+        float searchRadiusPx,
+        int maxDist = 80,
+        double ratio = 0.90)
+    {
+        int words = a.DescriptorWords;
+        var matches = new List<(int, int, int)>();
+        var usedB = new bool[b.Points.Length];
+        float r2 = searchRadiusPx * searchRadiusPx;
+
+        for (int i = 0; i < a.Points.Length; i++)
+        {
+            var pred = predictB(i);
+            if (pred is null) continue;
+            int best = int.MaxValue, second = int.MaxValue, bestJ = -1;
+            for (int j = 0; j < b.Points.Length; j++)
+            {
+                float dx = b.Points[j].X - pred.Value.X;
+                float dy = b.Points[j].Y - pred.Value.Y;
+                if (dx * dx + dy * dy > r2) continue;
+                int d = Hamming(a.Descriptors, i * words, b.Descriptors, j * words, words);
+                if (d < best)
+                {
+                    second = best;
+                    best = d;
+                    bestJ = j;
+                }
+                else if (d < second) second = d;
+            }
+            if (bestJ < 0 || best > maxDist) continue;
+            if (second < int.MaxValue && best > ratio * second) continue;
+            if (usedB[bestJ]) continue;
+            usedB[bestJ] = true;
+            matches.Add((i, bestJ, best));
+        }
+        return matches;
+    }
+
     public static List<(int I, int J, int Dist)> Match(
         FeatureSet a, FeatureSet b, int maxDist = 72, double ratio = 0.88)
     {
@@ -109,11 +165,27 @@ public static class OrbLiteFeatures
             var nativeMatches = new List<(int, int, int)>(nMatch);
             for (int k = 0; k < nMatch; k++)
                 nativeMatches.Add((outI[k], outJ[k], outDist[k]));
-            return nativeMatches;
+            return KeepMutual(a, b, nativeMatches, maxDist);
         }
 
         var matches = new List<(int, int, int)>();
         var usedB = new bool[b.Points.Length];
+        var bestAforB = new int[b.Points.Length];
+        Array.Fill(bestAforB, -1);
+        var bestDistB = new int[b.Points.Length];
+        Array.Fill(bestDistB, int.MaxValue);
+
+        for (int j = 0; j < b.Points.Length; j++)
+        {
+            int best = int.MaxValue, bestI = -1;
+            for (int i = 0; i < a.Points.Length; i++)
+            {
+                int d = Hamming(a.Descriptors, i * words, b.Descriptors, j * words, words);
+                if (d < best) { best = d; bestI = i; }
+            }
+            bestAforB[j] = bestI;
+            bestDistB[j] = best;
+        }
 
         for (int i = 0; i < a.Points.Length; i++)
         {
@@ -133,11 +205,31 @@ public static class OrbLiteFeatures
             if (bestJ < 0 || best > maxDist) continue;
             if (second < int.MaxValue && best > ratio * second) continue;
             if (usedB[bestJ]) continue;
+            if (bestAforB[bestJ] != i) continue; // mutual nearest neighbour
             usedB[bestJ] = true;
             matches.Add((i, bestJ, best));
         }
 
         return matches;
+    }
+
+    private static List<(int I, int J, int Dist)> KeepMutual(
+        FeatureSet a, FeatureSet b, List<(int I, int J, int Dist)> matches, int maxDist)
+    {
+        int words = a.DescriptorWords;
+        var kept = new List<(int, int, int)>(matches.Count);
+        foreach (var m in matches)
+        {
+            int bestI = -1, best = int.MaxValue;
+            for (int i = 0; i < a.Points.Length; i++)
+            {
+                int d = Hamming(a.Descriptors, i * words, b.Descriptors, m.J * words, words);
+                if (d < best) { best = d; bestI = i; }
+            }
+            if (bestI == m.I && best <= maxDist)
+                kept.Add(m);
+        }
+        return kept;
     }
 
     /// <summary>
@@ -149,10 +241,11 @@ public static class OrbLiteFeatures
         List<(int I, int J, int Dist)> matches,
         int iterations = 64,
         double threshPx = 3.0,
-        int minInliers = 8)
+        int minInliers = 8,
+        bool keepRawOnFail = false)
     {
         if (matches.Count < minInliers)
-            return matches;
+            return keepRawOnFail ? matches : new List<(int, int, int)>();
 
         // Adaptive threshold: scale with working image diagonal (aerial texture jitter)
         double diag = Math.Sqrt(
@@ -210,15 +303,21 @@ public static class OrbLiteFeatures
         }
 
         if (bestMask is null || bestCount < minInliers)
-            return matches; // keep all if RANSAC failed (degenerate)
+            return keepRawOnFail ? matches : new List<(int, int, int)>();
 
         // Don't over-prune: if inliers << raw, geometry model is likely wrong for this pair
         if (bestCount < Math.Max(minInliers, matches.Count / 4))
-            return matches;
+            return keepRawOnFail ? matches : FilterByMask(matches, bestMask, bestCount);
 
-        var filtered = new List<(int, int, int)>(bestCount);
+        return FilterByMask(matches, bestMask, bestCount);
+    }
+
+    private static List<(int I, int J, int Dist)> FilterByMask(
+        List<(int I, int J, int Dist)> matches, bool[] mask, int count)
+    {
+        var filtered = new List<(int, int, int)>(count);
         for (int k = 0; k < matches.Count; k++)
-            if (bestMask[k]) filtered.Add(matches[k]);
+            if (mask[k]) filtered.Add(matches[k]);
         return filtered;
     }
 
@@ -382,6 +481,49 @@ public static class OrbLiteFeatures
         if (candidates.Count > maxFeatures)
             candidates.RemoveRange(maxFeatures, candidates.Count - maxFeatures);
         return candidates;
+    }
+
+    private static float IntensityAngle(byte[] px, int w, int h, float fx, float fy)
+    {
+        int cx = (int)MathF.Round(fx);
+        int cy = (int)MathF.Round(fy);
+        int m10 = 0, m01 = 0;
+        const int rad = 7;
+        for (int dy = -rad; dy <= rad; dy++)
+        for (int dx = -rad; dx <= rad; dx++)
+        {
+            if (dx * dx + dy * dy > rad * rad) continue;
+            int x = Clamp(cx + dx, 0, w - 1);
+            int y = Clamp(cy + dy, 0, h - 1);
+            int v = px[y * w + x];
+            m10 += dx * v;
+            m01 += dy * v;
+        }
+        return MathF.Atan2(m01, m10);
+    }
+
+    private static void ComputeBriefOriented(
+        byte[] px, int w, int h, float fx, float fy, float angle, ulong[] dest, int offset)
+    {
+        int cx = (int)MathF.Round(fx);
+        int cy = (int)MathF.Round(fy);
+        float cos = MathF.Cos(angle), sin = MathF.Sin(angle);
+        for (int word = 0; word < 4; word++)
+        {
+            ulong bits = 0;
+            for (int b = 0; b < 64; b++)
+            {
+                var (dx1, dy1) = BriefPattern[word * 64 + b];
+                var (dx2, dy2) = BriefPattern[(word * 64 + b + 37) % BriefPattern.Length];
+                int x1 = Clamp(cx + (int)MathF.Round(cos * dx1 - sin * dy1), 0, w - 1);
+                int y1 = Clamp(cy + (int)MathF.Round(sin * dx1 + cos * dy1), 0, h - 1);
+                int x2 = Clamp(cx + (int)MathF.Round(cos * dx2 - sin * dy2), 0, w - 1);
+                int y2 = Clamp(cy + (int)MathF.Round(sin * dx2 + cos * dy2), 0, h - 1);
+                if (px[y1 * w + x1] < px[y2 * w + x2])
+                    bits |= 1UL << b;
+            }
+            dest[offset + word] = bits;
+        }
     }
 
     private static void ComputeBrief(byte[] px, int w, int h, float fx, float fy, ulong[] dest, int offset)

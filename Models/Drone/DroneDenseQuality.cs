@@ -46,7 +46,7 @@ public sealed class DenseQualitySettings
         {
             Tier = DenseQualityTier.Medium,
             CellScale = 1.0,
-            MaxGridSide = 400,
+            MaxGridSide = 720,
             MinViews = 0,
             ConfidenceFloor = 0,
             Label = "Medium"

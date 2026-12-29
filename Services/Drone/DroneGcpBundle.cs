@@ -296,11 +296,11 @@ public static class DroneGcpBundle
         DroneCameraOptics.UndistortNorm(photo, u, v, w, h, out double xCam, out double yCam);
         double zCam = 1.0;
 
-        // Nadir + yaw: world ENU — camera looks −Z_up ≈ down; map cam→ENU
+        // Nadir + ENU yaw (0 = east, CCW). Heading north: image right = east, image down = south.
         double yaw = cam.YawRad;
         double cyaw = Math.Cos(yaw), syaw = Math.Sin(yaw);
-        double dE = cyaw * xCam - syaw * yCam;
-        double dN = syaw * xCam + cyaw * yCam;
+        double dE = syaw * xCam - cyaw * yCam;
+        double dN = -cyaw * xCam - syaw * yCam;
         double dU = -zCam;
         double len = Math.Sqrt(dE * dE + dN * dN + dU * dU);
         dx = dE / len; dy = dN / len; dz = dU / len;
@@ -315,8 +315,8 @@ public static class DroneGcpBundle
         double dx = x - cam.X, dy = y - cam.Y, dz = z - cam.Z;
         double yaw = cam.YawRad;
         double cyaw = Math.Cos(yaw), syaw = Math.Sin(yaw);
-        double xCam = cyaw * dx + syaw * dy;
-        double yCam = -syaw * dx + cyaw * dy;
+        double xCam = syaw * dx - cyaw * dy;
+        double yCam = -cyaw * dx - syaw * dy;
         double zCam = -dz; // down positive in cam Z
         if (zCam < 1e-3) return false;
         int w = Math.Max(1, photo.WidthPx);

@@ -47,6 +47,8 @@ public sealed class PointCloudRenderEngine : IDisposable
     public int TrajectoryPoseCount => _trajectory?.Count ?? 0;
 
     public PointCloudColorMode ColorMode { get; set; } = PointCloudColorMode.Height;
+    /// <summary>Promień rysowania punktu w pikselach. 0 = jeden piksel.</summary>
+    public int PointSizePx { get; set; }
     public int MaxPointsPerFrame { get; set; } = 450_000;
     public int DisplayThinningN { get; set; } = 1;
     public bool EnableDisplayThinning { get; set; }
@@ -247,11 +249,20 @@ public sealed class PointCloudRenderEngine : IDisposable
                         {
                             SampleColor(i, wz, minZ, zRange, minI, maxI, minT, maxT, minA, maxA, minD, maxD, out r, out g, out b);
                         }
-                        byte* pix = basePtr + py * rowBytes + px * 4;
-                        pix[0] = b;
-                        pix[1] = g;
-                        pix[2] = r;
-                        pix[3] = 255;
+                        int rad = Math.Max(0, PointSizePx);
+                        for (int dy = -rad; dy <= rad; dy++)
+                        for (int dx = -rad; dx <= rad; dx++)
+                        {
+                            int qx = px + dx, qy = py + dy;
+                            if ((uint)qx >= (uint)w || (uint)qy >= (uint)h) continue;
+                            int qi = qy * w + qx;
+                            _depth[qi] = depth;
+                            byte* pix = basePtr + qy * rowBytes + qx * 4;
+                            pix[0] = b;
+                            pix[1] = g;
+                            pix[2] = r;
+                            pix[3] = 255;
+                        }
                     }
 
                     if (overlay && _overlayCloud is not null && _overlayOctree is not null && _fineTune is not null &&

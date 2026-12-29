@@ -1976,11 +1976,28 @@ public partial class DronyViewModel : ViewModelBase
         {
             engine.SetCloud(cloud, octree);
             engine.ColorMode = PointCloudColorMode.Rgb;
+            engine.PointSizePx = cloud.Count < 80_000 ? 2 : 1;
+            if (cloud.Bounds.IsValid)
+                engine.Camera.FitTopDown(cloud.BoundsForFit());
             engine.MarkCameraDirty();
         }
         // Wspólny podgląd 2D/3D: trajektoria kamer w viewportcie 3D
         RefreshTrajectoryMarkers();
         RequestViewportRefresh?.Invoke();
+    }
+
+    /// <summary>Widok Drony woła to po podpięciu viewportu — sesja z konstruktora mogła wstać wcześniej.</summary>
+    public void AttachViewport()
+    {
+        if (_sparseCloud is { Count: > 0 })
+            _ = ShowSparseAsync(_sparseCloud);
+        else if (_sparsePoints.Count > 0)
+        {
+            var cloud = PhotogrammetryAligner.ToSparseCloud(_sparsePoints, "session-sparse");
+            _ = ShowSparseAsync(cloud);
+        }
+        else
+            RefreshTrajectoryMarkers();
     }
 
     private void AppendLog(string line)

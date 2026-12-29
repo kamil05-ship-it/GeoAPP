@@ -2,6 +2,25 @@ Nazwy innych programów w repozytorium:
 • README, UI, komentarze i Changelog bez porównań do innych programów
 • Źródła FOSS z linkami GitHub: [HDMapping](https://github.com/MapsHD/HDMapping), [QGIS](https://github.com/qgis/QGIS), [ACadSharp](https://github.com/DomCR/ACadSharp) i pozostałe biblioteki w README
 
+Nowości w wersji 0.8.92:
+• Drony: nadir używa osi zdjęcia zgodnych z headingiem, więc promienie pary mogą się przeciąć
+• Yaw kamery jest korygowany z triangulacji pary, w tym o 180° gdy pas zapisuje zdjęcie odwrotnie do gimbala
+• Matching zostawia zestaw z większą liczbą inlierów RANSAC, guided albo bez prowadzenia
+• Refine zostawia wysokość kamery na GNSS, bo wysokość względna jest nad startem, nie nad lokalnym terenem
+• Dense nie ucina siatki przy limicie boku: komórka rośnie, a Medium mieści drobniejszą siatkę nalotu
+• Dense seed pomija znaczniki kamer, żeby wysokość komórki nie była ściągana do wysokości lotu
+• Na płaskim fragmencie dense seed schodzi do niższych punktów triangulacji, zamiast mediany podniesionej przez krzewy
+• Dense seed odrzuca punkt triangulacji leżący ponad 3 m poniżej lokalnej mediany sąsiadów
+• Dense siatka obejmuje zasięg zdjęć na gruncie i uzupełnia luki wysokości z sąsiednich komórek, bez rozlewania wysokości dachu na cały nalot
+• Wersja 0.8.92
+
+Nowości w wersji 0.8.91:
+• Drony: yaw gimbala i wysokość względna z XMP, matching po obrocie zdjęć do północy
+• Wyrównanie: triangulacja promieni kamery, residual w pikselach, refine może zejść z priora GNSS gdy zdjęcia to uzasadniają
+• Viewport Drony: sparse i kamery po wczytaniu sesji oraz po Wyrównaj, punkty rysowane większe
+• Dense: raport photo-consistency liczy bitmapy przed zwolnieniem
+• Wersja 0.8.91
+
 Nowości w wersji 0.8.90:
 • Czyszczenie okien oznacza fasadę jako wysoką ścianę, nie każdą gęstą komórkę z jednym wysokim punktem. Duchy za szybą nie chronią już własnej komórki i są usuwane
 • DEM gruntu bierze najniższą gęstą warstwę Z w komórce. Przy ścianie 20. percentyl siadał na fasadzie i filtr „poniżej gruntu” wycinał prawdziwy grunt
