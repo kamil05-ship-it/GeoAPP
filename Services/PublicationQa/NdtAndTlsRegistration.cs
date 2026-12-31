@@ -167,6 +167,126 @@ public static class NdtAndTlsRegistration
         cloud.FillStation(stationId);
     }
 
+    /// <summary>
+    /// Stanowiska już w jednym układzie projektu: duże współrzędne, nachodzące bboxy,
+    /// mediana NN w zakładce poniżej 2 cm. Wtedy identity zostaje, bez ICP.
+    /// Chmury lokalne skanera (okolice zera) nadal idą do rejestracji.
+    /// </summary>
+    public static bool StationsAlreadyAligned(
+        IReadOnlyList<PointCloudBuffer> stations,
+        out double medianNn,
+        out string note)
+    {
+        medianNn = double.NaN;
+        note = "";
+        if (stations.Count < 2)
+            return false;
+
+        int projected = 0;
+        foreach (var s in stations)
+        {
+            s.RecalculateBounds();
+            var b = s.Bounds;
+            if (!b.IsValid) continue;
+            double cx = 0.5 * (b.MinX + b.MaxX);
+            double cy = 0.5 * (b.MinY + b.MaxY);
+            if (Math.Abs(cx) > 10_000 || Math.Abs(cy) > 10_000)
+                projected++;
+        }
+        if (projected < stations.Count)
+        {
+            note = "TLS: stanowiska nie są w układzie projektu — rejestracja zostaje.";
+            return false;
+        }
+
+        const double voxel = 0.08;
+        const double search = 0.12;
+        var maps = new List<Dictionary<(int, int, int), (double X, double Y, double Z)>>(stations.Count);
+        foreach (var s in stations)
+            maps.Add(BuildVoxelCentroids(s, voxel));
+
+        var residuals = new List<double>();
+        int linked = 0;
+        for (int i = 1; i < stations.Count; i++)
+        {
+            int hits = 0;
+            foreach (var kv in maps[i])
+            {
+                double best = search;
+                bool found = false;
+                for (int j = 0; j < i; j++)
+                {
+                    if (TryNearest(maps[j], kv.Value, voxel, search, ref best))
+                        found = true;
+                }
+                if (!found) continue;
+                residuals.Add(best);
+                hits++;
+            }
+            if (hits >= 40) linked++;
+        }
+
+        if (residuals.Count < 80 || linked < Math.Max(1, (stations.Count - 1) / 2))
+        {
+            note = $"TLS: za mało zakładki identity (n={residuals.Count}, linked={linked}).";
+            return false;
+        }
+
+        residuals.Sort();
+        medianNn = residuals[residuals.Count / 2];
+        note = $"TLS: stanowiska już w jednym układzie, identity NN median={medianNn:F4} m, n={residuals.Count}.";
+        return medianNn <= 0.02;
+    }
+
+    static Dictionary<(int, int, int), (double X, double Y, double Z)> BuildVoxelCentroids(PointCloudBuffer cloud, double voxel)
+    {
+        var acc = new Dictionary<(int, int, int), (double X, double Y, double Z, int N)>();
+        int step = Math.Max(1, cloud.Count / 80_000);
+        for (int i = 0; i < cloud.Count; i += step)
+        {
+            double x = cloud.OriginX + cloud.X[i];
+            double y = cloud.OriginY + cloud.Y[i];
+            double z = cloud.OriginZ + cloud.Z[i];
+            var key = ((int)Math.Floor(x / voxel), (int)Math.Floor(y / voxel), (int)Math.Floor(z / voxel));
+            if (acc.TryGetValue(key, out var cell))
+                acc[key] = (cell.X + x, cell.Y + y, cell.Z + z, cell.N + 1);
+            else
+                acc[key] = (x, y, z, 1);
+        }
+        var map = new Dictionary<(int, int, int), (double X, double Y, double Z)>(acc.Count);
+        foreach (var kv in acc)
+            map[kv.Key] = (kv.Value.X / kv.Value.N, kv.Value.Y / kv.Value.N, kv.Value.Z / kv.Value.N);
+        return map;
+    }
+
+    static bool TryNearest(
+        Dictionary<(int, int, int), (double X, double Y, double Z)> map,
+        (double X, double Y, double Z) p,
+        double voxel,
+        double search,
+        ref double best)
+    {
+        int ix = (int)Math.Floor(p.X / voxel);
+        int iy = (int)Math.Floor(p.Y / voxel);
+        int iz = (int)Math.Floor(p.Z / voxel);
+        int radius = Math.Max(1, (int)Math.Ceiling(search / voxel));
+        bool found = false;
+        for (int dx = -radius; dx <= radius; dx++)
+        for (int dy = -radius; dy <= radius; dy++)
+        for (int dz = -radius; dz <= radius; dz++)
+        {
+            if (!map.TryGetValue((ix + dx, iy + dy, iz + dz), out var q)) continue;
+            double ddx = p.X - q.X, ddy = p.Y - q.Y, ddz = p.Z - q.Z;
+            double d = Math.Sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
+            if (d < best)
+            {
+                best = d;
+                found = true;
+            }
+        }
+        return found;
+    }
+
     public static List<PointCloudBuffer> SplitStationsByImport(PointCloudBuffer cloud)
     {
         if (!cloud.HasStation || cloud.Station is null)

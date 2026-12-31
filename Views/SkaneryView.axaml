@@ -30,7 +30,7 @@
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="2">
                                 <Button Width="72" Height="64" Background="Transparent" BorderThickness="0"
-                                        Click="Import_Click" ToolTip.Tip="Import LAS / PLY / XYZ / PTS">
+                                        Click="Import_Click" ToolTip.Tip="Import wielu skanów LAS / PLY / XYZ / PTS naraz">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="📂" FontSize="20" HorizontalAlignment="Center"/>
                                         <TextBlock Text="Import" FontSize="10" Foreground="LightGray" HorizontalAlignment="Center"/>
@@ -759,6 +759,39 @@
                     <Border BorderBrush="#333333" BorderThickness="0,0,1,0" Padding="0,0,10,0">
                         <Grid RowDefinitions="*,Auto">
                             <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                <StackPanel Spacing="4" MinWidth="220">
+                                    <StackPanel Orientation="Horizontal" Spacing="4">
+                                        <ToggleButton Content="Złożone" IsChecked="{Binding ShowAssembledScanTab}"
+                                                      Command="{Binding ShowAssembledScansTabCommand}" Padding="8,4"/>
+                                        <ToggleButton Content="Niezłożone" IsChecked="{Binding !ShowAssembledScanTab}"
+                                                      Command="{Binding ShowUnassembledScansTabCommand}" Padding="8,4"/>
+                                    </StackPanel>
+                                    <ListBox ItemsSource="{Binding VisibleScanTabItems}"
+                                             SelectedItem="{Binding SelectedScanItem}"
+                                             Height="64" Background="#1E1E1E" Foreground="White" BorderBrush="#333333">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate x:DataType="pc:ScanListItem">
+                                                <TextBlock Text="{Binding Caption}" FontSize="11"/>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </StackPanel>
+                                <Button Width="88" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding FitSelectedScanOntoAssembledCommand}"
+                                        ToolTip.Tip="Przesuń wybrany skan na złożone skany (seed + ICP), potem doprecyzuj">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="⇨" FontSize="18" HorizontalAlignment="Center" Foreground="#80CBC4"/>
+                                        <TextBlock Text="Na złożone" FontSize="10" Foreground="#80CBC4" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button Width="80" Height="64" Background="Transparent" BorderThickness="0"
+                                        Command="{Binding RefineSelectedScanCommand}"
+                                        ToolTip.Tip="Doprecyzuj wybrany skan względem pozostałych widocznych">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="✦" FontSize="18" HorizontalAlignment="Center" Foreground="#FFB74D"/>
+                                        <TextBlock Text="Doprecyzuj" FontSize="10" Foreground="#FFB74D" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <StackPanel Spacing="2" MinWidth="140">
                                     <TextBlock Text="Pozycja A" Foreground="Gray" FontSize="10"
                                                ToolTip.Tip="Referencyjna klatka lidar (układ lokalny)."/>
@@ -1221,6 +1254,22 @@
                             <TextBlock Text="{Binding MethodHint}" Foreground="#C8E6C9" TextWrapping="Wrap" FontSize="11"/>
                         </Border>
                         <TextBlock Text="{Binding CloudStats}" Foreground="#27C93F" TextWrapping="Wrap" FontSize="12"/>
+                        <TextBlock Text="{Binding ScanListSummary}" Foreground="#80CBC4" TextWrapping="Wrap" FontSize="11"/>
+                        <DockPanel>
+                            <TextBlock DockPanel.Dock="Left" Text="Skany" Foreground="#FFCC80" FontWeight="Bold" VerticalAlignment="Center"/>
+                            <Button DockPanel.Dock="Right" Content="Żaden" FontSize="10" Padding="6,2"
+                                    Command="{Binding HideAllScansCommand}" Background="Transparent" Foreground="#EF9A9A"/>
+                            <Button DockPanel.Dock="Right" Content="Wszystkie" FontSize="10" Padding="6,2"
+                                    Command="{Binding ShowAllScansCommand}" Background="Transparent" Foreground="#81C784"/>
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding ScanItems}" MaxHeight="160">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="pc:ScanListItem">
+                                    <CheckBox Content="{Binding Caption}" IsChecked="{Binding IsVisible}"
+                                              FontSize="10" Foreground="LightGray" Margin="0,1"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                         <TextBlock Text="{Binding PipelineSummary}" Foreground="#FFBD2E" TextWrapping="Wrap" FontSize="12"/>
                         <TextBlock Text="{Binding GeorefSummary}" Foreground="#64B5F6" TextWrapping="Wrap" FontSize="11"/>
                         <TextBlock Text="{Binding GpsTrackSummary}" Foreground="#A5D6A7" TextWrapping="Wrap" FontSize="11"/>

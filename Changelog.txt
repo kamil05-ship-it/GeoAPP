@@ -2,6 +2,15 @@ Nazwy innych programów w repozytorium:
 • README, UI, komentarze i Changelog bez porównań do innych programów
 • Źródła FOSS z linkami GitHub: [HDMapping](https://github.com/MapsHD/HDMapping), [QGIS](https://github.com/qgis/QGIS), [ACadSharp](https://github.com/DomCR/ACadSharp) i pozostałe biblioteki w README
 
+Nowości w wersji 0.8.97:
+• Składanie pokazuje listę skanów w zakładkach Złożone i Niezłożone
+• Na złożone przesuwa wybrany skan na już złożone skany, potem można go doprecyzować
+• Import wczytuje wiele skanów naraz i dopisuje każdy do listy
+• Po prawej lista Skany włącza i wyłącza skany w widoku
+• LAS z zerową liczbą punktów w nagłówku czyta się z rozmiaru pliku
+• TLS zostawia identity, gdy stanowiska są już w jednym układzie projektu
+• Wersja 0.8.97
+
 Nowości w wersji 0.8.96:
 • Gdy skan nie ma zdjęć, w RGB / AI można dołączyć jedno zdjęcie 360° i pokolorować chmurę z tej panoramy
 • Z panoramy typowo 6–7 zdjęć GeoAPP składa jedno equirectangular 360° i dołącza je do skanu

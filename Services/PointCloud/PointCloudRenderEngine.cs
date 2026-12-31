@@ -55,6 +55,8 @@ public sealed class PointCloudRenderEngine : IDisposable
     public bool ShowTrajectory { get; set; } = true;
     /// <summary>Gdy ColorMode=Classification: ukryj klasy (null = pokaż wszystkie).</summary>
     public HashSet<byte>? HiddenClassificationCodes { get; set; }
+    /// <summary>Ukryte stanowiska / skany z listy widoczności (null = pokaż wszystkie).</summary>
+    public HashSet<ushort>? HiddenStationIds { get; set; }
     public byte BackgroundR { get; set; } = 0x1E;
     public byte BackgroundG { get; set; } = 0x1A;
     public byte BackgroundB { get; set; } = 0x18;
@@ -238,6 +240,12 @@ public sealed class PointCloudRenderEngine : IDisposable
                             && HiddenClassificationCodes is { Count: > 0 }
                             && _cloud.HasClassification
                             && HiddenClassificationCodes.Contains(_cloud.Classification[i]))
+                            continue;
+                        if (!overlay
+                            && HiddenStationIds is { Count: > 0 }
+                            && _cloud.HasStation
+                            && _cloud.Station is not null
+                            && HiddenStationIds.Contains(_cloud.Station[i]))
                             continue;
 
                         byte r, g, b;
