@@ -160,7 +160,7 @@ public static class PointCloudIo
             || header[2] != (byte)'S' || header[3] != (byte)'F')
             throw new InvalidDataException("Nieprawidłowy nagłówek LAS.");
 
-        ushort pointOffset = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(96, 2));
+        uint pointOffset = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(96, 4));
         byte pointFormat = header[104];
         ushort pointLen = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(105, 2));
         uint legacyCount = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(107, 4));
@@ -180,6 +180,11 @@ public static class PointCloudIo
         if (pointFormat >= 128)
             return await PointCloudLazIo.LoadAsync(path, progress, ct, null, preferEveryNth,
                 maxPreferPoints + maxRestPoints).ConfigureAwait(false);
+
+        long fileLen = fs.Length;
+        ulong est = pointLen > 0 && fileLen > pointOffset ? (ulong)((fileLen - pointOffset) / pointLen) : 0;
+        if (est > 1 && (pointCount <= 1 || pointCount > est + 8))
+            pointCount = est;
 
         var cloud = new PointCloudBuffer
         {
@@ -773,7 +778,7 @@ public static class PointCloudIo
         if (headerRead < 227 || header[0] != (byte)'L' || header[1] != (byte)'A' || header[2] != (byte)'S' || header[3] != (byte)'F')
             throw new InvalidDataException("Nieprawidłowy nagłówek LAS.");
 
-        ushort pointOffset = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(96, 2));
+        uint pointOffset = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(96, 4));
         byte pointFormat = header[104];
         ushort pointLen = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(105, 2));
         uint legacyCount = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(107, 4));
@@ -794,7 +799,22 @@ public static class PointCloudIo
         if (pointFormat >= 128)
             return await PointCloudLazIo.LoadAsync(path, progress, ct, onChunk, everyNth, maxPoints).ConfigureAwait(false);
 
+        long fileLen = fs.Length;
+        ulong est = pointLen > 0 && fileLen > pointOffset ? (ulong)((fileLen - pointOffset) / pointLen) : 0;
+        if (est > 1 && (pointCount <= 1 || pointCount > est + 8))
+            pointCount = est;
+
         everyNth = Math.Max(1, everyNth);
+        if (maxPoints > 0 && pointCount > 0)
+        {
+            ulong keptIfNth = (pointCount + (ulong)everyNth - 1) / (ulong)everyNth;
+            if (keptIfNth > (ulong)maxPoints)
+            {
+                ulong stride = (pointCount + (ulong)maxPoints - 1) / (ulong)maxPoints;
+                if (stride > (ulong)everyNth)
+                    everyNth = (int)Math.Min(int.MaxValue, (long)stride);
+            }
+        }
         var cloud = new PointCloudBuffer
         {
             Name = Path.GetFileNameWithoutExtension(path),

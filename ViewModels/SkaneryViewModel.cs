@@ -280,6 +280,7 @@ public partial class SkaneryViewModel : ViewModelBase
         }
         else
             engine.HiddenClassificationCodes = null;
+        ApplyScanVisibility();
         engine.MarkCameraDirty();
         RequestViewportRefresh?.Invoke();
     }
@@ -475,9 +476,11 @@ public partial class SkaneryViewModel : ViewModelBase
         _loadCts?.Cancel();
         _loadCts = new CancellationTokenSource();
         BeginJob(_loadCts, out var ct);
+        ResetScanList();
         try
         {
             PointCloudBuffer? merged = null;
+            PointCloudBuffer? assembledRef = null;
             for (int fi = 0; fi < cloudPaths.Length; fi++)
             {
                 var path = cloudPaths[fi];
@@ -525,11 +528,13 @@ public partial class SkaneryViewModel : ViewModelBase
                     ? PointCloudProcessingPipeline.DetectKind(cloud)
                     : SelectedScannerKind;
 
-                if (cloudPaths.Length > 1)
-                {
-                    NdtAndTlsRegistration.StampImportStationIfCollapsed(cloud, (ushort)fi);
-                    AppendLog($"Import TLS: {Path.GetFileName(path)} → stanowisko {fi} (kanał Station).");
-                }
+                bool assembled = assembledRef is null
+                    || pendingContinuousFolder is not null
+                    || ScanCloudFitter.SharesProjectedFrame(cloud, assembledRef);
+                RegisterLoadedScan(cloud, path, assembled);
+                if (assembled)
+                    assembledRef = assembledRef is null ? cloud : MergeClouds(assembledRef, cloud);
+                AppendLog($"Import TLS: {Path.GetFileName(path)} → stanowisko {_loadedScans[^1].Item.StationId} ({(assembled ? "złożony" : "niezłożony")}).");
 
                 if (merged is null)
                     merged = cloud;
@@ -1735,6 +1740,13 @@ public partial class SkaneryViewModel : ViewModelBase
             }, progress, ct), ct).ConfigureAwait(true);
             baked.Name = _fineTuneMoving.Name + "_manual";
             baked.ScannerKind = _fineTuneMoving.ScannerKind;
+            var movingScan = _loadedScans.FirstOrDefault(s => ReferenceEquals(s.Cloud, _fineTuneMoving));
+            if (movingScan is not null)
+            {
+                baked.FillStation(movingScan.Item.StationId);
+                movingScan.Cloud = baked;
+                movingScan.Item.IsAssembled = true;
+            }
 
             var merged = new PointCloudBuffer
             {
@@ -2688,6 +2700,7 @@ public partial class SkaneryViewModel : ViewModelBase
         PipelineSummary = "";
         ShowProcessed = false;
         await BuildOctreeAndShowAsync(cloud, ct).ConfigureAwait(true);
+        ApplyScanVisibility();
         try
         {
             var hit = await ScannerDeviceDetector.DetectAsync(cloud.SourcePath, cloud, ct).ConfigureAwait(true);

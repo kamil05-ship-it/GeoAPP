@@ -126,6 +126,7 @@ public static class PointCloudLazIo
                 npoints = header.number_of_point_records;
             if (header.extended_number_of_point_records > 0)
                 npoints = (long)header.extended_number_of_point_records;
+            npoints = SanitizePointCount(path, header, npoints);
             return npoints <= 1 ? 0 : npoints;
         }
         finally
@@ -157,6 +158,7 @@ public static class PointCloudLazIo
                 npoints = header.number_of_point_records;
             if (header.extended_number_of_point_records > 0)
                 npoints = (long)header.extended_number_of_point_records;
+            npoints = SanitizePointCount(path, header, npoints);
             // Nagłówek bywa uszkodzony (npr=1 przy pełnym pliku z bugiem update_inventory) — czytaj do EOF.
             bool readUntilEof = npoints <= 1;
 
@@ -342,6 +344,24 @@ public static class PointCloudLazIo
         {
             zip.close_writer();
         }
+    }
+
+    /// <summary>
+    /// RealWorks potrafi zostawić liczbę punktów 0 albo śmieciowy extended count.
+    /// Wtedy bierzemy liczbę rekordów z rozmiaru pliku.
+    /// </summary>
+    private static long SanitizePointCount(string path, laszip_header header, long npoints)
+    {
+        long rec = header.point_data_record_length;
+        long offset = header.offset_to_point_data;
+        long size = 0;
+        try { size = new FileInfo(path).Length; }
+        catch { return npoints; }
+        long est = rec > 0 && size > offset ? (size - offset) / rec : 0;
+        if (est <= 1) return npoints;
+        if (npoints <= 1 || npoints > est + 8)
+            return est;
+        return npoints;
     }
 
     private static byte ToByteColor(ushort v) => (byte)(v > 255 ? v >> 8 : v);

@@ -134,6 +134,34 @@ public static class PointCloudProcessingPipeline
         log.Add("Kolejność TLS: zgrubne złożenie → ICP / point-to-plane.");
         PointCloudProgress.Report(progress, log[^1], 0.05, "tls");
 
+        string identityNote = "";
+        double identityNn = double.NaN;
+        if (imported.Count >= 2 &&
+            NdtAndTlsRegistration.StationsAlreadyAligned(stations, out identityNn, out identityNote))
+        {
+            log.Add(identityNote);
+            var kept = MergeStationsIdentity(stations, cloud.Name, ct);
+            var slamKeep = PipelineMethodCatalog.FindSlam(slamMethod);
+            string summaryKeep =
+                $"TLS identity: {stations.Count} stacji już w jednym układzie, NN≈{identityNn:F4} m · SLAM {slamKeep.ShortLabel}";
+            log.Add(summaryKeep);
+            PointCloudProgress.Report(progress, summaryKeep, 1, "tls");
+            return new PointCloudProcessingResult
+            {
+                AlignedCloud = kept.Cloud,
+                Trajectory = kept.Poses,
+                ScannerKind = ScannerKind.Tls,
+                Summary = summaryKeep,
+                Rmse = identityNn,
+                StationCount = stations.Count,
+                LogLines = log,
+                SlamMethod = slamMethod,
+                SlamDisplayName = slamKeep.DisplayName
+            };
+        }
+        if (!string.IsNullOrEmpty(identityNote))
+            log.Add(identityNote);
+
         if (tlsMode is TlsRegistrationMode.Targets or TlsRegistrationMode.TargetsThenIcp)
         {
             if (tlsTargets is null || tlsTargets.Count < 3)
@@ -722,6 +750,25 @@ public static class PointCloudProcessingPipeline
             merged.AddWorldPoint(transformed.OriginX + transformed.X[i], transformed.OriginY + transformed.Y[i], transformed.OriginZ + transformed.Z[i],
                 transformed.Intensity[i], transformed.R[i], transformed.G[i], transformed.B[i]);
         return PointCloudIcp.VoxelDownsample(merged, Math.Max(0.1, voxel), keepMax);
+    }
+
+    private static (PointCloudBuffer Cloud, List<TrajectoryPose> Poses) MergeStationsIdentity(
+        IReadOnlyList<PointCloudBuffer> stations, string name, CancellationToken ct)
+    {
+        var world = new PointCloudBuffer { Name = name + "_tls", ScannerKind = ScannerKind.Tls };
+        var poses = new List<TrajectoryPose>(stations.Count);
+        var identity = PointCloudIcp.RigidTransform.Identity;
+        for (int i = 0; i < stations.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            int start = world.Count;
+            AppendTransformed(world, stations[i], identity, ct);
+            world.FillStationRange(start, world.Count, (ushort)i);
+            poses.Add(identity.ToPose(i, $"tls_id_{i}"));
+        }
+        world.Trim();
+        world.RecalculateBounds();
+        return (world, poses);
     }
 
     private static void AppendTransformed(
