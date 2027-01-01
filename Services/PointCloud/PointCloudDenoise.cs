@@ -18,6 +18,7 @@ public static class PointCloudDenoise
         public int TooHighRemoved { get; init; }
         public int BelowGroundRemoved { get; init; }
         public int ObjectNmptRemoved { get; init; }
+        public int TlsReflectionRemoved { get; init; }
         public PointCloudBuffer Cloud { get; init; } = null!;
     }
 
@@ -30,12 +31,12 @@ public static class PointCloudDenoise
         ArgumentNullException.ThrowIfNull(cloud);
         ArgumentNullException.ThrowIfNull(opt);
         if (!opt.EnableWindowReflection && !opt.EnableClipTooHigh && !opt.EnableClipBelowGround
-            && !opt.EnableObjectNmptBuffer)
+            && !opt.EnableObjectNmptBuffer && !opt.EnableTlsReflection)
             return new Result { Summary = "Denoise: brak włączonych narzędzi.", Cloud = cloud };
 
         var keep = new bool[cloud.Count];
         Array.Fill(keep, true);
-        int win = 0, high = 0, low = 0, obj = 0;
+        int win = 0, high = 0, low = 0, obj = 0, tls = 0;
 
         double cell = EstimateCell(cloud);
         PointCloudProgress.Report(progress, "Denoise: DEM gruntu…", 0.08, "denoise");
@@ -47,6 +48,13 @@ public static class PointCloudDenoise
             ct.ThrowIfCancellationRequested();
             PointCloudProgress.Report(progress, "Denoise: okna / odbicia…", 0.20, "denoise");
             win = MarkWindowReflections(cloud, keep, dem, opt, cell, ct);
+        }
+
+        if (opt.EnableTlsReflection || (opt.EnableWindowReflection && cloud.HasStation))
+        {
+            ct.ThrowIfCancellationRequested();
+            PointCloudProgress.Report(progress, "Denoise: odbicia TLS w otworach…", 0.32, "denoise");
+            tls = TlsReflectionCleaner.Mark(cloud, keep, dem, opt, ct);
         }
 
         if (opt.EnableClipTooHigh)
@@ -97,7 +105,7 @@ public static class PointCloudDenoise
 
         string mode = opt.RemovePoints ? "usunięto" : "oznaczono";
         string summary =
-            $"Denoise ({mode}): okna={win:N0}, za wysoko={high:N0}, poniżej gruntu={low:N0}, obiekt-NMPT={obj:N0} → {outCloud.Count:N0}/{cloud.Count:N0} pkt.";
+            $"Denoise ({mode}): okna={win:N0}, tls={tls:N0}, za wysoko={high:N0}, poniżej gruntu={low:N0}, obiekt-NMPT={obj:N0} → {outCloud.Count:N0}/{cloud.Count:N0} pkt.";
         PointCloudProgress.Report(progress, summary, 1, "denoise");
         return new Result
         {
@@ -106,6 +114,7 @@ public static class PointCloudDenoise
             TooHighRemoved = high,
             BelowGroundRemoved = low,
             ObjectNmptRemoved = obj,
+            TlsReflectionRemoved = tls,
             Cloud = outCloud
         };
     }

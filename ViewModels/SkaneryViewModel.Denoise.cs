@@ -174,6 +174,7 @@ public partial class SkaneryViewModel
     private PointCloudDenoiseOptions BuildDenoiseOptions() => new()
     {
         EnableWindowReflection = DenoiseWindowReflection,
+        EnableTlsReflection = DenoiseWindowReflection,
         WindowReflectionDepthMeters = Math.Clamp(DenoiseWindowDepthMeters, 0.5, 30),
         WindowMaxNeighbors = Math.Clamp(DenoiseWindowMaxNeighbors, 0, 32),
         EnableClipTooHigh = DenoiseClipTooHigh,

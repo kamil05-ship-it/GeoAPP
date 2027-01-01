@@ -2,6 +2,12 @@ Nazwy innych programów w repozytorium:
 • README, UI, komentarze i Changelog bez porównań do innych programów
 • Źródła FOSS z linkami GitHub: [HDMapping](https://github.com/MapsHD/HDMapping), [QGIS](https://github.com/qgis/QGIS), [ACadSharp](https://github.com/DomCR/ACadSharp) i pozostałe biblioteki w README
 
+Nowości w wersji 0.8.98:
+• Osobne czyszczenie odbić TLS w otworach drzwi i okien zdejmuje gęstą taflę za fasadą
+• Filtr okien zostaje; przy chmurze ze stanowiskami denoise okien uruchamia też czyszczenie TLS
+• Stacje wewnętrzne, ściana, ościeżnica i grunt przed otworem zostają
+• Wersja 0.8.98
+
 Nowości w wersji 0.8.97:
 • Składanie pokazuje listę skanów w zakładkach Złożone i Niezłożone
 • Na złożone przesuwa wybrany skan na już złożone skany, potem można go doprecyzować

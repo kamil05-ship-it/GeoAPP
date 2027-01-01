@@ -12,6 +12,21 @@ public sealed class PointCloudDenoiseOptions
     public int WindowMaxNeighbors { get; set; } = 4;
     public double WindowNeighborRadiusMeters { get; set; } = 0.45;
 
+    /// <summary>Osobne czyszczenie odbić TLS w otworach drzwi i okien. Nie zastępuje filtra okien.</summary>
+    public bool EnableTlsReflection { get; set; }
+    /// <summary>Komórka XY fasady (m).</summary>
+    public double TlsReflectionCellMeters { get; set; } = 0.20;
+    /// <summary>Głębokość za otworem, w której szukamy odbicia (m).</summary>
+    public double TlsReflectionDepthMeters { get; set; } = 4.0;
+    /// <summary>Gdy punkt stacji zewnętrznej leży bliżej niż ten dystans od skanu wewnętrznego, zostaje (m).</summary>
+    public double TlsReflectionMatchMeters { get; set; } = 0.08;
+    /// <summary>Grubość pasa przy płaszczyźnie otworu (m). Zachowane dla zgodności.</summary>
+    public double TlsReflectionSlabMeters { get; set; } = 0.55;
+    /// <summary>Usuń pierścienie stacji wewnętrznej na gruncie przed otworem.</summary>
+    public bool TlsReflectionGroundRing { get; set; } = true;
+    /// <summary>Krok próbkowania przy detekcji fasady na dużej chmurze. 1 = pełna gęstość.</summary>
+    public int TlsReflectionSampleStride { get; set; } = 1;
+
     public bool EnableClipTooHigh { get; set; }
     /// <summary>true = próg HAG względem DEM; false = absolutne Z z linii / pick.</summary>
     public bool ClipHighUseHagThreshold { get; set; } = true;
